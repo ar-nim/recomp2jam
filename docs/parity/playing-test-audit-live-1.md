@@ -120,16 +120,16 @@ Fresh evidence legend:
 | 61 | `empty_tail_degrades_to_tap` | tap degradation seam; head/tail payload bits `E_JUDGE`; outro OPEN | OPEN DEVIATION | 1.5 s finish window OPEN in comment. |
 | 62 | `lane_remap_moves_pending_and_view` | `FUN_00571c30` mirror row 6-i; `E_LANE` | CONFIRMED | comment with fresh evidence; seam. |
 | 63 | `lane_remap_keeps_time_order` | `FUN_00571c30`; `E_LANE` | CONFIRMED | comment with fresh evidence; seam. |
-| 64 | `sudden_curtain_shows_only_the_lower_half_from_the_240_line` (was `sudden_curtain_hides_notes_above_the_bottom_fifth`) | `FUN_0056eca0` mode 2 cull y>=240; `FUN_0056f900` 6->2; `E_BANDS`, `E_RINGMAP` | FIXED TEST | ported exe mode bands; test now checks y=360 row kept and y=20 row culled; renamed. |
-| 65 | `hidden_curtain_keeps_notes_at_the_top` | `FUN_0056eca0` mode 1 cull y<=240; `FUN_0056f900` 5->1; `E_BANDS`, `E_RINGMAP` | FIXED TEST | ported exe mode bands; test checks top note kept and y=360 note culled; comment updated. |
+| 64 | `sudden_curtain_shows_only_the_lower_half_from_the_240_line` (was `sudden_curtain_hides_notes_above_the_bottom_fifth`) | `FUN_0056eca0` 480-row canvas mode 2 >=240 (shell y>=244 at native); gate +0x17d4 zero and mode +0x12c nonzero; `FUN_0056f900` 6->2; `E_BANDS`, `E_RINGMAP` | FIXED TEST | uses exe_canvas_row scale and stages band mode/gate; test checks lower note kept, top note culled; renamed. |
+| 65 | `hidden_curtain_keeps_notes_at_the_top` | `FUN_0056eca0` 480-row canvas mode 1 <=240 (shell y<=244 at native); gate +0x17d4 zero and mode +0x12c nonzero; `FUN_0056f900` 5->1; `E_BANDS`, `E_RINGMAP` | FIXED TEST | uses exe_canvas_row scale and stages band mode/gate; top note kept and y=360 note culled. |
 | 66 | `sudden_curtain_culls_wide_note_head_overhang_past_its_lane_column` (was `hidden_curtain_...`) | `FUN_0056b730` blits lane sprite extent; no lane-column clip found; `E_BLIT`, `E_BANDS` | OPEN DEVIATION | shell lane-column clip deviation; comment corrected (no exe lane-column clip; mode 2 admits y=366). |
 | 67 | `sudden_curtain_culls_overhang_while_the_neighbour_lanes_note_survives` (was `hidden_curtain_...`) | same; `E_BLIT`, `E_BANDS` | OPEN DEVIATION | shell lane-column clip deviation; comment corrected. |
 | 68 | `reshuffle_rebuilds_every_plain_measure` | planner `FUN_00574330` per-measure flag array; `E_MAPS` | CONFIRMED | comment with fresh evidence. |
 | 69 | `mirror_ring_flips_lanes_with_no_curtain` | `FUN_00571c30` 6-i row; ring→selector mapping OPEN; `E_LANE` | CONFIRMED | comment with fresh evidence and OPEN mapping note. |
 | 70 | `random_ring_shuffles_lanes_with_no_curtain` | `FUN_00573940` per-lane swap; ring→byte mapping OPEN; `E_MAPS` | CONFIRMED | comment with fresh evidence and OPEN mapping note. |
-| 71 | `hidden_ring_keeps_lanes_and_covers_the_bottom` | `FUN_0056f900` code 5->mode 1; mode 1 culls y<=240 (`E_RINGMAP`, `E_BANDS`) | CONFIRMED | comment updated to pinned mode mapping/bands; lanes stay unmapped. |
-| 72 | `sudden_ring_keeps_lanes_and_shows_only_the_bottom` | code 6->mode 2, y>=240 (`E_RINGMAP`, `E_BANDS`) | CONFIRMED | comment updated; lanes stay unmapped. |
-| 73 | `dark_ring_keeps_lanes_and_shows_only_the_middle` | code 7->mode 3, 204..275 (`E_RINGMAP`, `E_BANDS`) | CONFIRMED | comment updated; lanes stay unmapped. |
+| 71 | `hidden_ring_keeps_lanes_and_covers_the_bottom` | seam only: SkillRing::Hidden -> LaneCurtain::Hidden + lane order; item->code byte 5 link is data-side catalog byte +10 (`E_RINGMAP`) | OPEN DEVIATION | verdict corrected to OPEN (no exe byte/band asserted); comment says seam only. |
+| 72 | `sudden_ring_keeps_lanes_and_shows_only_the_bottom` | seam only: SkillRing::Sudden -> LaneCurtain::Sudden + lane order; item->code byte 6 link is data-side catalog byte +10 (`E_RINGMAP`) | OPEN DEVIATION | verdict corrected to OPEN; comment says seam only. |
+| 73 | `dark_ring_keeps_lanes_and_shows_only_the_middle` | seam only: SkillRing::Dark -> LaneCurtain::Dark + lane order; item->code byte 7 link is data-side catalog byte +10 (`E_RINGMAP`) | OPEN DEVIATION | verdict corrected to OPEN; comment states no mode 3 band assert. |
 | 74 | `reverse_dark_ring_keeps_lanes_and_covers_the_middle` | code bytes 9/10/11 -> modes 4/6/5, effect sub-object untraced (`E_RINGMAP`) | OPEN DEVIATION | comment corrected to code-byte/mode mapping; effect paint next. |
 | 75 | `panic_ring_shuffles_and_rebuilds_each_plain_measure` | planner `FUN_00574330`; `E_MAPS`; item mapping OPEN | CONFIRMED | comment with fresh evidence. |
 | 76 | `modifier_byte_two_shuffles_without_curtain` | `FUN_00571c30` byte 2 -> `FUN_00573940`; `E_LANE`, `E_MAPS` | CONFIRMED | comment with fresh evidence. |
@@ -161,14 +161,17 @@ Fresh evidence legend:
    uses a shell 1500 ms constant; exe song-end scan `FUN_00577630` walks the
    chart event list and emits event 10. Next step: parse the end-event list
    (`+0x4f0`) timing and port it.
-6. **Curtain bands ported; reverse-dark and lane clip still OPEN (tests 66–67, 74)**:
+6. **Curtain bands ported; item link, reverse-dark and lane clip still OPEN (tests 66–67, 71–74)**:
    exe `FUN_0056f900` maps code bytes 5/6/7 -> modes 1/2/3 and `FUN_0056eca0`
-   culls screen y (mode 1 `y <= 240`, mode 2 `y >= 240`, mode 3 `204..275`);
-   the shell now uses those bands for Hidden/Sudden/Dark. Remaining OPEN:
-   `ReverseDark` (codes 9/10/11 -> modes 4/6/5 feed the untraced effect
-   sub-object; next trace that paint) and the shell lane-column clip
-   (`FUN_0056b730` blits the lane sprite extent with no exe lane-column clip;
-   next stopped-state clip trace or drop the shell clip).
+   culls on the 480-row canvas (mode 1 `y <= 240`, mode 2 `y >= 240`, mode 3
+   `204..275`; native shell edges 244/244/207..280) only when gate `+0x17d4`
+   is zero and mode `+0x12c` nonzero; the shell now uses those bands for
+   Hidden/Sudden/Dark. Remaining OPEN: the ring item to code byte 5/6/7 link
+   is data-side catalog byte +10 (tests 71–73 assert only the seam), `ReverseDark`
+   (codes 9/10/11 -> modes 4/6/5 feed the untraced effect sub-object; next
+   trace that paint), and the shell lane-column clip (`FUN_0056b730` blits the
+   lane sprite extent with no exe lane-column clip; next stopped-state clip
+   trace or drop the shell clip).
 
 ## Code and test notes
 

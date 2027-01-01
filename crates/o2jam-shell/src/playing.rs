@@ -2753,23 +2753,41 @@ fn digit_font(archive: &[u8], entry_name: &str) -> Option<DigitFont> {
     DigitFont::from_frames(digits)
 }
 
-/// Exe per-note curtain admission (`FUN_0056eca0`, ev_0ceb10dc…):
-/// the note's top row must sit in the mode's screen-y band. Modes
-/// 1/2/3 are the code-byte 5/6/7 arms from `FUN_0056f900`
-/// (ev_621327cb…); `Hidden`/`Sudden`/`Dark` map to them in that
-/// order. `ReverseDark` modes 4/5/6 feed the untraced effect
-/// sub-object and keep the provisional spans.
-fn exe_curtain_admits(geom: &HighwayGeometry, curtain: LaneCurtain, y: i32) -> bool {
-    let frame_h = usize::try_from(geom.h.max(0)).unwrap_or(0);
-    match curtain {
-        LaneCurtain::Full => true,
-        LaneCurtain::Hidden => y <= scale_row(240, frame_h),
-        LaneCurtain::Sudden => y >= scale_row(240, frame_h),
-        LaneCurtain::Dark => y >= scale_row(204, frame_h) && y <= scale_row(275, frame_h),
-        LaneCurtain::ReverseDark => visible_spans(curtain, &geom.highway_rect())
-            .iter()
-            .any(|span| y >= span.y && y < span.y + span.h as i32),
+/// Exe per-note curtain admission (`FUN_0056eca0` assembly
+/// 0x56eccd/0x56ece9/0x56ed05-0x56ed1c, ev_3d5e24850fa03845f009d5cc081910a5f897f72c6461469b41d311cb806b5c72):
+/// culls only when the item-effect gate word `+0x17d4` is zero
+/// (`gate_open`) and mode `+0x12c` is nonzero, then tests the note's
+/// top row on the exe's 480-row canvas (`EXE_JUDGE_ROW`). The shell
+/// row maps back through `shell_y * 480 / geom.line_y` (same as
+/// `PlayingView::exe_canvas_row`): at native 800x600 (line_y 487) the
+/// edges are mode 1 shell y<=244, mode 2 y>=244, mode 3 207..280.
+/// `Hidden`/`Sudden`/`Dark` carry the exe mode from `FUN_0056f900`;
+/// `ReverseDark` modes 4/5/6 feed the untraced effect sub-object and
+/// keep the provisional spans.
+fn exe_curtain_admits(
+    geom: &HighwayGeometry,
+    curtain: LaneCurtain,
+    mode: u8,
+    gate_open: bool,
+    y: i32,
+) -> bool {
+    if !gate_open || mode == 0 {
+        return true;
     }
+    if curtain == LaneCurtain::ReverseDark {
+        return visible_spans(curtain, &geom.highway_rect())
+            .iter()
+            .any(|span| y >= span.y && y < span.y + span.h as i32);
+    }
+    if curtain == LaneCurtain::Full {
+        return true;
+    }
+    let exe_row = if geom.line_y > 0 {
+        y * EXE_JUDGE_ROW / geom.line_y
+    } else {
+        y
+    };
+    head_visible_in_mode_band(mode, gate_open, exe_row)
 }
 
 /// Scale one native row into the frame (identity on 600).
@@ -3467,7 +3485,7 @@ impl PlayingView {
         curtain: LaneCurtain,
     ) {
         for (lane, y) in self.visible(geom) {
-            if !exe_curtain_admits(geom, curtain, y) {
+            if !exe_curtain_admits(geom, curtain, self.band_mode, self.band_gate_open, y) {
                 continue;
             }
             // Shell lane-column clip (deviation; no exe clip found).
@@ -3557,11 +3575,12 @@ impl PlayingView {
         fill_rect(frame, &geom.receptor_pad(lane), ink);
     }
 
-    /// One falling note clipped to its own lane column and the
-    /// curtain's y-band spans: the staged head when present (wide art
-    /// dies at the lane edge), else the lane's own [`LANE_NOTE_INK`]
-    /// core plus its cap highlight. Each `clips` rect paints its own
-    /// slice, so disjoint spans never leak pixels.
+    /// One falling note clipped to its own lane column (a shell
+    /// deviation: no exe lane-column clip was found). Curtain mode
+    /// admission (`exe_curtain_admits`) and the item mode band
+    /// (`head_visible_in_mode_band`) run before this paint. The staged
+    /// head paints when present (wide art dies at the shell lane edge),
+    /// else the lane's own [`LANE_NOTE_INK`] core plus its cap highlight.
     /// Shell row scaled back onto the exe's 480-row canvas, the
     /// row the mode-band gate reads (`FUN_0056eca0` band arm,
     /// file `0x16eca0`): the dispatcher computes `y480` and the
@@ -3621,9 +3640,11 @@ impl PlayingView {
     }
 }
 
-/// Item-text curtain for one skill ring (geometry stays built in
-/// `o2jam-render::visible_spans`): the lane rings show everything,
-/// each sight ring covers or reveals its fifth of the highway.
+/// Shell curtain selector for one skill ring. `Hidden`/`Sudden`/`Dark`
+/// carry exe modes 1/2/3 (screen-y bands in [`exe_curtain_admits`]);
+/// `ReverseDark` modes 4/5/6 stay on the provisional
+/// `o2jam-render::visible_spans` spans pending an effect trace; lane
+/// rings show everything.
 fn curtain_for_ring(ring: SkillRing) -> LaneCurtain {
     match ring {
         SkillRing::Hidden => LaneCurtain::Hidden,
@@ -5134,10 +5155,16 @@ impl LivePlay {
     }
 
     /// Whether a tail row survives the worn sight-ring curtain (same
-    /// exe per-note y-band rule as falling notes, `FUN_0056eca0`,
-    /// ev_0ceb10dc23a977fc6bd2fcf6a839bca53295c611d80aacfe1fa8f1989b81b23e).
+    /// exe per-note y-band rule and band gate as falling notes,
+    /// `FUN_0056eca0`, ev_3d5e24850fa03845f009d5cc081910a5f897f72c6461469b41d311cb806b5c72).
     fn tail_shown(&self, _frame: &Frame<'_>, geom: &HighwayGeometry, y: i32) -> bool {
-        exe_curtain_admits(geom, self.curtain, y)
+        exe_curtain_admits(
+            geom,
+            self.curtain,
+            self.view.band_mode,
+            self.view.band_gate_open,
+            y,
+        )
     }
 
     /// Lit receptor pads plus burst art on flashed lanes (staged
@@ -8264,11 +8291,12 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(6, 1100), Some(Judgement::Cool));
     }
 
-    /// Live chain: ScreenGame::paint_playing -> PlayingView::paint_curtained -> exe mode 2 cull y>=240 (FUN_0056eca0, ev_0ceb10dc23a977fc6bd2fcf6a839bca53295c611d80aacfe1fa8f1989b81b23e); mode map FUN_0056f900 6->2 (ev_621327cbe6245c04b614ffb1b63c06a80984454fbb5d94f7e000d44fb35c731c). Seam: paint pass.
+    /// Live chain: ScreenGame::paint_playing -> PlayingView::paint_curtained -> exe mode 2 cull (480-row canvas, FUN_0056eca0 ev_3d5e24850fa03845f009d5cc081910a5f897f72c6461469b41d311cb806b5c72); gate word +0x17d4 zero and mode +0x12c nonzero; mode map FUN_0056f900 6->2 (ev_621327cb...). Seam: paint pass.
     #[test]
     fn sudden_curtain_shows_only_the_lower_half_from_the_240_line() {
         let geom = HighwayGeometry::centered(70, 60);
         let mut low = PlayingView::new(vec![(0, 1500)]);
+        low.set_note_band(2, true);
         low.advance_to(1000);
         let mut low_buf = vec![0u32; 70 * 60];
         low.paint_curtained(
@@ -8282,6 +8310,7 @@ mod live_play_tests {
         );
         assert!(low_buf.contains(&lane_note_ink(0).core));
         let mut high = PlayingView::new(vec![(0, 2900)]);
+        high.set_note_band(2, true);
         high.advance_to(1000);
         let mut high_buf = vec![0u32; 70 * 60];
         high.paint_curtained(
@@ -8296,11 +8325,12 @@ mod live_play_tests {
         assert!(!high_buf.contains(&lane_note_ink(0).core));
     }
 
-    /// Live chain: ScreenGame::paint_playing -> PlayingView::paint_curtained -> exe mode 1 cull y<=240 (FUN_0056eca0, ev_0ceb10dc...); mode map FUN_0056f900 5->1 (ev_621327cb...). Seam: paint pass.
+    /// Live chain: ScreenGame::paint_playing -> PlayingView::paint_curtained -> exe mode 1 cull (480-row canvas, FUN_0056eca0 ev_3d5e2485...); mode map FUN_0056f900 5->1 (ev_621327cb...). Seam: paint pass.
     #[test]
     fn hidden_curtain_keeps_notes_at_the_top() {
         let geom = HighwayGeometry::centered(70, 60);
         let mut high = PlayingView::new(vec![(0, 2900)]);
+        high.set_note_band(1, true);
         high.advance_to(1000);
         let mut hidden = vec![0u32; 70 * 60];
         high.paint_curtained(
@@ -8314,6 +8344,7 @@ mod live_play_tests {
         );
         assert!(hidden.contains(&lane_note_ink(0).core));
         let mut low = PlayingView::new(vec![(0, 1500)]);
+        low.set_note_band(1, true);
         low.advance_to(1000);
         let mut clipped = vec![0u32; 70 * 60];
         low.paint_curtained(
@@ -8328,7 +8359,77 @@ mod live_play_tests {
         assert!(!clipped.contains(&lane_note_ink(0).core));
     }
 
-    /// OPEN: shell lane-column clip deviation; exe FUN_0056eca0 -> FUN_0056b730 blits the lane sprite at the lane x offset with the sprite extent clamped to the 480 row and no lane-column clip was found (ev_0ceb10dc..., ev_65b4047b...). Next evidence step: stopped-state clip trace. Seam: shell clip only; mode 2 admits the y=366 head.
+    /// Live chain: ScreenGame::paint_playing -> PlayingView::paint_curtained -> exe_curtain_admits -> head_visible_in_mode_band on the 480-row canvas; FUN_0056eca0 edges <=0xf0, >=0xf0, 0xcc..=0x113 (ev_3d5e24850fa03845f009d5cc081910a5f897f72c6461469b41d311cb806b5c72), gate +0x17d4 and mode +0x12c (0x56ecac/0x56ecb8). Seam: pure helper + paint pass.
+    #[test]
+    fn curtain_mode_bands_pin_the_480_row_edges_and_gate() {
+        let geom = HighwayGeometry::centered(800, 600);
+        // Native line_y 487: shell row 244 maps to canvas 240; 245 -> 241.
+        assert!(exe_curtain_admits(&geom, LaneCurtain::Hidden, 1, true, 243));
+        assert!(exe_curtain_admits(&geom, LaneCurtain::Hidden, 1, true, 244));
+        assert!(!exe_curtain_admits(
+            &geom,
+            LaneCurtain::Hidden,
+            1,
+            true,
+            245
+        ));
+        // Mode 2 (Sudden): canvas >= 240.
+        assert!(!exe_curtain_admits(
+            &geom,
+            LaneCurtain::Sudden,
+            2,
+            true,
+            243
+        ));
+        assert!(exe_curtain_admits(&geom, LaneCurtain::Sudden, 2, true, 244));
+        // Mode 3 (Dark): canvas 204..=275 -> shell 207..=280.
+        assert!(!exe_curtain_admits(&geom, LaneCurtain::Dark, 3, true, 206));
+        assert!(exe_curtain_admits(&geom, LaneCurtain::Dark, 3, true, 207));
+        assert!(exe_curtain_admits(&geom, LaneCurtain::Dark, 3, true, 280));
+        assert!(!exe_curtain_admits(&geom, LaneCurtain::Dark, 3, true, 281));
+        // Closed gate word or mode 0 paints unbanded.
+        assert!(exe_curtain_admits(
+            &geom,
+            LaneCurtain::Hidden,
+            1,
+            false,
+            480
+        ));
+        assert!(exe_curtain_admits(&geom, LaneCurtain::Hidden, 0, true, 480));
+        // 70x60 paint pass: mode 3 admits shell row 24 (canvas 240) and
+        // culls shell row 36 (canvas 360).
+        let small = HighwayGeometry::centered(70, 60);
+        let mut mid = PlayingView::new(vec![(0, 2000)]);
+        mid.set_note_band(3, true);
+        mid.advance_to(1000);
+        let mut mid_buf = vec![0u32; 70 * 60];
+        mid.paint_curtained(
+            &mut Frame {
+                buf: &mut mid_buf,
+                w: 70,
+                h: 60,
+            },
+            &small,
+            LaneCurtain::Dark,
+        );
+        assert!(mid_buf.contains(&lane_note_ink(0).core));
+        let mut low = PlayingView::new(vec![(0, 1500)]);
+        low.set_note_band(3, true);
+        low.advance_to(1000);
+        let mut low_buf = vec![0u32; 70 * 60];
+        low.paint_curtained(
+            &mut Frame {
+                buf: &mut low_buf,
+                w: 70,
+                h: 60,
+            },
+            &small,
+            LaneCurtain::Dark,
+        );
+        assert!(!low_buf.contains(&lane_note_ink(0).core));
+    }
+
+    /// OPEN: shell lane-column clip deviation; exe FUN_0056eca0 -> FUN_0056b730 blits the lane sprite at the lane x offset with the sprite extent clamped to the 480 row and no lane-column clip was found (ev_3d5e2485..., ev_65b4047b...). Next evidence step: stopped-state clip trace. Seam: shell clip only; mode 2 admits the y=366 head.
     #[test]
     fn sudden_curtain_culls_wide_note_head_overhang_past_its_lane_column() {
         // Shell deviation: lane columns span x 3..206 (table 0x680038
@@ -8337,6 +8438,7 @@ mod live_play_tests {
         let geom = HighwayGeometry::centered(800, 600);
         let overhang_head = solid_sprite(40, 7, 0x7C1F);
         let mut view = PlayingView::new(vec![(0, 1500)]);
+        view.set_note_band(2, true);
         view.advance_to(1000);
         view.set_skin(PlaySkin::default().with_note_head(0, overhang_head));
         let mut buf = vec![0u32; 800 * 600];
@@ -8371,6 +8473,7 @@ mod live_play_tests {
             .with_note_head(0, wide_head)
             .with_note_head(1, lane_one_head);
         let mut view = PlayingView::new(vec![(0, 1500), (1, 1500)]);
+        view.set_note_band(2, true);
         view.advance_to(1000);
         view.set_skin(skin);
         let mut buf = vec![0u32; 800 * 600];
@@ -8434,7 +8537,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(0, 1000), None);
     }
 
-    /// Seam: ring setup selects the Hidden curtain = exe mode 1 (code byte 5 -> mode 1 at play +0x12c, FUN_0056f900 ev_621327cb...); mode 1 culls y<=240 (FUN_0056eca0 ev_0ceb10dc...). Lanes stay unmapped.
+    /// OPEN: seam only — SkillRing::Hidden -> LaneCurtain::Hidden and unchanged lanes; the ring item to exe code byte 5 link comes from data-side catalog byte +10, not FUN_0056f900 (ev_621327cb...). This test makes no band assert.
     #[test]
     fn hidden_ring_keeps_lanes_and_covers_the_bottom() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -8443,7 +8546,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
-    /// Seam: ring setup selects the Sudden curtain = exe mode 2 (code byte 6 -> mode 2 at play +0x12c, FUN_0056f900 ev_621327cb...); mode 2 culls y>=240 (FUN_0056eca0 ev_0ceb10dc...). Lanes stay unmapped.
+    /// OPEN: seam only — SkillRing::Sudden -> LaneCurtain::Sudden and unchanged lanes; the ring item to exe code byte 6 link comes from data-side catalog byte +10, not FUN_0056f900 (ev_621327cb...). This test makes no band assert.
     #[test]
     fn sudden_ring_keeps_lanes_and_shows_only_the_bottom() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -8452,7 +8555,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
-    /// Seam: ring setup selects the Dark curtain = exe mode 3 (code byte 7 -> mode 3 at play +0x12c, FUN_0056f900 ev_621327cb...); mode 3 culls to 204..275 (FUN_0056eca0 ev_0ceb10dc...). Lanes stay unmapped.
+    /// OPEN: seam only — SkillRing::Dark -> LaneCurtain::Dark and unchanged lanes; the ring item to exe code byte 7 link comes from data-side catalog byte +10 (ev_621327cb...). This test makes no mode 3 band assert.
     #[test]
     fn dark_ring_keeps_lanes_and_shows_only_the_middle() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -9466,6 +9569,7 @@ mod live_play_tests {
     fn sudden_curtain_hides_tail_beams() {
         let mut live = LivePlay::new_holds(&[(0, 1500, 2900, 7)]);
         live.set_curtain(LaneCurtain::Sudden);
+        live.set_note_band(2, true);
         let mut buf = vec![0u32; 70 * 60];
         live.paint(
             &mut Frame {
@@ -11746,6 +11850,7 @@ mod highway_tests {
     #[test]
     fn sudden_curtain_hides_skinned_notes() {
         let mut view = PlayingView::new(vec![(0, 2900)]);
+        view.set_note_band(2, true);
         view.advance_to(1000);
         view.set_skin(PlaySkin::default().with_note_head(0, solid_sprite(6, 4, 0x7C00)));
         let mut buf = vec![0u32; 70 * 60];
