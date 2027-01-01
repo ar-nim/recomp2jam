@@ -11061,8 +11061,9 @@ mod live_play_tests {
     /// zero words). The renderer treats key 0 as opaque, so staging
     /// must alias zeros exactly like the strip family; otherwise the
     /// word paints its transparent border as an opaque black box
-    /// (`ev_cc10d592888f8b15f394a4183bfbe0425fa4a490c3354d04a4cdb5b0c558d0df`,
-    /// `ev_ab0d523c92091189ee068843d33b5c3e0442d10f8590bfe20a6b4b5daf22d00b`).
+    /// (archive read in `docs/parity/rendered-oracle-status.md` §2;
+    /// resolver `FUN_004e7850`,
+    /// `ev_7589dcf9c8d2d211c3d9b0c31ff52dd10f7d9dbbb09e24ce098ec5ffa61007ce`).
     /// Seam: synthetic `.ojt` body through the archive staging path,
     /// no game data needed.
     #[test]
