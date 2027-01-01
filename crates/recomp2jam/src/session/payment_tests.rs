@@ -229,6 +229,13 @@ fn freeinfo_game() -> ScreenGame {
 /// A bag cell picked and BAGSORT pressed, with 5038 still on the wire.
 fn bag_sort_game() -> ScreenGame {
     let mut game = payment_game();
+    // The exe ignores a bag pick on an empty/default pair (side-social
+    // audit, FUN_004a3ee0); stage one owned item so cell 0 resolves.
+    game.set_myroom_character(o2jam_net::CharacterInfo {
+        nickname: "Tester".to_owned(),
+        inventory: vec![1],
+        ..o2jam_net::CharacterInfo::default()
+    });
     game.load_side_scene(
         vec![
             scene_area(o2jam_shell::screens::side::MYROOM_BAG_FIRST_CODE, 10),
