@@ -175,8 +175,12 @@ mod live_myroom_leg_tests {
 
         click_staged_side_code(&mut session, MYROOM_BAG_FIRST_CODE);
         let picked = session.game_mut().myroom();
-        assert_eq!(picked.bag_cell(), Some(0), "bag pick records a cell");
-        assert_eq!(picked.bag_page(), 0, "bag pick holds the page");
+        assert_eq!(
+            picked.bag_cell(),
+            None,
+            "an empty/default bag cell is inert (FUN_004a3ee0 pair check)"
+        );
+        assert_eq!(picked.bag_page(), 0, "bag press holds the page");
 
         click_staged_side_code(&mut session, MYROOM_SLOT_FIRST_CODE + 1);
         let after_slot = session.game_mut().myroom();

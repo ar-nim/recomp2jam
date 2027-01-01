@@ -118,6 +118,8 @@ mod tests {
         assert_eq!(MessengerFrame::Rest.record(&two_record_figure()), None);
     }
 
+    // OPEN: no qualified Messenger mount capture (`N-MOUNT`, ADR-0012);
+    // next evidence step: pin one mount pack per sheet; re-pin per #916.
     #[test]
     fn messenger_hover_selects_the_first_record_when_the_sheet_carries_it() {
         let state = MessengerFrameState::default();
@@ -128,6 +130,8 @@ mod tests {
         assert_eq!(MessengerFrame::Hover.record(&two_record_figure()), Some(0));
     }
 
+    // OPEN: no qualified Messenger mount capture (`N-MOUNT`, ADR-0012);
+    // next evidence step: pin one mount pack per sheet; re-pin per #916.
     #[test]
     fn messenger_held_press_selects_the_second_record_over_hover() {
         let mut state = MessengerFrameState::default();
@@ -139,6 +143,8 @@ mod tests {
         assert_eq!(MessengerFrame::Active.record(&two_record_figure()), Some(1));
     }
 
+    // OPEN: no qualified Messenger mount capture (`N-MOUNT`, ADR-0012);
+    // next evidence step: pin one mount pack per sheet; re-pin per #916.
     #[test]
     fn messenger_release_returns_the_control_to_hover() {
         let mut state = MessengerFrameState::default();
@@ -150,6 +156,8 @@ mod tests {
         );
     }
 
+    // OPEN: no qualified Messenger mount capture (`N-MOUNT`, ADR-0012);
+    // next evidence step: pin one mount pack per sheet; re-pin per #916.
     #[test]
     fn messenger_press_on_another_sheet_does_not_light_the_open_sheet() {
         let mut state = MessengerFrameState::default();

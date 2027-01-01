@@ -12,14 +12,14 @@ use super::ScreenGame;
 use crate::avatar::{avatar_item_by_id, AvatarFigure, ScenePlacement};
 use crate::screen::Screen;
 use crate::screens::paint::{
-    myroom_button_hover_frame, myroom_notice_board_frame, myroom_page_number_frame,
-    myroom_pc_room_mark_frame, myroom_pc_room_mark_kept, paint_gift_view_sheet, paint_myroom_data,
-    paint_myroom_figure, paint_myroom_slot_icons, paint_screen, rect_hit, GiftViewPage,
+    myroom_button_hover_frame, myroom_notice_board_frame, myroom_pc_room_mark_frame,
+    myroom_pc_room_mark_kept, paint_gift_view_sheet, paint_myroom_data, paint_myroom_figure,
+    paint_myroom_slot_icons, paint_screen, rect_hit, GiftViewPage,
 };
 use crate::screens::side::{
-    myroom_action_at, myroom_bag_page_digit, myroom_bag_pages, myroom_bag_rows,
-    myroom_button_body_code, myroom_equip_slot, myroom_freeinfo_captions, myroom_gift_captions,
-    myroom_gift_page, myroom_gift_pages, myroom_gift_views, myroom_identity_captions,
+    myroom_action_at, myroom_bag_cell_row, myroom_bag_page_digit, myroom_button_body_code,
+    myroom_equip_slot, myroom_freeinfo_captions, myroom_gift_captions, myroom_gift_page,
+    myroom_gift_page_digit, myroom_gift_pages, myroom_gift_views, myroom_identity_captions,
     myroom_panel_kept, myroom_rank_caption, myroom_record_slot, myroom_tab_kept,
     myroom_wallet_captions, myroom_worn_well_items, MyRoomAction, MyRoomLowerTab,
     MyRoomMessengerState, MyRoomNotice, MyRoomPanel, MyRoomState, SideScreen, MYROOM_ALARM_CODE,
@@ -60,11 +60,14 @@ pub(super) const GIFT_MUSIC_FOLLOWUP_COMMAND: u16 = 0x1392;
 pub(super) const VACATE_CONFIRM_PATTERN: &str =
     "아이템 : {name}\n\n이 아이템을 비우시면 보상 받을 수 없습니다.";
 
-/// Which local edit an OK on a MyRoom confirm sheet commits. Every
-/// arm is own-side: the exe's wire shape for vacate stays OPEN.
+/// Which action an OK on a MyRoom confirm sheet commits. ITEMSELL OK
+/// is not local-only: it sends 5002 (`FUN_004a4c50(2,4,1)` ->
+/// `FUN_004a4df0(0x138a,0,0)`) and does not clear or restage the slot;
+/// the 5003 reply owns the figure/well update.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum MyRoomConfirmAction {
-    /// Clear the named worn item from one equipment slot.
+    /// Queue the 5002 sell request for the named worn item; the worn
+    /// slot stays unchanged until the 5003 reply.
     VacateSlot {
         /// Equipment array index
         slot: usize,
@@ -173,22 +176,16 @@ impl ScreenGame {
         self
     }
 
-    /// Bag pages over the staged inventory (page 0 without data).
-    #[must_use]
-    pub(super) fn myroom_bag_page_count(&self) -> usize {
-        match (&self.myroom_items, &self.myroom_character) {
-            (Some(table), Some(character)) => myroom_bag_pages(&character.inventory, table),
-            _ => 1,
-        }
-    }
-
-    /// Total pager pages: the exe counts the bag's 30 slots, not the
-    /// number of occupied rows (v3 frame reads 01/03).
+    /// Total pager pages: the exe's pager count word `+0x358` is the
+    /// staged bag capacity divided by ten (`FUN_004a3730` / reply
+    /// `0x13ad`), not the number of occupied rows (v3 frame 01/03).
     pub(super) fn myroom_bag_pager_pages(&self) -> usize {
-        MYROOM_BAG_CAPACITY_SLOTS.div_ceil(MYROOM_BAG_CELLS)
+        self.staged_bag_capacity
+            .max(MYROOM_BAG_CAPACITY_SLOTS)
+            .div_ceil(MYROOM_BAG_CELLS)
     }
 
-    /// Gift-box pages over the staged box run (page 0 without data).
+    /// Gift-box pages over the staged box run (0 without data).
     #[must_use]
     fn myroom_gift_page_count(&self) -> usize {
         match (&self.myroom_items, &self.myroom_character) {
@@ -196,7 +193,23 @@ impl ScreenGame {
                 let views = myroom_gift_views(table, &self.catalog_songs, character);
                 myroom_gift_pages(&views)
             }
-            _ => 1,
+            _ => 0,
+        }
+    }
+
+    /// Staged gift pager inputs for `myroom_gift_page_digit`: page,
+    /// page count and whether the box run is empty.
+    pub(super) fn myroom_gift_digit_state(&self) -> (usize, usize, bool) {
+        match (&self.myroom_items, &self.myroom_character) {
+            (Some(table), Some(character)) => {
+                let views = myroom_gift_views(table, &self.catalog_songs, character);
+                (
+                    self.myroom.gift_page(),
+                    myroom_gift_pages(&views),
+                    views.is_empty(),
+                )
+            }
+            _ => (self.myroom.gift_page(), 0, true),
         }
     }
 
@@ -266,7 +279,7 @@ impl ScreenGame {
             MyRoomAction::ShowBagTab => self.myroom.show_lower_tab(MyRoomLowerTab::Bag),
             MyRoomAction::ShowGiftTab => self.myroom.show_lower_tab(MyRoomLowerTab::Gifts),
             MyRoomAction::BagPage(step) => {
-                let pages = self.myroom_bag_page_count();
+                let pages = self.myroom_bag_pager_pages();
                 self.myroom.turn_bag_page(step, pages);
             }
             MyRoomAction::PickBagCell(cell) => self.apply_myroom_bag_pick(cell),
@@ -324,16 +337,15 @@ impl ScreenGame {
         if self.myroom.panel() != MyRoomPanel::Inventory {
             return;
         }
-        self.myroom.pick_bag_cell(Some(cell));
         let Some(row_item_id) = self.myroom_items.as_ref().and_then(|table| {
             self.myroom_character.as_ref().and_then(|character| {
-                myroom_bag_rows(table, &character.inventory, self.myroom.bag_page())
-                    .get(cell)
+                myroom_bag_cell_row(table, &character.inventory, self.myroom.bag_page(), cell)
                     .map(|row| row.item_id)
             })
         }) else {
             return;
         };
+        self.myroom.pick_bag_cell(Some(cell));
         // Exe bag arm (`FUN_004a3ee0`): a record pair that differs
         // from the staged default pair records the index and cues
         // slot `0x18` before the special-type confirms. A staged
@@ -415,8 +427,7 @@ impl ScreenGame {
         let page = self.myroom.bag_page();
         let staged = self.myroom_items.as_ref().and_then(|table| {
             self.myroom_character.as_ref().and_then(|character| {
-                let rows = myroom_bag_rows(table, &character.inventory, page);
-                rows.get(cell).map(|row| row.item_id)
+                myroom_bag_cell_row(table, &character.inventory, page, cell).map(|row| row.item_id)
             })
         });
         let Some(item_id) = staged else {
@@ -493,10 +504,11 @@ impl ScreenGame {
     /// Vacate the selected slot per exe case `0x15200004`: an empty
     /// cell posts the file `0x2491c0` notice, ids `0x23/0x24` the file
     /// `0x248acc` refusal, and any other item opens the file `0x248a90`
-    /// no-compensation confirm. Only its OK clears the same-ordinal
-    /// equipment cell and restages through the #193 hook. The
-    /// button-ordinal to equipment-slot identity is ours-by-design;
-    /// no vacate wire shape is pinned (OPEN, `docs/myroom.md`).
+    /// no-compensation confirm. Its OK queues the exe 5002 sell body
+    /// (`FUN_004a4c50(2,4,1)` -> `FUN_004a4df0(0x138a,0,0)`) and does
+    /// not clear or restage the equipment cell; the 5003 reply owns the
+    /// figure/well update (`docs/myroom.md`). The button-ordinal to
+    /// equipment-slot identity is ours-by-design.
     fn apply_myroom_vacate(&mut self) {
         let slot = usize::from(self.myroom.selected_slot());
         let Some(item_id) = self
@@ -596,16 +608,17 @@ impl ScreenGame {
     /// names, and identity captions into their staged `.bnd` rects;
     /// without staged data the art paints alone (oracle-neutral).
     /// Slot selection, equip commit, bag/gift pagers, and gift claim
-    /// ride [`Self::click_myroom_side`]; vacate clears the selected worn
-    /// slot and restages but queues nothing (send shape OPEN,
-    /// `docs/myroom.md`); BACK queues the pinned 5007 exit, GOSHOP
-    /// mounts the Item Shop state without an extra send (#802, #856).
+    /// ride [`Self::click_myroom_side`]; vacate OK queues the exe 5002
+    /// sell body and leaves the slot and figure unchanged until the 5003
+    /// reply fold (`docs/myroom.md`); BACK queues the pinned 5007 exit,
+    /// GOSHOP mounts the Item Shop state without an extra send (#802, #856).
     pub(super) fn paint_myroom(&self, frame: &mut Frame<'_>, now_ms: u64) {
         match self.scene_art(Screen::Myroom) {
             Some(art) => {
                 let panel = self.myroom.panel();
                 let tab = self.myroom.lower_tab();
                 let pass_word = self.myroom_pass.word;
+                let (gift_page, gift_pages, gift_empty) = self.myroom_gift_digit_state();
                 art.paint_backdrop_live_selected(
                     frame,
                     Screen::Myroom,
@@ -628,7 +641,14 @@ impl ScreenGame {
                     },
                     |placed| {
                         myroom_notice_board_frame(placed, &art.figures)
-                            .or_else(|| myroom_page_number_frame(placed, tab, &art.figures))
+                            .or_else(|| {
+                                myroom_gift_page_digit(
+                                    placed.code,
+                                    gift_page,
+                                    gift_pages,
+                                    gift_empty,
+                                )
+                            })
                             .or_else(|| {
                                 myroom_bag_page_digit(
                                     placed.code,
@@ -694,9 +714,12 @@ impl ScreenGame {
         let Some(character) = self.myroom_character.as_ref() else {
             return;
         };
-        let bag: Vec<String> = myroom_bag_rows(table, &character.inventory, self.myroom.bag_page())
-            .iter()
-            .map(|row| row.name.to_string())
+        let page = self.myroom.bag_page();
+        let bag: Vec<String> = (0..MYROOM_BAG_CELLS)
+            .map(|cell| {
+                myroom_bag_cell_row(table, &character.inventory, page, cell)
+                    .map_or_else(String::new, |row| row.name.to_string())
+            })
             .collect();
         let views = myroom_gift_views(table, &self.catalog_songs, character);
         let page_gifts = myroom_gift_page(&views, self.myroom.gift_page());

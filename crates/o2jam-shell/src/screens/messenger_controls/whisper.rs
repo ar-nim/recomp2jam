@@ -165,8 +165,13 @@ mod tests {
     use super::*;
 
     // tier 0 seam: no live Whisper sheet mount (ADR-0012); OK validation
-    // is pinned at file 0x57970,
-    // ev_96765d47730665aa3d6ea8b22cc4637a98ea3cfd299f06f8dcce1f4488bece98.
+    // (`0 < len < 0x15`, 0x40-dword copy, close 100 + parent sink 0xf)
+    // is `FUN_00457970`, VA `0x457970`,
+    // `ev_18d80274ae6f051ac3bc73b570646ce1e6f133a3abe7f977137f8f40e4dbe7e5`.
+    // OPEN DEVIATION: the exe arm posts no 2017 frame and reads no
+    // message body; the 2017 opcode and content passthrough are the
+    // shell codec contract. Next evidence step: capture the resolved
+    // peer sink (FUN_00457bc0) and its wire send.
     #[test]
     fn whisper_ok_sends_a_one_to_twenty_byte_recipient_with_the_2017_codec() {
         let form = WhisperForm {
@@ -184,8 +189,9 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; the exclusive length gate is at
-    // file 0x57970, ev_96765d47… .
+    // tier 0 seam: no live sheet mount; the exclusive length gate
+    // (`len != 0 && len < 0x15`) is `FUN_00457970`, VA `0x457970`,
+    // `ev_18d80274ae6f051ac3bc73b570646ce1e6f133a3abe7f977137f8f40e4dbe7e5`.
     #[test]
     fn whisper_ok_rejects_an_empty_or_twenty_one_byte_recipient() {
         let empty = WhisperForm::default();
@@ -209,7 +215,8 @@ mod tests {
     // the sheet mounts from boot (the Room leg
     // `tier3_live_room_whisper_tab_mounts_the_parked_sheet_from_boot`
     // drives the same field through the staged rects). Writer
-    // `FUN_004572c0`, file `0x572c0`, ev `ev_2211eb8f…`.
+    // `FUN_004572c0`, VA `0x4572c0`, pushes 0x14 into the edit writer
+    // (`ev_18d80274ae6f051ac3bc73b570646ce1e6f133a3abe7f977137f8f40e4dbe7e5`).
     #[test]
     fn whisper_recipient_edit_stops_at_the_exe_byte_cap() {
         let mut edit = WhisperRecipient::new();
@@ -241,8 +248,10 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; CANCEL saves +0x18c and closes.
-    // File 0x57970, ev_96765d47… .
+    // tier 0 seam: no live sheet mount; CANCEL posts close 100 and
+    // stores the 16-bit word at +0x18c into global 0x7795f4
+    // (`FUN_00457970`, VA `0x457970`,
+    // `ev_18d80274ae6f051ac3bc73b570646ce1e6f133a3abe7f977137f8f40e4dbe7e5`).
     #[test]
     fn whisper_cancel_closes_the_sheet_and_saves_the_control_word() {
         assert_eq!(

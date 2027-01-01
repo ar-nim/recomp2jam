@@ -375,7 +375,7 @@ code.
 | `0x1502102C` | `IDC_SCROLL_SMYROOM_MYBAG` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD · `//`-commented token (ControlList lines 498, 503–506); ordinal 43 is the live bag cell `0x1560002C`; no arm in the dispatch case set and no image literal (ev_d79a6f52…) |
 | `0x15200002` | `IDC_BUTTON_SMYROOM_BACK` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_myroom_back_click_leaves_the_side_and_sends_5007_from_boot` | VERIFIED · HANDLED |
 | `0x15200003` | `IDC_BUTTON_SMYROOM_GOSHOP` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00478c50 (0x00478c50) | **LIVE** | T3 `tier3_live_myroom_goshop_click_mounts_the_shop_board_without_a_send_from_boot` | VERIFIED · HANDLED |
-| `0x15200004` | `IDC_BUTTON_SMYROOM_ITEMSELL` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_0045b040 (0x0045b040) | **LIVE** | T3 `tier3_live_myroom_itemsell_click_asks_then_clears_the_worn_slot_from_boot` | VERIFIED · HANDLED |
+| `0x15200004` | `IDC_BUTTON_SMYROOM_ITEMSELL` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_0045b040 (0x0045b040) | **LIVE** | T3 `tier3_live_myroom_itemsell_click_asks_then_queues_5002_from_boot` | VERIFIED · HANDLED |
 | `0x15200005` | `IDC_BUTTON_SMYROOM_INSTRUMENT` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
 | `0x15200006` | `IDC_BUTTON_SMYROOM_HAIR` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
 | `0x15200007` | `IDC_BUTTON_SMYROOM_ARTICLE` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |

@@ -1,12 +1,18 @@
 //! Friend-row dispatch, ported from files `0x60730`, `0x60f50` and
 //! `0x62670` in 7.55.
 //!
-//! All eleven `BUTTON2_FRIEND_EXTEND` codes are one contiguous range. The
-//! face rect walks eleven rows at a 16-byte stride (`+0xec`/`+0x118` on the
-//! friend tab, `+0x300`/`+0x460` on the chat strip), matches the row's
-//! nickname against a `0x3c`-stride roster and selects a chat tab. The
-//! action rect emits event 25 with the row's formatted text and clears the
-//! check byte at `+0x104` on every other row. Batch evidence: `ev_fc93d592…`.
+//! All eleven `BUTTON2_FRIEND_EXTEND` codes are one contiguous range
+//! (`FUN_00460730`, VA `0x460730`, fresh batch
+//! `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
+//! The face rect array is at byte `0x460` (dword `0x118`, 16-byte row
+//! stride) on the friend tab and `0x300` on the chat strip; the name/
+//! check array is at byte `0x3b0` (dword `0xec`) toggling the dword flag
+//! at `+0x104`. The face path matches the row's nickname against a
+//! `0x3c`-stride roster and selects a chat tab, or invites (`0x43`,
+//! with the `+0x48` listable gate) or posts notice `0x1a` on the
+//! `+0x4b` refusal byte. The action rect (`0x460` on the chat-strip
+//! object, `FUN_00462670`) emits event 25 with the row's formatted text
+//! and clears the flag at `+0x1a0` on every other row.
 
 use super::SheetEvent;
 
@@ -18,15 +24,18 @@ pub const LAST_CODE: u32 = 0x8604_100D;
 pub const ROW_COUNT: u32 = 0xb;
 /// Rect arrays advance one `tagRECT` per row. File `0x60730`, ev `ev_fc93d592…`.
 pub const RECT_STRIDE: u32 = 0x10;
-/// Face rect array on the friend tab. File `0x60730`, ev `ev_fc93d592…`.
-pub const FACE_RECT_BASE: u32 = 0xec;
-/// Name rect array on the friend tab. File `0x60730`, ev `ev_fc93d592…`.
-pub const NAME_RECT_BASE: u32 = 0x118;
-/// Face rect array on the chat strip. File `0x60f50`, ev `ev_fc93d592…`.
+/// Face/select rect array byte offset on the friend tab (dword
+/// `0x118`). `FUN_00460730`, `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
+pub const FACE_RECT_BASE: u32 = 0x460;
+/// Name/check rect array byte offset on the friend tab (dword
+/// `0xec`). `FUN_00460730`, same batch.
+pub const NAME_RECT_BASE: u32 = 0x3b0;
+/// Chat-strip toggle rect array byte offset (`FUN_00460f50`, same batch).
 pub const CHAT_FACE_RECT_BASE: u32 = 0x300;
-/// Action rect array on both strips. File `0x62670`, ev `ev_fc93d592…`.
+/// Action rect array byte offset on the chat strip (`FUN_00460f50`,
+/// `FUN_00462670`, same batch).
 pub const ACTION_RECT_BASE: u32 = 0x460;
-/// Check flag byte inside one row control. File `0x60f50`, ev `ev_fc93d592…`.
+/// Dword check flag inside one row entry. `FUN_00460f50`, same batch.
 pub const CHECK_FLAG_OFFSET: u32 = 0x104;
 /// Text/event pair emitted by the action rect. File `0x62670`, ev `ev_fc93d592…`.
 pub const ROW_TEXT_EVENT: u32 = 0x19;
@@ -166,7 +175,8 @@ mod tests {
     use super::*;
 
     // tier 0 seam: no live Messenger sheet mount (ADR-0012); the eleven
-    // rows are pinned at file 0x60730, ev_fc93d592ae4f862d79378a5ccdff078174760706f7f6da43692ea71c09fb9409.
+    // rows are pinned at `FUN_00460730` VA `0x460730`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
     #[test]
     fn all_eleven_friend_rows_share_one_contiguous_dispatch_range() {
         for row in 0..ROW_COUNT {
@@ -176,18 +186,23 @@ mod tests {
         assert_eq!(row_for_code(LAST_CODE + 1), None);
     }
 
-    // tier 0 seam: no live sheet mount; the friend tab rects advance by
-    // one tagRECT. Exe file 0x60730, ev_fc93d592… .
+    // tier 0 seam: no live sheet mount; the friend tab face array is at
+    // byte 0x460 (dword 0x118) and the name array at byte 0x3b0 (dword
+    // 0xec), each 16 bytes per row. `FUN_00460730`/`FUN_00460f50`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
     #[test]
     fn friend_face_and_name_rect_arrays_have_sixteen_byte_rows() {
-        assert_eq!(rect_offset(FACE_RECT_BASE, 3), 0xec + 0x30);
-        assert_eq!(rect_offset(NAME_RECT_BASE, 3), 0x118 + 0x30);
+        assert_eq!(FACE_RECT_BASE, 0x118 * 4);
+        assert_eq!(NAME_RECT_BASE, 0xec * 4);
+        assert_eq!(rect_offset(FACE_RECT_BASE, 3), 0x460 + 0x30);
+        assert_eq!(rect_offset(NAME_RECT_BASE, 3), 0x3b0 + 0x30);
         assert_eq!(rect_offset(CHAT_FACE_RECT_BASE, 3), 0x300 + 0x30);
         assert_eq!(rect_offset(ACTION_RECT_BASE, 3), 0x460 + 0x30);
     }
 
-    // tier 0 seam: no live sheet mount; face hits on the first four rows
-    // select their chat tab at page zero. File 0x60730, ev_fc93d592… .
+    // tier 0 seam: no live sheet mount; a matched friend at index < 4
+    // selects chat tab = index at page 0 (`FUN_00460730`, VA `0x460730`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn face_hit_on_an_early_row_selects_its_chat_tab() {
         let state = FriendRowState {
@@ -204,8 +219,9 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; later roster friends set page=index-3
-    // and tab=3. Exe file 0x60730, ev_fc93d592… .
+    // tier 0 seam: no live sheet mount; later roster friends set
+    // page=index-3 and tab=3 (`FUN_00460730`, VA `0x460730`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn face_hit_on_a_late_row_pages_the_chat_strip_and_keeps_the_last_tab() {
         let state = FriendRowState {
@@ -223,8 +239,9 @@ mod tests {
         assert_eq!(chat_position(ROW_COUNT - 1), (7, 3));
     }
 
-    // tier 0 seam: no live sheet mount; name/action hits toggle the
-    // check byte at +0x104. File 0x60f50 and 0x62670, ev_fc93d592… .
+    // tier 0 seam: no live sheet mount; the name/check rect toggles the
+    // dword flag at +0x104 (`FUN_00460730`/`FUN_00460f50`, VA `0x460730`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn name_hit_toggles_that_rows_check_byte() {
         assert_eq!(
@@ -236,8 +253,10 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; the action rect emits event 25
-    // and clears the other rows. File 0x62670, ev_fc93d592… .
+    // tier 0 seam: no live sheet mount; the action rect posts event
+    // 25/subtype 0 and calls the row-mark setter on the others
+    // (`FUN_00462670`, VA `0x462670`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn row_action_emits_text_event_25_and_marks_only_the_pressed_row() {
         assert_eq!(
@@ -249,8 +268,13 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; a refused friend shows event 26
-    // instead of the invite event. File 0x60730, ev_fc93d592… .
+    // tier 0 seam: no live sheet mount; a refused friend shows notice
+    // event 26 instead of invite event 67 (`FUN_00460730`, VA
+    // `0x460730`, `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
+    // OPEN DEVIATION: the exe gates both invite arms on the control
+    // data byte `+0x48` being non-zero; the seam state does not carry
+    // that byte. Next evidence step: pin the writer of `+0x48` on the
+    // friend row data and stage it in FriendRowState.
     #[test]
     fn face_hit_sends_invite_event_67_or_shows_the_refusal_notice() {
         assert_eq!(

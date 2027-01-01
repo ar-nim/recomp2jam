@@ -1,10 +1,14 @@
 //! Main-sheet chrome dispatch, ported from file `0x61500` in 7.55.
 //!
-//! The exe reads the note page at `+0x14d` (count at `+0x14e`), the friend
-//! page at `+0x146`, the chat tab at `+0x147` and the panel at `+0x14f`.
+//! The exe reads object bytes: note page `+0x534` (dword `+0x14d`) and
+//! note count `+0x538` (dword `+0x14e`), friend page `+0x518` (dword
+//! `+0x146`), chat tab `+0x51c` (dword `+0x147`) and panel `+0x53c`
+//! (dword `+0x14f`). Evidence
+//! `ev_17ec889c1cc868834315c0aa956ff6cb352ae32df075297f6d8b10d97a497f32`,
+//! `ev_759285e67bdcf19805919d5d9855e1fc7e3c6775ecba75fc6e45562bea612160`.
 //! Its friend rows live in a vector with `0x6a88`-byte records; the close
 //! arm copies two words from `+0xb8`/`+0xbc` of the selected record before
-//! posting UI event 100. Batch evidence: `ev_77ce5ea5…`.
+//! posting UI event 100.
 
 use super::SheetEvent;
 
@@ -46,15 +50,16 @@ pub const CHAT_TAB_COUNT: u32 = 4;
 /// Page and tab indices read by the chrome arms.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ChromeState {
-    /// Object dword `+0x146`: first visible friend row.
+    /// Object dword at byte `+0x518` (dword `+0x146`): first visible
+    /// friend row.
     pub friend_page: u32,
     /// Count derived from the friend vector stride.
     pub friend_pages: u32,
-    /// Object dword `+0x14d`: note page.
+    /// Object dword at byte `+0x534` (dword `+0x14d`): note page.
     pub note_page: u32,
-    /// Object dword `+0x14e`: note page count.
+    /// Object dword at byte `+0x538` (dword `+0x14e`): note page count.
     pub note_pages: u32,
-    /// Object dword `+0x147`: active chat tab.
+    /// Object dword at byte `+0x51c` (dword `+0x147`): active chat tab.
     pub chat_tab: u32,
 }
 
@@ -126,8 +131,12 @@ mod tests {
     use super::*;
 
     // tier 0 seam: no live Messenger sheet mount exists (ADR-0012,
-    // docs/dialog-frame-states.md); the exe arms are pinned statically.
-    // Exe file 0x61500, batch ev_77ce5ea5b590915fb63abd28883e64d511d141ffbda129bc27bd95b81d01aa86.
+    // docs/dialog-frame-states.md); `FUN_00461500`, VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
+    // OPEN DEVIATION: the exe also copies two words (`+0xb8`/`+0xbc`)
+    // from the `in_ECX[0x14b]` record into the `FUN_00511c70()` result;
+    // the seam records only the matched friend index. Next evidence
+    // step: pin the 0x511c70 target and model the copy.
     #[test]
     fn main_close_copies_the_selected_friend_words_and_posts_event_100() {
         let state = ChromeState {
@@ -145,9 +154,10 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; exe close arm skips the word copy
-    // when the vector is empty and still posts event 100.
-    // Exe file 0x61500, ev_77ce5ea5b590915fb63abd28883e64d511d141ffbda129bc27bd95b81d01aa86.
+    // tier 0 seam: no live sheet mount; when no row matches
+    // `tab + page` the close arm skips the word copy and still posts
+    // event 100 (`FUN_00461500`, VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn main_close_posts_event_100_without_a_friend_when_no_row_is_selected() {
         let state = ChromeState {
@@ -164,8 +174,10 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; note page arms are pinned at the
-    // object dwords +0x14d/+0x14e. Exe file 0x61500, ev_77ce5ea5… .
+    // tier 0 seam: no live sheet mount; note page arms read byte `+0x534`
+    // (dword `+0x14d`) and count byte `+0x538` (`+0x14e`)
+    // (`FUN_00461500`, VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn note_page_left_steps_back_but_stops_on_the_first_page() {
         let middle = ChromeState {
@@ -184,8 +196,9 @@ mod tests {
         assert_eq!(action_for(NOTE_PAGE_LEFT_CODE, first), None);
     }
 
-    // tier 0 seam: no live sheet mount; right arm checks page+1 < count.
-    // Exe file 0x61500, ev_77ce5ea5b590915fb63abd28883e64d511d141ffbda129bc27bd95b81d01aa86.
+    // tier 0 seam: no live sheet mount; right arm checks page+1 < count
+    // (`FUN_00461500`, VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn note_page_right_steps_forward_but_stops_on_the_last_page() {
         let middle = ChromeState {
@@ -205,8 +218,10 @@ mod tests {
         assert_eq!(action_for(NOTE_PAGE_RIGHT_CODE, last), None);
     }
 
-    // tier 0 seam: no live sheet mount; send/friend-add events come from
-    // the event builder at file 0x478c90, ev_77ce5ea5… .
+    // tier 0 seam: no live sheet mount; send posts `0x18/4`, friend-add
+    // posts `0x16/0` through the event builder (`FUN_00461500`,
+    // `FUN_00478c90`, VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn note_send_and_friend_add_post_their_exe_event_pairs() {
         assert_eq!(
@@ -219,8 +234,10 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; the strip steps one page with the
-    // friend-page count from the 0x6a88 vector. Exe file 0x61500, ev_77ce5ea5… .
+    // tier 0 seam: no live sheet mount; up requires `page > 0`, down
+    // requires `page + 4 <` the 0x6a88 vector record count
+    // (`FUN_00461500`, VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn chat_tap_up_and_down_step_one_friend_page_within_the_vector() {
         let state = ChromeState {
@@ -250,7 +267,9 @@ mod tests {
     }
 
     // tier 0 seam: no live sheet mount; chat close indexes the vector at
-    // page+tab. Exe file 0x61500 and 0x68650, ev_77ce5ea5… .
+    // `page + tab` and dispatches event 0x4f (`FUN_00461500`,
+    // `FUN_00468650`, VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn chat_close_opens_the_friend_at_page_plus_tab() {
         let state = ChromeState {
@@ -265,8 +284,9 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; tab arms clear the panel word
-    // +0x14f before refreshing. Exe file 0x61500, ev_77ce5ea5… .
+    // tier 0 seam: no live sheet mount; tab arms clear the panel word at
+    // byte `+0x53c` (dword `+0x14f`) (`FUN_00461500`, VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn friend_and_note_tabs_select_their_main_panels() {
         assert_eq!(
@@ -279,8 +299,9 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; the four chat tab codes are a
-    // contiguous range. Exe file 0x61500, ev_77ce5ea5… .
+    // tier 0 seam: no live sheet mount; the four chat tab codes
+    // `0x8620b027..2a` map to indices 0..3 (`FUN_00461500`, VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn four_chat_tabs_map_to_indices_zero_through_three() {
         for index in 0..CHAT_TAB_COUNT {

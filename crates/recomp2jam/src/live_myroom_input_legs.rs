@@ -17,16 +17,16 @@ mod live_myroom_input_tests {
 
     use crate::live_leg_support::*;
 
-    use o2jam_net::shop::{EnterShop, RefreshBag};
-    use o2jam_net::{CharacterInfo, EmptyMessage, Frame};
+    use o2jam_net::shop::{EnterShop, RefreshBag, SellItem};
+    use o2jam_net::{CharacterInfo, EmptyMessage, Frame, WireMessage};
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::screens::game::ScreenGame;
 
     use o2jam_shell::screens::paint::dialog_origin;
     use o2jam_shell::screens::side::{
         MyRoomNotice, SideScreen, INFORMATION_OK_CODE, MYROOM_BACK_CODE, MYROOM_BAGSORT_CODE,
-        MYROOM_CONFERENCE_CODE, MYROOM_GOSHOP_CODE, MYROOM_MESSENGER_CODE,
-        MYROOM_SLOT_IMAGE_FIRST_CODE, MYROOM_VACATE_CODE, SHOP_STATIC_BACK_CODE,
+        MYROOM_CONFERENCE_CODE, MYROOM_GOSHOP_CODE, MYROOM_MESSENGER_CODE, MYROOM_VACATE_CODE,
+        SHOP_STATIC_BACK_CODE,
     };
     use o2jam_shell::staging::{
         read_install_archives, stage_dialog, stage_state, Dialog, StageContext, State,
@@ -283,14 +283,17 @@ mod live_myroom_input_tests {
     /// -> `ScreenGame::click_myroom_side` -> `MyRoomAction::VacateSlot`
     /// -> `ScreenGame::apply_myroom_vacate` -> `ScreenGame::paint_at`
     /// -> `paint_information_message` -> staged OK ->
-    /// `ScreenGame::confirm_myroom_action` -> `restage_worn_figure`.
+    /// `ScreenGame::confirm_myroom_action` ->
+    /// `OnlineSession::flush_myroom_sends` -> C2S 5002.
     /// Exe pin: `ev_6de3b219f0661b002f5ae6fdb86c97cf0d94367ba5e6005af1f820b586fbf4c0`,
-    /// `ev_b8a9c6933d9c6919ff031589b0db18d056f3b5d0f5aafbb061789f520ec40c5d`.
+    /// `ev_b8a9c6933d9c6919ff031589b0db18d056f3b5d0f5aafbb061789f520ec40c5d`,
+    /// `ev_03feefa9f20b1786e61c5738613a97920b088ce18b009c9584c742213e198ad2`,
+    /// `ev_661dd44e99cfae14127873ddac53e7c3675f189755b8a6839d0437d3f9d56b4d`.
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
-    fn tier3_live_myroom_itemsell_click_asks_then_clears_the_worn_slot_from_boot() {
+    fn tier3_live_myroom_itemsell_click_asks_then_queues_5002_from_boot() {
         if !archives_present() {
-            println!("SKIP tier3_live_myroom_itemsell_click_asks_then_clears_the_worn_slot_from_boot: missing install-root interface archive");
+            println!("SKIP tier3_live_myroom_itemsell_click_asks_then_queues_5002_from_boot: missing install-root interface archive");
             return;
         }
         let (mut session, gateway) = boot_into_myroom();
@@ -299,10 +302,6 @@ mod live_myroom_input_tests {
             .game_mut()
             .staged_side_control_rect(MYROOM_VACATE_CODE)
             .expect("STATE_MYROOM stages the ITEMSELL control");
-        let well_rect = session
-            .game_mut()
-            .staged_side_control_rect(MYROOM_SLOT_IMAGE_FIRST_CODE)
-            .expect("STATE_MYROOM stages the first worn well");
         let ok_rect = staged_information_ok_rect();
         let before = paint_frame(&mut session);
 
@@ -329,23 +328,35 @@ mod live_myroom_input_tests {
 
         let (ok_x, ok_y) = rect_centre(ok_rect);
         session.ingest_snapshot(&InputSnapshot::click_at(ok_x, ok_y));
-        let cleared = paint_frame(&mut session);
+        let closed = paint_frame(&mut session);
 
+        assert!(
+            session.game_mut().myroom_confirm_text().is_none(),
+            "OK closes the confirm"
+        );
+        assert!(
+            changed_pixels(&asked, &closed, ok_rect) > 0,
+            "closing the confirm must repaint the staged OK plate"
+        );
+        let body = wait_for_opcode(
+            &gateway.reports,
+            SellItem::COMMAND,
+            "C2S 5002 MyRoom ITEMSELL OK",
+        );
+        let sell = SellItem::decode_body(&body).expect("the 5002 body decodes");
+        assert_eq!(sell.selection, 0, "selected slot word");
+        assert_eq!(sell.entry, item_id, "worn item id");
         assert_eq!(
             session
                 .game_mut()
                 .myroom_character()
                 .map(|hero| hero.equipment[0]),
-            Some(0),
-            "the staged OK clears the selected worn slot"
-        );
-        assert!(
-            changed_pixels(&asked, &cleared, well_rect) > 0,
-            "clearing the worn slot must repaint the staged well"
+            Some(item_id),
+            "the exe OK arm sends 5002; the 5003 reply owns the clear"
         );
         assert!(
             observed(&gateway.reports).is_empty(),
-            "ITEMSELL's local clear sends no invented wire frame"
+            "one OK press sends exactly one 5002 frame"
         );
         finish(session, gateway.server);
     }

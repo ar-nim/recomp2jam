@@ -104,10 +104,12 @@ The dispatcher compares the pair to the default-item globals
 So ITEMSELL **opens a notice or a confirmation** on the MY BAG face;
 the case itself sends no frame and does not open a sell sheet. The OK
 arm of the confirmation is a different dispatcher (`FUN_004a4c50`,
-file `0xa4c50`); its dialog-0x04 branch builds the 5002 sell request,
-pinned in `docs/equip.md` and `docs/myroom.md`. Our shell clears the
-local worn slot on that OK and keeps the exe's send shape OPEN rather
-than inventing a request.
+file `0xa4c50`): `(2, 4, 1)` calls `FUN_004a4df0(0x138a, 0, 0)`, which
+builds a 5002 body of two i32 words (4-byte selection + 4-byte item id;
+evidence `ev_03feefa9f20b1786e61c5738613a97920b088ce18b009c9584c742213e198ad2`,
+`ev_661dd44e99cfae14127873ddac53e7c3675f189755b8a6839d0437d3f9d56b4d`).
+The shell queues that 5002 body on OK and leaves the worn slot unchanged
+until the 5003 reply.
 
 ## CONFERENCE — `0x1520006b` (`IDC_BUTTON_SMYROOM_CONFERENCE`)
 
@@ -477,7 +479,7 @@ the reader dropped the commented lines, not the family
 |---|---|---|
 | `0x15200002` | `tier3_live_myroom_back_click_leaves_the_side_and_sends_5007_from_boot` | side closes, Room board repaints, one empty C2S 5007 |
 | `0x15200003` | `tier3_live_myroom_goshop_click_mounts_the_shop_board_without_a_send_from_boot` | staged Item Shop board paints, no wire |
-| `0x15200004` | `tier3_live_myroom_itemsell_click_asks_then_clears_the_worn_slot_from_boot` | exe confirm opens, staged OK clears the worn slot and repaints, no wire |
+| `0x15200004` | `tier3_live_myroom_itemsell_click_asks_then_queues_5002_from_boot` | exe confirm opens, staged OK closes it and sends one 5002 body (selection + item id), worn slot waits for 5003 |
 | `0x1520006B` | `tier3_live_myroom_conference_click_posts_the_type_20_sheet_from_boot` | type-20 box (no text, no owner, no wire) inks the one-OK sheet, OK clears it, board kept |
 | `0x1520006C` | `tier3_live_myroom_bagsort_click_sends_the_empty_5038_from_boot` | one empty C2S 5038, board kept, no second frame |
 | `0x1520006D` | `tier3_live_myroom_messenger_click_posts_the_no_connection_sheet_from_boot` | default branch's no-connection copy inks the one-OK sheet, OK clears it, no wire |

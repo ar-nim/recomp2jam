@@ -52,7 +52,7 @@ pub const SHOP_BIND_FILE: &str = "State_ItemShop.bnd";
 pub const MUSIC_SHOP_BLOCK: &str = "STATE_MUSICSHOP";
 /// Song-shop layout (138 rects).
 pub const MUSIC_SHOP_BIND_FILE: &str = "State_MShop.bnd";
-/// Avatar-room block (106 decl entries; no dedicated state class).
+/// Avatar-room block (106 decl entries; `CStateMyroom`).
 pub const MYROOM_BLOCK: &str = "STATE_MYROOM";
 /// Avatar-room layout (111 rects).
 pub const MYROOM_BIND_FILE: &str = "State_Myroom.bnd";
@@ -414,7 +414,8 @@ impl SideScreen {
         match self {
             SideScreen::Shop => Some("CStateShop"),
             SideScreen::MusicShop => Some("CStateMShop"),
-            SideScreen::MyRoom | SideScreen::Lanking => None,
+            SideScreen::MyRoom => Some("CStateMyroom"),
+            SideScreen::Lanking => None,
             SideScreen::Planet => Some("CStatePlanet"),
             SideScreen::Payment => Some("CDPayment"),
             SideScreen::Tutorial => Some("CStateTutorial"),
@@ -6197,18 +6198,36 @@ fn is_waiting_song(entry: &OjnListEntry<'_>, music_id: u16) -> bool {
     entry.is_song() && entry.song_id == u32::from(music_id)
 }
 
-/// Equipped my-room rows in slot order, skipping zero and unknown ids
-/// exactly like [`load_worn_figure`](super::super::avatar::load_worn_figure)
-/// skips unresolvable pieces: one bad id never blanks the room.
+/// Equipped my-room rows in well-slot order. `FUN_004a3730` (VA
+/// `0x4a3730`,
+/// `ev_4ae39bcf9579e7153c467209ca34f67cf6a531d687bc3f62dd1b13e65ce7d8e3`,
+/// `ev_283d26a304018e3c503052d803d6d09d7b518cd516d1b73592056b2daa5ddfd1`)
+/// scans the equipment item words, looks up each record and stores the
+/// item at the record byte `+0x18` when that byte is below 17; a later
+/// entry for the same slot overwrites. It does not join by the
+/// equipment-array ordinal.
 #[must_use]
 pub fn my_room_equipment<'a>(
     table: &'a AvatarItemTable,
     equipment: &[i32],
 ) -> Vec<ShopItemView<'a>> {
-    equipment
-        .iter()
-        .filter_map(|id| equipped_item_view(table, *id))
-        .collect()
+    let mut slots: [Option<&'a AvatarItemRow>; 17] = [None; 17];
+    for id in equipment {
+        let Some(item_id) = u32::try_from(*id).ok() else {
+            continue;
+        };
+        if item_id == 0 {
+            continue;
+        }
+        let Some(row) = avatar_item_by_id(table, item_id) else {
+            continue;
+        };
+        let slot = usize::from(myroom_record_slot(row));
+        if slot < slots.len() {
+            slots[slot] = Some(row);
+        }
+    }
+    slots.into_iter().flatten().map(shop_item_view).collect()
 }
 
 /// Borrow one equipped id as a shop view (`None` for zero/unknown ids).
@@ -6221,8 +6240,8 @@ fn equipped_item_view(table: &AvatarItemTable, id: i32) -> Option<ShopItemView<'
 }
 
 /// My-room rows from fetched character data (`GetCharacterInfo`
-/// 2001): the server's 17-slot equipment table in slot order,
-/// skipping zero and unknown ids exactly like [`my_room_equipment`].
+/// 2001): the same record-byte `+0x18` join as [`my_room_equipment`],
+/// in well-slot order.
 #[must_use]
 pub fn my_room_equipment_from_character<'a>(
     table: &'a AvatarItemTable,
@@ -9267,11 +9286,16 @@ mod side_tests {
         assert_eq!(SideScreen::MusicShop.state_class(), Some("CStateMShop"));
     }
 
+    /// `CStateMyroom` is a shipped state class: RTTI `.?AVCStateMyroom@@`
+    /// (VA `0x67e030`; `ev_9c6a7f6691a4693089979079d8c465a67138f54b5fcb169b5176a14c26b20c0a`)
+    /// and the constructor `FUN_004a3560` installs its vftable
+    /// (`ev_f32d05291d0b31c67564906d8e376c486dfb8e513ebbce8c77a0cac4da276310`).
+    /// Live chain: side entry uses `SideScreen::MyRoom.block_name/bind_file/state_class`.
     #[test]
     fn myroom_maps_to_avatar_room_block() {
         assert_eq!(SideScreen::MyRoom.block_name(), Some(MYROOM_BLOCK));
         assert_eq!(SideScreen::MyRoom.bind_file(), Some(MYROOM_BIND_FILE));
-        assert_eq!(SideScreen::MyRoom.state_class(), None);
+        assert_eq!(SideScreen::MyRoom.state_class(), Some("CStateMyroom"));
     }
 
     #[test]
@@ -9586,6 +9610,10 @@ mod side_tests {
         assert_eq!(PLANET_OPTION_FIRST_TAB, PlanetOptionTab::Sound);
     }
 
+    /// Lanking is display-only: no `CStateLanking` RTTI class and no
+    /// state-install factory arm (`docs/parity/lanking-statics.md`;
+    /// fresh decompile `ev_dca831cfcf6db192b0af78e8528a98b5d597ffb6c4824b2082bef63411103cdc`
+    /// covers the row handler only, no state class). Seam: table lookup.
     #[test]
     fn lanking_is_display_only_without_state_class() {
         assert_eq!(SideScreen::Lanking.block_name(), Some(LANKING_BLOCK));
@@ -11009,15 +11037,39 @@ mod side_tests {
         assert!(music_shop_songs(&[]).is_empty());
     }
 
+    /// `FUN_004a3730` stores each equipped item by its record slot byte
+    /// `+0x18` (<17) into a 17-slot array; later entries overwrite; zero
+    /// and unknown ids are skipped. Evidence
+    /// `ev_4ae39bcf9579e7153c467209ca34f67cf6a531d687bc3f62dd1b13e65ce7d8e3`,
+    /// `ev_283d26a304018e3c503052d803d6d09d7b518cd516d1b73592056b2daa5ddfd1`.
+    /// Seam: pure record-byte join.
     #[test]
-    fn my_room_resolves_equipment_skipping_gaps() {
-        let table = side_item_table();
+    fn my_room_equipment_joins_by_record_slot_byte() {
+        let mut one = side_item_row(1, "Hair", 1000);
+        one.params[2] = 0;
+        let mut two = side_item_row(2, "Boots", 2500);
+        two.params[2] = 4 << 24;
+        let table = o2jam_file::AvatarItemTable {
+            rows: vec![one, two],
+        };
         let worn = my_room_equipment(&table, &[2, 0, 999, 1]);
         assert_eq!(worn.len(), 2);
-        assert_eq!(worn[0].item_id, 2);
-        assert_eq!(worn[1].item_id, 1);
+        assert_eq!(
+            worn[0].item_id, 1,
+            "slot 0 row first even though array ordinal 3"
+        );
+        assert_eq!(
+            worn[1].item_id, 2,
+            "slot 4 row second even though array ordinal 0"
+        );
         assert!(my_room_equipment(&table, &[]).is_empty());
         assert!(my_room_equipment(&table, &[0, -1, 999]).is_empty());
+        // A later equipment word naming the same record slot wins.
+        let worn = my_room_equipment(&table, &[1, 2, 1]);
+        assert_eq!(
+            worn.iter().map(|row| row.item_id).collect::<Vec<_>>(),
+            vec![1, 2]
+        );
     }
 
     fn side_character(equipment: [i32; 17]) -> CharacterInfo {
@@ -11035,19 +11087,32 @@ mod side_tests {
         equipment
     }
 
+    /// Fetched `CharacterInfo` equipment uses the same record-byte join
+    /// (`FUN_004a3730`,
+    /// `ev_4ae39bcf9579e7153c467209ca34f67cf6a531d687bc3f62dd1b13e65ce7d8e3`,
+    /// `ev_283d26a304018e3c503052d803d6d09d7b518cd516d1b73592056b2daa5ddfd1`).
+    /// Seam: pure record-byte join.
     #[test]
     fn my_room_reads_fetched_character_equipment() {
-        let table = side_item_table();
+        let mut one = side_item_row(1, "Hair", 1000);
+        one.params[2] = 0;
+        let mut two = side_item_row(2, "Boots", 2500);
+        two.params[2] = 4 << 24;
+        let table = o2jam_file::AvatarItemTable {
+            rows: vec![one, two],
+        };
         let character = side_character(side_equipment(&[2, 0, 999, 1]));
         let worn = my_room_equipment_from_character(&table, &character);
         assert_eq!(worn.len(), 2);
-        assert_eq!(worn[0].item_id, 2);
-        assert_eq!(worn[1].item_id, 1);
+        assert_eq!(worn[0].item_id, 1);
+        assert_eq!(worn[1].item_id, 2);
     }
 
+    /// Empty or unknown equipment resolves to no worn rows
+    /// (`FUN_004a3730` skip rules; evidence
+    /// `ev_4ae39bcf9579e7153c467209ca34f67cf6a531d687bc3f62dd1b13e65ce7d8e3`).
+    /// Seam: pure record-byte join.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn my_room_character_without_gear_wears_nothing() {
         let table = side_item_table();
         assert!(my_room_equipment_from_character(&table, &side_character([0; 17])).is_empty());
@@ -11185,10 +11250,16 @@ mod side_tests {
         assert_eq!(myroom_equip_slot(0x0F, 17), None);
     }
 
+    /// The slot byte is file byte +0x18: the top byte of the third
+    /// param word (bytes 21..24 of the 30-byte prefix). OPEN DEVIATION:
+    /// the file-to-in-memory record join is ASSUMED (the exe lookup
+    /// `FUN_0052dba0` returns the record whose byte `+0x18` is read at
+    /// `FUN_004a3730`, `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`;
+    /// the parser field join is not read back). Next evidence step: REA
+    /// trace of the item-table loader into the in-memory record.
+    /// Seam: pure record-slot reader.
     #[test]
     fn myroom_record_slot_reads_file_byte_0x18() {
-        // The slot byte is file byte +0x18: the top byte of the
-        // third param word (bytes 21..24 of the 30-byte prefix).
         let mut row = side_item_row(1, "Hair", 1000);
         row.params = [0, 0, 0x0300_0000, 0];
         assert_eq!(myroom_record_slot(&row), 3);
@@ -11218,23 +11289,49 @@ mod side_tests {
         assert_eq!(state.bag_cell(), None);
     }
 
+    /// `FUN_004a7490` (VA `0x4a7490`,
+    /// `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`)
+    /// maps cell `i` on `page` straight to inventory slot `page*10+i`;
+    /// zero and unknown ids leave their own cell blank.
+    /// Seam: pure cell lookup.
     #[test]
-    fn myroom_bag_pages_hold_ten_owned_rows() {
+    fn myroom_bag_cells_read_fixed_inventory_slots() {
         let table = myroom_twelve_item_table();
         let inventory: Vec<i32> = (1..=12).collect();
-        assert_eq!(myroom_bag_pages(&inventory, &table), 2);
-        let first = myroom_bag_rows(&table, &inventory, 0);
-        assert_eq!(first.len(), 10);
-        assert_eq!(first[0].item_id, 1);
-        let second = myroom_bag_rows(&table, &inventory, 1);
-        assert_eq!(second.len(), 2);
-        assert_eq!(second[0].item_id, 11);
-        // Zero and unknown ids never occupy a bag cell.
-        let sparse = myroom_bag_rows(&table, &[0, 999, 1], 0);
-        assert_eq!(sparse.len(), 1);
-        assert_eq!(sparse[0].item_id, 1);
-        assert!(myroom_bag_rows(&table, &[], 0).is_empty());
-        assert!(myroom_bag_rows(&table, &inventory, 7).is_empty());
+        assert_eq!(
+            myroom_bag_cell_row(&table, &inventory, 0, 0)
+                .unwrap()
+                .item_id,
+            1
+        );
+        assert_eq!(
+            myroom_bag_cell_row(&table, &inventory, 0, 9)
+                .unwrap()
+                .item_id,
+            10
+        );
+        assert_eq!(
+            myroom_bag_cell_row(&table, &inventory, 1, 0)
+                .unwrap()
+                .item_id,
+            11
+        );
+        assert_eq!(
+            myroom_bag_cell_row(&table, &inventory, 1, 1)
+                .unwrap()
+                .item_id,
+            12
+        );
+        assert!(myroom_bag_cell_row(&table, &inventory, 1, 2).is_none());
+        let sparse = [0, 999, 1];
+        assert!(myroom_bag_cell_row(&table, &sparse, 0, 0).is_none());
+        assert!(myroom_bag_cell_row(&table, &sparse, 0, 1).is_none());
+        assert_eq!(
+            myroom_bag_cell_row(&table, &sparse, 0, 2).unwrap().item_id,
+            1
+        );
+        assert!(myroom_bag_cell_row(&table, &[], 0, 0).is_none());
+        assert!(myroom_bag_cell_row(&table, &inventory, 7, 0).is_none());
     }
 
     #[test]
@@ -11246,28 +11343,30 @@ mod side_tests {
         // section); the >10-item exe page-turn frame stays RIG OPEN (#425/E-P).
         let table = myroom_twelve_item_table();
         let inventory: Vec<i32> = (1..=12).collect();
-        let pages = myroom_bag_pages(&inventory, &table);
-        assert_eq!(pages, 2, "twelve owned rows fill two ten-cell pages");
+        let pages = MYROOM_BAG_CAPACITY_SLOTS.div_ceil(MYROOM_BAG_CELLS);
+        assert_eq!(pages, 3, "the exe pager count is capacity/10");
 
         let mut selection = MyRoomState::new();
         selection.turn_bag_page(MyRoomStep::Next, pages);
         assert_eq!(selection.bag_page(), 1);
+        let second_page: Vec<u32> = (0..MYROOM_BAG_CELLS)
+            .filter_map(|cell| {
+                myroom_bag_cell_row(&table, &inventory, 1, cell).map(|row| row.item_id)
+            })
+            .collect();
+        assert_eq!(second_page, vec![11, 12]);
         selection.turn_bag_page(MyRoomStep::Next, pages);
-        assert_eq!(selection.bag_page(), 1, "RIGHT clamps at the last page");
-        let second_page = myroom_bag_rows(&table, &inventory, selection.bag_page());
-        assert_eq!(
-            second_page
-                .iter()
-                .map(|row| row.item_id)
-                .collect::<Vec<_>>(),
-            vec![11, 12]
-        );
+        assert_eq!(selection.bag_page(), 2);
+        selection.turn_bag_page(MyRoomStep::Next, pages);
+        assert_eq!(selection.bag_page(), 2, "RIGHT clamps at the last page");
         assert_eq!(
             myroom_bag_page_digit(MYROOM_BAG_PAGE_FIRST_CODE + 1, 1, pages),
             Some(2),
             "the ones digit of page 2 must ink on the pager"
         );
 
+        selection.turn_bag_page(MyRoomStep::Previous, pages);
+        assert_eq!(selection.bag_page(), 1);
         selection.turn_bag_page(MyRoomStep::Previous, pages);
         assert_eq!(selection.bag_page(), 0);
         selection.turn_bag_page(MyRoomStep::Previous, pages);
@@ -11362,26 +11461,33 @@ mod side_tests {
         assert_eq!(myroom_gift_pages(&views), 1);
     }
 
+    /// Gift pager `FUN_004a3ee0` cases `0x15200048/49` (VA `0x4a3ee0`,
+    /// `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`):
+    /// LEFT writes `(page - 1 + count) % count` only while page != 0,
+    /// so page 0 holds; RIGHT moves only while `page + 1 < count` and
+    /// clamps at the last page; both clear the gift cursor. Live chain:
+    /// click_myroom_side -> myroom_action_at -> apply_myroom_action ->
+    /// MyRoomState::turn_gift_page -> painter + gift captions.
     #[test]
-    fn myroom_gift_pager_wraps_left_clamps_right_and_clears_selection() {
-        // Live caller chain: click_myroom_side -> myroom_action_at
-        // (GIFT_LEFT/RIGHT) -> apply_myroom_action -> MyRoomState::
-        // turn_gift_page -> painter + gift captions. Static pin:
-        // FUN_004a3ee0 cases 0x15200048/49 (file 0xa3ee0,
-        // EV ev_aa875251…); page count = gift-vector length / 5
-        // rounded up by FUN_004a8dc0.
+    fn myroom_gift_pager_holds_left_clamps_right_and_clears_selection() {
         let mut state = MyRoomState::new();
         state.pick_gift_cell(Some(2));
         state.turn_gift_page(MyRoomStep::Previous, 3);
-        assert_eq!(state.gift_page(), 2, "LEFT wraps to the last page");
+        assert_eq!(state.gift_page(), 0, "LEFT holds on the first page");
         assert_eq!(state.gift_cell(), None, "turning clears the selection");
 
         state.turn_gift_page(MyRoomStep::Next, 3);
+        assert_eq!(state.gift_page(), 1, "RIGHT steps forward");
+        state.turn_gift_page(MyRoomStep::Next, 3);
+        assert_eq!(state.gift_page(), 2, "RIGHT reaches the last page");
+        state.turn_gift_page(MyRoomStep::Next, 3);
         assert_eq!(state.gift_page(), 2, "RIGHT clamps at the last page");
+        state.turn_gift_page(MyRoomStep::Previous, 3);
+        assert_eq!(state.gift_page(), 1, "LEFT steps back from a later page");
         state.turn_gift_page(MyRoomStep::Next, 1);
         assert_eq!(state.gift_page(), 0, "a one-page box does not move");
         state.turn_gift_page(MyRoomStep::Previous, 1);
-        assert_eq!(state.gift_page(), 0, "a one-page box does not wrap");
+        assert_eq!(state.gift_page(), 0, "a one-page box holds at zero");
     }
 
     #[test]
@@ -12363,6 +12469,11 @@ mod side_tests {
         }
     }
 
+    /// OPEN DEVIATION: Lanking has no exe painter, control handler or
+    /// state class (`docs/parity/lanking-statics.md`), so the board's
+    /// use of 4015 rank bytes is shell design; the 4015 byte layout is
+    /// pinned by the Playing audit (`FUN_0055fa20`). Next evidence
+    /// step: a live Lanking board capture. Seam: pure row filter.
     #[test]
     fn lanking_live_rows_follow_broadcast_order_skipping_seats() {
         let rows = live_rank_rows(Some(&side_rank_update([1, 0, 3, 0, 0, 0, 0, 2])));
@@ -12376,6 +12487,8 @@ mod side_tests {
         );
     }
 
+    /// OPEN DEVIATION: same shell-side Lanking row filter as above; no
+    /// exe Lanking consumer exists. Seam: pure row filter.
     #[test]
     fn lanking_live_rows_stay_empty_without_broadcast() {
         assert!(live_rank_rows(None).is_empty());
@@ -12462,6 +12575,9 @@ mod side_tests {
         assert_eq!(planet_free_caption(0), "FREE (0)");
     }
 
+    /// OPEN DEVIATION: Lanking's left list numbering is shell design; the
+    /// exe has no Lanking painter or handler (`docs/parity/lanking-statics.md`).
+    /// Next evidence step: live Lanking board capture. Seam: pure catalog walk.
     #[test]
     fn lanking_positions_follow_catalog_order() {
         let blob = side_catalog();
@@ -12476,6 +12592,8 @@ mod side_tests {
         assert!(lanking_rows(&[]).is_empty());
     }
 
+    /// OPEN DEVIATION: shell-side Lanking song lookup (no exe consumer).
+    /// Next evidence step: live Lanking board capture. Seam: pure catalog walk.
     #[test]
     fn lanking_row_for_song_resolves_catalog_position() {
         let blob = side_catalog();
@@ -12486,6 +12604,8 @@ mod side_tests {
         assert_eq!(lanking_row_for_song(&entries, 757).unwrap().position, 1);
     }
 
+    /// OPEN DEVIATION: shell-side Lanking song lookup (no exe consumer).
+    /// Next evidence step: live Lanking board capture. Seam: pure catalog walk.
     #[test]
     fn lanking_row_for_song_misses_dead_slots_and_unknown_ids() {
         let blob = side_catalog();
@@ -12494,6 +12614,9 @@ mod side_tests {
         assert_eq!(lanking_row_for_song(&[], 757), None);
     }
 
+    /// OPEN DEVIATION: the caption format is shell presentation; no exe
+    /// Lanking caption writer exists. Next evidence step: live board capture.
+    /// Seam: pure format.
     #[test]
     fn lanking_caption_counts_rows() {
         assert_eq!(lanking_caption(2), "RANKING (2)");
@@ -12510,10 +12633,16 @@ mod side_tests {
         }
     }
 
+    /// OPEN DEVIATION: the sort/pager codes are authored in
+    /// `ControlList_Interface.txt`, but the exe has zero literal refs to
+    /// any Lanking control code and no state class
+    /// (`docs/parity/lanking-statics.md`). The mapping is shell-side
+    /// design; next evidence step: a live Lanking entry path and
+    /// SendInput sweep. Seam: pure staged-rect dispatch.
     #[test]
     fn lanking_clicks_answer_the_exe_named_sort_and_pager_codes() {
-        // Every named control answers at its exe code; the tier
-        // button (unnamed for this ticket) lands nowhere.
+        // Every named control answers at its authored code; the tier
+        // button lands nowhere in this shell model.
         let placements = vec![
             lanking_button(LANKING_SORT_TITLE_CODE, 10, 10),
             lanking_button(LANKING_SORT_DIFF_CODE, 60, 10),
@@ -12561,6 +12690,10 @@ mod side_tests {
         assert_eq!(lanking_action_at(&placements, 500, 500), None);
     }
 
+    /// OPEN DEVIATION: no exe Lanking handler exists for any of these
+    /// authored hit areas (`docs/parity/lanking-statics.md`). Next
+    /// evidence step: live Lanking entry and input sweep. Seam: pure
+    /// staged-rect dispatch.
     #[test]
     fn lanking_row_picks_answer_the_left_hit_areas() {
         // Five staged `LVIEW_EX` hit areas name the five visible
@@ -12618,6 +12751,10 @@ mod side_tests {
         );
     }
 
+    /// OPEN DEVIATION: sort directions and field mapping are shell design
+    /// (docs/parity/lanking-statics.md: no exe sort arm). Next evidence
+    /// step: live Lanking board capture and SendInput sweep. Seam: pure
+    /// catalog map and sort.
     #[test]
     fn lanking_songs_read_catalog_fields_and_sort_keys() {
         let blob = side_catalog();
@@ -12640,6 +12777,12 @@ mod side_tests {
         );
     }
 
+    /// OPEN DEVIATION: the 2028 handler fills the row vector
+    /// (`FUN_0055b230`, VA `0x55b230`,
+    /// `ev_dca831cfcf6db192b0af78e8528a98b5d597ffb6c4824b2082bef63411103cdc`),
+    /// but no exe painter maps fields to cells; the cell order and arrow
+    /// word are shell design. Next evidence step: live Lanking capture.
+    /// Seam: pure field formatter.
     #[test]
     fn lanking_rank_cells_render_fetched_lines_and_blank_fill() {
         let entry = RankEntry {
@@ -12949,11 +13092,18 @@ mod side_tests {
         );
     }
 
+    /// Live chain: OnlineSession::paint (GameLoop) ->
+    /// ScreenGame::paint_myroom_overlay -> myroom_wallet_captions.
+    /// OPEN DEVIATION: the exe writes MGAME_MONEY/O2JAM_MONEY from the
+    /// 5029 words (`FUN_004a3400`, VA `0x4a3400`,
+    /// `ev_c1001054fb1cb9b28d65c8a6fb76b105f76040cfee0de887663b874cf2f16fab`),
+    /// but full-image search finds no writer literal for
+    /// `0x15400059..5B` (`ev_26a54f16b32b03a6d51aa40f63e533c69539fa9bae54871b854af49d2bf8aa49`,
+    /// `ev_fc9fdf3a2c9b8d03ca0249b46ee1f7110e0f283bda51b4f376b12c9146661bbe`).
+    /// Next evidence step: computed-reference sweep for the O2/MUSIC/ITEM
+    /// cash captions or a live capture.
     #[test]
     fn myroom_wallet_captions_read_the_wallet() {
-        // Live caller chain:
-        //   OnlineSession::paint (GameLoop) -> ScreenGame::paint_myroom_overlay
-        //   -> myroom_wallet_captions.
         let mut state = WalletState::default();
         state.apply_purchase_wallets(&SyncItemPurchaseWallets {
             music_cash: 120,
@@ -12971,6 +13121,11 @@ mod side_tests {
         assert_eq!(caption_text(&captions, MYROOM_ITEMCASH_CODE), Some("340"));
     }
 
+    /// Golden generation guard for the MyRoom module move: folds the
+    /// cluster's dispatch, selection, rows and captions into one word.
+    /// Seam: pure shell output hash, not an exe value claim (no exe
+    /// evidence pin is claimed). Live caller chain: the MyRoom paint and
+    /// click paths feed the hashed values.
     #[test]
     fn myroom_cluster_pins_observable_outputs_hash() {
         // Golden guard for the #139 module move: folds the cluster's

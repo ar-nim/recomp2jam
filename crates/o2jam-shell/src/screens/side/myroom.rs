@@ -80,8 +80,9 @@ pub const MYROOM_GIFT_TYPE_IMAGE_CODE: u32 = 0x1550_0050;
 /// Same tab family as the type images; its baked `이동` ink must not
 /// land on the empty MY BAG face (v4 paired frame).
 pub const MYROOM_GIFT_MOVE_CODE: u32 = 0x1550_0053;
-/// First gift page-number digit (`Myroom_GiftPageNum.ojs`): the exe's
-/// tab painter stages frame 1 for MY BAG and frame 2 for PRESENT BOX.
+/// First gift page-number digit (`Myroom_GiftPageNum.ojs`).
+/// `FUN_004a8ba0` hides the family on MY BAG and shows it on the PRESENT
+/// BOX tab; `FUN_004a94b0` writes the frames from page/count.
 pub const MYROOM_GIFT_PAGE_FIRST_CODE: u32 = 0x1550_0054;
 /// Gift page-number digit count (`0x15500054..57`).
 pub const MYROOM_GIFT_PAGE_DIGITS: u32 = 4;
@@ -130,9 +131,10 @@ pub const MYROOM_BACK_CODE: u32 = 0x1520_0002;
 /// send (file `0xa3ee0` case `0x15200003`); the shell leaves MyRoom
 /// before mounting it.
 pub const MYROOM_GOSHOP_CODE: u32 = 0x1520_0003;
-/// Vacate button (`MyRoom_Btn_Vacate.ojs`): clears the selected worn
-/// slot locally and restages the figure; queues nothing — the vacate
-/// send shape is unpinned (OPEN, `docs/myroom.md`).
+/// Vacate button (`MyRoom_Btn_Vacate.ojs`): its OK queues the exe 5002
+/// sell body (`FUN_004a4c50(2,4,1)` -> `FUN_004a4df0(0x138a,0,0)`) and
+/// does not clear or restage the slot; the 5003 reply owns the
+/// figure/well update (`docs/myroom.md`).
 pub const MYROOM_VACATE_CODE: u32 = 0x1520_0004;
 /// Baked STATUS badge / INVENTORY button body
 /// (`Myroom_Inventory.ojs`), bnd rect (147,307)-(207,330). The exe's
@@ -259,6 +261,35 @@ pub const MYROOM_SLOT_WELLS: usize = 16;
 
 /// Count of bound equipment wells (`0X15600013..22`).
 pub const MYROOM_EQUIPMENT_WELLS: usize = 16;
+/// Equipment array slots including the skipped slot 11 (`FUN_004a73b0`,
+/// VA `0x4a73b0`,
+/// `ev_f32d05291d0b31c67564906d8e376c486dfb8e513ebbce8c77a0cac4da276310`).
+pub const MYROOM_EQUIP_SLOTS: usize = 17;
+
+/// Equipment slot named by one well control code. The exe skips slot
+/// 11: `0x15600013..1d` map to 0..10 and `0x1560001e..22` map to
+/// 12..16 (`FUN_004a49f0` VA `0x4a49f0`, `FUN_004a73b0`; fresh batches
+/// `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`,
+/// `ev_f32d05291d0b31c67564906d8e376c486dfb8e513ebbce8c77a0cac4da276310`).
+#[must_use]
+pub const fn myroom_well_slot_for_code(code: u32) -> Option<u8> {
+    let offset = match code.checked_sub(MYROOM_SLOT_IMAGE_FIRST_CODE) {
+        Some(value) if value < MYROOM_SLOT_WELLS as u32 => value,
+        _ => return None,
+    };
+    let slot = if offset < 11 { offset } else { offset + 1 };
+    Some(slot as u8)
+}
+
+/// Well control code for one equipment slot; slot 11 has no control.
+#[must_use]
+pub const fn myroom_well_code_for_slot(slot: u8) -> Option<u32> {
+    if slot == 11 || slot >= MYROOM_EQUIP_SLOTS as u8 {
+        return None;
+    }
+    let offset = if slot < 11 { slot } else { slot - 1 };
+    Some(MYROOM_SLOT_IMAGE_FIRST_CODE + offset as u32)
+}
 /// Selector buttons that pair with a labelled equipment well (the
 /// first eleven wells). Selection is still button-only; the well
 /// join itself uses the item record byte, see [`myroom_worn_well_items`].
@@ -446,9 +477,9 @@ pub enum MyRoomAction {
     /// Equip-apply pressed on our separately named control
     /// (`MYROOM_EQUIP_APPLY_CODE`), never on the exe's STATUS badge.
     ApplyEquip,
-    /// Vacate pressed: clears the selected worn slot (button ordinal =
-    /// equipment slot, ours-by-design) and restages; queues nothing
-    /// (send shape OPEN).
+    /// Vacate pressed: OK queues 5002 for the selected worn slot (button
+    /// ordinal = equipment slot, ours-by-design) and does not clear or
+    /// restage it; the 5003 reply owns the figure/well update.
     VacateSlot,
     /// BACK pressed: return to the opening lobby.
     BackToLobby,
@@ -486,8 +517,8 @@ pub fn myroom_action_for_code(code: u32) -> Option<MyRoomAction> {
     if (MYROOM_SLOT_IMAGE_FIRST_CODE..MYROOM_SLOT_IMAGE_FIRST_CODE + MYROOM_SLOT_WELLS_U32)
         .contains(&code)
     {
-        let well = u8::try_from(code - MYROOM_SLOT_IMAGE_FIRST_CODE).ok()?;
-        return Some(MyRoomAction::PressWornWell(well));
+        let slot = myroom_well_slot_for_code(code)?;
+        return Some(MyRoomAction::PressWornWell(slot));
     }
     if (MYROOM_BAG_FIRST_CODE..MYROOM_BAG_FIRST_CODE + MYROOM_BAG_CELLS_U32).contains(&code) {
         let cell = usize::try_from(code - MYROOM_BAG_FIRST_CODE).ok()?;
@@ -618,7 +649,7 @@ pub fn myroom_record_slot(row: &AvatarItemRow) -> u8 {
 /// live non-sequential account with paired wells and 2001 body.
 #[must_use]
 pub fn myroom_worn_well_items(table: &AvatarItemTable, equipment: &[i32]) -> Vec<(u8, u32)> {
-    let mut wells: [Option<u32>; MYROOM_EQUIPMENT_WELLS] = [None; MYROOM_EQUIPMENT_WELLS];
+    let mut wells: [Option<u32>; MYROOM_EQUIP_SLOTS] = [None; MYROOM_EQUIP_SLOTS];
     for word in equipment {
         let Some(item_id) = u32::try_from(*word).ok() else {
             continue;
@@ -627,8 +658,10 @@ pub fn myroom_worn_well_items(table: &AvatarItemTable, equipment: &[i32]) -> Vec
             continue;
         };
         let well = usize::from(myroom_record_slot(row));
-        if let Some(well_item) = wells.get_mut(well) {
-            *well_item = Some(item_id);
+        if well != 11 {
+            if let Some(well_item) = wells.get_mut(well) {
+                *well_item = Some(item_id);
+            }
         }
     }
     wells
@@ -792,20 +825,19 @@ impl MyRoomState {
         }
     }
 
-    /// Turn the gift page: LEFT wraps from the first page to the last,
-    /// RIGHT clamps at the last (the gift pager differs from the bag
-    /// pager here — `FUN_004a3ee0` cases `0x15200048/49`, file `0xa3ee0`,
-    /// EV `ev_aa875251…`). Turning clears the gift cursor. A one-page
-    /// box never moves.
+    /// Turn the gift page (`FUN_004a3ee0` cases `0x15200048/49`, VA
+    /// `0x4a3ee0`,
+    /// `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`):
+    /// LEFT writes `(page - 1 + count) % count` only while the page is
+    /// non-zero, so page 0 holds; RIGHT moves only while `page + 1 <
+    /// count`, so the last page clamps. Both require the PRESENT BOX
+    /// tab (`DAT_00779924 != 0`). Turning clears the gift cursor. A
+    /// one-page box never moves.
     pub fn turn_gift_page(&mut self, step: MyRoomStep, pages: usize) {
         let last = pages.saturating_sub(1);
         match step {
             MyRoomStep::Previous => {
-                self.gift_page = if self.gift_page == 0 {
-                    last
-                } else {
-                    self.gift_page - 1
-                };
+                self.gift_page = self.gift_page.saturating_sub(1);
             }
             MyRoomStep::Next => {
                 self.gift_page = self.gift_page.saturating_add(1).min(last);
@@ -898,6 +930,23 @@ impl MyRoomBagFilter {
     pub fn from_slot(slot: u8) -> Option<Self> {
         (usize::from(slot) < MYROOM_SLOT_BUTTONS).then_some(Self::BySlot(slot))
     }
+}
+
+/// One fixed bag cell: cell `cell` on `page` reads inventory slot
+/// `page * 10 + cell` directly (`FUN_004a7490`, VA `0x4a7490`,
+/// `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`).
+/// Zero and unknown ids leave their own cell blank instead of shifting
+/// later rows left.
+#[must_use]
+pub fn myroom_bag_cell_row<'a>(
+    table: &'a AvatarItemTable,
+    inventory: &[i32],
+    page: usize,
+    cell: usize,
+) -> Option<ShopItemView<'a>> {
+    let index = page.checked_mul(MYROOM_BAG_CELLS)?.checked_add(cell)?;
+    let item_id = *inventory.get(index)?;
+    equipped_item_view(table, item_id)
 }
 
 /// Visible bag rows when a caller asks for one slot filter. The
@@ -1000,11 +1049,62 @@ fn gift_music_view(songs: &[SelectMusicSong], gift: &GiftMusicInfo) -> Option<My
     })
 }
 
-/// Gift-box pages over the staged box run (first page paints even
-/// when the box is empty).
+/// Gift-box pages over the staged box run (`len / 5` rounded up; zero
+/// for an empty box, matching `FUN_004a8dc0`,
+/// `ev_66d684d8ebb6f8e7f949aee0c0750bd8040ff1ba0d1dc74daf77be678514d10f`).
 #[must_use]
 pub fn myroom_gift_pages(views: &[MyRoomGiftView]) -> usize {
-    views.len().div_ceil(MYROOM_GIFT_CELLS).max(1)
+    views.len().div_ceil(MYROOM_GIFT_CELLS)
+}
+
+/// Gift pager digit record index for one of the four `0x15500054..57`
+/// digit controls (`FUN_004a94b0`, VA `0x4a94b0`,
+/// `ev_4409ec68b644d38b0cfa8769163a8d2fd3f2a94e7ae53c9c999154de0eee81e5`).
+/// The exe writes the 1-based frame word (`frame = digit + 1`); this
+/// returns the 0-based staged record. Codes are 0x54 current ones,
+/// 0x55 current tens, 0x56 count ones, 0x57 count tens.
+#[must_use]
+pub const fn myroom_gift_page_digit(
+    code: u32,
+    page: usize,
+    pages: usize,
+    empty_rows: bool,
+) -> Option<usize> {
+    let offset = match code.checked_sub(MYROOM_GIFT_PAGE_FIRST_CODE) {
+        Some(value) if value < MYROOM_GIFT_PAGE_DIGITS => value,
+        _ => return None,
+    };
+    let digit = match offset {
+        0 => {
+            if page < 9 && empty_rows {
+                0
+            } else {
+                (page + 1) % 10
+            }
+        }
+        1 => {
+            if page < 9 {
+                0
+            } else {
+                (page + 1) / 10
+            }
+        }
+        2 => {
+            if pages < 10 {
+                pages
+            } else {
+                pages % 10
+            }
+        }
+        _ => {
+            if pages < 10 {
+                0
+            } else {
+                pages / 10
+            }
+        }
+    };
+    Some(if digit > 9 { 9 } else { digit })
 }
 
 /// Visible gift-box rows: the box run sliced to one page of
@@ -1149,10 +1249,12 @@ mod myroom_tab_guards {
         }
     }
 
+    /// `FUN_004a3ee0` cases `0x1520002d/2e` (VA `0x4a3ee0`,
+    /// `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`):
+    /// `+0x354` current, `+0x358` count; previous holds at 0, next
+    /// clamps at count-1. Seam: pure page clamp.
     #[test]
     fn myroom_bag_page_clamps_at_both_ends() {
-        // FUN_004a3ee0 cases 0x1520002d/2e: +0x354 current, +0x358 count;
-        // previous clamps at 0, next clamps at count-1, no wrap.
         let mut state = MyRoomState::new();
         state.turn_bag_page(MyRoomStep::Previous, 3);
         assert_eq!(state.bag_page(), 0);
@@ -1166,11 +1268,13 @@ mod myroom_tab_guards {
         assert_eq!(state.bag_page(), 1);
     }
 
+    /// `FUN_004a49f0` (VA `0x4a49f0`,
+    /// `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`):
+    /// type 5 forces slot 11, types 0x0f..=0x12 force slot 0, other
+    /// types keep the record byte, and the record byte must stay below
+    /// 17 before the replace-11 clamp. Seam: pure slot derivation.
     #[test]
     fn myroom_equip_slot_type_range_override() {
-        // FUN_004a49f0 (file 0xa4aec..0xa4bcb): type 5 forces slot 11,
-        // types 0x0f..=0x12 force slot 0, other types keep the record
-        // byte, and the record byte must stay below 17.
         assert_eq!(myroom_equip_slot(1, 3), Some(3));
         assert_eq!(myroom_equip_slot(5, 3), Some(11));
         assert_eq!(myroom_equip_slot(0x0F, 3), Some(0));
@@ -1179,9 +1283,12 @@ mod myroom_tab_guards {
         assert_eq!(myroom_equip_slot(0x0F, 17), None);
     }
 
+    /// `FUN_004a8ba0` (VA `0x4a8ba0`,
+    /// `ev_40c9febc25d0b5f0865e018b1ff0613e135b84b7e03e699d787af6fb93103a61`)
+    /// enables the gift-row family only while `DAT_00779924 != 0`.
+    /// Live chain: visit_side(MyRoom) -> ScreenGame::paint_side ->
+    /// paint_scene_figures_selected -> myroom_tab_kept.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn gift_row_art_stays_hidden_on_the_my_bag_face() {
         // Live caller chain: `visit_side(MyRoom)` stages the bound art
         // -> `ScreenGame::paint_side` -> `paint_scene_figures_selected`
@@ -1197,5 +1304,35 @@ mod myroom_tab_guards {
             );
             assert!(myroom_tab_kept(&staged(code), MyRoomLowerTab::Gifts));
         }
+    }
+
+    /// `FUN_004a49f0`/`FUN_004a73b0` skip equipment slot 11: codes
+    /// `0x15600013..1d` map to slots 0..10 and `0x1560001e..22` to
+    /// 12..16 (`ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`,
+    /// `ev_f32d05291d0b31c67564906d8e376c486dfb8e513ebbce8c77a0cac4da276310`).
+    /// Seam: pure code-to-well table.
+    #[test]
+    fn myroom_well_codes_skip_equipment_slot_eleven() {
+        assert_eq!(
+            myroom_well_slot_for_code(MYROOM_SLOT_IMAGE_FIRST_CODE + 10),
+            Some(10)
+        );
+        assert_eq!(
+            myroom_well_slot_for_code(MYROOM_SLOT_IMAGE_FIRST_CODE + 11),
+            Some(12)
+        );
+        assert_eq!(
+            myroom_well_slot_for_code(MYROOM_SLOT_IMAGE_FIRST_CODE + 15),
+            Some(16)
+        );
+        assert_eq!(myroom_well_code_for_slot(11), None);
+        assert_eq!(
+            myroom_well_code_for_slot(12),
+            Some(MYROOM_SLOT_IMAGE_FIRST_CODE + 11)
+        );
+        assert_eq!(
+            myroom_well_code_for_slot(16),
+            Some(MYROOM_SLOT_IMAGE_FIRST_CODE + 15)
+        );
     }
 }

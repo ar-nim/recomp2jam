@@ -176,7 +176,7 @@ Verdicts:
 | `waiting_chat_falls_back_to_native_rects_without_staged_art` | ADR-0003 no-art fallback | OPEN DEVIATION | Next step stage real Waiting art. |
 | `waiting_random_cards_carry_no_card_data` | negative capture; `FUN_004ad350` mounts bodies (EV_W_LIVE) | OPEN DEVIATION | Next step pin plain-song rect state. |
 | `random_song_inks_both_mini_cards_from_the_staged_card_body` | random branch mounts `Wait_Effect_Rand1/2.ojs` (EV_W_LIVE) | CONFIRMED | Added live chain/ev IDs. |
-| `messenger_lamps_hide_at_rest_and_ink_only_on_an_alert` | 800 ms arms static `FUN_004c0690` (EV_W_LIVE); records capture | OPEN DEVIATION | Next step pin lamp animation records. |
+| `messenger_lamps_hide_at_rest_and_ink_only_on_an_alert` | `FUN_004c0690` stops lamps with `FUN_0042f4f0` on zero and starts `FUN_0042f400(0,800,0,0)` when idle; seam: staged lamp paint only (`ev_e69412bf…`, `ev_560bbf07…`; cross-audit side-social re-pin) | CONFIRMED | Superseded: seam test pins the 800 ms arm and hide/start branch; capture records stay out of the assertion. |
 | `room_title_anchors_to_the_roomname_rect` | ROOMNAME code static (EV_W_ROLE); bearing/no-scrim capture | OPEN DEVIATION | Next step pin TEXT draw origin. |
 | `the_waiting_notice_takes_the_room_title_line` | notice box stand-in; sheet unpinned | OPEN DEVIATION | Next step pin exe notice box control. |
 | `unstaged_regions_paint_nothing` | empty placement list guard | OPEN DEVIATION | Kept OPEN; next step exe control-walk empty-list pin. |
@@ -340,13 +340,13 @@ Verdicts:
 
 | scope | assigned | CONFIRMED | WRONG TEST | WRONG CODE | OPEN DEVIATION |
 |---|---:|---:|---:|---:|---:|
-| `src/screens/paint.rs` | 86 | 32 | 0 | 3 | 51 |
+| `src/screens/paint.rs` | 86 | 33 | 0 | 3 | 50 |
 | `src/screens/side.rs` | 33 | 26 | 0 | 4 | 3 |
 | `src/screens/lobby_controls.rs` | 18 | 18 | 0 | 0 | 0 |
 | `src/staging/tests.rs` | 13 | 9 | 0 | 0 | 4 |
 | `src/screen.rs` | 6 | 3 | 0 | 0 | 3 |
 | `src/window.rs` | 1 | 1 | 0 | 0 | 0 |
-| **total** | **157** | **89** | **0** | **7** | **61** |
+| **total** | **157** | **90** | **0** | **7** | **60** |
 
 ## Root-cause code fixes (exe statics won over captures)
 

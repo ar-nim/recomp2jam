@@ -1233,9 +1233,12 @@ pub fn paint_music_shop_scene(frame: &mut Frame<'_>, art: &SceneArt) {
 /// OPEN (narrow): `Lanking_Btn_Black.ojs` stores four records where
 /// 0/1 duplicate the Gold body at the Gold anchor `(80,58)` and 2/3
 /// sit at the Black rect anchor `(138,58)`; no code reference to
-/// `0x5220000b` exists (scalar sweep). The shared default paints
-/// record 0; next step is to pin the Lanking side's mount/default
-/// frame from its state owner before changing that button's face.
+/// `0x5220000b` exists (scalar sweep). Code `0x5220000b` has style
+/// nibble 0, so `exe_setup_frame` leaves current frame 0 and the paint
+/// path draws nothing until a state owner sets a frame; no Lanking
+/// state class or setter exists (`docs/parity/lanking-statics.md`).
+/// Next step: pin the Lanking side's mount/default frame from a live
+/// entry before changing that button's face.
 pub fn paint_lanking_scene(frame: &mut Frame<'_>, art: &SceneArt) {
     art.paint_backdrop(frame, Screen::Lanking);
 }
@@ -8011,6 +8014,8 @@ mod paint_tests {
         assert_eq!(buf[0], pack_xrgb(255, 0, 0));
     }
 
+    /// Seam: synthetic staged figure (red pixel); `paint_myroom_scene`
+    /// paints art at its anchor without a `.bnd`. No exe geometry claim.
     #[test]
     fn myroom_staged_art_paints_at_anchor() {
         // Synthetic staged figure (red pixel): anchor placements put
@@ -8029,6 +8034,9 @@ mod paint_tests {
         assert_eq!(buf[0], pack_xrgb(255, 0, 0));
     }
 
+    /// Seam: synthetic staged figure (red pixel); `paint_lanking_scene`
+    /// paints art behind the data-less list view. Lanking entry stays
+    /// OPEN (`docs/parity/lanking-statics.md`).
     #[test]
     fn lanking_staged_art_paints_at_anchor() {
         // Synthetic staged figure (red pixel): the scene painter puts
@@ -15803,10 +15811,12 @@ mod paint_tests {
         );
     }
 
-    /// OPEN DEVIATION: the 800 ms start / stop arms are static
-    /// (FUN_004c0690, ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6),
-    /// but the rest-hidden and record-0 alert ink are capture-pinned.
-    /// Next evidence step: pin the lamp animation records.
+    /// `FUN_004c0690(0)` stops the two lamp animations
+    /// (`FUN_0042f4f0`); a non-zero argument starts
+    /// `FUN_0042f400(0, 800, 0, 0)` when the lamp is idle
+    /// (`ev_e69412bf0fccd22b7c48e2a47bbd72746845e6d8029d58ee92a78d04e3905449`,
+    /// `ev_560bbf0787657b5583f36d94bb1fe27229102e622b6249bc0c823598caf02b0e`).
+    /// Seam: staged lamp paint only.
     #[test]
     fn messenger_lamps_hide_at_rest_and_ink_only_on_an_alert() {
         // Statics: `FUN_004c0690(0)` stops the two lamp animations

@@ -170,7 +170,8 @@ Landed: `paint_myroom_slot_icons` inks each styled well from the 2001
 equipment word's staged shop portrait at the paired `.bnd` rect. Missing
 word, row, portrait, or rect paints nothing — no fallback geometry. The
 same `shop_item_portraits` map the Item Shop stages from `set_avatar_source`
-serves the wells, so equip/vacate restages update both figure and well.
+serves the wells, so equip restages update both figure and well; vacate OK
+queues 5002 and leaves the figure and well unchanged until the 5003 reply fold.
 Guard: `myroom_worn_item_inks_its_staged_equipment_well` with a synthetic
 portrait and jacket slot 5; no ink before the painter was wired.
 
@@ -234,14 +235,15 @@ no such live capture exists, so the staged word is never inferred here.
 
 ## Gift pager wrap/clamp (ticket #806, 2026-11-22)
 
-`FUN_004a3ee0` cases `0x15200048/49` (file `0xa3ee0`,
-EV `ev_aa8752511eb19d9d34701592a529586e5808751c2b8169e2b5009cdeb3b66c20`)
-read the dialog's page/count words at `+0xac/+0xb0`: LEFT wraps from page
-0 to the last page, RIGHT clamps at the last page, and both clear the
-gift selection. `FUN_004a8dc0` derives the count as gift-vector length / 5
-rounded up. The bag pager still clamps both ends — the two pagers differ.
-Guards: `myroom_gift_pager_wraps_left_clamps_right_and_clears_selection`
-and `myroom_gift_left_click_wraps_to_the_last_staged_page` (staged rects,
+`FUN_004a3ee0` cases `0x15200048/49` (VA `0x4a3ee0`,
+`ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`)
+read the dialog's page/count words at `+0xac/+0xb0`: LEFT writes
+`(page - 1 + count) % count` only while page != 0 (so page 0 holds),
+RIGHT clamps at the last page, and both clear the gift selection.
+`FUN_004a8dc0` derives the count as gift-vector length / 5 rounded up
+(0 for an empty box). The bag pager clamps both ends with count =
+capacity/10. Guards: `myroom_gift_pager_holds_left_clamps_right_and_clears_selection`
+and `myroom_gift_left_click_holds_the_first_staged_page` (staged rects,
 6 gifts → 2 pages). No exe account with >5 gifts was captured; that live
 pixel leg stays OPEN.
 
@@ -299,7 +301,7 @@ rasterization is presentation, not gameplay). The control-value writer is
 still untraced: `ScreenGame::set_myroom_notice_text` stages content
 without inventing a caption. Guards:
 `myroom_staged_notice_text_inks_its_bnd_rect` and
-`myroom_notice_board_selects_frame_two_when_the_body_has_it`.
+`myroom_notice_board_selects_initial_record_zero` (`FUN_0042f5a0(2)` sets frame word 1, which paints record 0).
 
 ## FREEINFO lines and skill rows (ticket #800, 2026-11-22)
 
@@ -393,7 +395,7 @@ its source, never to "the data":
   `myroom_equip_queues_5004_with_derived_slot`.
 - Bag pager: 10 cells/page over owned inventory (zero/unknown
   skip), page turns clamp, names paint into staged MYBAGITEM
-  rects. Guards: `myroom_bag_pages_hold_ten_owned_rows`,
+  rects. Guards: `myroom_bag_cells_read_fixed_inventory_slots`,
   `myroom_bag_pager_turns_over_staged_inventory`.
 - Gift flows: no side-entry fetch. The 7.55 5017 builder exists
   (VA `0x491190` / file `0x91974`, case `0x1399`) but has no call
@@ -431,16 +433,16 @@ its source, never to "the data":
   35` (DB backup `~/memoryer-local/O2JAM.db.pre200.bak`); local DB
   rows only, never wire. Guard:
   `myroom_bag_pages_probed_inventory_in_server_order`.
-- Vacate now clears the selected worn slot (same-ordinal button →
-  equipment cell, ours-by-design) and restages the figure through
-  the #193 hook; queues nothing (send shape still OPEN). Guards:
-  `myroom_vacate_clears_the_selected_slot_and_restages`,
-  `myroom_vacate_queues_no_wire_send`, and the live-channel-login
-  assertion in `live_boot_myroom_data_path_paints_on_channel_login`
-  (install-root skip) that clicks the bnd-paired ITEMSELL control at
-  (25,491)-(110,534) and checks the worn slot clears. The guard was
-  red-proved by disabling `apply_myroom_vacate`: the live assertion
-  failed with equipment[0] still set.
+- ITEMSELL OK now queues the exe 5002 body (`FUN_004a4c50(2,4,1)` ->
+  `FUN_004a4df0(0x138a,0,0)`: 4-byte selection + 4-byte item id,
+  evidence `ev_03feefa9f20b1786e61c5738613a97920b088ce18b009c9584c742213e198ad2`,
+  `ev_661dd44e99cfae14127873ddac53e7c3675f189755b8a6839d0437d3f9d56b4d`) and
+  leaves the worn slot until the 5003 reply. Guards:
+  `myroom_vacate_ok_queues_5002_with_selected_slot_and_item`,
+  `myroom_vacate_ok_queues_the_exe_5002_body`, and the tier-3
+  `tier3_live_myroom_itemsell_click_asks_then_queues_5002_from_boot`.
+  The press arm still clears nothing; the confirm texts are pinned in
+  `myroom_vacate_refuses_empty_and_default_items_before_confirming`.
 - Equip restage unchanged (guard annotated, still green).
 - Slot-filter counts for the next agent: 11 slot buttons
   (`0X15200005..0F`) vs 16 slot images with Korean slot comments
@@ -534,13 +536,10 @@ its source, never to "the data":
    source and format.
 5. File → record slot-byte join (ASSUMED). Next step: REA trace
    of the `0x52dba0` lookup showing the record layout.
-6. Vacate clears the staged worn slot locally and restages but
-   queues nothing; GOSHOP/webavatar/sell/bagsort/messenger/
-   conference/pcroom/alarm still send nothing (P0 verdicts recorded
-   in `myroom_p0_verdict`). The vacate button-ordinal →
-   equipment-slot identity and the absent send stay OPEN. Next step:
-   rig walk of the vacate gesture naming the slot and any wire send
-   (per-control rig or dossier pins before any wire is queued).
+6. ITEMSELL OK queues the exe 5002 body (selection + item id) and
+   waits for the 5003 reply; GOSHOP/webavatar/bagsort/messenger/
+   conference/pcroom/alarm still send nothing where pinned. Next step:
+   read the 5003 reply fold and pin the returned bag/equipment update.
 7. Gift run order (items-first) and `is_attributive: false` are
    ours-by-design; the claim round trip is scripted-gateway only
    (live Memoryer replay names the server's 5024 verdict and any
