@@ -1082,9 +1082,11 @@ impl OptionsSettings {
     #[must_use]
     pub fn load_text(text: &str) -> Self {
         let sections = parse_profile(text);
-        let mut settings = Self::default();
-        settings.lane_dik = read_key_section(&sections);
-        settings.three_key_dik = read_three_key_section(&sections);
+        let mut settings = Self {
+            lane_dik: read_key_section(&sections),
+            three_key_dik: read_three_key_section(&sections),
+            ..Self::default()
+        };
         // The profile load keeps the 7K Key map active; the Playing
         // entry picks the table by chart key mode in the exe
         // (`FUN_004e47a0`/`FUN_004eb8a0`, ev_8b827287…, ev_6d199c8f…).
