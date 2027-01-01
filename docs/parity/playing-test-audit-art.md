@@ -69,7 +69,7 @@ from `MAP[0]`.
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
 | `rest_hidden_rows_match_the_matched_capture` | `0x1B500002`/`0x1B50000F` created by `FUN_004ed650` (`EV_PAINT`); `0x1B500073` no immediate (`EV_SWEEP_073`) | OPEN DEVIATION | Rows are capture-pinned; comment marked OPEN with next step (visibility word trace + stopped-state watch). |
-| `gauge_rows_carry_their_fill_arms` | BP `0x1B500004`: `FUN_004ed650` creates `BpPoint_Left_bar.ojs` (`EV_PAINT`) and `FUN_004ef920` writes the `/5.0` fill top (`EV_CLOCK`); JAM `0x1B50007F` no immediate (`EV_SWEEP_07F`) | OPEN DEVIATION | BP row exe-pinned, JAM row capture-pinned; comment marked OPEN for the JAM row. |
+| `gauge_rows_carry_their_fill_arms` | BP `0x1B500004`: `FUN_004ed650` creates `BpPoint_Left_bar.ojs` (`EV_PAINT`) and `FUN_004ef920` writes the `/5.0` fill top (`EV_CLOCK`); JAM `0x1B50007F`: `ControlList_Playing.txt` names `Jamgauge_left_bar.ojs` and `FUN_004df5d0`/`FUN_004dfa90` write width `trunc(width*(jam progress % 50)/50.0)` (`ev_ab2b24a5…`, `ev_fff43e6f…`, `ev_811197d7…`) | CONFIRMED | Both gauge fill arms exe-pinned; JAM fill formula added this burndown. ControlList row read from installed archive. |
 | `unknown_controls_default_to_visible_sprite_player` | `FUN_0050ddf0` walks non-null records, calls vtable+0x24; sprite-player chain `FUN_0042f040`, `EV_BUILDER`; `0x1B500071` = BACK1 `FUN_004dc750`, `EV_APP` | CONFIRMED | Comment cites walker evidence; seam: pure table lookup. |
 
 ## `song_clock_replay.rs` (8)
@@ -138,16 +138,16 @@ not exe statics; the exe statics pin the literal file names only.
 
 | verdict | count |
 |---|---:|
-| CONFIRMED | 29 |
+| CONFIRMED | 30 |
 | FIXED CODE | 5 |
-| OPEN DEVIATION | 13 |
+| OPEN DEVIATION | 12 |
 | total | 47 |
 
 ## OPEN
 
 | area | next evidence step |
 |---|---|
-| `playing_controls.rs` rest-hidden rows (`0x1B500002`, `0x1B50000F`, `0x1B500073`) and JAM gauge fill arm (`0x1B50007F`) | trace the control-record visibility/fill words read by the walker and paint arms; stopped-state watch on BACK3 at rest; identify the JAM gauge fill datum. |
+| `playing_controls.rs` rest-hidden rows (`0x1B500002`, `0x1B50000F`, `0x1B500073`) | trace the control-record visibility words read by the walker and paint arms; stopped-state watch on BACK3 at rest. The JAM gauge fill arm is now CONFIRMED (ControlList row `0x1B50007F` = `Jamgauge_left_bar.ojs`; exe width fill `ev_ab2b24a5…`, `ev_fff43e6f…`). |
 | `song_clock_replay` window guard (B52) | rig-measure live device-vs-wall latency; the exe judgement windows live in `FUN_00576540`. |
 | `avatar::playing_member_selected` family table and its dependent tests (`room_mode_loads_leave_unselected_slots_empty`) | read `ControlList_Playing.txt` entries and trace the control-list loader + room-mode selection arms; the note-background names are data, not exe literals. |
 | `avatar::playing_backdrops_stage_ahead_of_bound_rects` | stopped-state watch on BACK3 `0x1B500073` visible/frame word at rest; archive panel list. |

@@ -79,7 +79,7 @@ Fresh evidence legend:
 | 20 | `empty_press_skips_the_note_click_burst_without_rating_a_note` | judge code-9 emit; sink case 9 sound `FUN_005703f0`, no scorer, no event 100; `E_JUDGE`, `E_SINK`, `E_LIFE` | CONFIRMED | comment with fresh evidence (QA: code-9 burst statically absent). |
 | 21 | `nearest_note_wins_in_lane` | judge nearest before/after compare; `E_JUDGE` | CONFIRMED | comment with fresh evidence. |
 | 22 | `paint_shows_score_combo_and_word` | combo box exe-pinned A45; fallback score/word capture-pinned | OPEN DEVIATION | comment moved and marked OPEN (fallback anchors). |
-| 23 | `jam_fill_rows_scales_verified_progress_to_height` | jamb bar fill formula untraced; no exe site | OPEN DEVIATION | comment marked OPEN; next trace Jamgauge fill. |
+| 23 | `jam_fill_width_scales_verified_progress_to_width` (was `jam_fill_rows_scales_verified_progress_to_height`) | `FUN_004df5d0`/`FUN_004dfa90`: rect width = `trunc(width * (jam progress % 50) / 50.0)`, double 50.0 at `0x64ad80`; `ev_ab2b24a580b8b7904ea16269472ba7380f4d96a8a9f1414c2a92dc9eafa44efc`, `ev_fff43e6f059f1a3aebb6d7d4fbc2ed52f6ce758d3111f269df3fd62a88d5d2e5`, `ev_811197d701d1be0f47fefa908eef3e366c363d2d12d2c7aabbef8b43afee72b3` | FIXED CODE | Shell painted a vertical bottom-up row fill of `level_progress`; exe fills both edge gauges left-to-right by width from cumulative progress `% 50` (so exactly 50 wraps empty). Replaced `jam_fill_rows` with `jam_fill_width`; fallback and staged painters fill horizontally; bottom bar left unfilled. |
 | 24 | `note_click_oja_frames_stage_the_hit_burst` | `FUN_004e7850` Note_Click bare `.oja` arm; `E_APP` | CONFIRMED | comment with fresh evidence; seam parser. |
 | 25 | `playing_effect_jam_oja_frames_stage_the_jam_flash` | `FUN_004e7850` Playing_Effect_Jam bare `.oja` arm; `E_APP` | CONFIRMED | comment with fresh evidence; 45 ms step stand-in noted. |
 | 26 | `avatar_ohm_and_jam_effects_animate_on_the_occupied_seat` | avatar builders mode 3/4; tick `FUN_0042f040`; `E_APP`, `E_TICK` | CONFIRMED | comment with fresh evidence; interval stand-in noted. |
@@ -89,9 +89,9 @@ Fresh evidence legend:
 | 30 | `hit_burst_ojt_stages_when_the_oja_arm_is_absent_or_corrupt` | `FUN_004e7850` two display-gate arms; `E_APP` | CONFIRMED | comment with fresh evidence; shell merges both arms. |
 | 31 | `note_click_oja_burst_bypasses_the_white_column` | `Note_Click.oja` arm + shell burst slot; `E_APP` | CONFIRMED | comment with fresh evidence. |
 | 32 | `packed_run_spans_land_as_one_centered_hit_burst_body` | live chain to `paint_staged_burst`; seam parser math | CONFIRMED | comment moved with live chain. |
-| 33 | `jam_gauge_empty_shows_shell_without_fill` | no-archive fallback JAM gauge paint untraced | OPEN DEVIATION | comment marked OPEN. |
-| 34 | `jam_gauge_cool_and_good_fill_both_edge_bars` | +2/+1 jam feed pinned (`E_HELPERS`); edge-bar fill formula untraced | OPEN DEVIATION | comment marked OPEN (fill formula). |
-| 35 | `jam_gauge_grant_advances_level_digits_and_empties_fill` | level/progress feed + strict-greater grant pinned (`E_HELP`); fallback paint anchors untraced | OPEN DEVIATION | comment marked OPEN. |
+| 33 | `jam_gauge_empty_shows_shell_without_fill` | no-archive fallback JAM gauge paint untraced; empty width at progress 0 matches the exe width fill (`ev_ab2b24a5…`, `ev_fff43e6f…`) | OPEN DEVIATION | comment updated: empty fill follows exe formula; fallback ink/anchors remain OPEN. |
+| 34 | `jam_gauge_cool_and_good_fill_both_edge_bars` | +2/+1 jam feed pinned (`E_HELPERS`); exe width fill formula `ev_ab2b24a5…`, `ev_fff43e6f…`; fallback colours/anchors untraced | OPEN DEVIATION | test updated to exe horizontal 16-column fill at progress 4; verdict stays OPEN only for no-archive ink/anchors. |
+| 35 | `jam_gauge_grant_advances_level_digits_and_empties_fill` | level/progress feed + strict-greater grant pinned (`E_HELP`); fill formula `ev_ab2b24a5…`; fallback paint anchors/digits untraced | OPEN DEVIATION | comment updated; verdict stays OPEN for fallback digit ink/anchors. |
 | 36 | `jam_gauge_pill_saved_bad_feeds_progress_like_cool` | sink Bad pill arm scorer tier 4 jam +2 and combo +1 (`E_SINK`, `E_SCORER_ASM`) | FIXED TEST | combo expectation 15 -> 16; comment with fresh evidence. |
 | 37 | `finishes_after_tail_with_all_judged` | 1.5 s outro shell constant; exe song-end scan `FUN_00577630` `E_SONG` | OPEN DEVIATION | comment marked OPEN; next map end-event list. |
 | 38 | `empty_chart_never_finishes` | empty-chart rule shell model; `E_SONG` | OPEN DEVIATION | comment marked OPEN. |
@@ -125,30 +125,32 @@ Fresh evidence legend:
 | 66 | `sudden_curtain_culls_wide_note_head_overhang_past_its_lane_column` (was `hidden_curtain_...`) | `FUN_0056b730` blits lane sprite extent; no lane-column clip found; `E_BLIT`, `E_BANDS` | OPEN DEVIATION | shell lane-column clip deviation; comment corrected (no exe lane-column clip; mode 2 admits y=366). |
 | 67 | `sudden_curtain_culls_overhang_while_the_neighbour_lanes_note_survives` (was `hidden_curtain_...`) | same; `E_BLIT`, `E_BANDS` | OPEN DEVIATION | shell lane-column clip deviation; comment corrected. |
 | 68 | `reshuffle_rebuilds_every_plain_measure` | planner `FUN_00574330` per-measure flag array; `E_MAPS` | CONFIRMED | comment with fresh evidence. |
-| 69 | `mirror_ring_flips_lanes_with_no_curtain` | `FUN_00571c30` 6-i row; ring→selector mapping OPEN; `E_LANE` | CONFIRMED | comment with fresh evidence and OPEN mapping note. |
-| 70 | `random_ring_shuffles_lanes_with_no_curtain` | `FUN_00573940` per-lane swap; ring→byte mapping OPEN; `E_MAPS` | CONFIRMED | comment with fresh evidence and OPEN mapping note. |
-| 71 | `hidden_ring_keeps_lanes_and_covers_the_bottom` | seam only: SkillRing::Hidden -> LaneCurtain::Hidden + lane order; item->code byte 5 link is data-side catalog byte +10 (`E_RINGMAP`) | OPEN DEVIATION | verdict corrected to OPEN (no exe byte/band asserted); comment says seam only. |
-| 72 | `sudden_ring_keeps_lanes_and_shows_only_the_bottom` | seam only: SkillRing::Sudden -> LaneCurtain::Sudden + lane order; item->code byte 6 link is data-side catalog byte +10 (`E_RINGMAP`) | OPEN DEVIATION | verdict corrected to OPEN; comment says seam only. |
-| 73 | `dark_ring_keeps_lanes_and_shows_only_the_middle` | seam only: SkillRing::Dark -> LaneCurtain::Dark + lane order; item->code byte 7 link is data-side catalog byte +10 (`E_RINGMAP`) | OPEN DEVIATION | verdict corrected to OPEN; comment states no mode 3 band assert. |
-| 74 | `reverse_dark_ring_keeps_lanes_and_covers_the_middle` | code bytes 9/10/11 -> modes 4/6/5, effect sub-object untraced (`E_RINGMAP`) | OPEN DEVIATION | comment corrected to code-byte/mode mapping; effect paint next. |
-| 75 | `panic_ring_shuffles_and_rebuilds_each_plain_measure` | planner `FUN_00574330`; `E_MAPS`; item mapping OPEN | CONFIRMED | comment with fresh evidence. |
-| 76 | `modifier_byte_two_shuffles_without_curtain` | `FUN_00571c30` byte 2 -> `FUN_00573940`; `E_LANE`, `E_MAPS` | CONFIRMED | comment with fresh evidence. |
-| 77 | `modifier_byte_zero_builds_the_narrow_table_without_curtain` | `FUN_00571c30` byte 0 -> `FUN_00573a10`; `E_LANE`, `E_MAPS` | CONFIRMED | comment with fresh evidence. |
+| 69 | `mirror_ring_flips_lanes_with_no_curtain` | `FUN_0056ffa0` kind 2 -> type-2 mode 1; `FUN_00571c30` mode 1 + 7KEY -> 6-i reversal (`ev_dda9185d…`, `E_LANE`); catalog row 1495 kind 2 | CONFIRMED | comment/assertions pin catalog ring_kind 2 + type-2 mode 1 + reversal; lane path sets no curtain. |
+| 70 | `random_ring_shuffles_lanes_with_no_curtain` | `FUN_0056ffa0` kind 3 -> type-2 mode 2; `FUN_00573940` per-lane swap (`E_MAPS`); catalog row 1499 kind 3 | CONFIRMED | comment/assertions pin catalog ring_kind 3 + type-2 mode 2 + golden swap. |
+| 71 | `hidden_ring_keeps_lanes_and_covers_the_bottom` | catalog row 1503 kind 5; `FUN_0056f900` kind 5 -> mode 1 (`E_RINGMAP`); lane order identity; band guard `hidden_curtain_keeps_notes_at_the_top` | CONFIRMED | mapping settled from shipped Itemdata row byte +10; test asserts kind 5 / mode 1 + curtain/lane seam. |
+| 72 | `sudden_ring_keeps_lanes_and_shows_only_the_bottom` | catalog row 1507 kind 6; `FUN_0056f900` kind 6 -> mode 2 (`E_RINGMAP`); lane identity; band guard `sudden_curtain_shows_only_the_lower_half_from_the_240_line` | CONFIRMED | mapping settled; test asserts kind 6 / mode 2 + curtain/lane seam. |
+| 73 | `dark_ring_keeps_lanes_and_shows_only_the_middle` | catalog row 1511 kind 7; `FUN_0056f900` kind 7 -> mode 3 (`E_RINGMAP`); lane identity | CONFIRMED | mapping settled; test asserts kind 7 / mode 3 + curtain/lane seam. |
+| 74 | `reverse_dark_ring_keeps_lanes_and_covers_the_middle` | catalog row 1519 kind 9 -> `FUN_0056f900` code byte 9 -> mode 4 (`E_RINGMAP`); effect sub-object paint untraced | OPEN DEVIATION | mapping pinned (kind 9 / mode 4); effect sub-object paint is the remaining next step. |
+| 75 | `panic_ring_shuffles_and_rebuilds_each_plain_measure` | catalog row 1515 kind 4 -> `FUN_0056ffa0` type-2 mode 3 -> full shuffle `FUN_00573940`; planner `FUN_00574330`; `E_MAPS` | CONFIRMED | catalog mapping pinned; test asserts kind 4/type-2 mode 3 + per-measure rebuild. |
+| 76 | `modifier_byte_two_shuffles_without_curtain` | `FUN_00571c30` key-mode byte 2 (7KEY) -> `FUN_00573940`; `E_LANE`, `E_MAPS` | CONFIRMED | comment with fresh evidence; selector is room key mode. |
+| 77 | `modifier_byte_zero_builds_the_narrow_table_without_curtain` | `FUN_00571c30` key-mode byte 0 (3KEY) -> `FUN_00573a10`; `E_LANE`, `E_MAPS` | CONFIRMED | comment with fresh evidence; selector is room key mode. |
 | 78 | `unknown_modifier_byte_plays_straight_through` | `FUN_00571c30` identity arm; `E_LANE` | CONFIRMED | comment with fresh evidence. |
 | 79 | `peer_stats_update_forwards_queue_event_and_stores_life` | `FUN_0055fa20` slot<8, kind 0/1, queue (0x12,kind,slot,0); `E_PEER` | CONFIRMED | comment with fresh evidence. |
 
 ## OPEN section — next evidence steps
+
+0. **Settled since the audit**: row 23 JAM fill formula/orientation (FIXED CODE); rows 71–73 ring item -> catalog byte +10 kind 5/6/7 -> `FUN_0056f900` modes 1/2/3 (CONFIRMED). Remaining OPEN rows are unchanged below.
 
 1. **HUD capture pins (tests 1–4, 6, 22)**: the +7 y life band, −7/+14 JAM
    bar, +29/+2 JAM label, tally grid, time-bar +4 and fallback word anchor
    are #843 capture pins, not exe constants. Next step: trace the exe
    `Playing1.opi` / `State_Playing.bnd` control placement arms and the
    fallback HUD word paint, then replace the capture offsets if they differ.
-2. **JAM gauge fill and no-archive paint (tests 23, 33–35)**: the procedural
-   fill formula (`jam_fill_rows`) and fallback colors/anchors have no traced
-   exe fill arm. Next step: trace the `Jamgauge_left_bar.ojs` /
-   `Jamgauge_right_bar.ojs` painter and its progress mask (parallel to the BP
-   fill `FUN_004ef920`).
+2. **JAM gauge no-archive paint (tests 33–35)**: the fill formula is now
+   exe-traced (`FUN_004df5d0`/`FUN_004dfa90`: width =
+   `trunc(width * (progress % 50) / 50.0)`, double 50.0 at `0x64ad80`,
+   `ev_ab2b24a5…`, `ev_fff43e6f…`, `ev_811197d7…`); test 23 is FIXED CODE.
+   Fallback colours/anchors and staged word/digit anchors remain OPEN.
 3. **EFFECTJAM Playing trigger (test 27)**: the writer sweep found only the
    shop paint caller. Next step: stopped-state watch on the Playing
    `EFFECTJAM` controls across a jam level grant.

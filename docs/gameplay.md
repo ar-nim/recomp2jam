@@ -473,7 +473,18 @@ The room message `0x24200002` handler `FUN_00436360` (file `0x36360`,
 dossier `ev_6838819a…`) serializes `+0x20d`/`+0x20e`/`+0x205` over the
 network and mirrors them into the session bytes (67 static references
 to `0x7789e4`; value 2 takes a player-count gate in one room path).
-Which ring selects which byte value is translated room-side — OPEN.
+This byte is the room **key mode** (`0` 3KEY, `2` 7KEY), not a ring
+selector.
+
+Effect rings select behaviour through the shipped `Itemdata_Korea.dat`
+row byte `+10` (`ring_kind`), copied into the equipped vector's byte
+`+6` (see `o2jam-file::AvatarItemRow::ring_kind`). The installed table's
+consumable rows read: 1495/1499/1503/1507/1511/1515/1519 -> kinds
+2/3/5/6/7/4/9 = mirror/random/hidden/sudden/dark/super-random (panic)/
+reverse-dark (permanent twins 796–807 carry the same kinds). Type-2
+rings (kinds 2/3/4) pass through `FUN_0056ffa0` (type byte `+0xb == 2`)
+and map to type-2 mode 1/2/3; type-3 rings (kinds 5/6/7/9/10/11) pass
+through `FUN_0056f900` (`+0xb == 3`) and map to `+300` modes 1/2/3/4/6/5.
 
 ### Lane application point (VERIFIED in-exe)
 
@@ -481,13 +492,16 @@ Which ring selects which byte value is translated room-side — OPEN.
   seeds the CRT generator (`_srand` at VA `0x5f7229`, file bytes
   `0x1f7229`; `_rand` is the single MSVC site at file `0x1f7236`,
   dossier `ev_4948ed69…`, 21 callers) and builds the source→destination
-  lane table: full reversal for mirror (no randomness), the N-lane
-  swap builder `FUN_00573940` (file `0x173940`, dossier `ev_e65f8622…`:
-  identity fill, then one `rand() % width` swap per lane) for byte 2,
-  the 3-lane builder `FUN_00573a10` (file `0x173a10`, dossier
-  `ev_327cea5d…`: 4 slots skipping slot 1, `rand() % 3` draws with a
-  swap-through-slot-2 rule on a drawn 1) for byte 0, identity
-  otherwise. Shuffle width (`+0x82c`) starts at 7 (file `0x1717e3`).
+  lane table from its type-2 mode argument and the room key-mode byte
+  `DAT_007789e4`: mode 1 (mirror kind 2) reverses `6 - i` on 7KEY or
+  swaps slots 0/3 on 3KEY; modes 2/3 (random kind 3 / panic kind 4)
+  build the N-lane swap table `FUN_00573940` (file `0x173940`, dossier
+  `ev_e65f8622…`: identity fill, then one `rand() % width` swap per
+  lane) on 7KEY or the 3-lane table `FUN_00573a10` (file `0x173a10`,
+  dossier `ev_327cea5d…`: 4 slots skipping slot 1, `rand() % 3` draws
+  with a swap-through-slot-2 rule on a drawn 1) on 3KEY; any other
+  mode plays identity. Shuffle width (`+0x82c`) starts at 7 (file
+  `0x1717e3`).
 - Gameplay planner `FUN_00574330` (file `0x174330`, dossier
   `ev_d880e00e…`, `param_1 == 3` path) rebuilds the table at every
   plain measure and once per hold-note span (hold payload bits
