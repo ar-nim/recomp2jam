@@ -65,10 +65,15 @@ pub(crate) fn default_catalog_song_id() -> u16 {
 
 /// Stage real `OJNList.dat` catalog on a scripted test session so the
 /// exe's unconditional `0x493a50` song search finds catalog song ids.
+/// The index is read and parsed once per process (the bytes live in a
+/// `OnceLock`): the full gate runs these legs on parallel threads and a
+/// per-test read raced the shared data slot's refresh under load.
 pub(crate) fn stage_install_song_catalog(session: &mut OnlineSession) -> u16 {
-    let path = install_root().join("O2Jam/Image/OJNList.dat");
-    if let Ok(bytes) = std::fs::read(&path) {
-        if let Ok(entries) = o2jam_file::parse_ojn_list(&bytes) {
+    static BYTES: std::sync::OnceLock<Option<Vec<u8>>> = std::sync::OnceLock::new();
+    let bytes =
+        BYTES.get_or_init(|| std::fs::read(install_root().join("O2Jam/Image/OJNList.dat")).ok());
+    if let Some(bytes) = bytes {
+        if let Ok(entries) = o2jam_file::parse_ojn_list(bytes) {
             session.set_song_catalog(&entries);
         }
     }
