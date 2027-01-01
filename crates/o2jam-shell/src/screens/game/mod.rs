@@ -1376,10 +1376,11 @@ pub struct ScreenGame {
     /// separate next step; this byte names the armed arm.
     waiting_back_armed: bool,
     /// High nibble of the staged room song id, mirrored by the 3001
-    /// key-mode change arm into global `0x77890c` (`FUN_004b0a50`,
-    /// file `0xb10d2`). The exe lifts the variant into the top nibble
-    /// of its 32-bit id; our wire id is a `u16`, so the same nibble is
-    /// bits 12..15 here.
+    /// key-mode change arm into global `0x77980c` (`FUN_004ab330`,
+    /// file `0xb10d2`, fresh batch
+    /// `ev_c53680a33919e0fb1336926740088d14e8eb679742c78562f7e0f9600b26afbd`).
+    /// The exe lifts the variant into the top nibble of its 32-bit id;
+    /// our wire id is a `u16`, so the same nibble is bits 12..15 here.
     room_song_variant_nibble: u8,
     /// Full 32-bit member word keyed by room number. The 2023 handler
     /// ORs the shifted high nibble into the row word at `+0x24`
@@ -1623,6 +1624,10 @@ pub struct ScreenGame {
     select_random_all_latch: bool,
     /// Check flags at row `+0x228` set by CHECKALL (file `0x44ac50`).
     select_checked: HashSet<SelectMusicPick>,
+    /// CHECKALL dialog latch (`dialog+0x1a4`, file `0x44ac50`): each
+    /// press with an installed result row toggles it; the set arm
+    /// marks installed rows, the clear arm clears every check word.
+    select_check_all: bool,
     /// Playlist rows copied by the two special-search arms (files
     /// `0x4515a0`/`0x451c80`), in insertion order.
     select_playlist: Vec<SelectMusicPick>,
@@ -2412,6 +2417,7 @@ impl ScreenGame {
             select_random_mask: 0,
             select_random_all_latch: false,
             select_checked: HashSet::new(),
+            select_check_all: false,
             select_playlist: Vec::new(),
             installed_music: None,
             select_music_notice: None,
@@ -8016,6 +8022,7 @@ impl ScreenGame {
         self.select_search_query = None;
         self.select_search_draft.clear();
         self.select_checked.clear();
+        self.select_check_all = false;
         self.select_playlist.clear();
         self.select_music_notice = None;
         if let Some(song) = self.room_music_selection() {
@@ -8414,24 +8421,27 @@ impl ScreenGame {
                     self.select_page = 0;
                 }
                 SelectBulkAction::CheckAll => {
-                    // `FUN_0044ac50` (file `0x44ac50`) flips the all-checked
-                    // word at `dialog+0x1a4`. Its set arm stamps `+0x228`
-                    // only on rows whose `+0x218` download flag is set;
-                    // its clear arm visits every row without that gate.
-                    let mut picks = Vec::new();
-                    let mut installed_picks = Vec::new();
-                    for row in self.select_rows() {
-                        let pick = row.pick();
-                        picks.push(pick);
-                        if row.song.installed {
-                            installed_picks.push(pick);
+                    // `FUN_0044ac50` (file `0x44ac50`) toggles the dialog
+                    // latch at `dialog+0x1a4`, not the observed row set.
+                    // Its set arm stamps `+0x228` only on rows whose
+                    // `+0x218` download flag is set; its clear arm visits
+                    // every row without that gate. With no installed row
+                    // the scan reaches the end and resets the latch.
+                    let installed_picks: Vec<SelectMusicPick> = self
+                        .select_rows()
+                        .into_iter()
+                        .filter(|row| row.song.installed)
+                        .map(SelectMusicRow::pick)
+                        .collect();
+                    if !installed_picks.is_empty() {
+                        if self.select_check_all {
+                            self.select_checked.clear();
+                        } else {
+                            self.select_checked.extend(installed_picks);
                         }
-                    }
-                    let all_checked = picks.iter().all(|pick| self.select_checked.contains(pick));
-                    if all_checked {
-                        self.select_checked.clear();
+                        self.select_check_all = !self.select_check_all;
                     } else {
-                        self.select_checked.extend(installed_picks);
+                        self.select_check_all = false;
                     }
                 }
             },
@@ -9469,6 +9479,7 @@ impl ScreenGame {
         self.select_random_mask = 0;
         self.select_random_all_latch = false;
         self.select_checked.clear();
+        self.select_check_all = false;
         self.select_playlist.clear();
     }
 
@@ -18096,6 +18107,13 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION: the shell cues slot `0x22` on every master
+    /// MUSELECT press. Exe `FUN_004b2540` (fresh batch `ev_43f0dba…`)
+    /// cues `0x22` only when the one-way ranking latch `0x779964` is
+    /// nonzero; its zero arm posts UI event `0x7ee` with no cue, and
+    /// the latch is set by the `0x7ef` / 2031 answer arm (`FUN_004b6620`,
+    /// fresh `ev_4d2d31bc…`). Next evidence step: trace the 2031 answer
+    /// latch into the shell and gate this cue.
     #[test]
     fn waiting_mu_select_cues_the_pinned_music_select_open_slot() {
         // Live chain: window.rs::route_mouse_edge -> InputSnapshot ->
@@ -18956,6 +18974,12 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Waiting);
     }
 
+    /// Live chain: `set_joined_room` -> `walk_to_waiting` -> `paint_at` ->
+    /// `paint_waiting_scene_with_confirm` -> `paint_waiting_confirm_face`.
+    /// Exe: `FUN_004ae350`/`FUN_004b4a00`/`FUN_004b4d30` read the local
+    /// master byte `0x77cd30`; master enables START `0x16202012` and
+    /// disables READY `0x16202013`, guest does the reverse (fresh batch
+    /// `ev_f169f4344bdc6823efd61e0d45458100782159d7dc55d7f12f9479d904d482f0`).
     #[test]
     fn waiting_master_shows_start_guest_shows_ready() {
         use crate::avatar::{AvatarFigure, FigureLayer, ScenePlacement};
@@ -19506,6 +19530,7 @@ mod game_tests {
         assert_eq!(frame[10 * 800 + 20], 0, "READY has no master face");
     }
     // Exe 7.55 `FUN_004b4a00`/`FUN_004b4d30` (files `0xb4a00`/`0xb4d30`):
+    // fresh batch ev_f169f4344bdc6823efd61e0d45458100782159d7dc55d7f12f9479d904d482f0.
     // the master arm enables all six arrows `0x16200050..55` and clears
     // covers `0x1650005b..5d`; the guest arm sets cover frame 1. Live
     // chain: `promote_waiting_master` -> `waiting_control_armed_for_role`
@@ -19545,6 +19570,12 @@ mod game_tests {
         );
     }
 
+    /// Role gate confirmed by `FUN_004b4a00`/`FUN_004b4d30` (fresh batch
+    /// `ev_f169f4344bdc6823efd61e0d45458100782159d7dc55d7f12f9479d904d482f0`:
+    /// master enables MUSELECT `0x16200003` and hides covers `0x1650001d..1f`,
+    /// guest disables MUSELECT and sets cover frame 1). OPEN DEVIATION on
+    /// the pixel face: the master MUSELECT baked rest plate is
+    /// capture-pinned (`paint_waiting_baked_rest`) and owner-decided #278/#312.
     #[test]
     fn a_master_sees_the_song_button_not_the_bpm_cover() {
         // Statics: `FUN_004b4a00` (file `0xb4a00`) enables MUSELECT
@@ -21615,14 +21646,20 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Room);
     }
 
+    /// Live chain: `main.rs::run_play` -> `OnlineSession::ingest_snapshot`
+    /// -> `dispatch_pointer_edge` -> `PressKind::WaitingConfirm` ->
+    /// `confirm_waiting` -> `confirm_guest_ready` -> `Ready` 4008. The
+    /// shell's own click path queues no outbox frame for READY: the
+    /// session bridge owns the Ready send. Exe READY arm `0x16202013`
+    /// (`FUN_004b81e0`, fresh batch
+    /// `ev_43f0dbacb9f11c5e4198d3fe4b14a2b0cfec6acfb24e7478613ad980321d099f`)
+    /// and seat-ready face update `FUN_004b5850` (`ev_4d2d31bc…`).
+    /// seam: the shell click only proves no local team/song outbox frame.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn waiting_ready_guest_press_arms_nothing_and_releases_clean() {
         // Ticket #163 (waiting leg, CLICK guest arm): a guest READY
-        // press stays in Waiting (guests ready through the session
-        // bridge, never Confirm) — down arms nothing, release
-        // outside reverts nothing, and no send queues.
+        // press stays in Waiting; the session bridge owns the Ready
+        // 4008 send, and this shell click queues no team or song frame.
         let mut game = swept_waiting_game();
         game.waiting.as_mut().expect("joined room").member_id = 4;
         assert!(!game.is_room_master());
@@ -21717,83 +21754,97 @@ mod game_tests {
         }
     }
 
+    /// Live chain: `InputSnapshot::click_at` -> `ScreenGame::ingest_snapshot`
+    /// -> `click_dispatch` -> `click_waiting` -> `click_waiting_button` ->
+    /// `waiting_seat_at` -> `waiting_seat_recipient`. Exe seat arms
+    /// `FUN_004b7c60` (file `0xb7c60`) and `FUN_004b8b90` (file `0xb8b90`),
+    /// fresh batch `ev_8e649ef49747f481b9a3f58b195efa87659fdccb0fc4d5ab683de9e8867dbf8c`.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn waiting_seat_and_cover_clicks_land_nowhere_empty_or_populated() {
-        // Ticket #163 (waiting leg, CLICK empty vs populated
-        // seats): seat EXTEND plates and avatar covers are not
-        // chrome — clicks on them select nothing in an empty room
-        // or a populated one. The exe seat-click target (if any) is
-        // unpinned; the shell holds the scene with no send.
-        // Next evidence step: seat-click capture on live waiting
-        // (empty vs occupied vs locked seats).
-        for populated in [false, true] {
-            let mut game = swept_waiting_game();
-            if populated {
-                let mut peer = waiting_room().slots[0].member.clone().expect("host seat");
-                peer.master = false;
-                game.waiting
-                    .as_mut()
-                    .expect("joined room")
-                    .slots
-                    .push(RoomSlot {
-                        index: 1,
-                        state_code: 1,
-                        member: Some(peer),
-                    });
-            } else {
-                game.waiting.as_mut().expect("joined room").slots.clear();
-            }
-            for (x, y) in [
-                (98, 130),
-                (240, 130),
-                (98, 320),
-                (98, 140),
-                (240, 140),
-                (98, 329),
-            ] {
-                game.ingest_snapshot(&InputSnapshot::click_at(x, y));
-                assert_eq!(game.screen(), Screen::Waiting);
-            }
-            assert_eq!(game.waiting.as_ref().expect("joined room").team, 1);
-            assert!(!game.has_pending_team_send());
-            assert!(!game.has_pending_music_send());
+    fn waiting_seat_clicks_name_occupied_rows_and_ignore_empty_ones() {
+        // Live chain: InputSnapshot::click_at -> ScreenGame::ingest_snapshot
+        // -> click_dispatch -> click_waiting -> click_waiting_button ->
+        // waiting_seat_at -> waiting_seat_recipient. Exe seat arms
+        // FUN_004b7c60 (file 0xb7c60: accepts 0x16015022..0x16015029,
+        // copies at most 0x14 name bytes, rejects empty or own name and
+        // hands the target to the whisper composer) and FUN_004b8b90
+        // (file 0xb8b90: maps code - 0x16015022 to the seat), fresh
+        // batch ev_8e649ef49747f481b9a3f58b195efa87659fdccb0fc4d5ab683de9e8867dbf8c.
+        // The seat EXTEND rows are the seat targets; empty rows answer
+        // nothing and no state change queues team or song traffic.
+        let mut empty = swept_waiting_game();
+        empty.waiting.as_mut().expect("joined room").slots.clear();
+        for (x, y) in [(98, 130), (240, 130), (98, 320)] {
+            empty.ingest_snapshot(&InputSnapshot::click_at(x, y));
+            assert_eq!(empty.screen(), Screen::Waiting);
+            assert_eq!(empty.last_waiting_seat_press(), None);
+            assert_eq!(empty.web_whisper_target(), None);
         }
+        let mut populated = swept_waiting_game();
+        populated.waiting.as_mut().expect("joined room").member_id = 5;
+        populated.ingest_snapshot(&InputSnapshot::click_at(98, 130));
+        assert_eq!(populated.screen(), Screen::Waiting);
+        assert_eq!(populated.last_waiting_seat_press(), Some((0, "host")));
+        assert_eq!(populated.web_whisper_target(), Some("host"));
+        assert_eq!(populated.waiting.as_ref().expect("joined room").team, 1);
+        assert!(!populated.has_pending_team_send());
+        assert!(!populated.has_pending_music_send());
     }
 
+    /// Live chain: `InputSnapshot::click_at` -> `ScreenGame::ingest_snapshot`
+    /// -> `click_dispatch` -> `click_waiting` -> `click_waiting_button`.
+    /// Exe dispatchers `FUN_004b81e0`/`FUN_004b2540`/`FUN_004b7c60`, fresh
+    /// batches `ev_43f0dbacb9f11c5e4198d3fe4b14a2b0cfec6acfb24e7478613ad980321d099f`,
+    /// `ev_8e649ef49747f481b9a3f58b195efa87659fdccb0fc4d5ab683de9e8867dbf8c`.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn waiting_unwired_chrome_clicks_land_nowhere() {
-        // Ticket #163 (waiting leg, CLICK labelled no-ops):
-        // MUSELECT-open, the map pager, change-title, emotion, skill
-        // pagers, speed stepper, messenger, effect plates, skill
-        // select, chat tabs, and the chat scroll column stage no
-        // handler — clicks hold Waiting with no send. Each names
-        // the same next step: the SendInput sweep on the live
-        // waiting board (`~/scratch/planet-verify/` recipe).
+    fn waiting_chrome_clicks_reach_their_pinned_handlers_and_hold_the_scene() {
+        // Live chain: InputSnapshot::click_at -> ScreenGame::ingest_snapshot
+        // -> click_dispatch -> click_waiting -> click_waiting_button.
+        // Each staged Waiting chrome control reaches its exe dispatcher arm
+        // (FUN_004b81e0/FUN_004b2540/FUN_004b7c60, fresh batch
+        // ev_43f0dbacb9f11c5e4198d3fe4b14a2b0cfec6acfb24e7478613ad980321d099f
+        // and ev_8e649ef49747f481b9a3f58b195efa87659fdccb0fc4d5ab683de9e8867dbf8c);
+        // the scene holds Waiting and no team or song send queues, while
+        // per-control state changes stay pinned by their own guards.
         let mut game = swept_waiting_game();
+        // Speed stepper (FUN_004b7c60 speed codes): left 1 -> 0, right -> 1.
+        game.ingest_snapshot(&InputSnapshot::click_at(663, 396));
+        assert_eq!(game.waiting.as_ref().expect("room").speed, 0);
+        game.ingest_snapshot(&InputSnapshot::click_at(752, 396));
+        assert_eq!(game.waiting.as_ref().expect("room").speed, 1);
+        // Map pager (FUN_004b81e0 MAPRIGHT): master cycles and queues 4002.
+        game.ingest_snapshot(&InputSnapshot::click_at(683, 549));
+        assert!(game.take_arena_send().is_some(), "MAPRIGHT queues 4002");
+        // Effect plates (FUN_004b7c60 toggle group).
+        game.ingest_snapshot(&InputSnapshot::click_at(749, 474));
+        assert_eq!(game.waiting_effect(), WaitingEffect::Top);
+        game.ingest_snapshot(&InputSnapshot::click_at(749, 531));
+        assert_eq!(game.waiting_effect(), WaitingEffect::Bottom);
+        // Chat tab (FUN_004b7c60 0x1620100F).
+        game.ingest_snapshot(&InputSnapshot::click_at(452, 573));
+        assert_eq!(game.waiting_send_mode(), ChatSendMode::Friend);
+        // Ambient requests (FUN_004b2540 CHANGE_TITLE, FUN_004b81e0 EMOTION).
+        game.ingest_snapshot(&InputSnapshot::click_at(521, 26));
+        assert_eq!(
+            game.last_waiting_ambient_request(),
+            Some(WaitingAmbientRequest::ChangeTitle)
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(563, 573));
+        assert_eq!(
+            game.last_waiting_ambient_request(),
+            Some(WaitingAmbientRequest::Emotion)
+        );
+        // Inert-with-this-fixture controls: empty skill rings, selector with
+        // no kind-8 record, messenger lamp reset, and the listless scrollbar.
         for (x, y) in [
-            (567, 517),
-            (647, 549),
-            (683, 549),
-            (521, 26),
-            (563, 573),
             (679, 223),
             (753, 223),
             (679, 261),
             (753, 261),
             (679, 299),
             (753, 299),
-            (663, 396),
-            (752, 396),
             (688, 581),
-            (749, 474),
-            (749, 531),
             (699, 344),
             (426, 573),
-            (452, 573),
             (478, 573),
             (504, 573),
             (505, 460),
@@ -21801,12 +21852,12 @@ mod game_tests {
             (505, 547),
         ] {
             game.ingest_snapshot(&InputSnapshot::click_at(x, y));
-            assert_eq!(
-                game.screen(),
-                Screen::Waiting,
-                "click at ({x}, {y}) lands nowhere"
-            );
+            assert_eq!(game.screen(), Screen::Waiting, "click at ({x}, {y})");
         }
+        // MUSELECT opens the master song dialog; the press stays in Waiting.
+        game.ingest_snapshot(&InputSnapshot::click_at(567, 517));
+        assert!(game.select_music_dialog_open(), "MUSELECT opens the dialog");
+        assert_eq!(game.screen(), Screen::Waiting);
         assert!(!game.has_pending_team_send());
         assert!(!game.has_pending_music_send());
     }
@@ -22340,6 +22391,12 @@ mod game_tests {
         game
     }
 
+    /// OPEN DEVIATION: the negative paint hill is capture-backed; fresh
+    /// reads confirm 4037 `FUN_00559990` writes only the seat music-state
+    /// byte and 4039 `FUN_004b6620` writes control `+0xa4`
+    /// (`ev_4d2d31bc…`), but no paint consumer for `+0xa4` is resolved
+    /// (docs/parity/waiting-4039-statics.md). Next evidence step: read the
+    /// seat control class draw method or stopped-state watch `+0xa4`.
     #[test]
     fn music_state_4037_and_progress_4039_leave_the_seat_chrome_dark() {
         // Live chain: session frame ingest -> `OnlineSession::apply_member_music_state`
@@ -22369,6 +22426,13 @@ mod game_tests {
     /// (the session half is pinned by
     /// `ready_state_clears_the_seats_download_progress_and_opens_start`
     /// in the recomp2jam crate, which reads this same slot).
+    /// Tier 0 seam: 4039 arm `FUN_004b6620` (fresh batch
+    /// `ev_4d2d31bc4b0cbfbdfda8ea9a5dda01ee5377e7c116f3b585ab2d82f7e5bc1649`)
+    /// resolves control `0x16015022 + member` and stores the percentage
+    /// at `+0xa4`. OPEN DEVIATION: the exe arm has no null-control guard
+    /// for member 8; the shell ignores out-of-range members safely.
+    /// Live chain: `OnlineSession::poll_wire` -> `apply_download_progress`
+    /// -> `set_member_download_progress`.
     #[test]
     fn download_progress_4039_stores_per_seat_and_ignores_unknown_members() {
         let mut game = ScreenGame::new();
@@ -22393,6 +22457,11 @@ mod game_tests {
         assert_eq!(game.member_download_progress(1), Some(100));
     }
 
+    /// OPEN DEVIATION: the 4035 wire arm (`FUN_004ab330` case `0xfc3`,
+    /// fresh batch `ev_c53680a3…`) sets the transfer word `+0x504` and
+    /// calls the local refresh; the local badge/bar ink is capture-pinned
+    /// from the #773 proxy frame. Next evidence step: resolve the exe
+    /// control painter for the local download badge.
     #[test]
     fn acquire_music_4035_paints_the_local_seat_badge_and_bar() {
         // Live chain: session frame ingest -> `OnlineSession::apply_acquire_music`
@@ -23199,6 +23268,12 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION: the bright-first/dim-second border split is
+    /// capture-pinned presentation (the installed `Wait_Btn_EffectBottom.ojs`
+    /// has the magenta border in both records; the click animation is
+    /// untraced). Exe applier `FUN_004ad350` (fresh batch `ev_f169f43…`)
+    /// mounts the two Random bodies and starts the animation; next step:
+    /// capture the animation frame and the per-record frame setter.
     #[test]
     fn local_random_selection_lights_the_first_effect_card_record() {
         // The quiesced 7.55 pair shows the bright magenta border on
@@ -23592,6 +23667,10 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION: capture-pinned rest plate. Exe code-reference scan
+    /// finds no frame setter for BACK `0x16200002`; the shell cuts record 0
+    /// from `State_Waiting.ojs`. Next evidence step: trace the control's
+    /// rest-frame source in a stopped-state read of the exe frame.
     #[test]
     fn waiting_back_button_ink_paints_only_its_rest_record() {
         // Seam for the one-record selection, not the player-visible
@@ -24196,7 +24275,7 @@ mod game_tests {
                 ),
                 pack_xrgb(0xFF, 0xFF, 0xFF)
             ),
-            "the staged pick inks no caption inside the MUSICNAME rect"
+            "the staged pick inks the caption inside the MUSICNAME rect"
         );
         assert!(
             o2jam_render::pixels_in_rect(&picked_frame, 800, rect)
@@ -24665,10 +24744,11 @@ mod game_tests {
         // Live chain: OnlineSession::apply_waiting_frame (3001) ->
         //   ScreenGame::apply_key_mode_change -> clear staged rows ->
         //   PendingOutbox::pending_music_send -> flush_music_send 4000.
-        // FUN_004b0a50 case 0xbb9 (EV `ev_e1395126…`) compares new and
-        // old key modes, clears the two select vectors and resets the
-        // dialog globals, copies the song's high nibble to 0x77890c,
-        // then sends 4000 (VA `0x4b10de`).
+        // FUN_004ab330 case 0xbb9 (fresh batch
+        // ev_c53680a33919e0fb1336926740088d14e8eb679742c78562f7e0f9600b26afbd)
+        // compares new and old key modes, clears both select vectors and
+        // the dialog globals, copies the song's high nibble to 0x77980c,
+        // then sends 4000 (fresh bytes ev_e775e9dd83d1c34e0dbe4b040af1a3ffce8d739f9c8483459ce922e221fc12bb).
         let mut game = auto_pick_game(0);
         game.set_room_music(0xF757, 1, 2);
         game.set_selected_music(SetRoomMusic {
@@ -51559,7 +51639,10 @@ mod game_tests {
     #[test]
     fn sort_color_button_selects_the_label_column() {
         // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
-        // file 0x3e9b0 case 0x2720003b writes code+0xd8dfffc5 = 0 to dialog+0x1ac.
+        // file 0x3e9b0 case 0x2720003b writes code+0xd8dfffc5 = 0 to dialog+0x1ac
+        // (fresh scalar site ev_7619246f0ba22b32709df626767fe2934f525f4337458b7c85670fb4b7482312);
+        // the sorter `FUN_0044e4d0` file 0x4e4d0 reads the direction dword
+        // array `0x7683b0 + column*4` (fresh batch ev_3572770208d170e644be3bcded956391c1cb7e0f72205f0923f5606c0f8eb054).
         let mut game = select_control_game("IDC_BUTTON_DSMUSIC_COLOR", 0x2720_0000 + 0x3b);
         click_select_control(&mut game);
         assert_eq!(game.select_sort_key(), SelectSortKey::Label);
@@ -51706,14 +51789,16 @@ mod game_tests {
 
     #[test]
     fn tier1_check_all_marks_only_installed_result_rows() {
-        // Evidence: ev_ab9f44149fad8cfd2f7e0475df5b8d07c333f16b5f8908644753d4b6d8fc9970;
-        // FUN_0044ac50 file 0x44ac50 skips a row whose +0x218 download
-        // flag is zero when it sets the +0x228 check word. The clear arm
-        // has no such gate. Dispatch file 0x3e9b0 case 0x27201038.
-        // Live chain: ingest_snapshot -> click_waiting -> click_select_music
-        // -> click_select_chrome -> select_rows. The check word has no
-        // painter in this client; it gates the staged playlist, so a
-        // pointer-snapshot seam is the whole observable behavior here.
+        // Evidence: FUN_0044ac50 file 0x44ac50 (fresh batch
+        // ev_0dad7f5fda115589d1c621feb31e865f6f5809121ae2c061b9209355e7d2c1aa;
+        // dispatch case 0x27201038 fresh sites ev_e5412f4b501a31cf5be7b21c57e0e26256a83c3e4faf7fc6b7691796bec74c7b)
+        // toggles its own dialog latch at +0x1a4. The set arm skips a row
+        // whose +0x218 download flag is zero; the clear arm visits every
+        // row without that gate. Live chain: ingest_snapshot ->
+        // click_waiting -> click_select_music -> click_select_chrome ->
+        // select_rows. The check word has no painter in this client; it
+        // gates the staged playlist, so a pointer-snapshot seam is the
+        // whole observable behavior here.
         let mut game = select_control_game("IDC_BUTTON_DSMUSIC_CHECKALL", 0x2720_1000 + 0x38);
         let uninstalled = game
             .select_rows()
@@ -51737,6 +51822,10 @@ mod game_tests {
 
         assert!(!game.select_row_is_checked(uninstalled));
         assert!(game.select_row_is_checked(installed));
+        // The latch toggles independent of the observed rows: the second
+        // press clears even though the uninstalled row never got a check.
+        click_select_control(&mut game);
+        assert!(!game.select_row_is_checked(installed));
     }
 
     #[test]

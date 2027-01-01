@@ -20,11 +20,14 @@ selected-row word `+0x1ad`, sets `+0x18e` to 1, calls
 site at file `0x3feff` pushes `1` and calls at file `0x3ff07` (REA
 `ev_fad6ec6ef7bfe7dca20b61e6939318044f2d8c99dd0fa27f10541dcaa3ba0026`;
 caller xref `ev_144529c1888841d8ca43d71fa9e1acdca9ca717e6360554f228041fb8a5d0244`).
-`FUN_0044e4d0` (file `0x4e4d0`) toggles the direction byte
-`DAT_007683b0[key]` and quick-sorts the result vector (`dialog+0x680`
+`FUN_0044e4d0` (file `0x4e4d0`) toggles the direction dword
+`DAT_007683b0[key]` (32-bit stride: the title comparator reads the dword
+at VA `0x7683b8`, file `0x3c720`, fresh assembly
+`ev_1c5c9b6ed85c93977db4e091709f6ca3ea0f538eec28547010ef9b58fc33d046`)
+and quick-sorts the result vector (`dialog+0x680`
 head, `+0x684`/`+0x688` range) or playlist vector (`+0x690` head,
 `+0x694`/`+0x698` range), row stride `0x238`. Each comparator reads
-its own direction byte, so a second press of the same column reverses
+its own direction dword, so a second press of the same column reverses
 it and a press of another column does not change the first one's flag.
 
 Our shell names the columns with `SelectSortKey`, keeps one direction
@@ -49,7 +52,7 @@ next evidence step is named in that cell.
 | `0x27200040` ISDOWN orders download flag then title | file `0x3e9b0` case; `FUN_0043cd00` orders `+0x218` then calls `FUN_0043c720`, which reads the title column's own direction byte `+2` (`DAT_007683b8`), not the ISDOWN byte | `song.installed`, `song.title_prefix`, row slot, title direction | `pinned` | `ev_32e9eca1…`, `ev_e8663db2…`; guards `sort_isdown_button_selects_the_downloaded_column`, `sort_isdown_ties_break_by_the_title_columns_direction` |
 | `0x27200041` RANK orders the rank word | file `0x3e9b0` case 6; `FUN_004441f0` file `0x441f0` writes row `+0x21c`; `FUN_0043cda0` file `0x3cda0` compares it, direction `DAT_007683c8` | rank byte per song/difficulty from the result grade (`FUN_004c4dd0`, file `0xc4dd0`) | `pinned` | `ev_7080f79e…`; guard `sort_rank_button_orders_staged_rows_by_rank` (run: rank read zeroed → first id `200` instead of `201`, mutate exit 101). |
 | `0x27200035` SORT_NEW rebuilds the result rows by newest date | file `0x3e9b0` case; `FUN_004441f0` file `0x441f0` copies catalog `+0x164` to row `+0x230`; `FUN_00454d40` file `0x454d40` applies `FUN_0043ce30` (`+0x230`, `+0x232`, `+0x234`, id) | six date bytes; `FUN_0043ce00` maps zero to `0x1ff` | `pinned` | `ev_a643fe9b…`; guards `sort_new_button_orders_rows_by_the_exe_date_bytes`, `sort_new_button_orders_zero_dates_by_row_id` (red: byte 1 used for byte 4 → `202,200,201` instead of `202,201,200`). Live byte source OPEN: the shipped trailer is dead (`docs/ojnlist-trailer.md`); next step is a qualified frame with nonzero dates. |
-| `0x27201038` CHECKALL flips all check flags | file `0x3e9b0` case → `FUN_0044ac50` file `0x44ac50`; flips `dialog+0x1a4` and `row+0x228` | `+0x1a4`, `+0x228`, stride `0x238` | `pinned` | `ev_4600c066…`; guards `check_all_button_marks_every_result_row`, `check_all_button_clears_the_second_time` |
+| `0x27201038` CHECKALL flips all check flags | file `0x3e9b0` case → `FUN_0044ac50` file `0x44ac50`; toggles its own latch `dialog+0x1a4` and `row+0x228` (set arm skips rows whose `+0x218` flag is zero; no installed row resets the latch) | `+0x1a4`, `+0x218`, `+0x228`, stride `0x238` | `pinned` | fresh batch `ev_0dad7f5fda115589d1c621feb31e865f6f5809121ae2c061b9209355e7d2c1aa`; guards `check_all_button_marks_every_result_row`, `check_all_button_clears_the_second_time`, `tier1_check_all_marks_only_installed_result_rows` |
 | `0x2720003A` REMOVEALL clears checks and rebuilds the playlist | file `0x3e9b0` case → `FUN_0044d500` file `0x44d500`; resets page `+0x6b4` and row `+0x6b0` | `row+0x228`, `dialog+0x694`, `+0x6b4`, `+0x6b0` | `pinned` | `ev_4600c066…`; guard `remove_all_button_clears_checks_and_the_staged_playlist` |
 | `0x2720004E` RANDOM1_ALL clears every difficulty when one is on, sets all four when none is, and stores the inverted scan | file `0x3e9b0` jump table byte map VA `0x4417ec` index `0x4b` -> slot 7 -> VA `0x43ff59` (file `0x3ff59`)..`0x4400d6`; latch dword `+0x1b8` | `dialog+0x1b4` byte mask, difficulty flag `+0x60` via `FUN_004f72e0`; flips re-enter `FUN_0043e9b0` through vtable slot `+0x28` | `pinned` | `ev_45e9eb55…b5d6378`; guards `select_random_all_press_pins_the_latch_and_mask_words`, `random_all_button_sets_all_four_difficulty_bits`, `random_all_button_clears_a_mixed_mask_instead_of_completing_it`, `random_all_button_keeps_the_mask_when_the_difficulty_controls_are_not_staged`, tier 3 `tier3_live_music_select_random_all_latch_clears_a_mixed_mask_from_boot` |
 | `0x2720104F` RANDOM1_EASY toggles mask bit `0x01` | file `0x3e9b0` case uses `pow(2,0)` then `FUN_004500d0` | `dialog+0x1b4 & 1` | `pinned` | `ev_4600c066…`; guard `random_easy_button_toggles_only_bit_zero` |
