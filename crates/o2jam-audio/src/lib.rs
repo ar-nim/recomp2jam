@@ -1347,7 +1347,8 @@ mod tests {
     /// OPEN DEVIATION: port linear resampler replaces DirectSound's device
     /// rate conversion; the exe code has no software resample path (DSOUND
     /// only creates the device, ADR-0011 context). Next evidence step: capture
-    /// exe output at a non-matching device rate and compare.
+    /// exe output at a non-matching device rate and compare. seam: port
+    /// resampler; OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn resample_keeps_rate_matched_audio_exact() {
         let frames = vec![0.25, -0.25, 0.5, -0.5];
@@ -1355,7 +1356,8 @@ mod tests {
     }
 
     /// OPEN DEVIATION: port linear resampler (no exe software resample path;
-    /// next evidence step: matched-rate capture comparison).
+    /// next evidence step: matched-rate capture comparison). seam: port
+    /// resampler; OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn resample_doubles_constant_frames() {
         let frames = vec![1.0, 1.0, 1.0, 1.0];
@@ -1385,7 +1387,8 @@ mod tests {
     /// OPEN DEVIATION: port device-frame counter stands in for the DirectSound
     /// device clock; the exe's audio playback/mixing order is OPEN
     /// (`docs/parity/coverage/playing.md` Music row). Next evidence step: REA
-    /// dossier of the DirectSound mode or a loopback capture.
+    /// dossier of the DirectSound mode or a loopback capture. seam: port
+    /// queue; OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn queue_counts_consumed_device_frames() {
         let mut queue = PcmQueue::default();
@@ -1399,7 +1402,8 @@ mod tests {
 
     /// OPEN DEVIATION: port channel conversion; DirectSound buffer
     /// format/channel conversion is not statically traceable in exe code
-    /// (next evidence step: device-rate capture comparison).
+    /// (next evidence step: device-rate capture comparison). seam: port
+    /// queue; OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn queue_duplicates_mono_to_stereo() {
         let mut queue = PcmQueue::default();
@@ -1416,7 +1420,8 @@ mod tests {
 
     /// OPEN DEVIATION: software mixing order/level replaces the exe
     /// DirectSound multi-buffer mix (coverage Music row OPEN; next evidence
-    /// step: DirectSound playback-order read or loopback capture).
+    /// step: DirectSound playback-order read or loopback capture). seam: port
+    /// mix; OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn key_voice_mixes_over_pending_audio_at_playhead() {
         let mut queue = PcmQueue::default();
@@ -1431,7 +1436,8 @@ mod tests {
 
     /// OPEN DEVIATION: port playhead/clock contract; exe plays the voice on
     /// a DirectSound buffer and the clock source is wall time (ADR-0011). Next
-    /// evidence step: loopback capture.
+    /// evidence step: loopback capture. seam: port playhead; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn key_voice_rings_past_tail_without_moving_clock() {
         let mut queue = PcmQueue::default();
@@ -1457,7 +1463,8 @@ mod tests {
     /// `PcmQueue::pop_sample`. No hardware needed for the mixing seam.
     /// OPEN DEVIATION: mixing order/level over continuous BGM is a port
     /// software mix (coverage Music row OPEN; next evidence step: DirectSound
-    /// mix capture).
+    /// mix capture). seam: port mix; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn bgm_keeps_its_sample_sequence_while_a_ui_effect_cue_plays() {
         let mut queue = PcmQueue::default();
@@ -1483,7 +1490,8 @@ mod tests {
     /// `ScreenGame::cue_ui_effect` calls land in quick succession.
     /// OPEN DEVIATION: overlapping software voices are a port replacement for
     /// DirectSound buffers (coverage Music row OPEN; next evidence step:
-    /// loopback capture).
+    /// loopback capture). seam: port mix; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn two_overlapping_ui_effect_cues_mix_over_continuous_bgm() {
         let mut queue = PcmQueue::default();
@@ -1582,7 +1590,8 @@ mod tests {
 
     /// OPEN DEVIATION: software layering of queue over BGM replaces the
     /// DirectSound mix (coverage Music row OPEN; next evidence step: DirectSound
-    /// mix read or loopback capture).
+    /// mix read or loopback capture). seam: port mix; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn queued_audio_layers_over_the_bgm_voice() {
         let mut queue = PcmQueue::default();
@@ -1641,7 +1650,8 @@ mod tests {
 
     /// OPEN DEVIATION: `PcmQueue` depth is port mixer bookkeeping; exe
     /// DirectSound buffer sizing/order is OPEN (coverage Music row; next
-    /// evidence step: DirectSound district REA plus capture).
+    /// evidence step: DirectSound district REA plus capture). seam: port
+    /// queue; OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn mixer_voice_conversion_matches_live_queue_depth() {
         let pcm = stereo_pcm(&[16384, -16384, 16384, -16384]);
@@ -1763,7 +1773,8 @@ mod tests {
 
     /// OPEN DEVIATION: `SongMixer` output clamp replaces DirectSound device
     /// mixing (coverage Music row OPEN; next evidence step: DirectSound
-    /// dossier or capture).
+    /// dossier or capture). seam: port mixer; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn mixer_clamps_instead_of_wrapping() {
         let mut mixer = SongMixer::new(44100, 1);
@@ -1775,7 +1786,8 @@ mod tests {
 
     /// OPEN DEVIATION: `SongMixer` late-voice frame offset is port offline
     /// mixing; exe DirectSound buffer schedule is OPEN (coverage Music row;
-    /// next evidence step: DirectSound dossier).
+    /// next evidence step: DirectSound dossier). seam: port mixer; OTwo 7.55
+    /// identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn mixer_offsets_late_voices_with_silence() {
         let mut mixer = SongMixer::new(44100, 1);
@@ -1789,7 +1801,9 @@ mod tests {
     }
 
     /// OPEN DEVIATION: `SongMixer` gain filtering is port offline mixing
-    /// (coverage Music row OPEN; next evidence step: DirectSound dossier).
+    /// (coverage Music row OPEN; next evidence step: DirectSound dossier). seam:
+    /// port mixer; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn mixer_ignores_silent_and_negative_gains() {
         let mut mixer = SongMixer::new(44100, 1);
@@ -1802,7 +1816,8 @@ mod tests {
     /// OPEN DEVIATION (ADR-0011): the exe song clock is wall time from
     /// `timeGetTime` (`FUN_00575d70`), and the port sample counter is kept only
     /// as an audio probe. Do not claim song-time parity from this conversion;
-    /// next evidence step: device-drift loopback capture.
+    /// next evidence step: device-drift loopback capture. seam: probe;
+    /// OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn song_position_converts_frames_to_ms() {
         assert_eq!(song_position_ms(44100, 44100), 1000);
@@ -1812,7 +1827,8 @@ mod tests {
 
     /// OPEN DEVIATION (ADR-0011): audio-time clock and drift stay as an
     /// audio-only probe; live song time is wall clock. Next evidence step:
-    /// loopback timing on the sample clock under Wine.
+    /// loopback timing on the sample clock under Wine. seam: probe; OTwo 7.55
+    /// identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn song_clock_tracks_audio_time_and_drift() {
         let clock = SongClock::new(44100, 44100);
@@ -1824,7 +1840,8 @@ mod tests {
 
     /// OPEN DEVIATION: port probe accounting; the device-base latency number
     /// is OPEN until the loopback rig fills it (`docs/parity/coverage/playing.md`
-    /// Music row). Next evidence step: loopback timing under Wine.
+    /// Music row). Next evidence step: loopback timing under Wine. seam: probe;
+    /// OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn latency_probe_reports_pending_and_total() {
         let probe = LatencyProbe::new(44100, 4410, 4410);
@@ -1872,6 +1889,8 @@ mod tests {
 
     /// OPEN DEVIATION: synthetic-clock probe shape; the device-number arm is
     /// OPEN (coverage Music row; next evidence step: loopback re-sync capture).
+    /// seam: probe; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn probe_measures_queued_depth_on_a_synthetic_clock() {
         let mut clock = SyntheticClockBackend::default();

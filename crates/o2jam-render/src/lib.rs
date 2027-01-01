@@ -2846,10 +2846,13 @@ mod tests {
         }
     }
 
-    /// Live chain: `ScreenGame::paint_playing` -> `PlayingView::paint_curtained`
-    /// -> `exe_curtain_admits` (`FUN_0056eca0`, file `0x16eca0`, ev
-    /// `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`).
-    /// Full (no ring) has no cull arm; the span keeps the whole highway.
+    /// Exe `FUN_0056eca0` has no cull arm for mode 0 (Full, no ring), file
+    /// `0x16eca0`, ev
+    /// `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`.
+    /// seam: pure band helper call; `visible_spans` has no live caller in
+    /// the shell now (shell admission uses `exe_curtain_admits` in
+    /// `o2jam-shell/src/playing.rs`, covered by
+    /// `reverse_dark_mode_four_passes_the_band_switch` and the mode 1/2/3 test).
     #[test]
     fn full_curtain_keeps_the_whole_highway() {
         assert_eq!(
@@ -2906,12 +2909,13 @@ mod tests {
         );
     }
 
-    /// OPEN DEVIATION: reverse-dark (kind 9 -> `FUN_0056f900` mode 4) is not
-    /// culled by the `FUN_0056eca0` band switch (modes 1/2/3 only), so the
-    /// note draw keeps the whole highway. The mode 4/6/5 effect overlay
-    /// (`FUN_00582980` for 5/6) is untraced; next evidence step: trace the
-    /// effect sub-object paint and a matched capture (ev
+    /// Exe `FUN_0056f900` maps reverse-dark kind 9 to mode 4, and the
+    /// `FUN_0056eca0` band switch tests modes 1/2/3 only, so the note draw
+    /// keeps the whole highway (ev
     /// `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`).
+    /// OPEN (overlay only, separate from this note-admission row): the
+    /// effect sub-object `FUN_00582980` (modes 5/6) is untraced; next
+    /// evidence step: trace the effect overlay and a matched capture.
     #[test]
     fn reverse_dark_mode_is_not_band_culled_by_the_note_dispatcher() {
         assert_eq!(

@@ -2906,8 +2906,10 @@ fn digit_font(archive: &[u8], entry_name: &str) -> Option<DigitFont> {
 /// `PlayingView::exe_canvas_row`): at native 800x600 (line_y 487) the
 /// edges are mode 1 shell y<=244, mode 2 y>=244, mode 3 207..280.
 /// `Hidden`/`Sudden`/`Dark` carry the exe mode from `FUN_0056f900`;
-/// `ReverseDark` modes 4/5/6 feed the untraced effect sub-object and
-/// keep the provisional spans.
+/// `ReverseDark` mode 4 passes the band switch untouched (it is not a
+/// band cull), and the mode 4/6/5 effect overlay is untraced
+/// (`FUN_00582980`, ev
+/// `ev_816c1bb1`/`ev_621327cb`).
 fn exe_curtain_admits(
     geom: &HighwayGeometry,
     curtain: LaneCurtain,
@@ -2996,10 +2998,10 @@ impl HighwayGeometry {
     /// (ev_0ceb10dc23a977fc6bd2fcf6a839bca53295c611d80aacfe1fa8f1989b81b23e,
     /// ev_65b4047ba26c9ad86fc7506ce2cef815dc2932644c1bb6c7323d21ba055b8173).
     /// The lane-column cut is therefore a shell deviation, kept for the
-    /// procedural fallback's lane boxes; `ReverseDark` keeps the
-    /// untraced effect sub-object's provisional spans.
+    /// procedural fallback's lane boxes. No curtain variant changes the
+    /// lane-column clip.
     #[must_use]
-    pub fn lane_clip_rects(&self, lane: u8, curtain: LaneCurtain) -> Vec<Rect> {
+    pub fn lane_clip_rects(&self, lane: u8, _curtain: LaneCurtain) -> Vec<Rect> {
         let column = self.lane_rect(lane);
         intersect_rect(&column, &self.highway_rect())
             .into_iter()
@@ -3545,8 +3547,8 @@ impl PlayingView {
     /// `FUN_0056f900` (code byte 5/6/7 -> mode 1/2/3, ev_621327cbe6245c04b614ffb1b63c06a80984454fbb5d94f7e000d44fb35c731c)
     /// cull each note by its top row in `FUN_0056eca0` (mode 1 y<=240,
     /// mode 2 y>=240, mode 3 204..275; ev_0ceb10dc23a977fc6bd2fcf6a839bca53295c611d80aacfe1fa8f1989b81b23e).
-    /// `ReverseDark` (modes 4/5/6, effect sub-object) keeps the
-    /// provisional spans pending a trace. `Full` paints everything.
+    /// `ReverseDark` (mode 4 passes the band switch; the effect overlay is
+    /// untraced) paints every note row. `Full` paints everything.
     pub fn paint_curtained(
         &self,
         frame: &mut Frame<'_>,
@@ -8690,6 +8692,50 @@ mod live_play_tests {
             LaneCurtain::Dark,
         );
         assert!(!low_buf.contains(&lane_note_ink(0).core));
+    }
+
+    /// Exe `FUN_0056eca0` band switch tests modes 1/2/3 only; mode 4
+    /// (reverse-dark kind 9) passes any row regardless of the gate/mode
+    /// (`ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`,
+    /// `ev_816c1bb1`/`ev_621327cb`). Live chain: `ScreenGame::paint_playing`
+    /// -> `PlayingView::paint_curtained` -> `paint_notes_over_staged` ->
+    /// `exe_curtain_admits`; seam: pure helper call.
+    #[test]
+    fn reverse_dark_mode_four_passes_the_band_switch() {
+        let geom = HighwayGeometry::centered(800, 600);
+        for y in [0, 206, 243, 244, 280, 300, 480] {
+            assert!(exe_curtain_admits(
+                &geom,
+                LaneCurtain::ReverseDark,
+                4,
+                true,
+                y
+            ));
+            assert!(exe_curtain_admits(
+                &geom,
+                LaneCurtain::ReverseDark,
+                4,
+                false,
+                y
+            ));
+        }
+    }
+
+    /// Reverse-dark has no separate lane-column clip: `lane_clip_rects`
+    /// returns the same one column/highway intersection as Full (the exe
+    /// blits the lane sprite with no lane-column clip, ev_0ceb10dc...,
+    /// ev_65b4047b...; band switch evidence
+    /// ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1).
+    /// seam: pure geometry helper.
+    #[test]
+    fn reverse_dark_lane_clip_rects_cover_the_whole_column() {
+        let geom = HighwayGeometry::centered(800, 600);
+        let full = geom.lane_clip_rects(0, LaneCurtain::Full);
+        let reverse = geom.lane_clip_rects(0, LaneCurtain::ReverseDark);
+        assert_eq!(reverse, full);
+        assert_eq!(reverse.len(), 1);
+        assert_eq!(reverse[0].y, 0);
+        assert_eq!(reverse[0].h, u32::try_from(geom.line_y).unwrap_or(0));
     }
 
     /// OPEN: shell lane-column clip deviation; exe FUN_0056eca0 -> FUN_0056b730 blits the lane sprite at the lane x offset with the sprite extent clamped to the 480 row and no lane-column clip was found (ev_3d5e2485..., ev_65b4047b...). Next evidence step: stopped-state clip trace. Seam: shell clip only; mode 2 admits the y=366 head.

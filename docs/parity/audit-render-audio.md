@@ -80,11 +80,11 @@ counterpart are `CONFIRMED` with `seam:` in the test comment.
 | `blit_skips_colorkey_and_clips` | `0x4249f0` EV_CORE, `0x42b5e0` EV_BLIT | CONFIRMED | Comment cites fresh EV. |
 | `zero_color_key_leaves_black_pixels_opaque` | `0x4249f0`/`0x422f60`/`0x42ba00` EV_CORE, EV_BLIT, EV_KEYLOAD | CONFIRMED | Removed stale OPEN comment; key 0 installs no colorkey. |
 | `blit_rejects_bad_geometry` | no exe counterpart; EV_ID | CONFIRMED | Doc comment added (seam). |
-| `full_curtain_keeps_the_whole_highway` | `0x56eca0` EV_CURTAIN | CONFIRMED | Comment cites mode-0 no-cull. |
+| `full_curtain_keeps_the_whole_highway` | `0x56eca0` EV_CURTAIN | CONFIRMED | Comment corrected to seam (pure band helper, no live shell caller); shell `exe_curtain_admits` covered by the two new shell tests below. |
 | `hidden_curtain_covers_the_bottom_fifth` -> `hidden_curtain_keeps_rows_through_the_240_line` | `0x56eca0` mode 1 `y<=0xf0` EV_CURTAIN | WRONG CODE | `visible_spans` rewritten from fifths to absolute exe rows; test renamed/pins rows 0..=240. |
 | `sudden_curtain_shows_only_the_bottom_fifth` -> `sudden_curtain_keeps_rows_from_the_240_line` | `0x56eca0` mode 2 `y>=0xf0` EV_CURTAIN | WRONG CODE | Same root fix; test renamed/pins rows 240..479. |
 | `dark_curtain_shows_only_the_middle_fifth` -> `dark_curtain_keeps_rows_204_through_275` | `0x56eca0` mode 3 `0xcc..=0x113` EV_CURTAIN | WRONG CODE | Same root fix; test renamed/pins rows 204..=275. |
-| `reverse_dark_curtain_splits_top_and_bottom_fifths` -> `reverse_dark_mode_is_not_band_culled_by_the_note_dispatcher` | `0x56f900` kind 9→mode 4; `0x56eca0` EV_CURTAIN, `0x582980` | WRONG CODE | Fifths split refuted: mode 4 passes the band switch (whole highway); effect overlay OPEN; renamed. |
+| `reverse_dark_curtain_splits_top_and_bottom_fifths` -> `reverse_dark_mode_is_not_band_culled_by_the_note_dispatcher` | `0x56f900` kind 9→mode 4; `0x56eca0` EV_CURTAIN, `0x582980` | WRONG CODE | Fifths split refuted: mode 4 passes the band switch (whole highway); OPEN scoped to the effect overlay only; renamed. |
 | `curtain_bands_round_on_heights_off_the_100_grid` -> `curtain_bands_pin_the_480_row_thresholds` | `0x56eca0` EV_CURTAIN | WRONG CODE | Replaced percent-rounding test with absolute band intersection on a partial highway. |
 | `curtain_bands_round_from_the_staged_487_row_highway` -> `curtain_spans_keep_the_staged_487_row_highway_extent` | `0x56eca0` EV_CURTAIN | WRONG CODE | Rewritten to pin band spans at the staged 487 extent; shell maps rows via `exe_canvas_row`. |
 | `empty_highway_has_no_visible_spans` | port helper; EV_CURTAIN | CONFIRMED | Replaced stale OPEN #916 comment with seam guard note. |
@@ -253,7 +253,7 @@ counterpart are `CONFIRMED` with `seam:` in the test comment.
 | `song_position_converts_frames_to_ms`, `song_clock_tracks_audio_time_and_drift` | ADR-0011: live song time is wall clock; the sample counter is an audio-only probe. | Keep probe-only; loopback timing under Wine if drift is needed for logging. |
 | `latency_probe_*` | device base latency (`device_latency_frames`) unknown; milestone-3 budget number hangs on #76. | Loopback timing on the sample clock under Wine fills `device_latency_frames`. |
 | `mode_word_four_mask_split_is_pinned_and_branch_names_are_assumed` (enum names) | the 4-mask split is pinned, but which branch is the first control query vs lost-surface fallback is ASSUMED. | Tier 3 mode-change capture in #1056. |
-| `present_native_frame_preserves_stale_pixels_verbatim` | no-backbuffer-clear policy cited from `docs/channel-fill.md`, not re-read fresh this pass. | One fresh REA read of the exe present/backbuffer path if a stale-pixel dispute arises. |
+
 
 ## Counts
 
@@ -267,6 +267,13 @@ counterpart are `CONFIRMED` with `seam:` in the test comment.
 
 Per file: `render/lib.rs` 88 (21 fidelity + 66 tests + 1 image mode), `render/font.rs` 16,
 `render/png.rs` 3, `audio/bgm.rs` 16, `audio/lib.rs` 39.
+
+## Added shell covering tests (not in the assigned 162)
+
+| test | exe site + evidence | verdict | change note |
+|---|---|---|---|
+| `reverse_dark_mode_four_passes_the_band_switch` | `FUN_0056eca0` EV_CURTAIN, `ev_816c1bb1`, `ev_621327cb` | NEW | Pins `exe_curtain_admits` true for mode 4 across rows 0..480, both gate states. |
+| `reverse_dark_lane_clip_rects_cover_the_whole_column` | `FUN_0056eca0` EV_CURTAIN, exe no lane-column clip `ev_0ceb10dc`, `ev_65b4047b` | NEW | Pins `lane_clip_rects` ReverseDark == Full (one column/highway rect); `_curtain` prefixed after branch removal. |
 
 ## Fixes and renames this pass
 
@@ -299,3 +306,9 @@ Per file: `render/lib.rs` 88 (21 fidelity + 66 tests + 1 image mode), `render/fo
   directly above it naming the exe site + fresh evidence id or a `seam:`
   reason. Tautological assertions were not added; `scripts/check-tautological-asserts.sh`
   and `scripts/check-guard-evidence.sh` were run green.
+- **QA follow-up:** `lane_clip_rects` now ignores its unused `curtain` as
+  `_curtain`; the three stale ReverseDark "provisional spans" shell comments
+  and the wrong `full_curtain` live-chain comment were corrected; two shell
+  tests cover mode-4 admission and the lane-clip equality; every OPEN test
+  comment cites an evidence id or `seam:`; the CONFIRMED stale-pixel row is
+  no longer listed under OPEN.
