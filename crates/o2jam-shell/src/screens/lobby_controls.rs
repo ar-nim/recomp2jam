@@ -59,6 +59,20 @@ impl ChannelMode {
     pub const fn reconnect_target(self) -> ChannelReconnect {
         ChannelReconnect::new(channel_mode_host(self), self.port())
     }
+
+    /// Five-family index the exe stores in `DAT_0076fc38`
+    /// (`FUN_00474630`, VA `0x474630`, file `0x74630`): the mode code
+    /// minus `0x8c201011`, so HARD `0` through DRUM `4`.
+    #[must_use]
+    pub const fn family_index(self) -> u8 {
+        match self {
+            Self::Hard => 0,
+            Self::Normal => 1,
+            Self::Easy => 2,
+            Self::Free => 3,
+            Self::Drum => 4,
+        }
+    }
 }
 
 /// Endpoint staged by one channel mode press for the session redial.

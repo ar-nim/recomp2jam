@@ -264,6 +264,9 @@ mod room_fuse_tests {
     /// `Instant`, and the exe's overdue test is strictly greater than
     /// 20 s (exact 20 s leaves the node pending). Every other fuse
     /// guard drives [`FuseClock::Virtual`] instead (#743).
+    /// Fresh exe: `FUN_00558b10` pushes 20,000 ms at `0x558f6b` and
+    /// `FUN_00411ea0` (`ev_c3b59e2e…`, `ev_3905e090…`) compares
+    /// strictly (`JBE`); batch `ev_561e8122…`.
     #[test]
     fn fuse_uses_a_strict_twenty_second_wall_clock_gate() {
         let mut fuse = RoomNoResponseFuse::default();
@@ -286,6 +289,8 @@ mod room_fuse_tests {
 
     /// A virtual deadline never moves by itself: the sheet opens only
     /// after the guard advances the injected instant past 20 s.
+    /// Exe gate: `FUN_00558b10`/`FUN_00411ea0` strict 20,000 ms
+    /// (`ev_561e8122…`, `ev_c3b59e2e…`). Seam: virtual clock.
     #[test]
     fn fuse_waits_for_the_virtual_deadline_before_staging_a_sheet() {
         let sent_at = Instant::now();
@@ -299,11 +304,10 @@ mod room_fuse_tests {
         assert!(fuse.sheet_open());
     }
 
-    /// seam: the latch is the whole behavior here; the live scripted
-    /// gateway leg in `recomp2jam::session_tests` counts the pair.
+    /// OPEN DEVIATION — the one-07DA-per-visit latch is a shell stand-in;
+    /// no exe static pins the per-visit refresh trigger (#858).
+    /// next evidence step: statics pin + live 07DA/07DB count #858 #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn one_room_visit_requests_the_user_list_once_until_it_leaves_room() {
         let sent_at = Instant::now();
         let mut fuse = fuse_stamped_at(sent_at);
@@ -322,8 +326,10 @@ mod room_fuse_tests {
         assert!(!overdue.track_send(true), "the sheet never re-arms");
     }
 
-    /// Relay-down alone never stages; without the Room state the
-    /// watchdog has no sheet to paint, whatever the virtual clock reads.
+    /// OPEN DEVIATION — `FUN_00558b10` watches tracked sends globally
+    /// (only scene states 7/8 skip at `0x558c2c`/`0x558c4c`, `ev_8a4161ac…`);
+    /// the shell `in_room` gate is a stand-in. Next evidence step: trace
+    /// the scene-state gate and non-Room tracked sends.
     #[test]
     fn fuse_ignores_a_starved_node_outside_room() {
         let mut fuse = RoomNoResponseFuse::default();
@@ -338,7 +344,8 @@ mod room_fuse_tests {
     }
 
     /// OK's entire effect is one queued dismissal; the queue type is
-    /// pinned, and no second pump finds a record to close.
+    /// pinned (`FUN_00433f50` posts 100 on `0x21200002`, `ev_402465f5…`),
+    /// and no second pump finds a record to close. Seam: shell queue.
     #[test]
     fn dismissal_queue_carries_only_type_100() {
         let sent_at = Instant::now();
@@ -354,6 +361,8 @@ mod room_fuse_tests {
 
     /// seam: the dismissal order is the whole behavior here; the
     /// live two-tap chain is guarded in `recomp2jam::session_tests`.
+    /// Exe pump `FUN_00476330` case 100 pops one dialog layer
+    /// (`ev_460d6e0e…`), matching the stack order.
     #[test]
     fn type_100_records_pop_the_fuse_before_its_covered_sheet() {
         let sent_at = Instant::now();

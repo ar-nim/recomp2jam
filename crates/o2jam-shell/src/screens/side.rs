@@ -6775,21 +6775,41 @@ pub const PLANET_OPTION_RECT: Rect = Rect {
 /// promo clicks land nowhere.
 #[must_use]
 pub fn planet_action_at(placements: &[ScenePlacement], x: i32, y: i32) -> Option<PlanetAction> {
+    planet_control_code_at(placements, x, y).and_then(planet_action_for_code)
+}
+
+/// Board control code under native pixel (APIs above), using the same
+/// staged-first / pinned-rect fallback order as [`planet_action_at`].
+#[must_use]
+pub fn planet_control_code_at(placements: &[ScenePlacement], x: i32, y: i32) -> Option<u32> {
     placements
         .iter()
         .find_map(|placed| {
             planet_action_for_code(placed.code)
                 .filter(|_| super::paint::rect_hit(&placed.rect, x, y))
+                .map(|_| placed.code)
         })
-        .or_else(|| planet_action_fallback_at(x, y))
+        .or_else(|| planet_control_code_fallback_at(x, y))
 }
 
-/// Fallback arm of [`planet_action_at`]: the pinned `.bnd` rects
+/// Five-family index `DAT_0076fc38` that the Planet handler stores for
+/// one emblem code (`FUN_0048e280`, VA `0x48e280`, file `0x48e280`):
+/// the code minus `0x19201002`, covering HARD `0` through DRUM `4`.
+/// `None` for every other control.
+#[must_use]
+pub const fn planet_family_index_for_code(code: u32) -> Option<u8> {
+    match code.wrapping_sub(PLANET_BUTTON_HARD_CODE) {
+        index @ 0..=4 => Some(index as u8),
+        _ => None,
+    }
+}
+
+/// Fallback arm of [`planet_control_code_at`]: the pinned `.bnd` rects
 /// (buttons from [`PLANET_HARD_RECT`]/kin, discs from
 /// [`PLANET_EXIT_RECT`]/[`PLANET_OPTION_RECT`]) for stages without
 /// placements. The values are the parsed bind rects verbatim (the
 /// audit-DONE pattern); staged art always wins when present.
-fn planet_action_fallback_at(x: i32, y: i32) -> Option<PlanetAction> {
+fn planet_control_code_fallback_at(x: i32, y: i32) -> Option<u32> {
     for (rect, code) in [
         (PLANET_HARD_RECT, PLANET_BUTTON_HARD_CODE),
         (PLANET_NORMAL_RECT, PLANET_BUTTON_NORMAL_CODE),
@@ -6800,7 +6820,7 @@ fn planet_action_fallback_at(x: i32, y: i32) -> Option<PlanetAction> {
         (PLANET_OPTION_RECT, PLANET_OPTION_CODE),
     ] {
         if super::paint::rect_hit(&rect, x, y) {
-            return planet_action_for_code(code);
+            return Some(code);
         }
     }
     None

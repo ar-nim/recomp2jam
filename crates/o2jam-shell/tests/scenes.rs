@@ -227,6 +227,7 @@ fn channel_lists_entries_with_highlight_cursor() {
     assert!(buf.contains(&pack_xrgb(0xFF, 0xD0, 0x20)));
 }
 
+/// OPEN DEVIATION — flat fallback row text/`!` mark is shell presentation (ADR-0003), not exe static. Next evidence step: staged row art or exe lock marker read.
 #[test]
 fn room_marks_locked_room_row() {
     // The row line is 96 px wide here: the proportional TTF run is
@@ -335,9 +336,8 @@ fn menu_walks_full_session_to_results() {
     assert_eq!(game.screen(), Screen::Result);
 }
 
+/// OPEN DEVIATION — Result BACK/RETRY to Room is a shell MenuKey edge; no exe Result-to-Room key/answer pin. next evidence step: trace 4021/4022 and Result key handler #916.
 #[test]
-// OPEN: this negative assertion is not yet exe-pinned.
-// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
 fn result_retries_to_waiting_and_leaves_to_room() {
     let mut retry = ScreenGame::new();
     retry.load_chart(vec![(2, 5000, 7)]);
@@ -372,6 +372,7 @@ fn result_retries_to_waiting_and_leaves_to_room() {
     assert_eq!(leave.screen(), Screen::Room);
 }
 
+/// OPEN DEVIATION — Waiting menu Back to Room is ours-by-design (#735: no exe Waiting key handler). Next evidence step: static key table or ADR acceptance.
 #[test]
 fn waiting_backs_out_to_room_list() {
     // #735: menu-edge Back from Waiting is ours-by-design; the exe
@@ -419,11 +420,7 @@ fn unfinished_chart_stays_in_playing() {
     assert_eq!(buf[0], playing_background());
 }
 
-// OPEN DEVIATION: the rejected transition list comes from
-// docs/lifecycle.md, not from a fresh static read of the exe state
-// table. Next evidence step: trace the exe state-change call sites
-// (state factory/exit commands) and re-pin every `can_enter` row.
-// Seam: pure state-machine table.
+/// OPEN DEVIATION — rejected transition list comes from `docs/lifecycle.md`, not fresh exe state-change statics. Next evidence step: trace state-change call sites. Seam: pure state-machine table.
 #[test]
 fn flow_rejects_jumps_the_client_never_makes() {
     let illegal = [
@@ -459,11 +456,7 @@ fn flow_rejects_jumps_the_client_never_makes() {
     assert_eq!(flow.current(), Screen::Avi);
 }
 
-// OPEN DEVIATION: the allowed transition list comes from
-// docs/lifecycle.md; the Focus-return exits (`0x5a4b90`) are
-// offset-pinned in docs/pins, the rest are not re-derived here.
-// Next evidence step: trace each exe state transition call site and
-// re-pin every `can_enter` row. Seam: pure state-machine table.
+/// OPEN DEVIATION — allowed transition list comes from `docs/lifecycle.md`; Focus-return exits offset-pinned, rest not re-derived. Next evidence step: trace each exe state transition call site. Seam: pure state-machine table.
 #[test]
 fn flow_allows_every_documented_edge() {
     let journey = [
@@ -574,6 +567,7 @@ fn channel_layers_list_over_staged_art() {
     assert!(!buf.contains(&pack_xrgb(0xFF, 0xD0, 0x20)));
 }
 
+/// CONFIRMED — painter order: rows ink over staged sheet; `FUN_00492300`/`FUN_00495a80` (`ev_589c17fc…`). Seam: synthetic staged sheet.
 #[test]
 fn room_layers_rows_over_staged_art() {
     let mut game = ScreenGame::new();

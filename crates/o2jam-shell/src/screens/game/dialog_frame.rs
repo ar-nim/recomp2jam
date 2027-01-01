@@ -114,9 +114,11 @@ impl DialogFrameState {
 mod tests {
     use super::*;
 
+    /// OPEN DEVIATION — dialog frame states are a labelled stand-in
+    /// (`docs/dialog-frame-states.md`); exe style records come from
+    /// `FUN_0042f5a0`/`FUN_0042f850`/`FUN_0042f7c0` (`ev_ab4dbb06…`).
+    /// Next evidence step: per-sheet A/B capture.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn rest_control_repaints_no_record() {
         let state = DialogFrameState::default();
         assert_eq!(
@@ -126,6 +128,9 @@ mod tests {
         assert_eq!(DialogControlFrame::Rest.record(), None);
     }
 
+    /// OPEN DEVIATION — generic dialog hover record 0 is a stand-in;
+    /// exe hover record is rest+1 (`FUN_0042f850`, `ev_ab4dbb06…`).
+    /// Next evidence step: per-sheet A/B capture.
     #[test]
     fn hovered_control_repaints_the_first_record() {
         let state = DialogFrameState::default();
@@ -136,6 +141,9 @@ mod tests {
         assert_eq!(DialogControlFrame::Hover.record(), Some(0));
     }
 
+    /// OPEN DEVIATION — generic dialog active record 1 is a stand-in;
+    /// exe held face model `FUN_0042f7c0`/`FUN_00416250` (`ev_ab4dbb06…`).
+    /// Next evidence step: per-sheet A/B capture.
     #[test]
     fn held_press_arms_the_active_record_over_hover() {
         let mut state = DialogFrameState::default();
@@ -147,6 +155,9 @@ mod tests {
         assert_eq!(DialogControlFrame::Active.record(), Some(1));
     }
 
+    /// OPEN DEVIATION — release returns to generic hover record 0; dialog
+    /// frame states stand-in (`docs/dialog-frame-states.md`). Next
+    /// evidence step: per-sheet A/B capture.
     #[test]
     fn release_returns_the_control_to_hover() {
         let mut state = DialogFrameState::default();
@@ -158,6 +169,9 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION — host-pairing is a shell state-machine rule; no exe
+    /// static pins dialog host identity. Next evidence step: pin against
+    /// the pump's dialog object identity.
     #[test]
     fn press_on_another_host_does_not_light_the_open_sheet() {
         let mut state = DialogFrameState::default();

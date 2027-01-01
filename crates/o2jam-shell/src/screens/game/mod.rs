@@ -28,7 +28,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use self::change_title_gate::{
-    seven_key_gate_applies, seven_key_refusal, SevenKeyRefusal, ROOM_SEATS,
+    seven_key_gate_applies, seven_key_refusal, SevenKeyRefusal, ROOM_SEATS, SEVEN_KEY_MIN_LEVEL,
 };
 use self::channel::{ChannelPress, ChannelScene};
 use self::chat::{room_join_refusal_for, ChatState};
@@ -142,20 +142,21 @@ use super::side::{
     music_shop_tooltip_hovered, myroom_bag_page_digit, myroom_button_body_code, myroom_equip_slot,
     myroom_gift_rows_from_messages, myroom_panel_kept, myroom_record_slot, myroom_tab_kept,
     paint_side_scene, paint_side_scene_live, paint_side_scene_selected, paint_tutorial_scene,
-    password_action_at, planet_action_at, select_chrome_action_at, select_filter_button_id,
-    select_filter_choice_at, select_index_matches, select_music_rows_owned_by,
-    select_music_songs_with_labels, select_new_row_matches, select_random_difficulties_staged,
-    select_random_press_after, select_random_pressed_ids, select_row_column_text,
-    select_row_fields, select_row_hit, select_rows_newest, select_rows_sorted,
-    select_special_artist_matches, shop_action_at_on_board, shop_bag_page_digit_frame,
-    shop_baked_rest_kept, shop_button_frame_for, shop_cart_face_controls_kept,
-    shop_cart_page_digit_frame, shop_cart_page_digit_kept, shop_cart_slots, shop_cart_type_frame,
-    shop_cart_type_row_kept, shop_category_index, shop_extmenu_kept, shop_featured_pill_kept,
-    shop_gender_kept, shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept,
-    shop_submenu_cue_kept, side_scene_slot, song_installed, stage_select_song_groups,
-    waiting_team_for_code, wallet_row_caption, whisper_control_at, CartRecord, CreateRoomAction,
-    CreateRoomForm, CreateSheetHint, CreateSheetMode, LankingSong, LankingSort, MusicShopAction,
-    MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
+    password_action_at, planet_action_at, planet_control_code_at, planet_family_index_for_code,
+    select_chrome_action_at, select_filter_button_id, select_filter_choice_at,
+    select_index_matches, select_music_rows_owned_by, select_music_songs_with_labels,
+    select_new_row_matches, select_random_difficulties_staged, select_random_press_after,
+    select_random_pressed_ids, select_row_column_text, select_row_fields, select_row_hit,
+    select_rows_newest, select_rows_sorted, select_special_artist_matches, shop_action_at_on_board,
+    shop_bag_page_digit_frame, shop_baked_rest_kept, shop_button_frame_for,
+    shop_cart_face_controls_kept, shop_cart_page_digit_frame, shop_cart_page_digit_kept,
+    shop_cart_slots, shop_cart_type_frame, shop_cart_type_row_kept, shop_category_index,
+    shop_extmenu_kept, shop_featured_pill_kept, shop_gender_kept, shop_panel_kept,
+    shop_shop_frame_for, shop_submenu_caption_kept, shop_submenu_cue_kept, side_scene_slot,
+    song_installed, stage_select_song_groups, waiting_team_for_code, wallet_row_caption,
+    whisper_control_at, CartRecord, CreateRoomAction, CreateRoomForm, CreateSheetHint,
+    CreateSheetMode, LankingSong, LankingSort, MusicShopAction, MusicShopFace,
+    MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
     MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction,
     PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo, RoomDialog,
     RoomInfoWords, SelectBulkAction, SelectChromeAction, SelectDialogTab, SelectFilterChoice,
@@ -1539,6 +1540,14 @@ pub struct ScreenGame {
     /// Channel mode selected by the five dialog buttons
     /// (`FUN_0058c6c0` file `0x18c6c0`); `None` until one answers.
     channel_mode: Option<ChannelMode>,
+    /// The exe's five-family index `DAT_0076fc38` (0..=4), reset to 0
+    /// at boot (`FUN_005a5710`, file `0x5a5fba`). The Planet emblem
+    /// handler writes `code - 0x19201002` (`FUN_0048e280`, file
+    /// `0x48e2fb`) and the ChannelInfo mode handler writes
+    /// `code - 0x8c201011` (`FUN_00474630`, file `0x47474d`). The
+    /// fresh create 7KEY press refuses when this word reads 4
+    /// (`FUN_00435aa0`, file `0x36170`).
+    room_family_index: u8,
     /// Server gate that sends HARD presses to the NORMAL-only notice
     /// (`FUN_004f7a10()` tested by `FUN_00474630` file `0x74630`). Boot
     /// stages it from the same relay probe that holds channel rows.
@@ -2438,6 +2447,7 @@ impl ScreenGame {
 
             last_waiting_seat_press: None,
             channel_mode: None,
+            room_family_index: 0,
             channel_mode_gate: false,
             channel_reconnect: None,
             room_chat_top: 0,
@@ -5338,11 +5348,30 @@ impl ScreenGame {
     /// the hint caption (files `0x35b72`/`0x35d8f`), which is why the
     /// player cannot switch NORMAL/LIVE BATTLE in change mode. The LIVE
     /// arm's availability word `[0x768358] + 0x10410` is read before
-    /// this sheet-word test and stays OPEN (its caption is file
-    /// `0x244d98`), so a change sheet takes the refusal here every
-    /// time (docs/create-room-click-model.md §2-3,
-    /// ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5).
+    /// this sheet-word test (`FUN_00435aa0`, file `0x35cbf`), so a
+    /// relay-down LIVE press on either sheet posts the `0x244d98`
+    /// notice, unlights a lit NORMAL face and zeroes both key gates
+    /// without writing `+0x20e` or `+0x20d` (files `0x35cdd`-`0x35d4d`;
+    /// docs/create-room-click-model.md §2-3, §5;
+    /// ev_e67a3939bb66db220975bcbea81c0d1422f2cae7d2c3cdb4ed1b44e42eefe3fa,
+    /// ev_b3738178aff536f3ee068807256800dd97d25b9d6eb27fb32d49a39918cc7ea9).
     fn press_create_sheet_mode_face(&mut self, live: bool) {
+        if live && self.room_relay_down_observed() {
+            // Exe order: the LIVE arm reads `[0x768358] + 0x10410`
+            // before the sheet-word test (`FUN_00435aa0`, VA
+            // `0x435aa0`, file `0x35cbf`). On `1` it posts the
+            // `0x244d98` notice, disarms the NORMAL sibling
+            // (`FUN_00433af0`, file `0x35cf3`), zeroes both key gates
+            // `+0x20`/`+0x24` (`FUN_00409bd0(0)`/`FUN_00409bf0(0)`,
+            // files `0x35d16`/`0x35d20`, `0x35d43`/`0x35d4d`) and
+            // writes neither `+0x20e` nor `+0x20d`:
+            self.post_myroom_notice(MyRoomNotice::LiveBattleRelayDown);
+            if self.create_room_form.live_battle == Some(false) {
+                self.create_room_form.live_battle = None;
+            }
+            self.create_room_form.key_group_armed = false;
+            return;
+        }
         if self.create_sheet_mode.refuses_mode_faces() {
             self.create_sheet_hint = Some(CreateSheetHint::ChangeTitleModeFixed);
             return;
@@ -5350,6 +5379,45 @@ impl ScreenGame {
         self.create_room_form.live_battle = Some(live);
         self.create_room_form.key_group_armed = true;
         self.create_room_form.seven_key = None;
+    }
+
+    /// One 7KEY press on an armed key group (`FUN_00435aa0`, VA
+    /// `0x435aa0`, file `0x35aa0`, cases `0x2420b007`). The two family
+    /// and level gates run before the key byte write and before the
+    /// sheet-word branch: family `DAT_0076fc38 == 4` posts the 50-byte
+    /// caption at file `0x244d50` (file `0x36170`); player level
+    /// `0x77cd20 < 4` (signed) posts the 141-byte caption at file
+    /// `0x244cc0` (files `0x36205`-`0x36217`). Both refusal arms
+    /// unlight the pressed 7KEY face only when it already reads lit
+    /// (`FUN_004f72e0`/`FUN_004f72b0(0)`, files `0x361ea`-`0x361fb`
+    /// and `0x3628a`-`0x3629b`), write neither `+0x20d` nor `+0x20e`,
+    /// and leave the key group gates armed. Otherwise the arm plays
+    /// cue 9, writes `+0x20d = 2`, disarms 3KEY, and on sheet word `7`
+    /// runs the three create-sheet calls (`FUN_00517db0(1)`,
+    /// `FUN_00518000(0)`, `FUN_00517f00(0xc)`).
+    fn press_create_sheet_seven_key(&mut self) {
+        if self.room_family_index == 4 {
+            self.refuse_create_seven_key(MyRoomNotice::SevenKeyFamilyUnavailable);
+            return;
+        }
+        if self
+            .staged_player_level()
+            .is_none_or(|level| level < SEVEN_KEY_MIN_LEVEL)
+        {
+            self.refuse_create_seven_key(MyRoomNotice::SevenKeyNeedsLevelFour);
+            return;
+        }
+        self.create_room_form.seven_key = Some(true);
+    }
+
+    /// One 7KEY refusal: post the pinned caption and unlight the 7KEY
+    /// face only when it is the lit one, as the exe's `+0x60` guard
+    /// does; the key byte and the group gates stay untouched.
+    fn refuse_create_seven_key(&mut self, notice: MyRoomNotice) {
+        self.post_myroom_notice(notice);
+        if self.create_room_form.seven_key == Some(true) {
+            self.create_room_form.seven_key = None;
+        }
     }
 
     /// The two seven-key pre-gates of the change-title CREATE arm, in the
@@ -5415,7 +5483,7 @@ impl ScreenGame {
                         self.create_room_form.seven_key = Some(false);
                     }
                     Some(CreateRoomAction::SevenKey) if self.create_room_form.key_group_armed => {
-                        self.create_room_form.seven_key = Some(true);
+                        self.press_create_sheet_seven_key();
                     }
                     // Fresh create open leaves both key group gates
                     // zero, so these two arms cannot take an action.
@@ -6529,6 +6597,7 @@ impl ScreenGame {
             return true;
         }
         self.channel_mode = Some(mode);
+        self.room_family_index = mode.family_index();
         self.channel_reconnect = Some(mode.reconnect_target());
         self.channel_scene.clear_rows();
         self.channel_scene.top = 0;
@@ -11129,6 +11198,11 @@ impl ScreenGame {
             .scene_art(Screen::Planet)
             .map_or(&[], |art| &art.placements);
         if planet_action_at(placements, x, y) == Some(pressed) {
+            if let Some(index) =
+                planet_control_code_at(placements, x, y).and_then(planet_family_index_for_code)
+            {
+                self.room_family_index = index;
+            }
             self.dispatch_planet_action(pressed);
         }
     }
@@ -17616,6 +17690,7 @@ mod game_tests {
         assert_eq!(bare.channel_scene.highlight, 0);
     }
 
+    /// OPEN DEVIATION — MenuKey Confirm mapping and local Channel→Room edge are shell; next evidence step: exe key table and 1005 answer state trace. Exe row hit `FUN_00475260` sends 1004 (`ev_38cd70ac…`).
     #[test]
     fn channel_confirm_enters_highlighted_channel() {
         use MenuKey;
@@ -17668,6 +17743,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Planet);
     }
 
+    /// OPEN DEVIATION — direct `ScreenGame` enters Room on down while exe row hit sends 1004 (`FUN_00474630`/`FUN_00475260`, `ev_3f99aeb2…`, `ev_38cd70ac…`) and Room follows the 1005 answer; `OnlineSession` defers the live edge. Next evidence step: tier-3 1004/1005/Room leg.
     #[test]
     fn face_click_selects_channel_row_and_enters_rooms() {
         // Ticket #56: only the face enters — row 0 (active) face
@@ -17681,6 +17757,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Room);
     }
 
+    /// CONFIRMED — `FUN_00475260` (VA `0x475260`) tests `DAT_00769e80[idx] == 0` and posts notice `0x647334` instead of 1004; `ev_38cd70ac…`. Live chain: `main.rs::run_play` → snapshot click → `click_channel_row` → `ChannelScene::press`.
     #[test]
     fn ch190_inactive_row_refuses_face_enter() {
         // Ticket #190: row 1 of `two_channels()` is inactive, so its
@@ -17696,6 +17773,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Channel);
     }
 
+    /// OPEN DEVIATION — same direct-ScreenGame entry timing as `face_click_selects_channel_row_and_enters_rooms`; next evidence step: tier-3 1004/1005/Room leg (`ev_38cd70ac…`).
     #[test]
     fn face_click_enters_the_highlighted_channel() {
         // Ticket #56: only the Korean-text enter face enters Room —
@@ -17709,6 +17787,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Room);
     }
 
+    /// OPEN DEVIATION — down arm sends 1004 (`FUN_00474630`/`FUN_00475260`, `ev_3f99aeb2…`, `ev_38cd70ac…`); direct ScreenGame Room transition is shell, live path defers to 1005. Next evidence step: tier-3 row-face 1004/1005/Room leg.
     #[test]
     // Live caller chain: main.rs::run_play -> winit window snapshot ->
     // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
@@ -17743,6 +17822,7 @@ mod game_tests {
         assert!(game.take_join().is_none());
     }
 
+    /// OPEN DEVIATION — direct-ScreenGame entry timing; exe down arm sends 1004 (`ev_38cd70ac…`), Room edge follows 1005. Next evidence step: tier-3 row-face leg.
     #[test]
     fn tt230_face_click_reaches_room_entry() {
         // Ticket #230 seam guard: the enter face on an open channel
@@ -18419,6 +18499,7 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION — row-body vs enter-face split is capture-pinned (#56); exe extend handler only shows the four rect hits (`FUN_00474570`/`FUN_00475260`, `ev_3f99aeb2…`, `ev_38cd70ac…`). Next evidence step: stopped-state row-widget read.
     #[test]
     fn body_click_highlights_without_entering() {
         // Ticket #56: a row-body click moves the highlight only,
@@ -18854,6 +18935,7 @@ mod game_tests {
         assert_eq!(game.hovered_channel_row(), Some(1));
     }
 
+    /// OPEN DEVIATION — slash-draft gate around row entry is shell; fresh `FUN_0048f3a0` only pins slash branches (`ev_589c17fc…`). Next evidence step: trace draft gate in the row press path.
     #[test]
     fn click_with_slash_draft_consumes_without_advancing() {
         let mut game = ScreenGame::new();
@@ -18866,6 +18948,7 @@ mod game_tests {
         assert!(game.channel_input().is_empty());
     }
 
+    /// OPEN DEVIATION — `FUN_00493a50` gates the row then queues 3002 (`ev_e67a3939…`); direct ScreenGame advances to Waiting locally, exe state edge follows 3003. Next evidence step: 3002/3003 live chain.
     #[test]
     fn click_selects_room_row_and_enters_waiting() {
         use MenuKey;
@@ -18882,6 +18965,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Waiting);
     }
 
+    /// CONFIRMED — `FUN_00493a50` password arm posts type-8 password sheet last (`ev_e67a3939…`); locked row keeps Room and opens `RoomDialog::Password` over the staged row panel. Live chain: `main.rs::run_play` → snapshot click → `click_room_row`.
     #[test]
     fn click_selects_staged_room_panel() {
         use MenuKey;
@@ -19821,6 +19905,7 @@ mod game_tests {
         game
     }
 
+    /// OPEN DEVIATION — `FUN_0048fd20` case `0x13200002` only queues 2021 `0x7e5` (`ev_3f99aeb2…`); local Channel transition is shell. Next evidence step: trace 2022 handler state edge.
     #[test]
     fn click_staged_room_back_returns_to_channel() {
         let mut game = room_back_game();
@@ -19828,6 +19913,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Channel);
     }
 
+    /// CONFIRMED — off-control click matches no staged rect/row arm in `FUN_0048fd20`/`FUN_00493a50` (`ev_3f99aeb2…`, `ev_e67a3939…`); lobby stays. Live chain: `main.rs::run_play` → snapshot click → `click_room_row`.
     #[test]
     fn click_outside_room_back_keeps_room() {
         let mut game = room_back_game();
@@ -20046,6 +20132,7 @@ mod game_tests {
         buf[y * 800 + x]
     }
 
+    /// CONFIRMED — hover record arm `FUN_004f6fd0` + `FUN_0042f850` + paint `FUN_00416250` (`ev_ab4dbb06…`); staged rect resolves `0x13200002`. Live chain: `main.rs::run_play` → pointer snapshot → `hovered_room_control`.
     #[test]
     fn hovered_room_control_resolves_the_staged_chrome_button() {
         // The pointer is the shared hover source (ticket #26 consumes
@@ -20066,6 +20153,7 @@ mod game_tests {
         assert_eq!(game.hovered_room_control(), None);
     }
 
+    /// CONFIRMED — leaving Room drops scene hover; hover arm `FUN_004f6fd0` (`ev_ab4dbb06…`) and `FUN_0048fd20` back arm (`ev_3f99aeb2…`). Live chain: snapshot click Back → `exit_room_to_channel`.
     #[test]
     fn hovered_room_control_clears_off_the_room_scene() {
         // Leaving the lobby drops hover even though the pointer still
@@ -20081,6 +20169,7 @@ mod game_tests {
         assert_eq!(game.hovered_room_control(), None);
     }
 
+    /// CONFIRMED — hover record is rest+1 (`FUN_0042f850`) and paint uses `+0x164 - 1` (`FUN_00416250`), body index 0; `ev_ab4dbb06…`. Seam: synthetic two-frame body.
     #[test]
     fn hovered_room_button_repaints_its_first_frame() {
         // The exe repaints the hovered button at full body frame 0
@@ -20192,6 +20281,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED — hover paints body index 0 (`FUN_004f6fd0`/`FUN_0042f850`/`FUN_00416250`, `ev_ab4dbb06…`); never a blanking state. Seam: synthetic body.
     #[test]
     fn hovered_room_control_never_blanks_the_control() {
         // B2 guard: hover must paint the exe shape (frame 0) and never
@@ -20205,6 +20295,7 @@ mod game_tests {
         assert_eq!(room_pixel(&mut game, 752, 581), hover);
     }
 
+    /// CONFIRMED — hover paints body index 0 (`FUN_004f6fd0`/`FUN_00416250`, `ev_ab4dbb06…`); Room MESSENGER code/rect is staged sheet data. Live chain: `main.rs::run_play` → pointer snapshot → `hovered_room_control`.
     #[test]
     fn room_messenger_hover_repaints_the_pinned_body_frame() {
         // Spec #315 story M3: the Room MESSENGER button hover repaints
@@ -20262,6 +20353,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED — hover record model (`ev_ab4dbb06…`); FIRSTSTEP `0x13200032` dispatch is `FUN_0048fd20` case (`ev_3f99aeb2…`). Live chain: snapshot pointer motion → `hovered_room_control`.
     #[test]
     fn firststep_hover_repaints_its_staged_body_frame_on_the_room_board() {
         // Spec #313 WAVE5 row: the Room FIRSTSTEP chrome
@@ -20317,6 +20409,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED — `FUN_00492300` clears row bodies on an empty list then hover repaints chrome (`ev_589c17fc…`, `ev_ab4dbb06…`). Live chain: snapshot motion → `hovered_room_control`.
     #[test]
     fn hovered_room_button_repaints_on_an_empty_room_list() {
         // The exe arms chrome hover on an empty live room — every
@@ -20338,6 +20431,7 @@ mod game_tests {
         assert_eq!(room_pixel(&mut game, 752, 581), rest);
     }
 
+    /// OPEN DEVIATION — authored clone `0x1310002e` visibility has no fresh static paint read (`FUN_004925a0` only binds admitted rows, `ev_589c17fc…`). Next evidence step: trace clone paint path.
     #[test]
     fn empty_room_list_hides_the_authored_row_template_clones() {
         // Live caller chain: main.rs::run_online/run_play -> 2003 reply ->
@@ -20406,6 +20500,7 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION — active filter frame 1 is capture/sheet state; hover record arm `ev_ab4dbb06…` does not pin the active-filter suppression. Next evidence step: static active-tab hover gate.
     #[test]
     fn active_room_control_ignores_hover() {
         // SHOW_ALLMODE rests at frame 1 and the rig pins no change on
@@ -20456,6 +20551,7 @@ mod game_tests {
         assert_eq!(rest, hovered, "active filter repaints nothing on hover");
     }
 
+    /// OPEN DEVIATION — capture sweep says panel pixels are static and contradicts `room_hover_outline…`; no fresh static panel-hover path. Next evidence step: stopped-state read of panel hover paint.
     #[test]
     fn room_row_panels_stay_static_under_the_pointer() {
         // EXE-static by negative evidence (0 changed px on every
@@ -20515,6 +20611,7 @@ mod game_tests {
         assert_eq!(rest, hovered, "row panels repaint nothing on hover");
     }
 
+    /// OPEN DEVIATION — A/B capture pin (live-lane-2 task3) for `Room_MOver.ojs` overlay; not statically traced and conflicts with `docs/hover.md` zero-px panel sweep. Next evidence step: static paint read.
     #[test]
     fn room_hover_outline_paints_the_staged_overlay_on_the_hovered_panel() {
         // Live caller chain: main.rs::run_play -> setup_online ->
@@ -20598,6 +20695,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED — dialog pump `FUN_00476330` owns input before scene (`ev_460d6e0e…`); hover mirrors modal ownership. Live chain: query pointer then `open_create_room_dialog`.
     #[test]
     fn room_hover_hides_behind_the_open_dialog() {
         // Clicks route to the open dialog first, so hover follows:
@@ -20698,9 +20796,8 @@ mod game_tests {
         buf
     }
 
+    /// CONFIRMED — `FUN_0048e990` zeroes `+0x20`/`+0x24` for `0x13200038/39/3a` (`ev_3f99aeb2…`); hit/face gates `FUN_00546bc0`/`FUN_005468d0` require `+0x24` (`ev_72b035f2…`), so clicks/hover never answer. Live chain: snapshot click/motion on Room.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn bundled_room_chrome_answers_no_click_or_hover() {
         // The exe clears the bundled chrome's draw-path words on room
         // setup (always-hidden, ticket #169): staged or not, clicks
@@ -20720,9 +20817,8 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Channel);
     }
 
+    /// CONFIRMED — same zeroed gates (`ev_3f99aeb2…`); paint forwarding `FUN_0050ddf0`/`FUN_0050dea0` requires `+0x20` (`ev_72b035f2…`), so the hidden trio paints no pixels. Live chain: paint_room.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn bundled_room_chrome_paints_no_pixels() {
         // Staging the bundled chrome changes no room pixel: the
         // painter holds it out exactly as the exe does.
@@ -20737,6 +20833,7 @@ mod game_tests {
         assert_eq!(room_pixel(&mut with_hidden, 752, 581), 0);
     }
 
+    /// OPEN DEVIATION — open is static: `FUN_0048fd20` case `0x1320000b` posts type 6 (`ev_3f99aeb2…`) and pump type 6 builds CDOption (`ev_460d6e0e…`); Back-close key edge is shell (#735). Next evidence step: static option close key.
     #[test]
     fn click_staged_room_option_opens_options_over_room() {
         let mut game = room_back_game();
@@ -22572,6 +22669,7 @@ mod game_tests {
     /// seam: the mount is `ScreenGame` state plus the staged rects; the
     /// live chain from boot is
     /// `tier3_live_waiting_change_title_commit_posts_one_3000_from_boot`.
+    /// CONFIRMED — `FUN_004b2540` master `0x16200047` posts `(4<<16)|8` (`ev_24f35536…`); pump type 4 opens `CDCreateRoom` (`ev_460d6e0e…`); `FUN_004351e0` sheet-8 seeds (`ev_e67a3939…`). Seam: mount state + staged rects.
     #[test]
     fn change_title_press_mounts_the_create_sheet_prefilled_for_the_master() {
         let mut game = waiting_ambient_game_with_create_sheet(0);
@@ -22629,6 +22727,7 @@ mod game_tests {
     /// outbox — a pure form-to-wire mapping with no runtime caller
     /// beyond the sheet. The live chain is
     /// `tier3_live_waiting_change_title_commit_posts_one_3000_from_boot`.
+    /// CONFIRMED — `FUN_00436360` sheet-8 builds 3000 body: title, key, mode, flag, password, level pair, `DAT_007789d8` (`E5` `ev_d5398e3f…`). Seam: form-to-wire mapping.
     #[test]
     fn change_title_sheet_commit_stages_the_3000_room_info_body() {
         let mut game = waiting_ambient_game_with_create_sheet(0);
@@ -22879,6 +22978,7 @@ mod game_tests {
         ]
     }
 
+    /// OPEN DEVIATION — Room Up/Down row highlight is driven by shell `MenuKey`; exe key handler not pinned. Next evidence step: key-table static or SendInput sweep.
     #[test]
     fn room_highlight_moves_with_bounds() {
         use MenuKey;
@@ -22895,6 +22995,7 @@ mod game_tests {
         assert_eq!(game.room_highlight, 0);
     }
 
+    /// CONFIRMED — `FUN_005251b0` gates detail enable then calls `FUN_00525240` text wells (`ev_bfd21cec…`); fallback paint is shell presentation. Live chain: row select → `bind_room_detail` → paint.
     #[test]
     fn room_highlight_selects_details_panel() {
         // 200x150 fits all nine fallback detail lines; the open room
@@ -22937,6 +23038,7 @@ mod game_tests {
         assert!(buf.contains(&pack_xrgb(0xFF, 0xD0, 0x20)));
     }
 
+    /// CONFIRMED — `FUN_005251b0` (file `0x1251b0`) requires title byte `+4` nonzero and `+0x88 >= 0x64`; public/user count is separate (`ev_bfd21cec…`). Live chain: `main.rs::run_play` → snapshot → `bind_room_detail`.
     #[test]
     fn room_row_selection_gates_the_detail_readout_by_bound_name_and_word_floor() {
         // Live caller chain: main.rs::run_play -> connect::connect_and_login_with_transport
@@ -23000,6 +23102,7 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION — flat fallback text/cursor renderer is shell presentation (ADR-0003), not an exe static claim. Next evidence step: staged-art frame.
     #[test]
     fn room_list_paints_rows_and_cursor() {
         let mut game = ScreenGame::new();
@@ -30761,6 +30864,7 @@ mod game_tests {
         buf
     }
 
+    /// OPEN DEVIATION — repaint pulse/avatar breathing clock is shell cadence; no fresh exe static pin. Next evidence step: exe avatar animation clock read or matched capture.
     #[test]
     fn room_idle_pulse_arms_while_the_worn_figure_shows() {
         // Ticket #205: the Room lobby owes the loop one pulse per
@@ -30796,6 +30900,7 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION — diagnostic test prints only, no assertion. Next evidence step: replace with a static pin or retire.
     #[test]
     fn tt222_room_breathing_trail_diff() {
         use crate::avatar::AVATAR_BREATHING_TICK_MS;
@@ -30862,9 +30967,9 @@ mod game_tests {
         }
     }
 
+    /// OPEN DEVIATION — frame-clear paint behavior is shell renderer/ADR, not exe static. next evidence step: staged loop paint static #916.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn tt222_room_breathing_no_stale_figure_pixels_across_ticks() {
         // Ticket #222 paint-seam guard: a worn breathing figure on a
         // bare Room board advances frames on the paint clock, and no
@@ -30969,6 +31074,7 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION — shell idle-loop policy; no exe static cadence pin. Next evidence step: state-loop static/capture read.
     #[test]
     fn room_idle_pulse_parks_while_covered_or_figure_less() {
         // Ticket #205: covered boards (side sheet, room dialog) and
@@ -31151,6 +31257,7 @@ mod game_tests {
         assert!(has_ink_near(&buf, pack_xrgb(0xFF, 0xFF, 0xFF)));
     }
 
+    /// CONFIRMED — `FUN_00492300` clears/binds rows after the sheet and `FUN_004925a0`/`FUN_00495a80` bind row bodies (`ev_589c17fc…`). Live chain: `main.rs::run_play` → paint_room.
     #[test]
     fn staged_room_art_paints_live_room_rows() {
         // Live Room shows staged panels but no row ink: narrow whether
@@ -31178,6 +31285,7 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION — shell room-slot filter/model; no fresh 2003 writer pin. Next evidence step: 2003 slot-table statics.
     #[test]
     fn listed_rooms_keep_titled_zero_numbered_first_room() {
         // The server numbers rooms from the first free slot, so the
@@ -31224,6 +31332,7 @@ mod game_tests {
         assert!(ScreenGame::is_listed_room(&two_rooms()[0]));
     }
 
+    /// OPEN DEVIATION — 2005 room-created insertion order is shell model. Next evidence step: trace 2005 handler room-list insert.
     #[test]
     fn upsert_room_inserts_a_created_row_in_number_order() {
         let mut game = ScreenGame::new();
@@ -31242,6 +31351,7 @@ mod game_tests {
         assert_eq!(titles, vec!["Jam", "P376ROOM", "Locked"]);
     }
 
+    /// OPEN DEVIATION — 2005 room-created replace is shell model. Next evidence step: trace 2005 handler.
     #[test]
     fn upsert_room_replaces_the_snapshot_for_the_created_slot() {
         let mut game = ScreenGame::new();
@@ -31260,6 +31370,7 @@ mod game_tests {
         assert_eq!(titles, vec!["P376ROOM", "Locked"]);
     }
 
+    /// OPEN DEVIATION — legacy 8-px band fallback (y154/162) is not the `.bnd` row panels `(26,82,288,91)`. Next evidence step: pin exe row rects or retire fallback.
     #[test]
     fn room_entry_at_names_clicked_rows() {
         // Band fallback needs no staged art: native bands resolve the
@@ -31271,9 +31382,9 @@ mod game_tests {
         assert_eq!(game.room_entry_at(400, 100), None);
     }
 
+    /// OPEN DEVIATION — 2003 empty-slot filtering is shell model; no fresh exe filter pin. next evidence step: 2003 slot-table statics #916.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn quiet_server_slot_table_leaves_no_rows_to_click() {
         // Live 2026-11-09: the quiet server sends an all-`Number`-0
         // slot table, so the empty-slot filter leaves blank panels —
@@ -31322,6 +31433,7 @@ mod game_tests {
         assert!(!white_near(&buf, 800, 600, (90, 93)));
     }
 
+    /// CONFIRMED — seam: pure shell state-hash determinism (same stimuli, same `state_hash`), no exe parity claim.
     #[test]
     fn room_lobby_session_replays_like_its_twin() {
         // Hand-driven lobby session: seed rooms, walk Channel into
@@ -31369,6 +31481,7 @@ mod game_tests {
         assert!(!game.waiting_confirm_hit(10, 10));
     }
 
+    /// CONFIRMED — `FUN_00492300`/`FUN_004925a0`/`FUN_00495a80` bind row bodies to `0x1301201b+i` (`ev_589c17fc…`); staged panel geometry. Live chain: paint_room.
     #[test]
     fn bound_room_panels_paint_numbered_rows() {
         // Live Room stages bound panels yet shows no row ink: narrow
@@ -32038,6 +32151,7 @@ mod game_tests {
             .collect()
     }
 
+    /// CONFIRMED — seam: one CDCreateRoom mount (pump type 4, `ev_460d6e0e…`) paints one body per open/hover/reopen; staged synthetic art.
     #[test]
     fn create_room_sheet_paints_one_body_when_hovered_and_reopened() {
         // Ticket #729. Live caller chain: boot stages Dialog_CreateRoom
@@ -34950,6 +35064,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Loading);
     }
 
+    /// CONFIRMED — `FUN_00436ac0` validates and `FUN_00436360` sheet-7 builds 2004 (`ev_e67a3939…`, `E5` `ev_d5398e3f…`). Live chain: snapshot key → `push_room_dialog_char` → CREATE click.
     #[test]
     fn create_room_commit_stages_the_typed_title() {
         // Ticket #271, live chain: winit key → `push_room_dialog_char` →
@@ -35083,6 +35198,202 @@ mod game_tests {
         buf[y as usize * 800 + x as usize]
     }
 
+    /// Walk to Room, stage the CREATE chrome control plus a playable
+    /// catalog song and the four toggle faces, then open the create
+    /// sheet through the snapshot click seam.
+    fn create_sheet_from_room(mut game: ScreenGame) -> ScreenGame {
+        game.load_scene(
+            Screen::Room,
+            vec![ScenePlacement {
+                role: PlacementRole::Single,
+                id: "IDC_BUTTON_SROOM_CREATE".to_owned(),
+                code: 0x1320_0007,
+                sprite: None,
+                rect: Rect {
+                    x: 400,
+                    y: 380,
+                    w: 40,
+                    h: 20,
+                },
+            }],
+            HashMap::new(),
+        );
+        game.catalog_songs = vec![super::super::side::staged_song(757)];
+        stage_three_record_toggles(&mut game);
+        game.ingest_snapshot(&InputSnapshot::click_at(410, 385));
+        assert_eq!(game.room_dialog(), Some(RoomDialog::CreateRoom));
+        game
+    }
+
+    /// Create sheet reached after the live Planet DRUM emblem press:
+    /// `FUN_0048e280` stores the five-family index `code - 0x19201002`
+    /// into `DAT_0076fc38` (`ev_3f99aeb28630f3244f8a4c34a11e845e19c4137406222272f3f37e08c2671ade`),
+    /// so DRUM (`0x19201006`) leaves family index 4.
+    fn create_sheet_after_planet_drum() -> ScreenGame {
+        use MenuKey;
+        let mut game = ScreenGame::new();
+        game.set_channels(two_channels());
+        game.set_rooms(two_rooms());
+        game.menu_key(MenuKey::Back, true);
+        assert_eq!(game.screen(), Screen::Planet);
+        game.click_planet(559, 88);
+        assert_eq!(game.screen(), Screen::Planet, "DRUM keeps the bare board");
+        assert_eq!(game.room_family_index, 4, "code - 0x19201002");
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
+        assert_eq!(game.screen(), Screen::Room);
+        create_sheet_from_room(game)
+    }
+
+    /// Fresh create LIVE BATTLE refuses while the relay-down word
+    /// reads 1. Live chain: `main.rs::run_play` -> winit snapshot ->
+    /// `ScreenGame::ingest_snapshot` -> `click_room_control` ->
+    /// `press_room_create` -> `click_room_dialog` ->
+    /// `press_create_sheet_mode_face`, reading `room_relay_down_observed`
+    /// fed by `set_room_no_response_relay_down`. Exe: `FUN_00435aa0`
+    /// case `0x2420b005` (VA `0x435aa0`, file `0x35cbf`) tests
+    /// `[0x768358] + 0x10410 == 1` before the sheet-word check, posts
+    /// the 89-byte caption at file `0x244d98`, disarms NORMAL via
+    /// `FUN_00433af0` (file `0x35cf3`), zeroes both key gates
+    /// `+0x20`/`+0x24` (files `0x35d16`-`0x35d4d`) and writes neither
+    /// `+0x20e` nor `+0x20d`. Evidence:
+    /// `ev_e67a3939bb66db220975bcbea81c0d1422f2cae7d2c3cdb4ed1b44e42eefe3fa`
+    /// (batch), `ev_b3738178aff536f3ee068807256800dd97d25b9d6eb27fb32d49a39918cc7ea9`
+    /// (assembly), `ev_e5f411b61af64bbb7ad38c86234c53dee0f55bbf761783af41b792081139f24f`
+    /// (caption bytes).
+    #[test]
+    fn fresh_create_live_refuses_when_relay_down_and_disarms_normal() {
+        let mut game = create_sheet_from_room(hover_room_lobby());
+        game.set_room_no_response_relay_down(true);
+        let live = (188 + 60 + 20, 71 + 10 + 15);
+        let normal = (188 + 10 + 20, 71 + 10 + 15);
+
+        game.ingest_snapshot(&InputSnapshot::click_at(live.0, live.1));
+        assert_eq!(
+            game.create_room_form().live_battle,
+            None,
+            "+0x20e keeps its fresh sentinel"
+        );
+        assert_eq!(game.create_room_form().seven_key, None);
+        assert!(
+            !game.create_room_form().key_group_armed,
+            "LIVE refusal zeroes both key gates"
+        );
+        assert_eq!(
+            game.myroom_notice(),
+            Some(&MyRoomNotice::LiveBattleRelayDown)
+        );
+        assert_eq!(game.myroom_notice().unwrap().message().len(), 89);
+
+        // NORMAL succeeds and arms the group; a later relay-down LIVE
+        // press disarms the lit NORMAL sibling without changing the byte.
+        game.dismiss_myroom_notice();
+        game.ingest_snapshot(&InputSnapshot::click_at(normal.0, normal.1));
+        assert_eq!(game.create_room_form().live_battle, Some(false));
+        assert!(game.create_room_form().key_group_armed);
+        game.ingest_snapshot(&InputSnapshot::click_at(live.0, live.1));
+        assert_eq!(
+            game.create_room_form().live_battle,
+            None,
+            "FUN_00433af0 unlights the lit NORMAL sibling"
+        );
+        assert!(!game.create_room_form().key_group_armed);
+    }
+
+    /// Fresh create 7KEY refuses on family index 4. Live chain:
+    /// `main.rs::run_play` -> Planet DRUM click -> `FUN_0048e280`
+    /// family store -> snapshot click on create/7KEY ->
+    /// `click_room_dialog` -> `press_create_sheet_seven_key`. Exe:
+    /// `FUN_00435aa0` case `0x2420b007` compares `DAT_0076fc38 == 4`
+    /// (file `0x36170`) before the level gate, posts the 50-byte
+    /// caption at file `0x244d50` (file `0x361c1`), and disarms the
+    /// pressed 7KEY face only when it already reads lit (files
+    /// `0x361ea`-`0x361fb`). Evidence:
+    /// `ev_e67a3939bb66db220975bcbea81c0d1422f2cae7d2c3cdb4ed1b44e42eefe3fa`,
+    /// `ev_b3738178aff536f3ee068807256800dd97d25b9d6eb27fb32d49a39918cc7ea9`,
+    /// `ev_a8fa2d11f340984a867c2f38bdc064a87701d2cab773fceb1840795f1f5fb140`
+    /// (family caption bytes), `ev_3f99aeb28630f3244f8a4c34a11e845e19c4137406222272f3f37e08c2671ade`
+    /// (FUN_0048e280).
+    #[test]
+    fn fresh_create_seven_key_refuses_on_family_index_four() {
+        let mut game = create_sheet_after_planet_drum();
+        let normal = (188 + 10 + 20, 71 + 10 + 15);
+        let three_key = (188 + 10 + 20, 71 + 50 + 15);
+        let seven_key = (188 + 60 + 20, 71 + 50 + 15);
+        game.ingest_snapshot(&InputSnapshot::click_at(normal.0, normal.1));
+        game.ingest_snapshot(&InputSnapshot::click_at(three_key.0, three_key.1));
+        assert_eq!(game.create_room_form().seven_key, Some(false));
+
+        game.ingest_snapshot(&InputSnapshot::click_at(seven_key.0, seven_key.1));
+        assert_eq!(
+            game.create_room_form().seven_key,
+            Some(false),
+            "3KEY stays lit; the refusal does not disarm a sibling"
+        );
+        assert!(
+            game.create_room_form().key_group_armed,
+            "7KEY refusal leaves the key gates armed"
+        );
+        assert_eq!(
+            game.myroom_notice(),
+            Some(&MyRoomNotice::SevenKeyFamilyUnavailable)
+        );
+        assert_eq!(game.myroom_notice().unwrap().message().len(), 50);
+
+        // The exe disarms only the pressed 7KEY face when it was lit.
+        game.dismiss_myroom_notice();
+        game.create_room_form_mut().seven_key = Some(true);
+        game.ingest_snapshot(&InputSnapshot::click_at(seven_key.0, seven_key.1));
+        assert_eq!(game.create_room_form().seven_key, None);
+        assert_eq!(
+            game.myroom_notice(),
+            Some(&MyRoomNotice::SevenKeyFamilyUnavailable)
+        );
+    }
+
+    /// Fresh create 7KEY refuses below player level 4 and allows 4.
+    /// Live chain: `main.rs::run_play` -> 2001 identity staged through
+    /// `set_myroom_character` (the shell source of `0x77cd20`) ->
+    /// snapshot click on create/NORMAL/7KEY -> `click_room_dialog` ->
+    /// `press_create_sheet_seven_key`. Exe: `FUN_00435aa0` case
+    /// `0x2420b007` loads `0x77cd20` (file `0x36205`) and takes the
+    /// signed `JGE` against 4 (file `0x36210`-`0x36217`); below 4 it
+    /// posts the 141-byte caption at file `0x244cc0` (file `0x36261`)
+    /// before any key-byte write. Evidence:
+    /// `ev_e67a3939bb66db220975bcbea81c0d1422f2cae7d2c3cdb4ed1b44e42eefe3fa`,
+    /// `ev_b3738178aff536f3ee068807256800dd97d25b9d6eb27fb32d49a39918cc7ea9`,
+    /// `ev_9ac4ca872828c82f8c608301c9755f05ff2fa5c6030600d7972864e5fb67e379`
+    /// (level caption bytes), `ev_3f99aeb28630f3244f8a4c34a11e845e19c4137406222272f3f37e08c2671ade`
+    /// (`FUN_0055a350`/`FUN_00540c50` level reader path).
+    #[test]
+    fn fresh_create_seven_key_refuses_below_level_four() {
+        let mut game = create_sheet_from_room(hover_room_lobby());
+        game.set_myroom_character(CharacterInfo {
+            level: 3,
+            ..CharacterInfo::default()
+        });
+        let normal = (188 + 10 + 20, 71 + 10 + 15);
+        let seven_key = (188 + 60 + 20, 71 + 50 + 15);
+        game.ingest_snapshot(&InputSnapshot::click_at(normal.0, normal.1));
+        game.ingest_snapshot(&InputSnapshot::click_at(seven_key.0, seven_key.1));
+        assert_eq!(game.create_room_form().seven_key, None);
+        assert!(game.create_room_form().key_group_armed);
+        assert_eq!(
+            game.myroom_notice(),
+            Some(&MyRoomNotice::SevenKeyNeedsLevelFour)
+        );
+        assert_eq!(game.myroom_notice().unwrap().message().len(), 141);
+
+        game.dismiss_myroom_notice();
+        game.set_myroom_character(CharacterInfo {
+            level: 4,
+            ..CharacterInfo::default()
+        });
+        game.ingest_snapshot(&InputSnapshot::click_at(seven_key.0, seven_key.1));
+        assert_eq!(game.create_room_form().seven_key, Some(true));
+    }
+
+    /// CONFIRMED — `FUN_004351e0` sets `+0x20e=2`, `+0x20d=3`, zeroes `+0x20`/`+0x24` (`ev_e67a3939…`); paint forwarding gated by `FUN_0050ddf0`/`FUN_0050dea0` (`ev_72b035f2…`). Live chain: CREATE click → open → paint.
     #[test]
     fn create_room_fresh_open_keeps_key_plates_on_the_baked_disabled_faces() {
         // Ticket #844. Live caller chain: main.rs::run_play -> winit
@@ -35119,6 +35430,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED — `FUN_004351e0` zero gates (`ev_e67a3939…`); `FUN_00546bc0` requires `+0x24 & +0x30`, `FUN_005468d0` requires `+0x24 & +0x2c & +0x30` (`ev_72b035f2…`). Live chain: pointer motion → hover paint.
     #[test]
     fn fresh_open_key_plates_stay_disabled_under_the_cursor() {
         // Ticket #844. Live caller chain: main.rs::run_play -> winit
@@ -35146,6 +35458,7 @@ mod game_tests {
         );
     }
 
+    /// FIXED TEST — fresh 7KEY gate needs level `0x77cd20 >= 4` (`E2` file `0x36205`); test now stages level 4 before NORMAL→7KEY. `FUN_00435aa0` resets keys and arms gates (`ev_e67a3939…`).
     #[test]
     fn first_key_press_lifts_the_baked_disabled_faces() {
         // Ticket #844. Live caller chain: main.rs::run_play -> winit
@@ -35161,6 +35474,12 @@ mod game_tests {
         let mut game = hover_room_lobby();
         stage_three_record_toggles(&mut game);
         game.open_create_room_dialog();
+        // 7KEY needs player level >= 4 (`0x77cd20`, file `0x36205`);
+        // an unstaged boot word reads 0 and refuses.
+        game.set_myroom_character(CharacterInfo {
+            level: 4,
+            ..CharacterInfo::default()
+        });
         game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
         let click_normal = |game: &mut ScreenGame| {
             game.ingest_snapshot(&InputSnapshot::click_at(188 + 10 + 20, 71 + 10 + 15));
@@ -35196,6 +35515,7 @@ mod game_tests {
     // docs/create-room-click-model.md §2-3,
     // ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5,
     // ev_736550db548962f38bd4dc2af6fdc0929c7316bcc8eeb4eca2c5a1345acc1ce7).
+    /// CONFIRMED — zero gates (`ev_e67a3939…`) plus `FUN_00546bc0`/`FUN_005468d0` (`ev_72b035f2…`): key press cannot arm or paint held face. Live chain: snapshot press/release on CREATE sheet.
     #[test]
     fn fresh_open_key_click_selects_nothing_and_paints_no_held_face() {
         let mut game = hover_room_lobby();
@@ -35231,6 +35551,7 @@ mod game_tests {
         assert!(near_xrgb(seven_face, baked));
     }
 
+    /// CONFIRMED — `FUN_00435aa0` NORMAL writes `+0x20e=0`, arms gates once (`+0x20`/`+0x24`), calls `FUN_004f72b0(0)` on keys and `+0x20d=3` (`E1`, `E2`). Live chain: CREATE sheet click.
     #[test]
     fn normal_mode_press_arms_both_key_rest_faces() {
         // Live caller chain: main.rs::run_play -> winit CREATE click ->
@@ -35269,6 +35590,7 @@ mod game_tests {
         );
     }
 
+    /// FIXED TEST — 7KEY now needs staged level 4 (`E2` file `0x36205`); 7KEY writes `+0x20d=2`, NORMAL resets `+0x20d=3` and key records (`ev_e67a3939…`, `ev_ab4dbb06…`).
     #[test]
     fn selecting_seven_key_then_normal_clears_the_key_selection() {
         // Live caller chain: main.rs::run_play -> winit CREATE click ->
@@ -35284,6 +35606,11 @@ mod game_tests {
         let mut game = hover_room_lobby();
         stage_three_record_toggles(&mut game);
         game.open_create_room_dialog();
+        // Clear the 7KEY level floor (`0x77cd20 >= 4`, file `0x36210`).
+        game.set_myroom_character(CharacterInfo {
+            level: 4,
+            ..CharacterInfo::default()
+        });
         game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
         let normal = (188 + 10 + 20, 71 + 10 + 15);
         let seven_key = (188 + 60 + 20, 71 + 50 + 15);
@@ -35323,11 +35650,17 @@ mod game_tests {
     // ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3,
     // ev_c4b46a353bbd40b679ab2532cbd1bdbae0adde8199b1912ed84cf9a5ab4bbac2,
     // ev_4d60a17a1707e5feda077b8a7fe86eb727c9aec0a4c0f6bdc7883ea0d72c2df0.
+    /// FIXED TEST — staged level 4 for 7KEY; style-7 rest/hover/held records from `FUN_0042f5a0`/`FUN_0042f7c0`/`FUN_00416250` (`ev_ab4dbb06…`). Live chain: snapshot press/release on CREATE sheet.
     #[test]
     fn held_three_record_toggle_paints_the_third_record_while_mode_and_key_act_on_down() {
         let mut game = hover_room_lobby();
         stage_three_record_toggles(&mut game);
         game.open_create_room_dialog();
+        // Clear the fresh 7KEY level floor (`0x77cd20 >= 4`).
+        game.set_myroom_character(CharacterInfo {
+            level: 4,
+            ..CharacterInfo::default()
+        });
         game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
         let normal = (188 + 10 + 20, 71 + 10 + 15);
         let seven_key = (188 + 60 + 20, 71 + 50 + 15);
@@ -35387,6 +35720,7 @@ mod game_tests {
         assert!(near_xrgb(seven_selected, held));
     }
 
+    /// FIXED TEST — staged level 4 for 7KEY; `FUN_00433840` down -> vtable `+0x24` `0x435aa0`, up -> `+0x28` `0x436360` (`ev_3564260a…`, `ev_b3738178…`). Live chain: snapshot press/release on CREATE sheet.
     #[test]
     // Live caller chain: main.rs::run_play -> winit window snapshot ->
     // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
@@ -35409,6 +35743,11 @@ mod game_tests {
         let mut game = hover_room_lobby();
         stage_three_record_toggles(&mut game);
         game.open_create_room_dialog();
+        // Clear the fresh 7KEY level floor (`0x77cd20 >= 4`).
+        game.set_myroom_character(CharacterInfo {
+            level: 4,
+            ..CharacterInfo::default()
+        });
         game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
         let at = |x: i32, y: i32| (188 + x + 20, 71 + y + 15);
         let held = pack_xrgb(0, 0xFF, 0);
@@ -35487,6 +35826,7 @@ mod game_tests {
         assert_eq!(game.create_room_form().seven_key, None);
     }
 
+    /// CONFIRMED — sheet-8 mode arms `0x435b40`/`0x435d5d` write neither byte, unlight face, post `0x644df4` (`E2`, `ev_0587b361…`); key faces still write `+0x20d` (`E1`). Live chain: Waiting change-title press → `open_change_title_sheet`.
     #[test]
     fn change_title_mode_refusal_keeps_restored_key_selection_and_key_clicks_work() {
         // Live caller chain: Waiting master change-title row ->
@@ -35536,6 +35876,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED — sibling disarm `FUN_00433af0` -> `FUN_004f72b0(0)` rest face (`ev_e67a3939…`, `ev_ab4dbb06…`). Live chain: CREATE sheet LIVE→NORMAL click.
     #[test]
     fn choosing_normal_repaints_live_sibling_base_after_hover_clears() {
         // Ticket #841. Live caller chain: main.rs::run_play -> winit
@@ -35581,6 +35922,7 @@ mod game_tests {
         );
     }
 
+    /// FIXED TEST — staged level 4 for 7KEY; faces follow toggle bytes and `FUN_00416250` record selection (`ev_e67a3939…`, `ev_ab4dbb06…`).
     #[test]
     fn create_room_toggle_click_paints_the_selected_face_under_the_cursor() {
         // Live caller chain: main.rs::run_play -> winit click ->
@@ -35600,6 +35942,11 @@ mod game_tests {
             CREATE_ROOM_NORMAL_MODE_CODE,
         };
         let mut game = hover_room_lobby();
+        // Clear the fresh 7KEY level floor (`0x77cd20 >= 4`).
+        game.set_myroom_character(CharacterInfo {
+            level: 4,
+            ..CharacterInfo::default()
+        });
         let origin = (188, 71);
         let base = 0x7C00u16;
         let selected = 0x03E0u16;
@@ -35778,6 +36125,7 @@ mod game_tests {
         game
     }
 
+    /// CONFIRMED — `FUN_0048fd20` create arm cues 1 and posts `(4,7)` (`ev_3f99aeb2…`); `FUN_00436a00` picks random of 8 titles and selects all (`ev_460d6e0e…`). Live chain: snapshot CREATE click.
     #[test]
     fn room_create_click_opens_the_dialog_with_an_exe_default_title() {
         // Ticket #271, live chain: `main.rs::run_play` → winit click →
@@ -35804,6 +36152,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED — `FUN_00436ac0` accepts nonempty title; `FUN_00436360` builds 2004 (`ev_e67a3939…`, `E5`). Live chain: snapshot CREATE click → CREATE commit.
     #[test]
     fn create_room_commit_takes_the_untouched_default_title() {
         // Live chain: `main.rs::run_play` → winit click → `click_room_control`
@@ -35823,9 +36172,8 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED — `FUN_00436ac0` empty title notice `0x644f04` returns false and keeps sheet (`ev_e67a3939…`); was wrongly OPEN. Live chain: snapshot Backspace → CREATE click.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn create_room_cleared_default_title_commits_nothing() {
         // Live chain: `main.rs::run_play` → winit Backspace →
         // `delete_room_dialog_char` → `CreateRoomForm::pop_title` (the
@@ -35839,6 +36187,7 @@ mod game_tests {
         assert!(game.take_create_room().is_none());
     }
 
+    /// CONFIRMED — seam: parsed `.bnd` dialog origin/rect geometry; `FUN_00436360` commit (`E5`); archive-gated.
     #[test]
     fn create_room_create_clicks_the_parent_offset_rect_with_real_bytes() {
         // Real 7.55 bytes (skips without install-root): CREATE commits
@@ -35893,6 +36242,7 @@ mod game_tests {
     /// shows the password edit empty beside the typed title, and the
     /// matching 2004 carries no lock. The staged `.bnd` edit rect must
     /// own focus, and an untouched edit must commit an empty password.
+    /// CONFIRMED — `FUN_00436ac0` stamps `+0x205=1` for nonempty password; `FUN_00436360` writes `0x31` when flag clear (`ev_e67a3939…`, `E5`). Seam: staged edit rects; archive-gated.
     #[test]
     fn staged_create_password_edit_feeds_the_committed_lock_flag() {
         use crate::screens::side::CREATE_ROOM_PASSWORD_CODE;
@@ -35953,6 +36303,7 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION — shell staging gate (no art → no modal); exe posts type 4/7 regardless. Next evidence step: ADR-0003 acceptance or mandatory archive staging.
     #[test]
     fn create_click_without_staged_sheet_records_noop_and_keeps_lobby() {
         // The chrome rect stages but the dialog sheet never does (no
@@ -35995,6 +36346,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Room);
     }
 
+    /// OPEN DEVIATION — same shell dialog-art gate for the password sheet; exe posts type-8 sheet. Next evidence step: ADR/staging rule.
     #[test]
     fn locked_row_click_without_staged_sheet_records_noop() {
         // Locked row 1 (room 7) with staged panels but no password
@@ -36180,6 +36532,7 @@ mod game_tests {
         assert_eq!(joined.password, "pw");
     }
 
+    /// CONFIRMED — `FUN_0045f4e0` closes `0x85200003` with event 100 (`ev_460d6e0e…`); `FUN_00433840` release-inside +0x28 (`ev_72b035f2…`). Live chain: snapshot press/release on shifted CLOSE rect.
     #[test]
     // Live caller chain: main.rs::run_play -> winit window snapshot ->
     // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
@@ -37344,6 +37697,7 @@ mod game_tests {
     /// -> information OK -> `post_room_no_response_dismissal` ->
     /// `pump_dialog_queue`; audio only rides `apply_bgm_cue` on scene
     /// entry and side visits.
+    /// OPEN DEVIATION — client-side negative invariant (no cue on info mount/dismiss); `FUN_00433f50` OK posts 100 with no cue (`ev_402465f5…`), mount cue scan next evidence step.
     #[test]
     fn app_wide_information_sheet_mounts_and_dismisses_without_a_cue() {
         use std::time::{Duration, Instant};
@@ -40896,6 +41250,7 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION — cue slots are static (`FUN_0048fd20` BACK `0x23`, paging `6`, `ev_3f99aeb2…`), but Room→Channel screen edge is shell pending 2022. Next evidence step: 2022 state edge.
     #[test]
     fn room_back_cues_slot_0x23_and_paging_cues_slot_6() {
         // Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
@@ -40933,6 +41288,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Channel);
     }
 
+    /// CONFIRMED — `FUN_0048fd20` case `0x13200008`: cue 10 (`0x0a`), `FUN_00478c50(3)`, send `0x138e` (`ev_3f99aeb2…`). Live chain: snapshot click → `click_room_control`.
     #[test]
     fn room_itemshop_shortcut_cues_slot_0x0a() {
         // Live chain: click_room_control EnterShopSide arm ->
@@ -41192,6 +41548,7 @@ mod game_tests {
     // either arm. Evidence
     // `ev_a18677af21749730914737c52ec5c089a88a0e44bf94abe1e46c850a043bdafa`,
     // `ev_f7d0e7d1b52059ad1b6f766b698b8db4b5ba1c67d670b1e0a6af5411f141f5fc`.
+    /// CONFIRMED — `FUN_0048fd20` create arm cues slot 1 then posts `(4,7)`; QUICKJOIN calls `FUN_004944c0` with no cue (`ev_3f99aeb2…`, `ev_4bbb686c…`). Live chain: snapshot click → `press_room_create`.
     #[test]
     fn room_create_mount_cues_slot_one_and_quickjoin_stays_silent() {
         // Live chains: click_room_control -> press_room_create
@@ -48569,6 +48926,7 @@ mod game_tests {
     /// `main.rs::run_play` -> `ScreenGame::ingest_snapshot` ->
     /// `click_room_control` (`RoomControlAction::Create`) ->
     /// `press_room_create` -> `post_myroom_notice` -> `paint_room`.
+    /// CONFIRMED — `FUN_0048fd20` failed song scan posts `(1,0,0x647e58,0)` (`ev_3f99aeb2…`, `ev_979bbe8e…`). Live chain: snapshot CREATE click → `press_room_create`.
     #[test]
     fn create_room_click_without_a_song_posts_the_exe_notice_and_mounts_no_sheet() {
         let mut game = room_lobby_with_control(0x1320_0007, "IDC_BUTTON_SROOM_CREATE");
@@ -48605,6 +48963,7 @@ mod game_tests {
     /// `click_room_control` (`RoomControlAction::Create`) ->
     /// `press_room_create` -> `catalog_opens_create_room` ->
     /// `open_create_room_dialog`.
+    /// CONFIRMED — `FUN_0048fd20` passing record cues 1 and posts `(4,7)` only (`ev_3f99aeb2…`). Live chain: snapshot CREATE click → `press_room_create`.
     #[test]
     fn create_room_click_with_a_song_mounts_the_sheet_and_posts_no_notice() {
         let mut game = room_lobby_with_control(0x1320_0007, "IDC_BUTTON_SROOM_CREATE");
@@ -48622,9 +48981,9 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION — Enter key ownership is shell; no fresh exe key static. next evidence step: key table/dialog pump static #916.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn room_enter_with_an_open_dialog_stays_in_the_lobby() {
         // The open room sheet owns the keyboard: Enter must neither
         // send the lobby draft nor leave for Waiting, and the draft
@@ -48655,6 +49014,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Waiting);
     }
 
+    /// CONFIRMED — `FUN_0048fd20` cases `08/09/37` cue 10 + `FUN_00478c50(3/4/9)` + 0x138e; `FUN_0048e990` zeroes 38/39/3a gates (`ev_3f99aeb2…`). Live chain: snapshot click → `click_room_control`.
     #[test]
     fn staged_room_chrome_buttons_reach_their_side_views() {
         // Ticket #32: every VISIBLE room chrome button with a target
@@ -48705,6 +49065,7 @@ mod game_tests {
         }
     }
 
+    /// CONFIRMED — `FUN_0048fd20` case `0x13200032` calls `FUN_00495110` (`ev_3f99aeb2…`); pump state `0xb` builds `FUN_004f07f0` (`ev_460d6e0e…`). Live chain: Room click → `visit_side(Tutorial)`.
     #[test]
     fn staged_firststep_button_enters_the_tutorial_flow() {
         // Ticket #34: the room top-right `FIRSTSTEP` chrome
@@ -48728,6 +49089,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Room);
     }
 
+    /// OPEN DEVIATION — static code does not pin start-vs-side priority in one frame; comment assumption stands. Next evidence step: qualified pack with both frames + shared trace id.
     #[test]
     fn firststep_press_loses_to_an_armed_loading_gate() {
         // Spec #313 story 20. Live chain: boot -> Room -> staged FIRSTSTEP
@@ -48863,6 +49225,7 @@ mod game_tests {
     /// 2002 parameter the exe may send on a tab press stays OPEN — no
     /// pack pins one — so this guard covers the staged-rect click and
     /// the rows the lobby paints, not a wire send.
+    /// CONFIRMED — `FUN_0048fd20` cases `0x1320000c/0d`: cue 6, page ±6, clamp `0..count-1` (`E3` `ev_3f99aeb2…`). Live chain: Room click → `turn_room_page`; doc comment corrected (was filter-tab text).
     #[test]
     fn room_pager_steps_six_rows_and_clamps_at_the_last_start() {
         use o2jam_net::rooms::RoomListEntry;
@@ -48896,6 +49259,7 @@ mod game_tests {
         assert_eq!(game.room_page_start(), 6, "LEFT steps six rows back");
     }
 
+    /// OPEN DEVIATION — local family filter; exe 2002 wire body/parameter unpinned (`room_control_noop` names OPEN send). Next evidence step: pin 2002/control arm.
     #[test]
     fn room_filter_tabs_keep_only_their_family_of_rows() {
         use o2jam_net::GameMode;
@@ -48957,6 +49321,7 @@ mod game_tests {
         assert_eq!(game.listed_rooms().len(), 2);
     }
 
+    /// OPEN DEVIATION — entry selector/record map not freshly traced; comment admits N-AUDIO A/B OPEN. Next evidence step: read `FUN_00430130` and capture A/B record.
     #[test]
     fn firststep_tutorial_entry_cues_the_pinned_tutorial_ojm_record() {
         // Live chain: main.rs::run_play -> setup_chart_audio ->
@@ -49306,6 +49671,7 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION — exit control/return is boot-1 capture-pinned; no fresh static exit arm. Next evidence step: trace tutorial exit control and Room BGM re-cue.
     #[test]
     fn firststep_tutorial_exit_click_returns_to_room_and_recues_its_bgm() {
         // Live chain: boot → Planet → Channel → Room → staged FIRSTSTEP
@@ -49362,6 +49728,7 @@ mod game_tests {
         assert_eq!(game.scene_bgm_selection().map(|cue| cue.record), Some(3));
     }
 
+    /// OPEN DEVIATION — exit press is capture-pinned; no static control read. Next evidence step: tutorial exit control statics.
     #[test]
     fn firststep_tutorial_exit_press_returns_the_open_room_board_without_modal() {
         // Spec #313 WAVE5 row: the bottom-right `(777,567)` press leaves
@@ -49435,6 +49802,7 @@ mod game_tests {
         assert_eq!(game.tutorial_chart_globals(), None);
     }
 
+    /// OPEN DEVIATION — B7/Boot1 capture chain; tutorial-leg return not freshly static. Next evidence step: trace tutorial leg return + MusicShop state.
     #[test]
     fn music_shop_return_to_room_keeps_the_firststep_tutorial_leg_live() {
         // Spec #313 WAVE5 row: the B7/Boot1 chain
@@ -50041,6 +50409,7 @@ mod game_tests {
         assert_eq!(game.tutorial_chart_globals(), None, "no chart globals");
     }
 
+    /// OPEN DEVIATION — noop record is a shell diagnostic; `FUN_0048fd20` fresh switch has no `0x1320000a` case (`ev_3f99aeb2…`). Next evidence step: map/control static for 0x1320000A.
     #[test]
     fn staged_room_control_without_a_target_records_a_labelled_noop() {
         // Ticket #34: `COUPON` stands in for the staged controls with
@@ -50079,6 +50448,7 @@ mod game_tests {
     /// `ev_f4007ac42a2d6ba7d02eb3f8a21506de3be11125fa11aa2e5aa27aecd50b51fe`,
     /// `ev_cf0fd10de4d3a9d11616eb153f6edb5d7480199d92feeb552f0f4f59f47e5aa2`,
     /// `ev_b3856b0e94e0fd1d4dbe54f491dd621e510deec8cc6020bd459023f6b50a9428`.
+    /// CONFIRMED — `FUN_004944c0` filters family/password/full/level, picks preferred then random, sends 0xbba; no eligible posts `0x64835c` local notice (`ev_4bbb686c…`, `ev_3f99aeb2…`). Live chain: `main.rs::run_play` → snapshot → `queue_quickjoin`.
     #[test]
     fn room_quickjoin_queues_one_3002_for_an_eligible_row_and_nothing_for_none() {
         fn open_row(number: i32) -> RoomListEntry {
@@ -50195,6 +50565,7 @@ mod game_tests {
         assert_eq!(none.screen(), Screen::Room);
     }
 
+    /// CONFIRMED — seam: archive parser/staging data (`Interface1.opi` `.bnd` rect `660,1,60,32` for `0x13200032`; code arm `ev_3f99aeb2…`). Archive-gated.
     #[test]
     fn staged_firststep_rect_matches_the_room_block_rect() {
         // Install-guarded (ticket #34): the parsed 7.55 `STATE_ROOM`
@@ -50235,9 +50606,8 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED — `FUN_0048fd20` selects only staged rects; off-control click has no arm (`ev_3f99aeb2…`). Live chain: snapshot click outside controls.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn click_away_from_every_room_control_stays_in_the_lobby() {
         let mut game = room_lobby_with_control(0x1320_0008, "IDC_BUTTON_SROOM_ITEMSHOP");
         game.ingest_snapshot(&InputSnapshot::click_at(10, 10));
@@ -50246,6 +50616,7 @@ mod game_tests {
         assert_eq!(game.room_control_noop(), None);
     }
 
+    /// OPEN DEVIATION — ADR-0003 no-art fallback: unstaged shell has no rect, exe always stages `.bnd` rects. Next evidence step: CI archive staging or ADR acceptance.
     #[test]
     fn unstaged_room_controls_stay_unanswered() {
         // No staged rect names the code, so the click falls through to
@@ -50303,6 +50674,7 @@ mod game_tests {
         assert_eq!(game.lobby_chat(LobbyChat::Room).draft(), "room");
     }
 
+    /// CONFIRMED — `FUN_004351e0` focuses title edit (`FUN_00514800`, `ev_e67a3939…`); open dialog owns typed keys. Live chain: snapshot text → `push_room_dialog_char`.
     #[test]
     fn room_typing_feeds_the_open_create_dialog_instead() {
         let mut game = room_lobby_with_controls(&[]);
@@ -50315,9 +50687,9 @@ mod game_tests {
         assert_eq!(game.lobby_chat(LobbyChat::Room).draft(), "");
     }
 
+    /// OPEN DEVIATION — Enter key mapping and draft clear are shell; no fresh exe key static. next evidence step: key table + chat Enter arm #916.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn room_confirm_with_a_draft_stays_in_the_lobby_and_clears_it() {
         let mut game = room_lobby_with_controls(&[]);
         game.set_lobby_input(LobbyChat::Room, "hello");
@@ -50327,6 +50699,7 @@ mod game_tests {
         assert_eq!(game.channel_input(), "");
     }
 
+    /// CONFIRMED — dialog pump owns keys while mounted (`FUN_00476330`, `ev_460d6e0e…`); Room draft survives Enter. Live chain: snapshot key → `menu_key`/pump.
     #[test]
     fn room_dialog_keeps_the_leftover_draft_out_of_the_enter() {
         // The open dialog owns the keyboard, so a draft typed before it
@@ -50338,6 +50711,7 @@ mod game_tests {
         assert_eq!(game.lobby_chat(LobbyChat::Room).draft(), "hello");
     }
 
+    /// OPEN DEVIATION — 50-row cap is shell perf stand-in; exe chat-list bound not freshly read. Next evidence step: exe ring/capacity read.
     #[test]
     fn room_chat_history_bounds_to_fifty_rows() {
         let mut game = ScreenGame::new();
@@ -50351,6 +50725,7 @@ mod game_tests {
         assert_eq!(game.room_chat()[0].text, "line5");
     }
 
+    /// CONFIRMED — seam: row ink clipped to staged `0x13800014` list rect; append path `FUN_00510730` (`ev_460d6e0e…`). Live chain: paint_room.
     #[test]
     fn room_chat_rows_paint_inside_the_staged_list_rect() {
         // The `State_Room.bnd` chat rects the block pairs by code
@@ -50708,6 +51083,7 @@ mod game_tests {
     /// Refusal arms stop at `ScreenGame::click_room_row` before the
     /// session's join echo; every caption comes from the pinned exe
     /// bytes (REA `ev_92af29…`, file offsets `0x248178`..`0x248330`).
+    /// OPEN DEVIATION — all gates except `premium` are static in `FUN_00493a50` (`ev_e67a3939…`); premium arm uses shell `room.premium` stand-in for exe PT conjunction (0x77ee28/0x768b34/member scan untraced). Next evidence step: writer sweep for 0x77ee28.
     #[test]
     fn room_row_press_refuses_each_pinned_gate_without_entering_waiting() {
         use o2jam_net::rooms::RoomListEntry;
@@ -50816,6 +51192,7 @@ mod game_tests {
     /// same row press as `room_row_press_refuses_each_pinned_gate_`
     /// `without_entering_waiting` (`click_room_row` -> refusal sheet
     /// or `Screen::Waiting`).
+    /// CONFIRMED — `FUN_00493a50` order: unregistered, then key-mode 0/2 -> 7Key level, full, loading, PT, level window, password; 5Key skips gate; one zero bound disables window (`ev_e67a3939…`). Live chain: snapshot row click → `click_room_row`.
     #[test]
     fn room_row_press_gate_order_is_unregistered_then_sevenkey_full_level_password() {
         use o2jam_net::rooms::RoomListEntry;
@@ -50907,6 +51284,7 @@ mod game_tests {
     /// `set_room_no_response_relay_down` -> `click_room_row` ->
     /// refusal sheet. The 89-byte caption is the literal at file
     /// `0x244d98`.
+    /// CONFIRMED — `FUN_00493a50` first arm: relay word `[0x768358]+0x10410==1` and row `+0x8e==1` -> notice `0x644d98` before song search (`ev_e67a3939…`, `ev_e5f411b6…`; writers `ev_0e88b7cd…`). Live chain: snapshot row click.
     #[test]
     fn room_row_press_relay_down_refuses_live_rows_before_the_song_search() {
         use o2jam_net::message::GameMode;
@@ -50970,6 +51348,7 @@ mod game_tests {
     /// the state-byte refusal checks `+0x04 == 3` (loading), and the press
     /// falls through to the join path
     /// (ev_011a297b5a25935c81fab411bef50a54fadf82f4a32c1196bcb837cd88376fea).
+    /// CONFIRMED — `FUN_00493a50` has no started-room gate; only loading byte `+0x04==3` (`ev_e67a3939…`). Seam: shell has no local caption; wire 3003 owns refusal.
     #[test]
     fn started_room_row_press_has_no_local_refusal_arm() {
         let mut game = room_lobby_with_controls(&[]);
@@ -50987,6 +51366,7 @@ mod game_tests {
     /// #974 Room-panel half: the incoming whisper row names both
     /// ends and keeps the user ink. Seam suffices for the row shape;
     /// the 2019 drain belongs to the room-wire lane.
+    /// CONFIRMED — seam: chat row display fields (sender, whisper recipient); wire 2019 drain owned by room-wire lane.
     #[test]
     fn pushing_a_room_whisper_names_the_sender_and_the_addressee() {
         let mut game = ScreenGame::new();
@@ -51046,6 +51426,7 @@ mod game_tests {
     ///   main.rs::run_play -> OnlineSession::ingest_snapshot ->
     ///   ScreenGame::click_room_control -> ScreenGame::exit_room_to_channel
     ///   -> ChatState::close_room_user_sheet.
+    /// OPEN DEVIATION — exe `FUN_00495a30`/URL refresh not freshly read (older ev only). Next evidence step: fresh read of `FUN_00495a30` + 2011 URL builder.
     #[test]
     fn room_exit_closes_the_user_sheet_and_refreshes_its_gift_on_url() {
         let mut game = room_lobby_with_controls(&[]);
@@ -51064,6 +51445,7 @@ mod game_tests {
     /// #946/#971/#972/#974: pinned ink per sender class. Seam test
     /// suffices for the paint contract; the live leg below drives it
     /// from boot with two wire rows.
+    /// CONFIRMED — `FUN_0048f090` appends user `0xdedede`, admin `0x71e6`, system `0x129fc9` (`ev_6613d23d…`, immediates `ev_a3e38d2c…`, `ev_80c948b2…`, `ev_1f58bca7…`). Seam: paint contract.
     #[test]
     fn room_chat_rows_paint_user_gray_and_admin_amber_ink() {
         use crate::screens::paint::chat_row_ink_for;
@@ -51151,6 +51533,7 @@ mod game_tests {
     /// clear, then `/w`/F7/F8/F9 literals via `FUN_00479010(line, 0,
     /// 2)`, REA `ev_1f0f19b7…`). Mutation: any hint literal above
     /// or the entry call reds this guard.
+    /// CONFIRMED — `FUN_0048e990` posts `FUN_00479010` on `0x647ca4/7c78/7c54/7c24` in order; literals `/w`, F7, F8, F9 (`ev_3f99aeb2…`, `ev_c0dc2ef1…`, `ev_bb6b59a1…`). Live chain: boot → Room entry.
     #[test]
     fn room_entry_posts_the_four_hint_lines_as_system_rows() {
         let mut game = room_lobby_with_placements(vec![]);
@@ -51202,6 +51585,7 @@ mod game_tests {
     /// `paint_room_chat_from_top_with_caret` ->
     /// `paint_room_chat_history`. Mutation: the system ink constant
     /// or the painter's row ink choice reds this guard.
+    /// CONFIRMED — `FUN_0048f090` system ink `0x129fc9` (`ev_6613d23d…`, `ev_a3e38d2c…`) clipped to staged list rect. Live chain: paint_room.
     #[test]
     fn room_entry_hints_paint_the_system_ink_inside_the_list_rect() {
         use o2jam_render::pack_xrgb;
@@ -52392,6 +52776,7 @@ mod game_tests {
         Some((*inked.first()?, inked.len()))
     }
 
+    /// CONFIRMED — `FUN_0050fcc0`/`FUN_00510730` follow band `-2` (`ev_460d6e0e…`). Live chain: `main.rs::run_play` → poll_lobby_chat → `follow_chat_tail`.
     #[test]
     // Live caller chain: main.rs::run_play -> connect::connect_and_login_with_transport
     // -> assemble_online_session -> OnlineSession::poll_lobby_chat ->
@@ -52450,6 +52835,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED — `FUN_0048f360` only forwards accepted append to `FUN_00510730` (`ev_bfd21cec…`); declined empty notice moves nothing. Live chain: `OnlineSession::poll_lobby_chat`.
     #[test]
     // Live caller chain: OnlineSession::poll_lobby_chat ->
     // ScreenGame::push_lobby_announcement -> ChatState::push_lobby_announcement
@@ -52478,6 +52864,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED — `FUN_00490690`/`FUN_004906f0` notify -> `FUN_0050fcc0`; arrows step trunc(71/(rows-7)) rows (`ev_589c17fc…`, `ev_460d6e0e…`). Live chain: snapshot click → `press_chat_scroll`.
     #[test]
     // Live caller chain: ScreenGame::ingest_snapshot -> click_dispatch ->
     // click_room_row -> click_room_control -> press_chat_scroll ->
@@ -52519,6 +52906,7 @@ mod game_tests {
         assert_eq!(before, after_down, "row zero restores the newest rows");
     }
 
+    /// CONFIRMED — `FUN_0050e8d0` track press, `FUN_0050e7c0` motion, `FUN_0050ec20` absolute setter (`ev_460d6e0e…`); one pixel is one row. Live chain: snapshot click → `press_chat_track`.
     #[test]
     // Live caller chain: ScreenGame::ingest_snapshot -> click_dispatch ->
     // click_room_row -> click_room_control -> RoomControlAction::
@@ -52567,6 +52955,7 @@ mod game_tests {
         assert_eq!(before, after_bottom, "the follow window repaints as before");
     }
 
+    /// CONFIRMED — `FUN_0050fcc0` lift -> `FUN_0050efe0` clamp -> `FUN_0050ee50` track-origin paint; `ev_460d6e0e…`. Live chain: paint_room → `chat_thumb_rect`.
     #[test]
     // Live caller chain: main.rs::run_play -> GameLoop::paint ->
     // ScreenGame::paint_at -> paint_room -> ScreenGame::chat_thumb_rect
@@ -52654,6 +53043,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED — `FUN_0050ee50` lays thumb from track pair `+0xa8/+0xac`, keeps thumb size (`ev_460d6e0e…`). Seam: distinct synthetic track/thumb rects.
     #[test]
     // Live caller chain: main.rs::run_play -> GameLoop::paint ->
     // ScreenGame::paint_at -> paint_room -> ScreenGame::chat_thumb_rect
@@ -52686,6 +53076,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED — `FUN_0048fb40`/`FUN_0048c810`/`FUN_00492940` write mode 0 for ALL/FRIEND/GUILD and leave WHISPER (`ev_589c17fc…`). Live chain: snapshot click → `select_room_chat_tab`.
     #[test]
     // Live caller chain: ScreenGame::ingest_snapshot -> click_dispatch ->
     // click_room_row -> click_room_control -> select_room_chat_tab ->
@@ -53078,6 +53469,7 @@ mod game_tests {
         (game, centre)
     }
 
+    /// CONFIRMED — vtable `+0x28` `0x436360` (`ev_3564260a…`), router event 2 (`ev_72b035f2…`), cancel `0x24200003` closes and focuses chat (`E5`). Live chain: snapshot press/release inside.
     #[test]
     // Live caller chain: main.rs::run_play -> winit window snapshot ->
     // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
@@ -53107,6 +53499,7 @@ mod game_tests {
         assert!(game.take_create_room().is_none());
     }
 
+    /// CONFIRMED — release off control never reaches owner +0x28 (`ev_72b035f2…`, `ev_3564260a…`); stale press cannot commit. Live chain: snapshot press/release off.
     #[test]
     // Live caller chain: main.rs::run_play -> winit window snapshot ->
     // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
@@ -53269,6 +53662,7 @@ mod game_tests {
         assert!(game.quit_requested());
     }
 
+    /// OPEN DEVIATION — dialog hover/active two-face frame mapping is a labelled stand-in (`docs/dialog-frame-states.md`); release-off revert from `FUN_004f6e20` (`ev_ab4dbb06…`). Next evidence step: per-sheet A/B capture.
     #[test]
     // Live caller chain: main.rs::run_play -> winit window snapshot ->
     // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
