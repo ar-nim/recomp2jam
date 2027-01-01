@@ -2478,13 +2478,17 @@ pub const fn restart_sentinel(mode: u16, frame_count: usize) -> Option<usize> {
     }
 }
 
-/// Rest frame stored by `0x42f910` (file `0x2f910`): an all-ones
-/// request selects the frame count, otherwise the supplied frame.
-pub fn rest_frame(requested: u16, frame_count: usize) -> usize {
-    if requested == u16::MAX {
+/// Rest frame stored by `0x42f910` (file `0x2f910`): the exe compares
+/// its 32-bit request against `-1` (`CMP dword ptr [EBP+8], -1`,
+/// ev_3831b2fbc8c3edaafb772798e5f582edf6340aae8e275fbd65f01f3b5133b164;
+/// caller pushes `-1` as a 32-bit argument, ev_925ee91fc6762784bbc6c3dbab37396d9373b6f5c766cfd6468b0b77dd4ad3c6)
+/// and stores the frame count for an all-ones request, else the
+/// supplied frame.
+pub fn rest_frame(requested: i32, frame_count: usize) -> usize {
+    if requested == -1 {
         frame_count
     } else {
-        usize::from(requested)
+        usize::try_from(requested).unwrap_or(0)
     }
 }
 
@@ -2494,16 +2498,29 @@ pub fn frame_at_clock(clock: u16, frame_count: usize) -> usize {
     usize::from(clock).min(frame_count.saturating_sub(1))
 }
 
-/// Manual step of `0x42f9b0` (file `0x2f9b0`): add the delta, then
-/// clamp between the rest frame and the last staged frame instead of
-/// wrapping.
+/// Manual step of `0x42f9b0` (file `0x2f9b0`, assembly
+/// ev_2c146ac88c25bd7422f3eeea167189aa349763477f3140d53537752489fa7b1b):
+/// add the delta to the current frame; when the frame count is
+/// nonzero, an unsigned overshoot above the count wraps to the rest
+/// frame and an unsigned value below the rest frame reports the
+/// count (a negative wrapped move lands above the count and so wraps
+/// to rest). A zero count leaves the current frame unchanged.
 pub fn clamped_frame_step(current: usize, delta: i32, rest: usize, count: usize) -> usize {
-    let start = i64::try_from(current).unwrap_or(i64::MAX);
-    let raw = start.saturating_add(i64::from(delta));
-    let lower = i64::try_from(rest).unwrap_or(i64::MAX);
-    let upper = i64::try_from(count).unwrap_or(i64::MAX);
-    let bounded = raw.clamp(lower, upper.max(lower)).max(0);
-    usize::try_from(bounded).unwrap_or(usize::MAX)
+    if count == 0 {
+        return current;
+    }
+    let current_i = i32::try_from(current).unwrap_or(i32::MAX);
+    let rest_u = u32::try_from(rest).unwrap_or(u32::MAX);
+    let count_u = u32::try_from(count).unwrap_or(u32::MAX);
+    let moved = current_i.wrapping_add(delta) as u32;
+    let chosen = if moved > count_u {
+        rest_u
+    } else if moved < rest_u {
+        count_u
+    } else {
+        moved
+    };
+    usize::try_from(chosen).unwrap_or(0)
 }
 
 /// Width the exe's label measurer (`0x48c970`, file `0x8c970`) sees.
@@ -2532,11 +2549,14 @@ pub fn shorten_label_to_cell(text: &str, cell_width: usize) -> String {
     text[..fitted].to_owned()
 }
 
-/// Frame index for a flash age: one step per [`RECEPTOR_FRAME_MS`],
-/// clamped to the last frame.
+/// Frame index for a flash/ring age: one step per [`RECEPTOR_FRAME_MS`],
+/// clamped to the last staged frame (the one-shot flash/ring presentation;
+/// the exe manual-step arithmetic `FUN_0042f9b0` is pinned separately by
+/// [`clamped_frame_step`]).
 fn stepped_frame(count: usize, age_ms: u64) -> usize {
-    let delta = i32::try_from(age_ms / RECEPTOR_FRAME_MS).unwrap_or(i32::MAX);
-    clamped_frame_step(0, delta, 0, count.saturating_sub(1))
+    let delta = i64::from(u32::try_from(age_ms / RECEPTOR_FRAME_MS).unwrap_or(u32::MAX));
+    let upper = i64::try_from(count.saturating_sub(1)).unwrap_or(i64::MAX);
+    usize::try_from(delta.clamp(0, upper)).unwrap_or(0)
 }
 
 /// Frame selected by the exe's animation arms (`FUN_0042f040`, file
@@ -10916,16 +10936,25 @@ mod highway_tests {
         HighwayGeometry::centered(70, 60)
     }
 
-    /// Exe-correction (#1315), not a weakening: the old
-    /// 5/33/55/83/115/143/165 origins were the `Keyeffect` sprite
-    /// anchors. The exe pins lane x-origins in the table at VA
-    /// `0x680038` (read_bytes
-    /// ev_ecdb1349e217a4d5d6b6f68907d36db1675bd6d8daab661ba8a7e60deaeb1c5d;
-    /// ctor row pick FUN_0056f6a0
-    /// ev_31895b0e9b6f7dbbb376ab133312a66f3ba8e9da252ba4a75a53460b76cd9d0d;
-    /// copy FUN_0056f900
-    /// ev_57f973ce738e1e3d11c8b24a18d7740a5cd7f0d8ce602ef6a5e6f6b5b04b8de7):
-    /// session default key-mode 2 (7KEY) + game-mode 0 picks row 1.
+    /// The exe pins lane x-origins in the table at VA `0x680038`
+    /// (file `0x280038`; four rows of seven dwords; fresh read
+    /// ev_85201694ecf569a84f9c3d29375ab66ef2ab279ea585001e11d1b62e512f061f).
+    /// The ctor `FUN_0056f6a0` (file `0x16f6a0`, ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4)
+    /// picks the row from key-mode `DAT_007789e4` and game-mode
+    /// `DAT_007789e6`: game 0 key 0 -> row 0, key !=0 -> row 1;
+    /// game 1 key 0 -> row 2, key !=0 -> row 3. `FUN_0056f900`
+    /// (ev_6d164c33…) copies the row's dwords into the per-lane records
+    /// (lanes 0/2/3 only when key-mode is 0 or 2). Session default
+    /// key-mode 2 + game-mode 0 selects row 1. The 487 judgement row is
+    /// the `KeydownImage.ojs` stage-33 anchor (record y 487); the head
+    /// widths 28/22/28/32/28/22/28 and 7-row height come from the
+    /// `Note_Image.ojs` stage-47 head records (checked in the shipped
+    /// `Playing1.opi`; the exe blits those records in `FUN_0056eca0`,
+    /// ev_6d164c33…).
+    /// Seam: native 800x600 lane layout only; the live highway paint
+    /// uses `HighwayGeometry::centered` (see
+    /// `main.rs::run_play` -> `ScreenGame::paint_at` ->
+    /// `LivePlay::paint_over_staged_backdrop` -> `PlayingView::paint_curtained_over_staged`).
     #[test]
     fn native_lanes_match_exe_table_row_for_normal_seven_key() {
         let geom = HighwayGeometry::centered(800, 600);
@@ -10950,6 +10979,13 @@ mod highway_tests {
         assert_eq!(geom.line_y, 487);
     }
 
+    /// Seam: pure layout scaler over the exe-native lane table and the
+    /// `Note_Image.ojs` widths (x origins `0x680038` row 1,
+    /// ev_85201694ecf569a84f9c3d29375ab66ef2ab279ea585001e11d1b62e512f061f;
+    /// row pick/copy ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4).
+    /// The exe renders only the native 800x600 canvas; the 70x60 probe
+    /// pins the shared scaler's floor arithmetic and left-hugging span
+    /// (`scale_rect_to_frame`, no exe downscale path).
     #[test]
     fn scaled_columns_keep_uneven_staged_widths() {
         // 70x60 probe: uneven 28/22/28/32/28/22/28 heads survive
@@ -10975,6 +11011,13 @@ mod highway_tests {
         );
     }
 
+    /// The head box takes the lane column width and the 7-row
+    /// `Note_Image.ojs` head height (stage-47 records 0..=20; exe blit
+    /// `FUN_0056eca0` / `FUN_0056b730`, ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4;
+    /// x origins `0x680038` row 1, ev_85201694ecf569a84f9c3d29375ab66ef2ab279ea585001e11d1b62e512f061f).
+    /// Seam: pure layout math over those staged dims; the exe clips the
+    /// head at the 480-row bottom (`0x1e0 - y`, same ev) and the native
+    /// values are 32 wide x 7 tall on lane 3.
     #[test]
     fn note_box_matches_staged_head_extent() {
         // Heads fill the full lane width at the scaled 7-row height
@@ -11001,13 +11044,23 @@ mod highway_tests {
         );
     }
 
+    /// Lane 3 press art `KeydownImage.ojs` (stage 33, record 3) is
+    /// 32x46 with anchor (83,487); the pad column uses the exe lane
+    /// origin x=87 (`0x680038` row 1, fresh read
+    /// ev_85201694ecf569a84f9c3d29375ab66ef2ab279ea585001e11d1b62e512f061f)
+    /// and the stage-33 press height 46 (checked in the shipped
+    /// `Playing1.opi`; `KeydownImage` stage 33 records 0..6).
+    /// Seam: the shell's receptor/burst boxes are the procedural
+    /// fallback; the exe stages the press image by `FUN_004e7850` case 10
+    /// (see `docs/parity/playing-runtime-paint.md`) and the live paint
+    /// uses `PlaySkin::receptor_frame` / `press_key` through
+    /// `LivePlay::paint_over_staged_backdrop` -> `PlayingView::paint_curtained_highway`.
     #[test]
     fn receptor_pad_matches_press_down_height() {
         // Lane 3 press art `KeydownImage.ojs` is 32x46 resting on
         // the line; its sprite anchor x (83) is staged art data,
         // while the pad column follows the exe lane origin (87,
-        // table `0x680038` row 1, ev_ecdb1349… — #1315
-        // exe-correction of the anchor-derived column).
+        // table `0x680038` row 1, ev_85201694…).
         let native = HighwayGeometry::centered(800, 600);
         assert_eq!(
             native.receptor_pad(3),
@@ -11029,6 +11082,20 @@ mod highway_tests {
         );
     }
 
+    /// Jam shells: the staged `Jamgauge_left_bar.ojs` /
+    /// `Jamgauge_right_bar.ojs` records anchor at (23,536) and (570,536),
+    /// 206x16; the panel-bottom `Jam_gauge_bar.ojs` anchors at (4,536),
+    /// 191x12 (archive `Playing1.opi` slots 464/465/31, checked fresh).
+    /// Peer boxes in the shell stack the 46x8
+    /// `Avatar_Info_LifeGauge.ojs` frame from (754,0) down eight slots;
+    /// that pocket is the shell's `peer_bar_rects` layout, not a traced
+    /// exe peer-gauge origin (exe seat chrome threads each peer gauge
+    /// from its `Map_Avatar.bnd` seat base + `Avatar_Info.bnd` record 4,
+    /// `FUN_004e07b0`, ev_21387039a4ac83d46b39927b7fe48719a1c6d1de43df5e1ad761bbdf79265289).
+    /// OPEN: peer-gauge origin/stacking is capture/shell layout; next
+    /// evidence step: trace the exe's peer/team gauge placement (seat
+    /// builder `FUN_004da630` + `FUN_004e07b0`) and compare against the
+    /// staged top-right pocket. Jam boxes are CONFIRMED above.
     #[test]
     fn jam_and_peer_boxes_match_staged_shells() {
         assert_eq!(jam_bar_rects(800, 600)[0], NATIVE_JAM_BARS[0]);
@@ -11083,6 +11150,12 @@ mod highway_tests {
         );
     }
 
+    /// Seam: legacy no-speed fallback view (`DEFAULT_LOOKAHEAD_MS` =
+    /// 2000 ms), reached only while no exe scroll rule is staged.
+    /// Exe tick-space scan/y is pinned separately by
+    /// `x35_scroll_places_note_by_the_exe_tick_formula` and
+    /// `paired_per_lane_y_walk_matches_the_exe_rate_table` (FUN_0056e170
+    /// cases 5/6, FUN_00577920; ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4).
     #[test]
     fn due_note_sits_on_line_and_future_note_tops_out() {
         let mut view = PlayingView::new(vec![(0, 1000), (3, 3000)]);
@@ -11094,6 +11167,10 @@ mod highway_tests {
         assert_eq!(view.visible(&geom), vec![(3, 24)]);
     }
 
+    /// Seam: legacy no-speed fallback window (2000 ms lookahead); the
+    /// exe tick-window bounds are FUN_00577920 with behind word 0 and
+    /// `ceil(240/speed)` (ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4,
+    /// ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89).
     #[test]
     fn old_and_distant_notes_stay_hidden() {
         let mut view = PlayingView::new(vec![(1, 500), (2, 9999)]);
@@ -11101,6 +11178,12 @@ mod highway_tests {
         assert!(view.visible(&geom()).is_empty());
     }
 
+    /// Seam: no-archive procedural highway fallback (flat backdrop
+    /// 0x0A0A0A, shell line ink 0xE0E0E0, lane ink table). The exe
+    /// always blits staged art and has no procedural line/fallback
+    /// (`FUN_0056eca0`/`FUN_0056b730` blit the lane sprite with no
+    /// colour argument, ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4);
+    /// the staged path suppresses this shell ink (next test).
     #[test]
     fn paint_draws_line_and_note_pixels() {
         let geom = HighwayGeometry::centered(70, 60);
@@ -11123,6 +11206,9 @@ mod highway_tests {
         assert_eq!(buf[0], pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
+    /// Seam: empty no-archive fallback frame (shell line ink only).
+    /// The exe has no procedural line (`FUN_0056eca0` blits staged
+    /// sprites only, ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4).
     #[test]
     fn empty_view_paints_highway_without_notes() {
         let geom = HighwayGeometry::centered(21, 12);
@@ -11140,18 +11226,20 @@ mod highway_tests {
         assert_eq!(buf[9 * 21], pack_xrgb(0xE0, 0xE0, 0xE0));
     }
 
-    /// The procedural judgement line is no-archive fallback ink:
-    /// over a staged backdrop the exe paints no line over the
-    /// keycap tops (matched capture rows 487-488 are cap/BG words,
-    /// band-0_2 localization), so the staged entry must leave the
-    /// blitted backdrop word at the line row untouched while the
-    /// fallback entry still paints the line.
-    /// Live chain: `ScreenGame::paint_playing` ->
-    /// `paint_playing_backdrop` -> `LivePlay::paint_over_staged_backdrop`
-    /// -> `PlayingView::paint_curtained_over_staged` ->
-    /// `paint_highway_shell`; fallback arm via `PlayingView::paint`.
-    /// Mutation proof: restoring the unconditional shell fill turns
-    /// the staged assert red (sentinel overwritten by 0xE0E0E0).
+    /// Seam: the procedural judgement line is no-archive fallback ink.
+    /// The exe's note and backdrop painters blit staged art only
+    /// (`FUN_0056eca0`/`FUN_0056eea0`, fresh decompile
+    /// ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4;
+    /// the matched capture rows 487-488 are cap/BG words), so the
+    /// staged entry must leave the blitted backdrop word at the line
+    /// row untouched while the fallback entry still paints the shell
+    /// line. Live chain: `main.rs::run_play` -> `ScreenGame::paint_at`
+    /// -> `ScreenGame::paint_playing` -> `paint_playing_backdrop` ->
+    /// `LivePlay::paint_over_staged_backdrop` ->
+    /// `PlayingView::paint_curtained_over_staged` -> `paint_highway_shell`;
+    /// fallback arm via `PlayingView::paint`. Mutation proof: restoring
+    /// the unconditional shell fill turns the staged assert red
+    /// (sentinel overwritten by 0xE0E0E0).
     #[test]
     fn staged_backdrop_paint_skips_the_fallback_judgement_line() {
         let geom = HighwayGeometry::centered(800, 600);
@@ -11217,6 +11305,15 @@ mod highway_tests {
         buf
     }
 
+    /// The exe's long-note draw arm (`FUN_0056e170` case 6, file
+    /// `0x16e170`, ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4)
+    /// blits the body span (`FUN_0056eea0`) and then the head helper
+    /// `FUN_0056eca0` for both end records (tail included), so the
+    /// paired tail is a real scrolling note record at its tail time.
+    /// Seam: synthetic hold chart with no staged speed map or art;
+    /// the legacy 2000 ms lookahead places the tail and the fallback
+    /// lane ink (not staged `Note_Image.ojs`) paints it. The tail core
+    /// is the full-lane lane ink; the beam is a 2 px column at center.
     #[test]
     fn hold_tail_scrolls_down_the_highway_as_a_note() {
         // The paired tail is a real record at its tail time: it must
@@ -11241,12 +11338,36 @@ mod highway_tests {
         );
     }
 
+    /// Setter `FUN_00570a70` (file `0x170a70`, assembly
+    /// ev_dcf087045889537afadd16c914a1a616a9f9a03e0bd869a2d1719c58b9ca6530):
+    /// fixed codes 0..=10 store the `+0xc` float 0.5,1.0,...,6.0
+    /// (switch table at VA `0x570d28`, bytes
+    /// ev_951bac5ec26d90c6a1587a488409058e084605f92732f3f2c1f92133db1fc50a;
+    /// float constants read at `0x64ad78`/`0x64dc54..0x64dc7c`,
+    /// ev_034d48963fd75170c3e191766f9bbde7bba1000483845aa27752060a540fd7ac,
+    /// ev_ac4248c65f98d2a38128387eb718d6d32881d34f389c2944afb71d74e82b4d70),
+    /// then multiply by the double 2.0 at `0x6458b8`
+    /// (ev_186e3bd2929175594eefa44ba63f29cdd5c85daf36f73d5ca1c4337f922f5737)
+    /// and truncate into each lane `+0x10 + lane*4`. The attach
+    /// `FUN_005702b0` (assembly ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89)
+    /// computes `ceil(240.0 / +0xc)` (double at `0x64dc48`,
+    /// ev_ac4248c6…; ceil helper ev_21468a8798234b67be7b43532ada6e1b7befdd6239fd4cd8e62c88cb4b4f5f6e)
+    /// and stores it at sequencer `+0x880` with behind `+0x884` = 0.
+    ///
+    /// OPEN DEVIATION (XR, code 11 only): the exe random arm stores a
+    /// per-lane float from {1.0,1.5,2.0,2.5,3.0} into `+0xc`/lane slots
+    /// then leaves the post-loop scalar `+0xc` = 1.0 (ev_dcf087…); the
+    /// shell stages the scalar 1.0 and applies rate 2 to every lane
+    /// (documented approximation, no per-lane PRNG). Next evidence step:
+    /// stage the exe per-lane random draw or carry the approximation in
+    /// the live scroll state with a captured XR frame. Codes 0..=10 and
+    /// the XR scan window 240 are statically confirmed.
     #[test]
     fn exe_speed_table_pins_setter_floats_rates_and_windows() {
-        // Setter `FUN_00570a70` (ev_ccec9252…): code -> float at
+        // Setter `FUN_00570a70` (ev_dcf087…): code -> float at
         // play `+0xc`, lane rate `trunc(float * 2.0)`, scan window
-        // `ceil(240.0 / float)` ticks (attach ev_efb4ef23…, constants
-        // ev_56736dd3… / ev_a9f69a57…).
+        // `ceil(240.0 / float)` ticks (attach ev_4b65c383…, constants
+        // ev_186e3bd2… / ev_ac4248c6…).
         let floats = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0];
         let rates = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12];
         let windows = [480, 240, 160, 120, 96, 80, 69, 60, 54, 48, 40];
@@ -11286,6 +11407,20 @@ mod highway_tests {
         }
     }
 
+    /// Shipped chain seam: `main.rs::run_play` -> `ScreenGame::paint_at`
+    /// -> `LivePlay::paint` -> `PlayingView::visible` -> `y_at`. With room
+    /// speed X3.5 (code 6) and the chart tempo: the song clock builds one
+    /// tick per `240000/(bpm*192)` ms on a 192-tick measure
+    /// (`FUN_00571d60`, ev_56b2d5398cebd0a75464fd85ee0fdbb7ddebb31cbe51ffa0b9d79556d3dcebc2),
+    /// speed float 3.5 and rate `trunc(3.5*2)=7` (setter assembly
+    /// ev_dcf087045889537afadd16c914a1a616a9f9a03e0bd869a2d1719c58b9ca6530)
+    /// and scan window `ceil(240/3.5)=69` (attach assembly
+    /// ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89).
+    /// At 5000 ms onset tick 480; at 4646 ms now tick 446, 34 ticks
+    /// ahead: exe row `480-34*7-6=236` of 480 (dispatcher cases 5/8,
+    /// `FUN_0056e170`, ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4),
+    /// scaled to the 487 line as `487-(34*7+6)*487/480 = 240`. The
+    /// legacy 2000 ms window would put the same note at 401.
     #[test]
     fn x35_scroll_places_note_by_the_exe_tick_formula() {
         // Shipped chain seam: `LivePlay` (the state `ScreenGame`
@@ -11306,14 +11441,30 @@ mod highway_tests {
         assert_eq!(live.view.y_at(&geom, 2, 5000), Some(401));
     }
 
+    /// Live chain: `main.rs::run_play` -> `ScreenGame::paint_at` ->
+    /// `LivePlay::paint` -> `PlayingView::visible` -> `y_at(lane, ..)`.
+    /// Paired walk (#1310): the exe draw dispatcher `FUN_0056e170`
+    /// cases 5/6 (file `0x16e170`, ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4)
+    /// computes `480 - (onset-now)*rate[lane] + height[lane]` from the
+    /// `0x791d54` rate copy; case 8 truncates the float now tick into
+    /// `0x791d70` (trunc helpers ev_21468a8798234b67be7b43532ada6e1b7befdd6239fd4cd8e62c88cb4b4f5f6e)
+    /// and stores height `trunc(frac*rate+0.5)-6` at `0x791d38`. The
+    /// scan `FUN_00577920` admits `now <= tick < now+window` (behind
+    /// word 0 from attach assembly ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89).
+    /// The shell scales the 480-row result onto its 487 line by
+    /// `line_y/480`. Mutation: indexing `rates[lane+1]` fails the
+    /// code-11 per-lane block below; widening the window edge fails the
+    /// admission pins. The code-11 per-lane block writes the private
+    /// rates table directly (seam of the walk formula, not the live XR
+    /// PRNG approximation, which stays OPEN on
+    /// `exe_speed_table_pins_setter_floats_rates_and_windows`).
     #[test]
     fn paired_per_lane_y_walk_matches_the_exe_rate_table() {
         // Live chain: `ScreenGame::paint_at` -> `LivePlay::paint`
         // -> `PlayingView::visible` -> `y_at(lane, ..)`.
         // Paired walk (#1310): at one matched instant the shell
         // row for every lane and speed code must equal the exe
-        // dispatcher row (`FUN_0056e170` case 5, assembly
-        // ev_aea0d9531d24f908095c7e6f8ec525ccb46cfbc5997843d0b1df5e6b6c71f3a9:
+        // dispatcher row (FUN_0056e170 case 5, ev_6d164c33…:
         // `480 - (onset-now)*rate[lane] + height[lane]` from the
         // `0x791d54` table, height `trunc(frac*rate+0.5)-6` from
         // case 8) scaled by `line_y/480`, inside the scan window
@@ -11381,6 +11532,18 @@ mod highway_tests {
         );
     }
 
+    /// Live chain: `main.rs::run_play` -> `ScreenGame::paint_at` ->
+    /// `ScreenGame::paint_playing` -> `LivePlay::paint` ->
+    /// `PlayingView::paint_notes_over_staged` -> `paint_note` band arm.
+    /// The exe head painter `FUN_0056eca0` (file `0x16eca0`, fresh
+    /// decompile ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4)
+    /// culls only while gate word `+0x17d4` is zero and mode `+300` is
+    /// nonzero: mode 1 keeps rows `<= 0xf0` (row 0xf1 returns), mode 2
+    /// keeps `>= 0xf0`, mode 3 keeps `0xcc..=0x113`, other modes paint
+    /// unbanded. Here mode 1 keeps the tick-480 onset (exe row 236) and
+    /// culls the tick-456 onset (exe row 404); a closed gate (false)
+    /// paints both. Mutation: dropping the band check paints the culled
+    /// note's ink and fails the middle assert.
     #[test]
     fn mode_band_gate_culls_heads_outside_the_band() {
         // Live chain: `ScreenGame::paint_at` -> `LivePlay::paint`
@@ -11428,6 +11591,21 @@ mod highway_tests {
         );
     }
 
+    /// Live chain: `main.rs::run_play` -> `OnlineSession` ->
+    /// `ScreenGame::lane_key` -> `LivePlay::strike_lane` ->
+    /// `strike_record` (cursor seed at the Cool head) -> `advance_to`
+    /// stepper. `FUN_00578110` (file `0x178110`, assembly
+    /// ev_03a21406ea510fb5345d5d68d5d6a551c4d6d81cbeb46c3aea42407ba12082b5)
+    /// fires only when the lane hold flag `+0x9f8` is set (writers raise
+    /// it at judge sites 0x57617b/0x576d78/0x57726b and only reset
+    /// `FUN_0058eaa0` clears it, ev_efe07e5be3604a7daee896d4b11de6f3e6b8ed72c454a9b91c6892a11255dfc4),
+    /// the cursor `+0x988` is <= the truncated now tick, and the span
+    /// bounds `+0x9c0 < elapsed < +0x9dc` hold (bound writes at
+    /// 0x576197/0x576d3f/0x577287, ev_41a2d9346da9ef54eb767b6b80d0d184a685801935ac91731df03a23ba9e84d3);
+    /// it adds 6 to the cursor. At 120 BPM one tick is ~10.4 ms: the
+    /// head at tick 96 seeds the cursor at 96; the +6 step (102) is due
+    /// only once the now tick reaches it. Mutation: firing per advance
+    /// regardless of the cursor retires the middle assert.
     #[test]
     fn ln_tick_cursor_gates_bonus_ticks_through_advance() {
         // Live chain: `ScreenGame::lane_key` -> `LivePlay::strike_lane`
@@ -11452,6 +11630,13 @@ mod highway_tests {
         assert_eq!(live.bonus().ticks(), 2, "due again past tick 102");
     }
 
+    /// X3.5 (code 6) scan window is `ceil(240/3.5)=69` ticks (attach
+    /// `FUN_005702b0` assembly ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89;
+    /// `FUN_00577920` admits `tick < now+window`, ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4).
+    /// At now 4646 ms (tick 446) the 5344 ms note is tick 513 (67 ahead)
+    /// and draws at row 6; the 5365 ms note is tick 515 (69 ahead) and
+    /// is culled. Live chain: `main.rs::run_play` -> `ScreenGame::paint_at`
+    /// -> `LivePlay::paint` -> `PlayingView::visible` -> `y_at`.
     #[test]
     fn exe_scroll_culls_notes_beyond_the_speed_window() {
         // X3.5 window is ceil(240/3.5)=69 ticks: 67 ticks ahead is
@@ -11463,6 +11648,18 @@ mod highway_tests {
         assert_eq!(view.visible(&geom), vec![(2, 6)]);
     }
 
+    /// While a hold stays armed its lane shows the pressed key at the
+    /// judgement line (the staged `KeydownImage` art), not only the
+    /// 150 ms strike flash. The exe hold flag `+0x9f8[lane]` is raised
+    /// by the judge arms and cleared only by the reset `FUN_0058eaa0`
+    /// (ev_efe07e5be3604a7daee896d4b11de6f3e6b8ed72c454a9b91c6892a11255dfc4);
+    /// the sorted scan `FUN_00578110` reads it (same ev). Seam: synthetic
+    /// hold chart and synthetic press sprite; the staged
+    /// `KeydownImage` binding is `PlaySkin::press_key`
+    /// (`FUN_004e7850` case 10, `docs/parity/playing-runtime-paint.md`).
+    /// Live chain: `main.rs::run_play` -> `ScreenGame::paint_at` ->
+    /// `LivePlay::paint` -> `LivePlay::paint_action_layers` ->
+    /// `LivePlay::paint_armed_heads`.
     #[test]
     fn armed_hold_keeps_the_pressed_key_down_past_the_burst() {
         // While a hold stays armed its lane shows the pressed key at
@@ -11484,6 +11681,22 @@ mod highway_tests {
         assert!(pressed, "the armed hold shows no pressed key at the line");
     }
 
+    /// A45 (docs/playing-digits.md §3): the digit writer `FUN_0049f620`
+    /// (file `0x49f620`, ev_af5cecf09c9c0f9eb0eac3ba745d0c5a429102dcfd0f4fbc10444fd6b7c09310)
+    /// reads the per-player counter and computes control code
+    /// `0x1401d088 + slot`; the layout engine `FUN_00528e20` (assembly
+    /// ev_406efe49bdd4318c15729c9e2f56f55eb061267bde49c06576c7502823dcbebf)
+    /// sets the box `SetRect(0x59,0x3c,0xd5,0xd2)` and the clear arm
+    /// parks the slot at `box.left-0x5a`/`box.top-0x3c` = (-1,0). The
+    /// staged font paints left to right from (89,60), not at a
+    /// line-relative row. The rest frame stays clear at the box; one
+    /// Cool inks the staged digit frames there. OPEN sub-arm:
+    /// per-glyph anchors from the glyph table `0x52dba0` are not traced;
+    /// this test uses synthetic anchor-(0,0) digit frames and pins only
+    /// the box origin/hide position. Next evidence step: trace the
+    /// per-glyph anchor offsets through `FUN_0052e0d0` into a staged
+    /// frame. Live chain: `main.rs::run_play` -> `ScreenGame::paint_at`
+    /// -> `LivePlay::paint` -> `LivePlay::paint_combo_digits`.
     #[test]
     fn combo_digits_ink_at_the_pinned_layout_box() {
         // A45 (docs/playing-digits.md §3): the combo digits paint
@@ -11510,6 +11723,20 @@ mod highway_tests {
         assert_eq!(combo_digit_hide_origin(800, 600), (-1, 0));
     }
 
+    /// OPEN DEVIATION: tick feedback (+10/+1 hold bonus) is statically
+    /// anchored, and `FUN_004e21c0` (file `0xe21c0`, fresh decompile
+    /// ev_438c53c3cfa8e3c1d8c998b57116eb4484094481e0da9ca6b5970bdf92ac7393)
+    /// shows the four digit controls only while a lane chain flag
+    /// `+0xb2c` is armed and hides them via the `+0x1818` 1000 ms timer.
+    /// The paint origin/gap here (`NATIVE_LONG_COMBO_DIGITS` (110,304),
+    /// `LONG_COMBO_DIGIT_GAP` 4) is photo-measured, and the count word
+    /// source `in_stack_0000215e` / `shown_ticks` is not statically tied
+    /// to the exe score snapshot word. Next evidence step: pin the exe
+    /// digit-row origin and the `+0x215A`-derived count source from a
+    /// stopped-state read or the glyph table. Do not claim exe pixel
+    /// parity for this test. Seam: synthetic hold and synthetic font.
+    /// Every digit pixel of a lone paint of the current tick count must
+    /// appear in the over-art layer's frame.
     #[test]
     fn hold_tick_count_paints_under_the_caption_plate() {
         // Tick feedback: the verified +10/+1 hold bonus ticks (B11)
@@ -11580,6 +11807,12 @@ mod highway_tests {
         pack_xrgb(r, g, b)
     }
 
+    /// Seam: the exe note draw `FUN_0056eca0` (file `0x16eca0`, fresh
+    /// decompile ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4)
+    /// blits the lane's own `Note_Image.ojs` sprite handle
+    /// (`+0x40 + mode*0x38 + lane*8`) through `FUN_0056b730` and passes no
+    /// colour, so a staged lane head replaces the procedural lane ink.
+    /// Shell fallback only when the skin has no head sprite.
     #[test]
     fn skinned_note_head_replaces_the_lane_core() {
         let mut view = PlayingView::new(vec![(0, 1500)]);
@@ -11599,6 +11832,14 @@ mod highway_tests {
         assert!(!buf.contains(&lane_note_ink(0).core));
     }
 
+    /// Seam: synthetic receptor-skin paint API only. Production
+    /// `PlaySkin::from_archive_for_play` does not stage the
+    /// `KeyEffect_Tutorial_*` stems into the receptor slot (they are
+    /// tutorial-mode art; see `from_archive_binds_all_seven_lanes`), so
+    /// this test pins that a skin carrying receptor frames paints them
+    /// at rest instead of the procedural `RECEPTOR_DIM` fallback. Exe
+    /// keydown/tutorial art is staged by `FUN_004e7850` / `FUN_004e7420`
+    /// and painted by `PlaySkin::press_key` / the side tutorial painter.
     #[test]
     fn receptor_rest_shows_tutorial_frame() {
         let mut view = PlayingView::default();
@@ -11613,9 +11854,15 @@ mod highway_tests {
             &geom(),
         );
         assert!(buf.contains(&solid_ink(0x03E0)));
-        assert!(!buf.contains(&RECEPTOR_DIM));
+        assert!(!buf.contains(&pack_xrgb(0x2A, 0x2A, 0x38)));
     }
 
+    /// Seam: synthetic note and curtain. The shell's `LaneCurtain::Sudden`
+    /// spans (bottom 20% visible, `visible_spans`) are the skill-ring
+    /// presentation mapping; the exe draw dispatcher `FUN_0056e170` passes
+    /// the note row to `FUN_0056eca0` after the item-visibility gate, and
+    /// the y-band visibility itself stays a shell seam here (a note above
+    /// the visible bottom band paints no staged pixels under Sudden).
     #[test]
     fn sudden_curtain_hides_skinned_notes() {
         let mut view = PlayingView::new(vec![(0, 2900)]);
@@ -11634,6 +11881,11 @@ mod highway_tests {
         assert!(!buf.contains(&solid_ink(0x7C00)));
     }
 
+    /// Seam: shell `PlaySkin` clear restores the no-art lane fallback.
+    /// The exe always blits the lane sprite (`FUN_0056eca0`, fresh ev
+    /// ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4)
+    /// and has no procedural lane ink; the fallback is ADR-0003 no-archive
+    /// ink only.
     #[test]
     fn clear_skin_restores_the_lane_core() {
         let mut view = PlayingView::new(vec![(0, 1500)]);
@@ -11654,6 +11906,16 @@ mod highway_tests {
         assert!(!buf.contains(&solid_ink(0x7C00)));
     }
 
+    /// Seam: no-archive fallback lane ink table. The shipped
+    /// `Note_Image.ojs` stage-47 records run white, blue, white, amber,
+    /// white, blue, white over lanes 1..7 (three head records per lane,
+    /// frames 0..=2; the exe blits those sprites in `FUN_0056eca0` with no
+    /// colour argument, fresh ev
+    /// ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4).
+    /// The exact RGB literals below are the shell fallback's stand-in
+    /// family hues, not archive pixel values; out-of-range lanes clamp to
+    /// the last lane's family by shell convention. RED-capable: the cores
+    /// are literals, not read back from `lane_note_ink`.
     #[test]
     fn lane_note_ink_table_matches_the_shipped_lane_art() {
         // The shipped `Note_Image.ojs` head records run white, blue,
@@ -11684,13 +11946,19 @@ mod highway_tests {
         );
     }
 
+    /// Seam: the exe blits each lane's own note sprite (`FUN_0056eca0`
+    /// passes the lane handle from `+0x40 + mode*0x38 + lane*8` and no
+    /// colour, fresh ev
+    /// ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4)
+    /// and has no procedural fallback, so the fallback's lane ink is
+    /// settled entirely at this paint seam. The expected inks are
+    /// literals: reading them back from `lane_note_ink` would make the
+    /// guard agree with any table. The literals are the shell fallback's
+    /// stand-in family hues (lanes 1..7 white, blue, white, amber, white,
+    /// blue, white; archive `Note_Image.ojs` stage-47 records), not the
+    /// archive's exact pixel RGB.
     #[test]
     fn seven_lane_notes_paint_their_own_lane_ink() {
-        // seam: the exe blits each lane's own note sprite and has no
-        // procedural fallback, so the fallback's lane ink is settled
-        // entirely at this paint seam. The expected inks are literals:
-        // reading them back from `lane_note_ink` would make the guard
-        // agree with any table.
         let expected: [u32; 7] = [
             pack_xrgb(0xEF, 0xEF, 0xEF),
             pack_xrgb(0x9C, 0xC6, 0xF7),
@@ -11752,16 +12020,30 @@ mod highway_tests {
 mod pinned_image_state_tests {
     use super::*;
 
+    /// Seam: pure image-kind branch; this client decodes staged frames and
+    /// has no exe kind word at runtime. Dispatcher `FUN_00417770` (file
+    /// `0x17770`, assembly
+    /// ev_c18dd63832e805e153ba0d7d74e5e0adf6c73d2303c0bb9fec06c39617fba88f)
+    /// reads the image kind (`FUN_004300f0`): kind 1 calls
+    /// `FUN_00416100` (row-wise pixel copy) and kind 2 calls `FUN_00416250`
+    /// (packed-run copy); every other kind falls through with no copy
+    /// (fresh decompile ev_af5cecf09c9c0f9eb0eac3ba745d0c5a429102dcfd0f4fbc10444fd6b7c09310;
+    /// thin wrappers `FUN_004177f0`/`FUN_00417820`).
     #[test]
-    // seam: pure image-kind branch; this client decodes staged frames and has no exe kind word at runtime
     fn image_copy_path_distinguishes_the_two_pinned_kinds() {
         assert_eq!(skin_copy_path(1), Some(SkinCopyPath::PixelRows));
         assert_eq!(skin_copy_path(2), Some(SkinCopyPath::PackedRuns));
         assert_eq!(skin_copy_path(3), None, "unlisted kinds copy no skin");
     }
 
+    /// Seam: pure image-kind branch contract; this client has no vftable to
+    /// call. `FUN_00430130` (file `0x30130`, fresh decompile
+    /// ev_4e1525de631de6cdeb563f3b67eefc176bc9e26940401731dc80873e894c8a8c)
+    /// stores its argument at `+0x16`; kind `+0x14` 2 takes the mode-2 vtable
+    /// arm (`+8`), kind 1 takes the mode-1 arm (`+4`) unless the global mode
+    /// query `FUN_00424170` returns 2, in which case it overwrites `+0x16`
+    /// with 2 yet still runs the mode-1 arm.
     #[test]
-    // seam: the mode word and its two face arms are the pinned contract; this client has no vftable to call
     fn image_mode_switch_promotes_mode_one_before_the_mode_one_face() {
         assert_eq!(image_mode_switch(2, false), (2, ImageFaceBranch::ModeTwo));
         assert_eq!(image_mode_switch(1, false), (1, ImageFaceBranch::ModeOne));
@@ -11772,16 +12054,27 @@ mod pinned_image_state_tests {
         );
     }
 
+    /// Seam: enable-word gate is a pure contract; the painter consumes
+    /// staged figures only. `FUN_0042f560` (file `0x2f560`, fresh decompile
+    /// ev_af5cecf09c9c0f9eb0eac3ba745d0c5a429102dcfd0f4fbc10444fd6b7c09310)
+    /// stores the enable word at `+0x160`; the paint gate in `FUN_0042f040`
+    /// (file `0x2f040`, ev_3e8395933df2ff27f3abcff0f9da0c32eec27ae148a7db9581878edaa69b6619)
+    /// calls its draw arm only when `+0x160 != 0` and the current frame word
+    /// `+0x164 != 0` (`has_figures` is the shell proxy for that nonzero-frame
+    /// arm).
     #[test]
-    // seam: enable-word gate is a pure contract; the painter consumes staged figures only
     fn staged_art_requires_both_the_enable_word_and_a_figure() {
         assert!(staged_art_enabled(1, true));
         assert!(!staged_art_enabled(0, true));
         assert!(!staged_art_enabled(1, false));
     }
 
+    /// Seam: sentinel arithmetic has no live caller; our clock starts flashes
+    /// at age zero. `FUN_0042f7c0` (file `0x2f7c0`, fresh decompile
+    /// ev_af5cecf09c9c0f9eb0eac3ba745d0c5a429102dcfd0f4fbc10444fd6b7c09310)
+    /// clears `+0x15c` and, for modes 5..7 (`4 < +0x154 < 8`), sets current
+    /// frame `+0x164 = +0x148 + 1`; other modes leave it untouched.
     #[test]
-    // seam: sentinel arithmetic has no live caller; our clock starts flashes at age zero
     fn restart_sentinel_primes_only_modes_five_through_seven() {
         assert_eq!(restart_sentinel(5, 8), Some(9));
         assert_eq!(restart_sentinel(6, 8), Some(9));
@@ -11790,15 +12083,27 @@ mod pinned_image_state_tests {
         assert_eq!(restart_sentinel(8, 8), None);
     }
 
+    /// Seam: rest-frame field semantics with no live setter in this client.
+    /// `FUN_0042f910` (file `0x2f910`, assembly
+    /// ev_3831b2fbc8c3edaafb772798e5f582edf6340aae8e275fbd65f01f3b5133b164)
+    /// compares the 32-bit argument against `-1` and stores the frame
+    /// count `+0x148` for all ones, else the argument into rest `+0x168`;
+    /// callers push the 32-bit `-1` (e.g. `PUSH -1` at `0x4f6c54`,
+    /// ev_925ee91fc6762784bbc6c3dbab37396d9373b6f5c766cfd6468b0b77dd4ad3c6).
     #[test]
-    // seam: rest-frame field semantics with no live setter in this client
     fn rest_frame_uses_the_frame_count_for_an_all_ones_request() {
         assert_eq!(rest_frame(3, 8), 3);
-        assert_eq!(rest_frame(u16::MAX, 8), 8);
+        assert_eq!(rest_frame(-1, 8), 8);
     }
 
+    /// Seam: current-frame getter/selection contract; live painting uses an
+    /// explicit `paint_at` clock. `FUN_0042f990` (file `0x2f990`, fresh
+    /// decompile ev_af5cecf09c9c0f9eb0eac3ba745d0c5a429102dcfd0f4fbc10444fd6b7c09310)
+    /// returns the current frame word `+0x164` raw; the setter
+    /// `FUN_0042f870` (ev_3e8395933df2ff27f3abcff0f9da0c32eec27ae148a7db9581878edaa69b6619)
+    /// clamps it against the frame count `+0x148`. The shell's 0-based
+    /// `frame_at_clock` clamps a requested clock index to `count-1`.
     #[test]
-    // seam: current-frame getter semantics; live painting uses an explicit `paint_at` clock
     fn frame_clock_never_paints_past_the_staged_frames() {
         assert_eq!(frame_at_clock(0, 4), 0);
         assert_eq!(frame_at_clock(2, 4), 2);
@@ -11810,25 +12115,46 @@ mod pinned_image_state_tests {
         assert_eq!(frame_at_clock(9, 0), 0);
     }
 
+    /// Seam: pure manual-step math modeling `FUN_0042f9b0` (file
+    /// `0x2f9b0`, assembly
+    /// ev_2c146ac88c25bd7422f3eeea167189aa349763477f3140d53537752489fa7b1b).
+    /// The exe adds the delta, then for a nonzero frame count: an unsigned
+    /// value above the count wraps to the rest frame, a value below the
+    /// rest frame stores the count, else stores the sum. Overflow above
+    /// the range therefore wraps to rest; a negative wrapped move is
+    /// unsigned above the count and also lands on rest. No live caller in
+    /// this client uses this manual step: animation ages use
+    /// `stepped_frame`'s last-frame clamp.
     #[test]
-    // Live chain: `main.rs::run_play` -> `ScreenGame::paint_at` -> `LivePlay::paint` -> `PlaySkin::lane_beam_frame` -> `stepped_frame` -> `clamped_frame_step`
-    fn manual_frame_steps_clamp_instead_of_wrapping() {
+    fn manual_frame_steps_wrap_at_the_range_edges() {
         assert_eq!(clamped_frame_step(2, 1, 1, 4), 3);
-        assert_eq!(clamped_frame_step(3, 1, 1, 4), 4, "the top step stays put");
+        assert_eq!(clamped_frame_step(3, 1, 1, 4), 4, "in range stays put");
         assert_eq!(
             clamped_frame_step(1, -3, 1, 4),
             1,
-            "a low step hits the rest frame"
+            "a negative wrapped move lands on the rest frame"
+        );
+        assert_eq!(
+            clamped_frame_step(2, -2, 1, 4),
+            4,
+            "a move just below rest reports the count"
         );
         assert_eq!(
             clamped_frame_step(1, 40, 1, 4),
-            4,
-            "a large step cannot wrap"
+            1,
+            "overflow above the count wraps to rest"
         );
     }
 
+    /// Live chain: `main.rs::run_play` -> `ScreenGame::paint_at` ->
+    /// `ScreenGame::paint_playing` -> `LivePlay::paint_avatar_scene_with_placements`
+    /// -> `AvatarScene::paint_with_placements` -> `paint_caption_line` ->
+    /// `measured_label_width`. `FUN_0048c970` (file `0x8c970`, fresh
+    /// decompile ev_af5cecf09c9c0f9eb0eac3ba745d0c5a429102dcfd0f4fbc10444fd6b7c09310)
+    /// passes length 0 to `GetTextExtentPoint32A` after replacing it with
+    /// `strlen(text)`, so zero measures the whole string; a positive
+    /// length measures that many leading bytes.
     #[test]
-    // Live chain: `main.rs::run_play` -> `ScreenGame::paint_at` -> `ScreenGame::paint_playing` -> `AvatarScene::paint_avatar_scene_with_placements` -> `paint_caption_line` -> `measured_label_width`
     fn label_measurement_uses_the_full_text_for_a_zero_length_request() {
         assert_eq!(
             measured_label_width("Lv 99 Robo", 0),
@@ -11837,8 +12163,17 @@ mod pinned_image_state_tests {
         assert_eq!(measured_label_width("Lv 99 Robo", 4), text_width("Lv 9"));
     }
 
+    /// OPEN DEVIATION: no live painter caller in this client; the generic
+    /// longest-prefix-fit helper is not exe behaviour. The exe's only
+    /// short label-trim loop (`FUN_004a0660`, file `0xa0660`, fresh
+    /// decompile ev_af5cecf09c9c0f9eb0eac3ba745d0c5a429102dcfd0f4fbc10444fd6b7c09310)
+    /// formats `` Lv.%d:%s`` and trims bytes while the measured width
+    /// stays at/over 0x95 (starting when 0x9b is reached), two fixed
+    /// thresholds, not a caller-supplied cell. Next evidence step: find
+    /// the exe overflow/trim rule for any Playing caption that truly
+    /// shortens, then pin it against a capture; keep the generic seam as
+    /// shell-only until then (ticket #916). Do not claim exe parity.
     #[test]
-    // seam: shortening helper has no live painter caller yet; the label capture stays OPEN
     fn long_label_shrinks_to_the_measured_cell_width() {
         let cell = text_width("Lv 9");
         let fitted = shorten_label_to_cell("Lv 99 Robo", cell);
@@ -11855,8 +12190,10 @@ mod avatar_scene_tests {
     use o2jam_render::near_xrgb;
 
     const WHITE: u32 = pack_xrgb(0xFF, 0xFF, 0xFF);
-    /// The staged `Avatar_Info_LifeGauge.ojs` amber the photo shows.
-    const LIFE_FILL: u32 = AVATAR_LIFE_FULL;
+    /// Literal expected fill (independent of the production constant;
+    /// the shell's procedural amber; the archive frame 1 is 0x7ec2 ->
+    /// 255,181,16, see `life_bar_paints_full_fill`).
+    const LIFE_FILL: u32 = pack_xrgb(255, 180, 16);
     const TIME_FILL: u32 = pack_xrgb(0xE0, 0xE0, 0xE0);
     const TIME_EMPTY: u32 = pack_xrgb(0x20, 0x20, 0x20);
 
@@ -11947,6 +12284,14 @@ mod avatar_scene_tests {
         buf
     }
 
+    /// Seam: display-state formatting for the two adjacent exe controls.
+    /// `FUN_004e01d0` formats the level control as `Lv.%d` (`_sprintf`
+    /// format at VA `0x64ad88`, fresh evidence
+    /// ev_4e1525de631de6cdeb563f3b67eefc176bc9e26940401731dc80873e894c8a8c),
+    /// and `FUN_004e0350`/`FUN_004e6e40` paint the nickname separately
+    /// (nickname text at the Avatar_Info record-1 rect). The shell joins
+    /// them into one caption line; the string contents match the exe
+    /// formats, the combined layout is the scene seam.
     #[test]
     fn player_line_formats_level_and_name() {
         assert_eq!(captioned_scene().player_line(), "Lv.43 HOST");
@@ -11961,6 +12306,12 @@ mod avatar_scene_tests {
         assert_eq!(AvatarScene::default().player_line(), "");
     }
 
+    /// Seam: display state only; the exe's speed control is set by
+    /// `FUN_004e9b70`/`FUN_004ef920` from the speed string table
+    /// (ev_eead1c2b41eae8411440139a4cfc8829108932c0da74f770d590dd2a2e84215b,
+    /// ev_e0726a0db0de3d9c14689d6a204db0e0d72bb49dd8018c703775914f72de7c95)
+    /// and the title control from the picked song title
+    /// (`FUN_004e5d90`/`FUN_004ed650`, ev_e2b6a1843303e62bbb8fbd0e364cd1b28fba3aaafcdb75f925d9648a980b9972).
     #[test]
     fn song_line_shows_speed_and_title() {
         // The strip's speed and title slots caption independently;
@@ -11970,12 +12321,35 @@ mod avatar_scene_tests {
         assert_eq!(scene.song_title, "First");
     }
 
+    /// OPEN DEVIATION: the shell `VOL <n>` string is photo/reference
+    /// derived, not exe text. The exe volume control `+0x7b0` is written
+    /// by `FUN_004e9b70`/`FUN_004ef920` as `%d％` (format at `0x64b308`,
+    /// fullwidth percent bytes `a3 a5`; fresh bytes
+    /// ev_eead1c2b41eae8411440139a4cfc8829108932c0da74f770d590dd2a2e84215b)
+    /// from `raw_volume / 2.55` truncated (double 2.55 at `0x644890`,
+    /// ev_eaaaa9f283b75aa02e8ceddcfc5a04ca9028f80e8a7673c53d0400814afbe490;
+    /// raw volume getters `FUN_005516d0`/`FUN_00551580`,
+    /// ev_52228ec59d27426e8d3bdcaecd71c4998a188c0f34bf7dece4a86c8bb6ba11bf;
+    /// writer instructions ev_e0726a0db0de3d9c14689d6a204db0e0d72bb49dd8018c703775914f72de7c95).
+    /// The `VOL` word is baked into the panel art, not part of the text
+    /// control. Next evidence step: settle the shell volume unit/format
+    /// against the exe control and the staged panel label; do not claim
+    /// exe parity for this helper until then.
     #[test]
     fn volume_line_formats_readout() {
         assert_eq!(captioned_scene().volume_line(), Some("VOL 5".to_owned()));
         assert_eq!(AvatarScene::default().volume_line(), None);
     }
 
+    /// Known speed codes 0..=11 map to the exe strings stored at
+    /// `0x64b2c4`..`0x64b300` (fresh read
+    /// ev_eead1c2b41eae8411440139a4cfc8829108932c0da74f770d590dd2a2e84215b;
+    /// selected by the switch in `FUN_004e9b70`/`FUN_004ef920`,
+    /// ev_e0726a0db0de3d9c14689d6a204db0e0d72bb49dd8018c703775914f72de7c95)
+    /// for codes 0..=11: X0.5, X1, X1.5, X2, X2.5, X3, X3.5, X4, X4.5,
+    /// X5, X6, XR. The code-200 arm is a shell-only diagnostic fallback:
+    /// the exe switch has no case above 0xb (no live GameSpeed produces
+    /// it). Seam: pure label formatter.
     #[test]
     fn speed_label_covers_known_and_unknown_codes() {
         assert_eq!(speed_label_for(6), "X3.5");
@@ -11983,6 +12357,16 @@ mod avatar_scene_tests {
         assert_eq!(speed_label_for(200), "SPD 200");
     }
 
+    /// Seam: no-archive caption fallback. The exe strip table at VA
+    /// `0x67e120` (row 0, fresh bytes
+    /// ev_f977e0fe540a3071e46596e6801522108879633f1faa9659f2b17e9789d9e240)
+    /// places COOL at (0x170,0x231), GOOD at (0x170,0x244), BAD at
+    /// (0x1b7,0x231), MISS at (0x1b7,0x244): row-major top-left COOL,
+    /// top-right BAD, bottom-left GOOD, bottom-right MISS. The label
+    /// names assigned to those slots are reference-frame inferred (see
+    /// `NumberCtrlRow`); the live staged-font path paints counts through
+    /// `NotePointNum.ojs` at those exe origins. This test pins the
+    /// fallback's row-major order and literals.
     #[test]
     fn tier_lines_feed_the_grid_order() {
         let score = Score {
@@ -11997,6 +12381,17 @@ mod avatar_scene_tests {
         );
     }
 
+    /// OPEN DEVIATION: the seat rect (307,161,300,300) is the exe
+    /// `Map_Avatar.bnd` rect 0 (archive bytes verified; `FUN_004da630`
+    /// copies Map_Avatar left/top into `+0x1e4/+0x1e8`, ev_4e1525de631de6cdeb563f3b67eefc176bc9e26940401731dc80873e894c8a8c).
+    /// The level origin (399,195) and life bar (400,215,46,8) are
+    /// photo-pinned: the exe level control uses `Avatar_Info.bnd` record 0
+    /// (86,37)-(118,52) and life gauge record 4 (85,55)-(131,63) added to
+    /// the seat origin by `FUN_004e01d0`/`FUN_004e07b0` (Avatar_Info.bnd
+    /// records; `FUN_004e07b0` offset `+0x40`, ev_21387039a4ac83d46b39927b7fe48719a1c6d1de43df5e1ad761bbdf79265289),
+    /// i.e. (393,198) and (392,216), not (399,195)/(400,215). Next
+    /// evidence step: trace the text-control inner render offset and the
+    /// LifeGauge frame/rect writer, then reconcile the photo offsets.
     #[test]
     fn layout_scales_proportionally() {
         let native = AvatarLayout::for_frame(800, 600);
@@ -12026,17 +12421,18 @@ mod avatar_scene_tests {
     /// The worn figure paints at the stored seat origin plus its
     /// anchor, never centered: a 1x1 red pixel anchored (40,30)
     /// lands at seat origin (307,161) + paint `+1` x + anchor =
-    /// (348,191) on the native canvas (`FUN_0052b9b0` blit at
-    /// `+0x1e4+1`/`+0x1e8` plus anchor, REA `ev_c4c9cde9…`). The
-    /// old extent-centered pixel (476,325) stays clear, so
-    /// restoring centering reds this guard. The anchor still
-    /// measures the figure's extent from the seat origin: the
-    /// extent box (40,30)-(41,31) rides at the seat's stored
-    /// origin, not at the seat's center.
-    /// Live chain: `ScreenGame::paint_playing` ->
-    /// `LivePlay::paint_avatar_scene_with_placements` ->
-    /// `AvatarScene::paint_with_placements` ->
-    /// `AvatarFigure::paint_at_stored_origin`.
+    /// (348,191) on the native canvas. `FUN_0052b9b0` (file `0x12b9b0`,
+    /// assembly ev_d2a8975854079e01162a35987081bc6119614c25325c005b69d4db72055378ef)
+    /// blits at `+0x1e4 + 1`, `+0x1e8`; `FUN_0041df80` adds each sprite
+    /// record anchor (fresh decompile
+    /// ev_0d5a9fa93ed83862b65e9d6e1f0afd283b7a65475ce2b86dee14f52564b5cdbb);
+    /// `FUN_004da630` stores the `Map_Avatar.bnd` rect 0 origin into
+    /// `+0x1e4/+0x1e8` (ev_4e1525de631de6cdeb563f3b67eefc176bc9e26940401731dc80873e894c8a8c;
+    /// archive rect 0 = (307,161)-(607,461)). The old extent-centered
+    /// pixel (476,325) stays clear, so restoring centering reds this
+    /// guard. Live chain: `main.rs::run_play` -> `ScreenGame::paint_at`
+    /// -> `ScreenGame::paint_playing` -> `LivePlay::paint_avatar_scene_with_placements`
+    /// -> `AvatarScene::paint_with_placements` -> `AvatarFigure::paint_at_stored_origin`.
     #[test]
     fn figure_paints_at_stored_origin_plus_anchor_in_the_avatar_seat() {
         let mut figure = AvatarFigure::default();
@@ -12052,6 +12448,22 @@ mod avatar_scene_tests {
         assert_eq!(buf[325 * 800 + 476], 0, "extent-centered pixel stays clear");
     }
 
+    /// OPEN DEVIATION: both caption positions are photo-pinned, not
+    /// exe-static. The photo places the level plate at seat+(92,34) =
+    /// (399,195) and the amber life gauge (46x8,
+    /// `Avatar_Info_LifeGauge.ojs`) at seat+(93,54) = (400,215). The
+    /// exe places them from `Avatar_Info.bnd`: level record 0
+    /// (86,37)-(118,52) + Map_Avatar rect0 origin (307,161) = (393,198);
+    /// life gauge record 4 (85,55)-(131,63) + same origin = (392,216)
+    /// (Map_Avatar/Avatar_Info archive bytes; `FUN_004e01d0` and
+    /// `FUN_004e07b0` read record 0/+0x40, fresh decompile
+    /// ev_21387039a4ac83d46b39927b7fe48719a1c6d1de43df5e1ad761bbdf79265289,
+    /// ev_4e1525de631de6cdeb563f3b67eefc176bc9e26940401731dc80873e894c8a8c).
+    /// The two LifeGauge frames are solid 46x8 fills 0x7d80
+    /// (255,99,0) and 0x7ec2 (255,181,16); the shell paints its own
+    /// (255,180,16) fill. Next evidence step: trace the level text
+    /// render offset and the LifeGauge frame/position writer, then
+    /// reconcile the photo offsets. Do not claim exe parity.
     #[test]
     fn seat_plate_and_life_gauge_paint_above_the_figure_head() {
         // Measured on the reference photo: the level plate at seat
@@ -12067,6 +12479,21 @@ mod avatar_scene_tests {
         assert_eq!(buf[222 * 800 + 445], LIFE_FILL);
     }
 
+    /// OPEN DEVIATION: the count grid origins (317,556)/(392,556)/
+    /// (317,578)/(392,578) are photo-measured, and the fallback caption
+    /// strings/colors are shell stand-ins. Static parts: the bound
+    /// strip rects (`State_Playing.bnd` records 15/6/16/0 -> speed
+    /// (487,579), title (520,579), volume (705,579), EXIT (751,554);
+    /// bnd bytes checked from `Playing1.opi`; exe loader `FUN_00548450`
+    /// copies 16-byte rects, ev_1c6bdce33f724aa4b6c1f3ecc7beea4ad1113b0fbc39a77687cad50ccf6c471e),
+    /// the exe strip table origins (`0x67e120`,
+    /// ev_f977e0fe540a3071e46596e6801522108879633f1faa9659f2b17e9789d9e240),
+    /// the absence of an EXIT text control (button art only), and the
+    /// speed title strings. The captured count grid is `HUD_TALLY_COUNTS_NATIVE`
+    /// vs the photo grid; the color fills are procedural. Next evidence
+    /// step: trace the exe count-glyph/table paint to a matched frame
+    /// and pin the grid origins statically; do not claim exe parity for
+    /// the photo grid/colors.
     #[test]
     fn tally_strip_paints_the_measured_grid() {
         // Bottom strip on the reference photo: counts as the 2x2
@@ -12106,6 +12533,18 @@ mod avatar_scene_tests {
         }
     }
 
+    /// The `State_Playing.bnd` 17-rect walk (7.55 `Playing1.opi`;
+    /// rect # + corners in the [`PlayingBoundFields`] table). The
+    /// archive bytes parse as (751,554)-(793,596), (274,9)-(524,86),
+    /// (489,556)-(743,566), (200,3)-(228,31), (200,34)-(227,61),
+    /// (270,87)-(518,97), (520,579)-(666,588), the seven 15-px
+    /// waituser rows (660,11+15i)-(787,23+15i), (710,21)-(776,87),
+    /// (487,579)-(515,588), (705,579)-(749,588). The exe loader
+    /// `FUN_00548450` (file `0x48450`, fresh decompile
+    /// ev_1c6bdce33f724aa4b6c1f3ecc7beea4ad1113b0fbc39a77687cad50ccf6c471e)
+    /// copies the trailing count of 16-byte rect records verbatim.
+    /// Seam: no-archive data table pin; the live path consumes the same
+    /// rects from staged placements (`PlayingBoundFields::from_placements`).
     #[test]
     fn fallback_fields_equal_the_parsed_playing_bind_rects() {
         // The `State_Playing.bnd` 17-rect walk (7.55 `Playing1.opi`;
@@ -12230,6 +12669,13 @@ mod avatar_scene_tests {
         );
     }
 
+    /// Seam: placement-driven layout contract (owner rule `f38f3`).
+    /// The exe loads the same `State_Playing.bnd` rect table directly
+    /// (`FUN_00548450`, ev_1c6bdce33f724aa4b6c1f3ecc7beea4ad1113b0fbc39a77687cad50ccf6c471e)
+    /// and has no zero-area staging arm, so the shell's zero-area
+    /// fallback is settled entirely at this seam: by-id lookup wins,
+    /// file order is irrelevant, a zero-area placement keeps the parsed
+    /// fallback rect and must not collapse the field.
     #[test]
     fn staged_bounds_win_and_zero_area_keeps_the_fallback() {
         // Owner rule `f38f3`: staged rects own layout; a zero-area
@@ -12267,6 +12713,16 @@ mod avatar_scene_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned): #843 records two capture
+    /// contradictions against `State_Playing.bnd`: the exe paints its
+    /// TIME shell 4 px below bnd rect 2 (rect y=556 -> shell y=560;
+    /// `HUD_TIME_BAR_OFFSET = (0,4)`), and the paired frame's tally ink
+    /// sits at `HUD_TALLY_COUNTS_NATIVE` (320/420, 558/578) rather than
+    /// the bnd rects. The bnd values remain the archive-less fallback.
+    /// Next evidence step: trace the exe TimeBar/control placement and
+    /// the tally grid from statics or a stopped-state read to settle
+    /// whether the +4 px is code or capture scaling; do not claim exe
+    /// parity for the two capture pins.
     #[test]
     fn staged_layout_matches_the_parsed_bind_origins_except_capture_pins() {
         // #843: a fully staged run agrees with the native fallback
@@ -12299,9 +12755,13 @@ mod avatar_scene_tests {
         );
     }
 
+    /// OPEN: this negative assertion is not yet exe-pinned.
+    /// The photo's stage deck carries no song or volume ink, while the
+    /// exe has bound text controls for title/speed/volume in the bottom
+    /// strip (see `PlayingBoundFields`); no static trace pins absence on
+    /// the deck for a live captioned scene.
+    /// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn scene_paints_no_captions_over_the_stage_deck() {
         // The photo's stage deck carries no song or volume ink — the
         // song line and VOL readout live in the bottom strip, so the
@@ -12311,17 +12771,28 @@ mod avatar_scene_tests {
         assert_eq!(scene.volume_line(), Some("VOL 5".to_owned()));
     }
 
+    /// OPEN DEVIATION: the level text origin is photo-pinned (399,195;
+    /// exe Avatar_Info record 0 + seat origin = (393,198), see
+    /// `layout_scales_proportionally`; `FUN_004e01d0` fresh ev
+    /// ev_4e1525de631de6cdeb563f3b67eefc176bc9e26940401731dc80873e894c8a8c).
+    /// The dark scrim box is a shell presentation stand-in with no
+    /// traced exe text-control background mode. Next evidence step: trace
+    /// the text-control draw/background and its inner origin, then pin
+    /// the scrim decision; do not claim exe parity.
     #[test]
     fn level_line_paints_over_scrim() {
         let layout = AvatarLayout::for_frame(800, 600);
         let buf = paint_scene(&captioned_scene(), None, 800, 600);
         assert!(white_near(&buf, 800, 600, layout.level_origin));
-        assert!(buf.contains(&AVATAR_SCRIM));
+        assert!(buf.contains(&pack_xrgb(0x08, 0x08, 0x10)));
     }
 
+    /// OPEN: this negative assertion is not yet exe-pinned.
+    /// The shell renders nothing for an uncaptioned scene; the exe's
+    /// text controls are bound (`State_Playing.bnd`) and may paint empty
+    /// strings over the backdrop.
+    /// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn missing_captions_paint_nothing() {
         let layout = AvatarLayout::for_frame(800, 600);
         let buf = paint_scene(&AvatarScene::default(), None, 800, 600);
@@ -12333,6 +12804,18 @@ mod avatar_scene_tests {
         assert!(!white_near(&buf, 800, 600, layout.volume_origin));
     }
 
+    /// OPEN DEVIATION: the exe life gauge `LIFEGAUGE1` (`0x1b500029`,
+    /// `Avatar_Info_LifeGauge.ojs`) is placed at seat origin +
+    /// `Avatar_Info.bnd` record 4 (85,55)-(131,63) = (392,216) 46x8 by
+    /// `FUN_004e07b0` (offset `+0x40`, fresh decompile
+    /// ev_21387039a4ac83d46b39927b7fe48719a1c6d1de43df5e1ad761bbdf79265289),
+    /// and its two 46x8 frames are solid 0x7d80 (255,99,0) and 0x7ec2
+    /// (255,181,16) from the shipped archive body (checked). The shell
+    /// paints a procedural fill at the photo-pinned (400,215) with its
+    /// own (255,180,16) constant; the exe's frame/rect selection for life
+    /// is untraced. Next evidence step: find the LifeGauge frame/rect
+    /// updater (state +0x134 array) or stopped-state read; do not claim
+    /// exe parity for the shell fill.
     #[test]
     fn life_bar_paints_full_fill() {
         let layout = AvatarLayout::for_frame(800, 600);
@@ -12349,16 +12832,42 @@ mod avatar_scene_tests {
         );
     }
 
+    /// OPEN DEVIATION: the Easy Miss delta -50 is statically confirmed
+    /// (life switch `FUN_00570f90` at `+0x34` difficulty 0 stores the
+    /// Miss delta `0xffffffce` = -50 and Bad `0xfffffff6` = -10;
+    /// ev_cc7cc73dd90122180e6d64ed6e75347b9b96d1386111289f56771c611b904f92,
+    /// scorer `FUN_00570510` adds it via `FUN_00540a80`,
+    /// ev_9b04a5239c82e303b7b667fb4dd9ec03eda97648b870cbe3d3924d18fd7adaf5),
+    /// but the partial-row life fill and the photo origin/colors are
+    /// shell procedural approximations (exe control `LIFEGAUGE1` is two
+    /// solid 46x8 frames at Avatar_Info record 4; see
+    /// `life_bar_paints_full_fill`). Next evidence step: trace the exe
+    /// LifeGauge frame/rect selection; do not claim exe parity for the
+    /// fill geometry.
     #[test]
     fn life_bar_fill_tracks_live_life() {
         let mut score = Score::default();
         score.apply(Judgement::Miss); // Easy miss: 1000 - 50
         let buf = paint_score_scene(&AvatarScene::default(), None, &score, 800, 600);
         // 950/1000 fills 7 of the 8 shell rows: the top row empties.
-        assert_eq!(buf[215 * 800 + 400], AVATAR_LIFE_EMPTY);
+        assert_eq!(buf[215 * 800 + 400], pack_xrgb(0x30, 0x10, 0x10));
         assert_eq!(buf[216 * 800 + 400], LIFE_FILL);
     }
 
+    /// Live chain: `main.rs::run_play` -> `OnlineSession` ->
+    /// `ScreenGame::lane_key` -> `LivePlay::strike_lane`/`advance_to` ->
+    /// `LivePlay::rate` -> `Score::apply_rated`. Life switch `FUN_00570f90`
+    /// (file `0x170f90`, fresh decompile
+    /// ev_cc7cc73dd90122180e6d64ed6e75347b9b96d1386111289f56771c611b904f92)
+    /// stores difficulty 0 (Easy) deltas: Cool +3 (`+0xe88`), Good +2
+    /// (`+0xe8c`), Bad -10 (`+0xe90`), Miss -50 (`+0xe94`). The scorer
+    /// `FUN_00570510` (file `0x170510`, assembly
+    /// ev_9b04a5239c82e303b7b667fb4dd9ec03eda97648b870cbe3d3924d18fd7adaf5)
+    /// reads life `+0x3970` at entry, runs the tier/life/score arm only
+    /// when it is nonzero (dead gate), and the adder `FUN_00540a80`
+    /// clamps to 0..=1000. Easy bar: 20 Misses empty it (the killing Miss
+    /// still lands); the 21st strike rates Cool on the windows but the
+    /// dead gate freezes counts/points/life.
     #[test]
     fn dead_gate_freezes_live_scoring_after_the_bar_empties() {
         // Easy bar: 20 Misses empty it (the killing Miss still lands —
@@ -12379,6 +12888,21 @@ mod avatar_scene_tests {
         assert_eq!(live.score().points, 0);
     }
 
+    /// Live chain: `main.rs::run_play` -> `OnlineSession` ->
+    /// `ScreenGame::paint_at` -> `ScreenGame::paint_playing` ->
+    /// `LivePlay::paint_avatar_scene_with_placements` ->
+    /// `AvatarScene::paint_with_placements` -> `paint_life_bar`. The
+    /// dead gate itself is statically confirmed (`FUN_00570510` tests
+    /// life `+0x3970` before its score arm, ev_9b04a5239c82e303b7b667fb4dd9ec03eda97648b870cbe3d3924d18fd7adaf5;
+    /// Easy Miss -50 from `FUN_00570f90`,
+    /// ev_cc7cc73dd90122180e6d64ed6e75347b9b96d1386111289f56771c611b904f92).
+    /// OPEN DEVIATION: the empty-shell pixel/position is the shell's
+    /// procedural fill at photo (400,215); the exe `LIFEGAUGE1` control
+    /// is two solid archive frames at Avatar_Info record 4 (392,216),
+    /// frame selection for life 0 untraced (`FUN_004e07b0`, fresh
+    /// ev_21387039a4ac83d46b39927b7fe48719a1c6d1de43df5e1ad761bbdf79265289).
+    /// Next evidence step: trace the LifeGauge frame/rect updater; do
+    /// not claim exe parity for the shell empty shell.
     #[test]
     fn dead_life_bar_freezes_at_the_empty_shell() {
         let mut score = Score::default();
@@ -12390,19 +12914,26 @@ mod avatar_scene_tests {
         let buf = paint_score_scene(&AvatarScene::default(), None, &score, 800, 600);
         let bar = AvatarLayout::for_frame(800, 600).life_bar;
         for row in bar.y..bar.y + bar.h as i32 {
-            assert_eq!(buf[row as usize * 800 + bar.x as usize], AVATAR_LIFE_EMPTY);
+            assert_eq!(
+                buf[row as usize * 800 + bar.x as usize],
+                pack_xrgb(0x30, 0x10, 0x10)
+            );
         }
     }
 
-    /// The deck figure paints at the stored seat origin plus its
-    /// anchor (`FUN_0052b9b0`: `+0x1e4+1`/`+0x1e8` + anchor, no
-    /// centering — `ev_c4c9cde9…`). A 1x1 figure anchored `(0,0)`
-    /// lands at `(307+1, 161) = (308,161)`; the old extent-centered
-    /// seat pixel `(456,310)` stays backdrop, so reverting to
-    /// centering reds this guard.
-    /// Live chain: `ScreenGame::paint_playing` ->
-    /// `LivePlay::paint_avatar_scene_with_placements` ->
-    /// `AvatarScene::paint_with_placements` ->
+    /// The deck figure paints at the stored seat origin plus its anchor
+    /// (`FUN_0052b9b0`: `+0x1e4+1`/`+0x1e8` + anchor, no centering;
+    /// assembly ev_d2a8975854079e01162a35987081bc6119614c25325c005b69d4db72055378ef;
+    /// anchor addition `FUN_0041df80`, fresh decompile
+    /// ev_0d5a9fa93ed83862b65e9d6e1f0afd283b7a65475ce2b86dee14f52564b5cdbb;
+    /// seat origin from Map_Avatar.bnd rect 0 via `FUN_004da630`,
+    /// ev_4e1525de631de6cdeb563f3b67eefc176bc9e26940401731dc80873e894c8a8c).
+    /// A 1x1 figure anchored `(0,0)` lands at `(307+1, 161) = (308,161)`;
+    /// the old extent-centered seat pixel `(456,310)` stays backdrop, so
+    /// reverting to centering reds this guard. Live chain:
+    /// `main.rs::run_play` -> `ScreenGame::paint_at` ->
+    /// `ScreenGame::paint_playing` -> `LivePlay::paint_avatar_scene_with_placements`
+    /// -> `AvatarScene::paint_with_placements` ->
     /// `AvatarFigure::paint_at_stored_origin`.
     #[test]
     fn figure_paints_at_the_stored_seat_origin() {
@@ -12413,19 +12944,22 @@ mod avatar_scene_tests {
     }
 
     /// The deck shadow pad paints its staged art at the exe rect
-    /// (Avatar_Info record 3 plus the seat origin = (428,355)
-    /// native for packed seat 0) under the figure, and only when
-    /// the template stages. The pad fixture mirrors the shipped
-    /// body after staging: zero words aliased to the prefixed
-    /// zero key (`0x7d5f`), span-covered except the first pixel.
-    /// The exe layer-3 kernel (`FUN_004e00d0` -> `FUN_00430130(3)`
-    /// -> `FUN_00421690`, mask `0xf7de`) averages covered pixels
-    /// half-and-half with the venue and leaves uncovered pixels
-    /// alone. Mutation: an opaque colour-key blit (the old paint)
-    /// skips the aliased words and leaves the venue whole at
-    /// (429,355); averaging the alias word itself would ink
-    /// magenta there instead of the halved venue. Live chain:
-    /// `ScreenGame::paint_playing` ->
+    /// (Avatar_Info.bnd record 3 (121,194)-(179,216) = 58x22 plus the
+    /// Map_Avatar.bnd rect 0 seat origin (307,161) = (428,355) native
+    /// for packed seat 0; archive bytes verified). `FUN_004e00d0` (file
+    /// `0xe00d0`, fresh decompile
+    /// ev_4e1525de631de6cdeb563f3b67eefc176bc9e26940401731dc80873e894c8a8c)
+    /// copies record 3 (+0x30), offsets by the seat origin, sets sprite
+    /// layer 3 through `FUN_00430130(3)`; the layer-3 kernel
+    /// `FUN_00421690` masks 565 words with 0xf7de and averages covered
+    /// spans half-and-half with the venue, leaving uncovered pixels
+    /// alone. The pad fixture mirrors the shipped body after staging:
+    /// zero words aliased to the prefixed zero key (0x7d5f), span-covered
+    /// except the first pixel. Mutation: an opaque colour-key blit (the
+    /// old paint) skips the aliased words and leaves the venue whole at
+    /// (429,355); averaging the alias word itself would ink magenta
+    /// there instead of the halved venue. Live chain: `main.rs::run_play`
+    /// -> `ScreenGame::paint_at` -> `ScreenGame::paint_playing` ->
     /// `LivePlay::paint_avatar_scene_with_placements` ->
     /// `AvatarScene::paint_with_placements` (shadow arm).
     #[test]
@@ -12510,6 +13044,15 @@ mod avatar_scene_tests {
         );
     }
 
+    /// OPEN DEVIATION: the skip-when-absent-figure arm matches the exe
+    /// paint walk (no selected avatar part reaches `FUN_0041df80`, so no
+    /// figure blit), but the level-caption position asserted here is the
+    /// photo-pinned (399,195), not the static Avatar_Info record 0 + seat
+    /// origin (393,198; `FUN_004e01d0`, fresh
+    /// ev_4e1525de631de6cdeb563f3b67eefc176bc9e26940401731dc80873e894c8a8c).
+    /// Next evidence step: pin the level text render origin from statics
+    /// or a stopped-state capture; do not claim exe parity for the
+    /// photo-pinned caption origin.
     #[test]
     fn missing_figure_paints_art_without_avatar() {
         let layout = AvatarLayout::for_frame(800, 600);
@@ -12522,6 +13065,17 @@ mod avatar_scene_tests {
         );
     }
 
+    /// OPEN DEVIATION: the shell paints a procedural 2-color progress
+    /// fill over the photo-pinned rect; the exe `TimeBar` control is the
+    /// `Normal_TimeBar.ojs` art (archive record anchor (489,556) 254x10)
+    /// whose rect is resized by `FUN_005709c0`'s rounded percentage
+    /// (fresh decompile
+    /// ev_af5cecf09c9c0f9eb0eac3ba745d0c5a429102dcfd0f4fbc10444fd6b7c09310 and
+    /// ev_438c53c3cfa8e3c1d8c998b57116eb4484094481e0da9ca6b5970bdf92ac7393;
+    /// caller `FUN_004e9b70`/`FUN_004ef920`), and the song_end denominator
+    /// (`last+1500`) is shell-defined. Next evidence step: trace the exe
+    /// time-bar denominator and width math, then reconcile the shell
+    /// colors; do not claim exe parity.
     #[test]
     fn time_bar_fills_with_song_progress() {
         let scene = AvatarScene::default();
@@ -12568,6 +13122,16 @@ mod avatar_scene_tests {
         let _ = layout;
     }
 
+    /// OPEN DEVIATION: score/clock routing through `LivePlay` is the
+    /// shell scene seam, but `song_end_ms = last onset + 1500` is a shell
+    /// outro convention (no exe static pin; the exe TimeBar progress uses
+    /// `FUN_005709c0`, ev_af5cecf09c9c0f9eb0eac3ba745d0c5a429102dcfd0f4fbc10444fd6b7c09310)
+    /// and the asserted count-grid origin is the photo-pinned
+    /// `TALLY_COUNT_GRID` (317,556), not the exe strip table origin
+    /// (`0x67e120`, ev_f977e0fe540a3071e46596e6801522108879633f1faa9659f2b17e9789d9e240).
+    /// Next evidence step: pin the exe song-duration/timeout and live
+    /// count-grid source; do not claim exe parity for the 1500 ms outro
+    /// or the photo grid origin.
     #[test]
     fn live_play_routes_score_and_clock_to_scene() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
