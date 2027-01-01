@@ -19208,8 +19208,11 @@ mod paint_tests {
         // Re-pinned for exe `0x55c190` refusal literal at `0x64d8e0` and tag ink
         // (`ev_7b8be830861487a22b1969330d6c06689b8dc7b378fa48ee287bca3e89e5ba38`,
         // `ev_4c6941976e0ed2a18f88f3ba8b175b67f7b0106b8e1c988885c176be9e24a3a5`).
+        // Combined re-pin after the residual shell-A whisper/rank text fixes
+        // and the residual recomp2jam-B 2018 refusal/tag-ink fixes both landed
+        // in this fold.
         assert_eq!(
-            hash, 0xFD2F_ABCE_39A4_2259,
+            hash, 0x054D_ECD4_B893_F849,
             "chat box generation changed; re-check the exe pins before updating"
         );
     }
