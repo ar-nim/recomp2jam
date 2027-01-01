@@ -4957,8 +4957,34 @@ impl ScreenGame {
         self.outbox.take_channel_login()
     }
 
-    /// Consume the queued channel entry and enter Room after its 1005
-    /// success answer. Returns `false` off the Channel screen.
+    /// Apply the live Channel row-face press feedback: set the highlighted
+    /// row to `channel` and cue `UiEffectId::ChannelRowJoin` (slot 9). The
+    /// exe row arm `FUN_00474630` updates the row offset on down and
+    /// `FUN_00475260` calls `FUN_00551870(9,0)` before sending 1004
+    /// (`ev_b57e9b4a8d145a5297167e773cf14f0044f016be7ed06f1e3f218fad764a13e5`).
+    pub fn channel_face_press_feedback(&mut self, channel: ChannelState) {
+        if self.flow.current() != Screen::Channel {
+            return;
+        }
+        if let Some(index) = self
+            .channel_scene
+            .rows()
+            .iter()
+            .position(|row| *row == channel)
+        {
+            self.channel_scene.highlight = index;
+        }
+        self.cue_ui_effect(UiEffectId::ChannelRowJoin);
+    }
+
+    /// Consume the queued channel entry and enter Room locally. The offline
+    /// GameLoop drains the queue here, and `OnlineSession` calls it after the
+    /// login/identity exchange. The exe Room-transition trigger after login is
+    /// OPEN: `FUN_0055a110` case 0 only posts request 4030 (`0xfbe`) and does
+    /// not call `FUN_00478c50`/`ChangeState`
+    /// (`ev_ea36f1c3297d5f0dccf9ad90402ca7cb12d3cd891fa5a404175e8826a1878ccd`,
+    /// `ev_55124e7a68cb4fc6d7f2c0c08549e0274717bfdd5346b62343867649fa562059`).
+    /// Returns `false` off the Channel screen.
     pub fn complete_channel_login(&mut self) -> bool {
         if self.flow.current() != Screen::Channel {
             return false;
@@ -7189,6 +7215,17 @@ impl ScreenGame {
         self.channel_scene.highlighted()
     }
 
+    /// Channel row highlight index, independent of the current screen.
+    /// The live row arm sets it on down before the local completion may
+    /// enter Room (`FUN_00474630`/`FUN_00475260`, `ev_b57e9b4a…`).
+    #[must_use]
+    pub fn channel_highlight_index(&self) -> Option<usize> {
+        self.channel_scene
+            .rows()
+            .get(self.channel_scene.highlight)
+            .map(|_| self.channel_scene.highlight)
+    }
+
     /// Whether an open sheet owns input before screen dispatch. The
     /// session's press gate must return [`PressKind::Local`] while this
     /// holds, so a click behind a sheet cannot send a wire frame (#692).
@@ -7586,9 +7623,9 @@ impl ScreenGame {
             // the join post (VA `0x47530d`).
             ChannelPress::Enter => {
                 if let Some(channel) = self.channel_scene.highlighted() {
-                    self.cue_ui_effect(UiEffectId::ChannelRowJoin);
-                    // `FUN_00475260` only emits ChannelLogin 1004;
-                    // Room follows the 1005 answer, not this down edge.
+                    self.channel_face_press_feedback(channel);
+                    // `FUN_00475260` only emits ChannelLogin 1004 and
+                    // no local Room transition exists in that arm.
                     self.outbox.pending_channel_login = Some(channel);
                 }
             }
@@ -16394,6 +16431,14 @@ impl GameLoop for ScreenGame {
                 InputEdge::Menu { key, down } => self.menu_key(key, down),
             }
         }
+        // The offline windowed Shell wraps a raw ScreenGame with no
+        // session to answer the queued ChannelLogin 1004. Drain the
+        // queue and complete the local entry here. Live OnlineSession
+        // swallows ChannelEnter edges before this method, so no live
+        // queue exists here.
+        if self.outbox.pending_channel_login.is_some() {
+            self.complete_channel_login();
+        }
     }
 
     fn quit_requested(&self) -> bool {
@@ -17787,7 +17832,7 @@ mod game_tests {
         assert_eq!(bare.channel_scene.highlight, 0);
     }
 
-    /// OPEN DEVIATION — MenuKey Confirm mapping and local Channel→Room edge are shell; next evidence step: exe key table and 1005 answer state trace. Exe row hit `FUN_00475260` sends 1004 (`ev_38cd70ac…`).
+    /// OPEN DEVIATION — MenuKey Confirm mapping and local Channel→Room edge are shell; next evidence step: exe key table and the real Room state-change trigger (`FUN_0055a110` 1005 case 0 only posts 4030; `ev_ea36f1c3…`). Exe row hit `FUN_00475260` sends 1004 (`ev_38cd70ac…`).
     #[test]
     fn channel_confirm_enters_highlighted_channel() {
         use MenuKey;
@@ -17840,12 +17885,13 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Planet);
     }
 
-    /// FIXED CODE — `FUN_00474630` row hit calls `FUN_00475260`, which
-    /// only emits opcode `0x3ec` (1004); no local Room transition in that
-    /// arm (`ev_38cd70ac729d3aa4671a943fdd6ea527b9824947ef7a46892a6c90a942dfb64d`,
-    /// `ev_df13fd9cd450b54c41f61f7b793b84d5a5c3ae2f1517f2715a52f48fe4da6631`).
-    /// Room follows the 1005 answer (`complete_channel_login`). Live chain:
-    /// snapshot click -> `click_channel_row`.
+    /// OPEN DEVIATION — `FUN_00474630` row hit calls `FUN_00475260`, which
+    /// only emits opcode `0x3ec` (1004) and cues slot 9 before it
+    /// (`ev_38cd70ac729d3aa4671a943fdd6ea527b9824947ef7a46892a6c90a942dfb64d`,
+    /// `ev_b57e9b4a8d145a5297167e773cf14f0044f016be7ed06f1e3f218fad764a13e5`).
+    /// No local Room transition exists in that arm; the Room-entry trigger
+    /// after channel login is OPEN (see `complete_channel_login`). This
+    /// seam test drives the click arm directly, then the local completion.
     #[test]
     fn face_click_selects_channel_row_and_enters_rooms() {
         // Ticket #56: only the face queues the login — row 0 (active)
@@ -17855,7 +17901,7 @@ mod game_tests {
         game.set_channels(channels.clone());
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
-        game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
+        game.click_channel_row(524, 246);
         assert_eq!(game.channel_scene.highlight, 0);
         assert_eq!(
             game.screen(),
@@ -17863,7 +17909,10 @@ mod game_tests {
             "the click arm queues 1004 and stays in Channel"
         );
         assert_eq!(game.queued_channel_login(), Some(channels[0]));
-        assert!(game.complete_channel_login(), "1005 success enters Room");
+        assert!(
+            game.complete_channel_login(),
+            "local completion enters Room"
+        );
         assert_eq!(game.screen(), Screen::Room);
     }
 
@@ -17883,10 +17932,10 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Channel);
     }
 
-    /// FIXED CODE — `FUN_00474630`/`FUN_00475260` only emits 1004
-    /// (`ev_38cd70ac…`, `ev_df13fd9c…`); the click queues it and Room
-    /// follows the 1005 answer. Live chain: snapshot click ->
-    /// `click_channel_row`.
+    /// OPEN DEVIATION — `FUN_00474630`/`FUN_00475260` only emits 1004
+    /// (`ev_38cd70ac…`, `ev_b57e9b4a…`); the Room-entry trigger after
+    /// channel login is OPEN. Seam test: click arm queues it; local
+    /// completion enters Room.
     #[test]
     fn face_click_enters_the_highlighted_channel() {
         // Ticket #56: only the Korean-text enter face queues the login —
@@ -17896,7 +17945,7 @@ mod game_tests {
         game.set_channels(channels.clone());
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
-        game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
+        game.click_channel_row(524, 246);
         assert_eq!(game.channel_scene.highlight, 0);
         assert_eq!(game.screen(), Screen::Channel);
         assert_eq!(game.queued_channel_login(), Some(channels[0]));
@@ -17904,12 +17953,9 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Room);
     }
 
-    /// FIXED CODE — down arm sends 1004 (`FUN_00474630`/`FUN_00475260`,
-    /// `ev_38cd70ac…`, `ev_df13fd9c…`); Room follows the 1005 answer.
-    /// Live chain: main.rs::run_play -> winit window snapshot ->
-    /// OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
-    /// click_dispatch -> click_channel_row -> ChannelScene::press ->
-    /// queued 1004 -> `complete_channel_login`. Exe split:
+    /// OPEN DEVIATION — down arm sends 1004 and cues slot 9
+    /// (`FUN_00474630`/`FUN_00475260`, `ev_38cd70ac…`, `ev_b57e9b4a…`);
+    /// the Room-entry trigger after login is OPEN. Exe split:
     /// CDChannelInfo::vftable (VA `0x647164`) `+0x24 = FUN_00474630`
     /// (entry, event 1/code 10 down) and `+0x28 = FUN_00474800`
     /// (exit/back, event 2/code 10 up); `FUN_00433840` routes the pair.
@@ -17925,7 +17971,7 @@ mod game_tests {
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         assert_eq!(game.screen(), Screen::Channel);
-        game.ingest_snapshot(&InputSnapshot::press_at(524, 246));
+        game.apply_pointer_down(524, 246);
         assert_eq!(game.channel_scene.highlight, 0);
         assert_eq!(
             game.screen(),
@@ -17933,7 +17979,7 @@ mod game_tests {
             "the down edge queues 1004 and does not enter Room"
         );
         assert_eq!(game.queued_channel_login(), Some(channels[0]));
-        game.ingest_snapshot(&InputSnapshot::release_at(524, 246));
+        game.apply_pointer_up(524, 246);
         assert_eq!(
             game.screen(),
             Screen::Channel,
@@ -17941,30 +17987,29 @@ mod game_tests {
         );
         assert_eq!(game.queued_channel_login(), Some(channels[0]));
         assert!(game.complete_channel_login());
-        assert_eq!(game.screen(), Screen::Room, "1005 success enters Room");
+        assert_eq!(game.screen(), Screen::Room, "local completion enters Room");
         assert_eq!(game.queued_channel_login(), None);
         assert_eq!(game.room_dialog(), None);
         assert!(game.take_join().is_none());
     }
 
-    /// FIXED CODE — exe down arm sends 1004 (`ev_38cd70ac…`,
-    /// `ev_df13fd9c…`); Room edge follows the 1005 answer.
+    /// CONFIRMED — offline raw `GameLoop` path: exe down arm queues 1004
+    /// and cues slot 9 (`ev_38cd70ac…`, `ev_b57e9b4a…`); with no session
+    /// the offline `Shell`/`GameLoop` completes the local entry. The exe
+    /// Room-entry trigger after login stays OPEN.
     #[test]
     fn tt230_face_click_reaches_room_entry() {
         // Ticket #230 seam guard: the enter face on an open channel
-        // dialog queues the 1004 login, and the 1005 success reaches
-        // Room; it does not die in the dialog router.
-        let channels = two_channels();
+        // dialog reaches Room through the offline GameLoop drain; it
+        // does not die in the dialog router.
         let mut game = ScreenGame::new();
-        game.set_channels(channels.clone());
+        game.set_channels(two_channels());
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         assert_eq!(game.screen(), Screen::Channel);
         game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
-        assert_eq!(game.screen(), Screen::Channel);
-        assert_eq!(game.queued_channel_login(), Some(channels[0]));
-        assert!(game.complete_channel_login());
         assert_eq!(game.screen(), Screen::Room);
+        assert_eq!(game.queued_channel_login(), None);
     }
 
     #[test]
@@ -31697,8 +31742,8 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(300, 400));
         assert_eq!(game.channel_scene.highlight, 5);
         // Ticket #56: the face of visible slot 0 queues the login;
-        // the viewport maps it back to row 2, and Room follows 1005.
-        game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
+        // the viewport maps it back to row 2, then local completion enters Room.
+        game.click_channel_row(524, 246);
         assert_eq!(game.channel_scene.highlight, 2);
         assert_eq!(game.screen(), Screen::Channel);
         assert_eq!(game.queued_channel_login(), Some(six_channels()[2]));
@@ -37369,14 +37414,7 @@ mod game_tests {
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
-        assert_eq!(
-            game.screen(),
-            Screen::Channel,
-            "row hit queues 1004 and stays in Channel"
-        );
-        assert!(game.queued_channel_login().is_some());
-        assert!(game.complete_channel_login(), "1005 success enters Room");
-        assert_eq!(game.screen(), Screen::Room, "row join advanced");
+        assert_eq!(game.screen(), Screen::Room, "offline drain enters Room");
         let after_row_pick = effects.borrow().clone();
         assert_eq!(after_row_pick, vec![1, 9], "pick then join");
 
@@ -37388,7 +37426,7 @@ mod game_tests {
         assert_eq!(
             *effects.borrow(),
             after_row_pick,
-            "the 1005 answer adds no effect"
+            "the refusal sheet adds no effect"
         );
     }
 
@@ -37576,7 +37614,6 @@ mod game_tests {
         game.ingest_snapshot(&hover);
         game.click_planet(136, 88); // 1
         game.ingest_snapshot(&InputSnapshot::click_at(524, 246)); // 9
-        assert!(game.complete_channel_login());
         game.menu_key(MenuKey::Back, true);
         game.open_channel_refusal_dialog(b"full");
         game.ingest_snapshot(&InputSnapshot::click_at(400, 368)); // silent

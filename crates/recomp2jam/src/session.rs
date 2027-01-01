@@ -2027,10 +2027,12 @@ impl OnlineSession {
         Some(attempt)
     }
 
-    /// Stage a completed channel login: the fetched identity lands
-    /// through [`crate::stage_online_identity`], then the advance
-    /// replays the originating input — the old synchronous Confirm
-    /// shape, deferred to the poll.
+    /// Stage a completed channel login after the 1005 answer and the
+    /// 2001 identity: the fetched identity lands through
+    /// [`crate::stage_online_identity`], then a Press origin completes
+    /// the local Room entry while Confirm replays the menu edge. The
+    /// exe Room-transition trigger after login is OPEN: `FUN_0055a110`
+    /// case 0 only posts request 4030 and calls no `ChangeState`.
     fn resolve_channel_login(&mut self, hero: CharacterInfo, origin: EntryEcho) {
         if let Some(attempt) = &self.login_attempt {
             self.game

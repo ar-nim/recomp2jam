@@ -126,12 +126,17 @@ is the type-4 create-sheet mount covered below), and all `waiting_*`,
 - `E24` `ev_df13fd9cd450b54c41f61f7b793b84d5a5c3ae2f1517f2715a52f48fe4da6631`
   — `FUN_00474630` family-mode gate (all five codes, 1004 row hit).
 - `E25` `ev_38cd70ac729d3aa4671a943fdd6ea527b9824947ef7a46892a6c90a942dfb64d`,
-  `ev_ea36f1c3297d5f0dccf9ad90402ca7cb12d3cd891fa5a404175e8826a1878ccd`
-  — `FUN_00475260` 1004 emit and `FUN_0055a110` 1005 answer.
+  `ev_ea36f1c3297d5f0dccf9ad90402ca7cb12d3cd891fa5a404175e8826a1878ccd`,
+  `ev_55124e7a68cb4fc6d7f2c0c08549e0274717bfdd5346b62343867649fa562059`
+  — `FUN_00475260` 1004 emit; `FUN_0055a110` 1005 case 0 posts 4030 only
+  and never calls ChangeState or mounts CStateRoom.
 - `E26` `ev_f9db15258a5cf288b34199ae2d4ebd8d7c9eb72f8edb6818e4309e6eda53b523`,
   `ev_77d4c89d81407145bce028712600f63a6a50be991c0e7afe642f655a3c42672f`,
   `ev_f98fdd92820681fd4066f861ee837c3c77b32bc2b418793f7d28a4f02c9a9517`
   — `FUN_00435aa0` refusal face unlight without byte writes.
+- `E27` `ev_b57e9b4a8d145a5297167e773cf14f0044f016be7ed06f1e3f218fad764a13e5`
+  — `FUN_00474630` row arm updates the row offset on down; `FUN_00475260`
+  cues slot 9 via `FUN_00551870(9,0)` before sending 1004.
 
 ## #1331 — fresh create LIVE/7KEY refusal gates (implemented)
 
@@ -186,9 +191,15 @@ Rust changes:
   (`ev_ca7447f0…`), new test
   `room_row_pt_refusal_follows_the_exe_conjunction_and_ignores_the_premium_flag`;
   (5) `click_channel_row` queues `ChannelLogin` 1004 on the outbox and stays
-  Channel; `complete_channel_login` enters Room after the 1005 answer
-  (`ev_38cd70ac…`, `ev_ea36f1c3…`), and the click tests assert queue then
-  answer-driven entry.
+  Channel; `complete_channel_login` is the local Room-entry completion seam.
+  Second QA rework: live `dispatch_channel_press` now runs
+  `channel_face_press_feedback` (highlight + slot 9 cue, `ev_b57e9b4a…`);
+  raw `GameLoop::ingest_snapshot` drains the offline queued login to the local
+  Room entry (`main.rs::run_play` offline path, guard
+  `offline_run_play_channel_face_click_enters_room`), and tests cover both
+  resident/non-resident live presses. `FUN_0055a110` 1005 does NOT transition
+  to Room (it posts 4030 only); the real Room-entry trigger after login is
+  OPEN and the click rows stay OPEN DEVIATION.
 - New `MyRoomNotice` literals: `LiveBattleRelayDown` (89 bytes, `E14`
   `0x644d98`) and `SevenKeyFamilyUnavailable` (50 bytes, `E14` `0x644d50`).
 - New tests (all through snapshot click → `click_room_dialog`):
@@ -206,18 +217,19 @@ Counts: assigned 143 tests (111 `mod.rs`, 4 `create_room_gate.rs`, 5
 |---|---:|
 | CONFIRMED | 83 |
 | FIXED TEST | 5 |
-| FIXED CODE | 4 |
-| OPEN DEVIATION | 51 |
+| OPEN DEVIATION | 55 |
 | **assigned total** | **143** |
 
 `FIXED CODE` production fixes outside the assigned-row tally: #1331 fresh
 create LIVE/7KEY refusal gates plus the QA rework code fixes for the byte/face
-model, whole-range channel mode gate, global fuse watcher scene gate, and PT
-conjunction; the click 1004/1005 fix is pinned by the four FIXED CODE rows in
-the assigned table. New regression tests added in the #1331/rework section are
-not counted in the assigned 143: 3 #1331 toggle tests + `relay_gate_refuses_every_channel_family_press_without_writing_the_family`,
+model, whole-range channel mode gate, global fuse watcher scene gate, PT
+conjunction, channel click feedback/offline drain. New regression tests added
+in the #1331/rework section are not counted in the assigned 143: 3 #1331 toggle tests + `relay_gate_refuses_every_channel_family_press_without_writing_the_family`,
 `room_row_pt_refusal_follows_the_exe_conjunction_and_ignores_the_premium_flag`,
-and `fuse_watcher_skips_only_avi_and_planet_channel_scenes`.
+`fuse_watcher_skips_only_avi_and_planet_channel_scenes`,
+`nonresident_live_channel_face_press_cues_slot_9_and_sets_highlight`,
+`resident_live_channel_face_press_cues_slot_9_and_sets_highlight`, and
+`offline_run_play_channel_face_click_enters_room`.
 
 ## `crates/o2jam-shell/src/screens/game/create_room_gate.rs` (4)
 
@@ -296,12 +308,12 @@ per-style records, not one generic 0/1 pair).
 
 | test | exe site + evidence | verdict | change note |
 |---|---|---|---|
-| `channel_confirm_enters_highlighted_channel` | `FUN_00475260` sends 1004 `0x3ec` after row hit (`E17`); 1005 answer owns Room entry; `E6`, `E7` | OPEN DEVIATION | Marked OPEN: `MenuKey` Confirm mapping is shell; click arm now queues 1004 and completes on 1005; next step key-map + 1005 state trace. |
-| `face_click_selects_channel_row_and_enters_rooms` | `FUN_00474630` row arm + `FUN_00475260` only emits 1004 on hit; 1005 answer enters Room (`ev_38cd70ac…`, `ev_df13fd9c…`) | FIXED CODE | Click now queues `ChannelLogin` 1004 and stays Channel; test asserts queued login then `complete_channel_login` enters Room. |
+| `channel_confirm_enters_highlighted_channel` | `FUN_00475260` sends 1004 `0x3ec` after row hit (`E17`); `FUN_0055a110` 1005 only posts 4030 and never calls ChangeState; real Room trigger OPEN (`ev_ea36f1c3…`, `ev_55124e7a…`) | OPEN DEVIATION | `MenuKey` Confirm mapping is shell; click arm now cues slot 9 and queues 1004; next step trace the real Room state-change site. |
+| `face_click_selects_channel_row_and_enters_rooms` | `FUN_00474630` row arm + `FUN_00475260` emits 1004 and cues slot 9 (`ev_38cd70ac…`, `ev_b57e9b4a…`); Room trigger after login OPEN | OPEN DEVIATION | Seam test drives `click_channel_row` directly for queue/feedback then local `complete_channel_login`; exe Room transition site stays OPEN. |
 | `ch190_inactive_row_refuses_face_enter` | `FUN_00475260` tests `DAT_00769e80[idx]==0` -> notice, no 1004; `E17` | CONFIRMED | Inactive row stays Channel; fresh site added. |
-| `face_click_enters_the_highlighted_channel` | same as face_click row | FIXED CODE | Click queues 1004; test asserts queued login then `complete_channel_login` enters Room. |
-| `channel_enter_face_enters_room_on_down_and_release_dispatches_nothing_more` | `CDChannelInfo +0x24 = FUN_00474630` down (`E9`), row hit sends 1004 (`E17`); Room after 1005 | FIXED CODE | Down queues one 1004 and stays Channel; release leaves the queue untouched; `complete_channel_login` enters Room. |
-| `tt230_face_click_reaches_room_entry` | same | FIXED CODE | Click queues `ChannelLogin` 1004; test asserts `complete_channel_login` enters Room. |
+| `face_click_enters_the_highlighted_channel` | same as face_click row | OPEN DEVIATION | Seam test queues 1004 via `click_channel_row` then local `complete_channel_login`; exe Room trigger OPEN. |
+| `channel_enter_face_enters_room_on_down_and_release_dispatches_nothing_more` | `CDChannelInfo +0x24 = FUN_00474630` down (`E9`), row hit sends 1004 and cues slot 9 (`E17`, `ev_b57e9b4a…`); Room trigger after login OPEN | OPEN DEVIATION | Down queues one 1004 and cues slot 9; release emits nothing more; local completion enters Room; exe Room trigger OPEN. |
+| `tt230_face_click_reaches_room_entry` | click arm sends 1004 + cue 9 (`ev_38cd70ac…`, `ev_b57e9b4a…`); offline raw `GameLoop` drains to local Room entry; exe Room trigger OPEN | OPEN DEVIATION | Guards the offline raw-ScreenGame local completion; exe Room state-change site stays OPEN. |
 | `body_click_highlights_without_entering` | row face-vs-body split capture #56; exe extend rect hit path `FUN_00474570`/`00475260` | OPEN DEVIATION | Marked OPEN: body-highlight distinction not static; next step read row widget. |
 | `click_with_slash_draft_consumes_without_advancing` | `FUN_0048f3a0` slash branches; draft-vs-enter gate shell | OPEN DEVIATION | Marked OPEN: next step trace draft gate around row send. |
 | `click_selects_room_row_and_enters_waiting` | `FUN_00493a50` gates then 3002; Room->Waiting after 3003 answer | OPEN DEVIATION | Marked OPEN: direct `ScreenGame` local advance; next step 3002/3003 live chain. |
@@ -410,12 +422,17 @@ per-style records, not one generic 0/1 pair).
 
 ## OPEN next evidence steps
 
-1. **Channel face/body and keyboard Confirm timing** (`channel_confirm…`,
-   `body_click…`, `channel_enter_at…`, `highlighted_channel…`): row-face
-   click now queues 1004 and `complete_channel_login` enters Room on the
-   1005 answer (`FUN_00474630`/`FUN_00475260`), and `OnlineSession::resolve_channel_login`
-   completes the press. Remaining OPEN: `MenuKey` Confirm mapping and the
-   body-highlight split. Next step: key-table/channel-answer static reads.
+1. **Channel face/body, Room trigger, and keyboard Confirm timing**
+   (`face_click_*`, `channel_enter_face_enters_room…`, `tt230_face_click…`,
+   `channel_confirm…`, `body_click…`, `channel_enter_at…`, `highlighted_channel…`):
+   the click arm cues slot 9, updates the highlight, and sends 1004
+   (`FUN_00474630`/`FUN_00475260`, `ev_b57e9b4a…`). `FUN_0055a110` 1005 case 0
+   posts 4030 only and never calls ChangeState or mounts CStateRoom; the real
+   Room-entry trigger after login is OPEN. Shell completes locally offline
+   (`GameLoop::ingest_snapshot` drain) and after 2001 identity in the session.
+   Remaining OPEN: Room state-change site, `MenuKey` Confirm mapping, and the
+   body-highlight split. Next step: trace the real Room transition call and
+   key-table.
 2. **Shell key mapping and local screen edges** (`channel_confirm…`,
    `room_highlight_moves_with_bounds`, `room_confirm_with_a_draft…`,
    `room_enter_with_an_open_dialog…`, `click_staged_room_back…`,
@@ -461,6 +478,7 @@ per-style records, not one generic 0/1 pair).
   all FIXED rows above; the #1331 gates; the notice/level/family literals.
 - New #1331/rework regression tests and the five fixed toggle tests run
   green in `cargo test -p o2jam-shell --lib` (`2287 passed, 0 failed, 1 ignored`).
-- `cargo test -p recomp2jam --bin recomp2jam` after the rework:
-  `1017 passed; 0 failed; 12 ignored`.
+- `cargo test -p recomp2jam --bin recomp2jam` after the second rework:
+  `1020 passed; 0 failed; 12 ignored` (live channel click feedback and offline
+  run_play guards included).
 - OPEN rows make no exe-parity claim.

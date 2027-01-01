@@ -1221,8 +1221,7 @@ fn run_play(opts: PlayOptions) -> Result<()> {
                 // on the default boot without a separate staging call.
                 // The shop catalog rides the installed avatar.opa table
                 // (ticket #191 reopen): stage it too.
-                stage_online_identity(&mut game, None);
-                stage_offline_windowed(&mut game);
+                stage_offline_run_play(&mut game);
                 let event_loop = winit::event_loop::EventLoop::new()
                     .map_err(|e| anyhow::anyhow!("event loop failed: {e:?}"))?;
                 let shell = o2jam_shell::Shell::new(Box::new(game));
@@ -1811,6 +1810,13 @@ fn stage_offline_windowed(game: &mut o2jam_shell::ScreenGame) {
     live_art::stage_live_scenes(game);
     stage_installed_song_catalog(game);
     seed_offline_lobby(game);
+}
+
+/// The `run_play` offline windowed boot path before `Shell::new`:
+/// identity (no character), offline scenes, catalog, and demo lobby.
+fn stage_offline_run_play(game: &mut o2jam_shell::ScreenGame) {
+    stage_online_identity(game, None);
+    stage_offline_windowed(game);
 }
 
 /// Stage the installed song catalog (`OJNList.dat`) into a windowed
@@ -3271,6 +3277,29 @@ mod ui_effect_tests {
 #[cfg(test)]
 mod offline_music_board_tests {
     use super::*;
+
+    /// CONFIRMED — offline `run_play` path: raw `ScreenGame` inside
+    /// `Shell` queues 1004 on a Channel face click, and the offline
+    /// `GameLoop::ingest_snapshot` drains the queue into the local Room
+    /// entry (`FUN_00474630`/`FUN_00475260` only emits 1004; the exe
+    /// Room-entry trigger after login is OPEN).
+    #[test]
+    fn offline_run_play_channel_face_click_enters_room() {
+        use o2jam_shell::{GameLoop, InputSnapshot, MenuKey, Screen};
+        let mut game = o2jam_shell::ScreenGame::new();
+        stage_offline_run_play(&mut game);
+        game.menu_key(MenuKey::Back, true);
+        assert_eq!(game.screen(), Screen::Planet);
+        game.click_planet(136, 88);
+        assert_eq!(game.screen(), Screen::Channel);
+        game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
+        assert_eq!(
+            game.screen(),
+            Screen::Room,
+            "offline GameLoop drains the queued login into the local Room entry"
+        );
+        assert_eq!(game.queued_channel_login(), None);
+    }
 
     #[test]
     fn offline_boot_stages_music_shop_and_lanking_boards() {
