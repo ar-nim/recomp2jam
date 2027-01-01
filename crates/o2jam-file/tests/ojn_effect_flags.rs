@@ -21,11 +21,22 @@ fn read_chart(test_name: &str, file_name: &str) -> Option<Vec<u8>> {
     Some(std::fs::read(&path).expect("read shipped chart"))
 }
 
-/// o2ma757 (the matched-capture chart): value-class counts per level
-/// are 307/247/234 and NO payload anywhere sets bit 26, so the
-/// decoder's flag table stays all-zero — the effect-flag arm never
-/// fires on this chart. Counts walked independently from the raw
-/// decrypt (docs/file-formats/ojn.md framing).
+/// CONFIRMED for the exe value-class/bit-26 flag-table rule; `307`/`247`/`234` are
+/// shipped-data vectors on `o2ma757.ojn` (not exe immediates).
+/// Fresh `FUN_00571d60` read (VA `0x571d60`, file `0x171d60`): on 7-key the value-class
+/// branch takes kinds outside `2..key_count+2` up to max kind `0x21` (33), i.e. `9..=33`,
+/// indexes `+0x504 + (kind-9)*0xc` for nonzero payloads, and only there marks the 1000-byte
+/// flag table `local_704[(raw & 0xfff) - 1] = 1` when `raw & 0x4000000 != 0`; lane kinds
+/// never touch that table (sole `0x4000000` test at VA `0x572a4f`, file `0x172a4f`)
+/// (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97,
+/// ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a). Sample loader
+/// `FUN_005734e0` then stages flagged slots at id `+1000` (file `0x1734e0`,
+/// ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b). Skips cleanly
+/// without install data (`pack_dir_for_test`).
+/// seam: documented port surface of `effect_flag_table`/`extract_value_class_notes` in
+/// `o2jam-game/src/effect_state.rs`; currently called at the decoder seam (tests) because
+/// `compute_lane_states` intentionally has no per-lane state (#1311). Counts `307/247/234`
+/// and empty flag table on `o2ma757.ojn` are shipped-file data facts walked from the files.
 #[test]
 fn o2ma757_value_class_counts_and_empty_flag_table() {
     let test_name = "o2ma757_value_class_counts_and_empty_flag_table";
@@ -51,10 +62,18 @@ fn o2ma757_value_class_counts_and_empty_flag_table() {
     }
 }
 
-/// Tutorial.ojn level 0: 13 value-class notes, the 12 kind-9 intro
-/// notes set bit 26 with sample slots 0..=11, so the flag table
-/// marks exactly slots 0..=11 (the loader then stages second copies
-/// at ids +1000, `FUN_005734e0` ev_129849d1…).
+/// CONFIRMED for flag-table slot marking and `+1000` loader staging rule; `13` notes and
+/// `0..=11` are shipped `Tutorial.ojn` level-0 data vectors.
+/// Fresh `FUN_00571d60` (VA `0x571d60`, file `0x171d60`) marks `local_704[(raw & 0xfff) - 1] = 1`
+/// on nonzero value-class payloads with bit 26 (`0x4000000`), leaving slot 12 false here;
+/// `FUN_005734e0` (VA `0x5734e0`, file `0x1734e0`) checks `param_2[slot]` and registers
+/// that entry at `slot + 1000` via `FUN_00551250` (replacing old abbreviated `ev_129849d1…`)
+/// (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97,
+/// ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b). Skips cleanly
+/// without install data.
+/// seam: documented decoder flag-table port surface in `o2jam-game/src/effect_state.rs`
+/// (tested at the decoder seam; slots asserted are `0..=12`, far inside the exe's 1000-byte
+/// table, so our Rust `< 1000` drop guard is not exercised here).
 #[test]
 fn tutorial_flag_table_marks_intro_slots_zero_through_eleven() {
     let test_name = "tutorial_flag_table_marks_intro_slots_zero_through_eleven";

@@ -115,4 +115,22 @@ The Music_Full.exe extraction (515 charts) extends the shipped corpus beyond the
 - o2ma100.ojn ships bit 26 on all three levels (kind 9, raw 0x0400_0001) - same encoding as Tutorial.
 - o2ma132.ojn ships a kind-10 hit - the small-install pin (kind 9 only) does not hold pack-wide.
 
-The test now pins the STRUCTURAL encoding pack-wide (autoplay flags 0x0400 + 1-based sample id) and keeps Tutorial 12-hit/level-0 pin verbatim. OPEN: the full kind set that may carry bit 26 (exe verification of the kind dispatch pending).
+Correction from fresh REA statics and a 1,035-chart local-pack walk
+(2026-12, audit `docs/parity/audit-residual-other.md`): the old non-Tutorial
+loop in `ojn_bit26_sweep.rs` was tautological (both asserts were already
+enforced by `sweep_chart`'s filter), and flags are not always `0x0400`
+pack-wide. Measured high flag words with bit 26 set: `0x0400`, `0x04a0`,
+`0x04c0`, `0x04e0`, `0x04f0` (e.g. `0x4e00001` on kind 9 in `o2ma189.ojn`).
+Kind dispatch is now exe-verified: `FUN_00571d60` (VA `0x571d60`, file
+`0x171d60`, fresh batch `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`)
+rejects `kind > 0x21` (33) and routes `kind < 2 || kind >= key_count + 2`
+to the value-class `+0x504 + (kind - 9)*0xc` arrays (`0x19` = 25 vectors,
+kinds `9..=33` on 7-key) where the sole `0x4000000` flag test sits (VA
+`0x572a4f`, file `0x172a4f`, `ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a`),
+marking `local_704[(raw & 0xfff) - 1] = 1` in a 1000-byte table. Observed
+bit-26 kinds pack-wide: `9..=23` (subset of `9..=33`), with 1-based 12-bit
+slots in `1..=32`. The rewritten non-Tutorial guard pins those two
+non-tautological invariants (`kind` in `9..=0x21`, slot in `1..=1000`;
+mutation-red proved); Tutorial keeps its 12-hit/level-0/kind-9 vector pin.
+OPEN: runtime consumers of the `id + 1000` staged copies (`FUN_005734e0`)
+for non-intro effects (#83).

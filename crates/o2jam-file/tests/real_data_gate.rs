@@ -25,6 +25,14 @@ fn fixture_root(name: &str) -> PathBuf {
     root
 }
 
+/// OPEN DEVIATION (test-fixture temp directory naming policy, no exe counterpart).
+/// `fixture_root` is defined in this test file; `pid` + `AtomicU64` counter uniqueness
+/// is test hygiene, never exe behavior (exe loads fixed paths like `Image\Interface1.opi`
+/// in `FUN_00475990` VA `0x475990`, file `0x75990`,
+/// ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3).
+/// seam: concurrent test-runner fixture isolation (`seam:` also noted below in body).
+/// next evidence step: none for exe parity (pure Rust test hygiene); keep pid+counter
+/// pattern shared with sibling tests that create temp roots (#906).
 #[test]
 fn fixture_roots_do_not_collide_for_repeated_calls() {
     // seam: concurrent suite runs must not delete each other's fixture
@@ -53,9 +61,17 @@ fn write_pack(root: &Path, archive_names: &[&str]) {
     }
 }
 
+/// OPEN DEVIATION (our test-gate SKIP policy, not exe install behavior; #906/#916).
+/// `pack_dir_for_test` is a test-harness seam (only called by tests); exe `FUN_00479f90`
+/// (`OJNList.dat` reader, VA `0x479f90`, file `0x79f90`) posts `FUN_00478c90(1, 0xffe, …)`
+/// when a data file fails to open, and `FUN_0040a5e0` pops `FUN_005a35c0` on archive open
+/// failure — the client never prints a Rust `SKIP ...: install-root absent` line.
+/// seam: `data_root::pack_skip_report` / `pack_dir_for_test` contract (`docs/file-formats/corpus.md`).
+/// next evidence step: statics pin + live-input guard on exe missing-data directory
+/// behavior (`FUN_00478c90(1, 0xffe, …)` notice target) and re-pin per #916.
+/// Evidence: ev_e3d2a87f9aa690e8f14383f40c8e110c93e7b09655d8a160c04152ddfcc658c2,
+/// ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3.
 #[test]
-// OPEN: this negative assertion is not yet exe-pinned.
-// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
 fn absent_pack_reports_skip_and_returns_no_directory() {
     let root = fixture_root("absent");
     let test_name = "absent_pack_reports_skip_and_returns_no_directory";
@@ -70,6 +86,15 @@ fn absent_pack_reports_skip_and_returns_no_directory() {
     std::fs::remove_dir_all(&root).expect("remove fixture");
 }
 
+/// OPEN DEVIATION (`pack_dir_for_test` panic-on-gap policy is test harness code, not exe).
+/// Asserts `pack_dir_for_test` panics when `avatar.opa` is missing from an otherwise
+/// present synthetic `O2Jam` tree. Exe `FUN_00475990` (VA `0x475990`, file `0x75990`)
+/// registers `Avatar.opa`/`Interface1.opi`/`Playing1.opi` without a `pack_dir_for_test`
+/// pre-flight check; its open path `FUN_0040a5e0` (`PackingFile.cpp`) reports failure via
+/// `FUN_005a35c0` popup, not a test panic (ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3).
+/// seam: #906 test-data gate contract (`docs/file-formats/corpus.md` "Real-data pack gate").
+/// next evidence step: trace exe behavior when `avatar.opa` is absent at boot (which
+/// open site fails first and which popup opcode/text shows) under Wine (#906, #916).
 #[test]
 fn present_pack_with_missing_archive_fails_instead_of_skipping() {
     let root = fixture_root("missing-archive");
@@ -87,6 +112,16 @@ fn present_pack_with_missing_archive_fails_instead_of_skipping() {
     std::fs::remove_dir_all(&root).expect("remove fixture");
 }
 
+/// OPEN DEVIATION (test-gate return value `<root>/O2Jam` is our helper contract).
+/// Pins that `pack_dir_for_test` returns `root.join("O2Jam")` (or `o2jam` casing) once
+/// three archives, `Music/`, and >=14 `.ojn` files exist. The 3-archive / 14-chart floor
+/// is a test gate rule (#906), not an exe constant: exe `FUN_00475990` (VA `0x475990`,
+/// file `0x75990`) loads archives directly without counting charts
+/// (ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3).
+/// seam: #906 test-data gate contract (`docs/file-formats/corpus.md`).
+/// next evidence step: verify whether any exe startup code checks `OJNList.dat` count
+/// minimums (see `FUN_00479f90` reading count at file `0x79f90`,
+/// ev_e3d2a87f9aa690e8f14383f40c8e110c93e7b09655d8a160c04152ddfcc658c2) vs our 14-chart floor (#916).
 #[test]
 fn present_pack_with_all_artifacts_returns_the_data_directory() {
     let root = fixture_root("complete");
@@ -100,6 +135,16 @@ fn present_pack_with_all_artifacts_returns_the_data_directory() {
     std::fs::remove_dir_all(&root).expect("remove fixture");
 }
 
+/// OPEN DEVIATION (checks our `pack_dir_for_test` on the real install root, not exe).
+/// Asserts that when `game_data_dir` finds `O2Jam/`, `pack_dir_for_test` returns `Some`
+/// (passing all #906 artifact floors) and `Image/Interface1.opi` exists inside it. Exe
+/// never calls `pack_dir_for_test`; `Interface1.opi` is opened by `FUN_00475990` (VA
+/// `0x475990`, file `0x75990`) via `FUN_00408940`/`FUN_0040a5e0` with a `FUN_005a35c0`
+/// popup on failure (ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3).
+/// Live chain: `cargo test` harness -> `pack_dir_for_test` (test-only gate seam).
+/// next evidence step: gate-check already exercises this seam under `scripts/gate-check.sh`
+/// (`data_root_has_archives` in `scripts/lib/data-root.sh`); next static step is confirming
+/// `PackingFile` open failure surfaces `FUN_005a35c0` on a scratch install missing `Interface1.opi` (#916).
 #[test]
 fn real_install_root_gate_does_not_skip_when_archives_are_present() {
     let root = o2jam_file::data_root::install_root();

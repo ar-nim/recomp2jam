@@ -92,11 +92,11 @@ Full evidence IDs are also written directly in every row and doc comment.
 
 | verdict | count |
 |---|---:|
-| CONFIRMED | 11 |
-| WRONG TEST | 0 |
+| CONFIRMED | 13 |
+| WRONG TEST | 1 |
 | WRONG CODE | 0 |
-| OPEN DEVIATION | 37 |
-| **total** | **48** |
+| OPEN DEVIATION | 46 |
+| **total** | **60** |
 
 (Counts above are updated as each file's rows are added; the final totals cover all 78 assigned tests.)
 
@@ -177,3 +177,37 @@ Full evidence IDs are also written directly in every row and doc comment.
 | `slot_count_past_end_fails_as_truncated` | `PackingFile` table reader after `0x10` header not pinned to `Truncated`; `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Comment marks slot-count bounds check ours and names stride `0x98` search next step. |
 | `body_size_past_end_fails_as_truncated` | Exe `PackingFile` entry read path not pinned to `data_offset+size` error return; `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Comment notes even `reserved_size` check is our parser rule; next step traces entry read. |
 | `corrupt_variant_fails_to_parse` | `build_corrupt_archive` internal mutation unspecified in test (`.is_err()` only); `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Comment flags opaque helper/weak `.is_err()` and next step to name mutation or dedup. |
+
+## `crates/o2jam-file/tests/full_pack_sample.rs` (4)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `full_pack_sample_manifest_pins_twelve_charts` | `12` is a #737 sampling quota on test-local `PinnedChart`; exe loads paths in `FUN_00475990` (file `0x75990`); `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Comment notes test-local helper, 12-quota origin and gate next step. |
+| `sample_manifest_digests_are_full_length_hex` | SHA-256 not used by exe chart validator `FUN_005718b0` (file `0x1718b0`); test-local string check; `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99` | OPEN DEVIATION | Comment notes `is_ascii_hexdigit` also allows uppercase vs lowercase doc; next step tightens hex case. |
+| `full_pack_sample_compares_every_pinned_chart_hash` | Shipped chart SHA-256 digests are install-data pins; `FUN_005718b0`/`FUN_00571d60` check size/magic/events only; `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99` | OPEN DEVIATION | Comment labels data-hash pins and cites `Music_Full.exe` clean-extraction manifest cross-check. |
+| `full_pack_sample_rejects_a_changed_chart_hash` | Test-local `verify_charts` self-test; no exe/production SHA-256 check; `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99` | OPEN DEVIATION | Comment notes self-test of test-local helper and fixed pid-less temp dir collision risk. |
+
+## `crates/o2jam-file/tests/real_data_gate.rs` (5; brief estimated 4)
+
+Extra uncovered test: `absent_pack_reports_skip_and_returns_no_directory` had `//` lines between `#[test]` and `fn`.
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `fixture_roots_do_not_collide_for_repeated_calls` | Temp root naming is test hygiene; exe loads fixed `Image\...` paths in `FUN_00475990` (file `0x75990`); `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Doc comment added above `#[test]` with EV, test-hygiene seam and note. |
+| `absent_pack_reports_skip_and_returns_no_directory` | Exe missing-data failure uses `FUN_00478c90(1,0xffe,…)` (`FUN_00479f90` file `0x79f90`) / `FUN_005a35c0` popup (`FUN_0040a5e0`), never Rust SKIP text; `ev_e3d2a87f9aa690e8f14383f40c8e110c93e7b09655d8a160c04152ddfcc658c2`, `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Replaced `//` lines between `#[test]` and `fn` with proper `///` doc comment above `#[test]` keeping `#916` and next step. |
+| `present_pack_with_missing_archive_fails_instead_of_skipping` | `pack_dir_for_test` panic-on-gap is test gate #906; exe `FUN_00475990`/`FUN_0040a5e0` open path pops `FUN_005a35c0` (file `0x75990`/`0xa5e0`); `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Doc comment cites #906 seam vs exe open-failure popup with static/Wine next step. |
+| `present_pack_with_all_artifacts_returns_the_data_directory` | 3-archive/14-chart floor is #906 test gate rule; exe `FUN_00475990` loads directly (file `0x75990`); `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3`, `ev_e3d2a87f9aa690e8f14383f40c8e110c93e7b09655d8a160c04152ddfcc658c2` | OPEN DEVIATION | Doc comment marks gate floor non-exe and cites `OJNList` count read for follow-up. |
+| `real_install_root_gate_does_not_skip_when_archives_are_present` | `pack_dir_for_test` is test-only seam; exe opens `Interface1.opi` via `FUN_00475990`/`FUN_0040a5e0` (files `0x75990`/`0xa5e0`); `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Doc comment cites EV, test-gate seam and missing-`Interface1.opi` Wine next step. |
+
+## `crates/o2jam-file/tests/ojn_effect_flags.rs` (2)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `o2ma757_value_class_counts_and_empty_flag_table` | `FUN_00571d60` value-class branch `9..=33` (max `0x21`) `+0x504`, sole `0x4000000` test VA `0x572a4f` (file `0x172a4f`), 1000-byte `local_704[(raw&0xfff)-1]=1`; `FUN_005734e0` `+1000` staging (file `0x1734e0`); `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a`, `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b` | CONFIRMED | Replaced bare `ev_583c01f2…` comment with fresh full EVs; separates rule from shipped `307/247/234` vectors and names `effect_state.rs` seam. |
+| `tutorial_flag_table_marks_intro_slots_zero_through_eleven` | `FUN_00571d60` 1000-byte flag table store; `FUN_005734e0` (`0x5734e0`/`0x1734e0`) reads `param_2[slot]` and registers `slot + 1000`; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b` | CONFIRMED | Replaced `ev_129849d1…` shorthand with fresh full `FUN_005734e0` EV; labels `13`/`0..=11` shipped vectors and notes `<1000` guard not exercised. |
+
+## `crates/o2jam-file/tests/ojn_bit26_sweep.rs` (1)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `shipped_charts_set_bit26_only_on_tutorial_bgm_records` | `FUN_00571d60` (VA `0x571d60` file `0x171d60`) value-class kinds `9..=0x21` (7-key, max kind `0x21`, lane kinds `2..=8` excluded) + 1000-byte `local_704[(raw&0xfff)-1]` table; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a` | WRONG TEST | Replaced two tautological non-Tutorial asserts (both entailed by `sweep_chart` filter) with red-capable kind `9..=0x21` and low-12 slot `1..=1000` asserts; name kept unchanged for `scripts/gate-check.sh`. Red-proved by temporary range/kind mutations (both FAIL, restored PASS). Updated `docs/ojn-bit26.md`. |
