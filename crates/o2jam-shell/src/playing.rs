@@ -2767,6 +2767,43 @@ fn digit_font(archive: &[u8], entry_name: &str) -> Option<DigitFont> {
     DigitFont::from_frames(digits)
 }
 
+/// Exe per-note curtain admission (`FUN_0056eca0` assembly
+/// 0x56eccd/0x56ece9/0x56ed05-0x56ed1c, ev_3d5e24850fa03845f009d5cc081910a5f897f72c6461469b41d311cb806b5c72):
+/// culls only when the item-effect gate word `+0x17d4` is zero
+/// (`gate_open`) and mode `+0x12c` is nonzero, then tests the note's
+/// top row on the exe's 480-row canvas (`EXE_JUDGE_ROW`). The shell
+/// row maps back through `shell_y * 480 / geom.line_y` (same as
+/// `PlayingView::exe_canvas_row`): at native 800x600 (line_y 487) the
+/// edges are mode 1 shell y<=244, mode 2 y>=244, mode 3 207..280.
+/// `Hidden`/`Sudden`/`Dark` carry the exe mode from `FUN_0056f900`;
+/// `ReverseDark` modes 4/5/6 feed the untraced effect sub-object and
+/// keep the provisional spans.
+fn exe_curtain_admits(
+    geom: &HighwayGeometry,
+    curtain: LaneCurtain,
+    mode: u8,
+    gate_open: bool,
+    y: i32,
+) -> bool {
+    if !gate_open || mode == 0 {
+        return true;
+    }
+    if curtain == LaneCurtain::ReverseDark {
+        return visible_spans(curtain, &geom.highway_rect())
+            .iter()
+            .any(|span| y >= span.y && y < span.y + span.h as i32);
+    }
+    if curtain == LaneCurtain::Full {
+        return true;
+    }
+    let exe_row = if geom.line_y > 0 {
+        y * EXE_JUDGE_ROW / geom.line_y
+    } else {
+        y
+    };
+    head_visible_in_mode_band(mode, gate_open, exe_row)
+}
+
 /// Scale one native row into the frame (identity on 600).
 fn scale_row(native_y: i32, frame_h: usize) -> i32 {
     let scaled = i64::from(native_y) * frame_h as i64 / i64::from(NATIVE_HEIGHT);
@@ -2825,17 +2862,25 @@ impl HighwayGeometry {
         }
     }
 
-    /// Per-lane curtain clip: the staged lane column cut by the
-    /// curtain's y-band spans. The exe's note draw consumes the
-    /// lane-indexed geometry table (`0x680038`, claim A34), so every
-    /// note clips to its own column rect — the x0 offsets and any
-    /// inter-lane gaps survive clipping, never a frame-derived box.
+    /// Per-lane clip rects. Exe `FUN_0056eca0` -> `FUN_0056b730` blits
+    /// the lane sprite at the lane x offset with the sprite extent
+    /// clamped to the 480 row; no lane-column clip was found in the exe
+    /// (ev_0ceb10dc23a977fc6bd2fcf6a839bca53295c611d80aacfe1fa8f1989b81b23e,
+    /// ev_65b4047ba26c9ad86fc7506ce2cef815dc2932644c1bb6c7323d21ba055b8173).
+    /// The lane-column cut is therefore a shell deviation, kept for the
+    /// procedural fallback's lane boxes; `ReverseDark` keeps the
+    /// untraced effect sub-object's provisional spans.
     #[must_use]
     pub fn lane_clip_rects(&self, lane: u8, curtain: LaneCurtain) -> Vec<Rect> {
         let column = self.lane_rect(lane);
-        visible_spans(curtain, &self.highway_rect())
+        if curtain == LaneCurtain::ReverseDark {
+            return visible_spans(curtain, &self.highway_rect())
+                .into_iter()
+                .filter_map(|span| intersect_rect(&column, &span))
+                .collect();
+        }
+        intersect_rect(&column, &self.highway_rect())
             .into_iter()
-            .filter_map(|span| intersect_rect(&column, &span))
             .collect()
     }
 
@@ -3372,12 +3417,12 @@ impl PlayingView {
         );
     }
 
-    /// Paint the highway through a skill-ring curtain: notes outside the
-    /// item-text spans (hidden keeps the top 80%, sudden the bottom
-    /// 20%, dark the middle 20%, reverse-dark the outer 40% pair —
-    /// rounded bands of the staged highway box via
-    /// `o2jam-render::visible_spans`) are not drawn.
-    /// `Full` paints everything, like [`PlayingView::paint`].
+    /// Paint the highway through a skill-ring curtain. Exe modes from
+    /// `FUN_0056f900` (code byte 5/6/7 -> mode 1/2/3, ev_621327cbe6245c04b614ffb1b63c06a80984454fbb5d94f7e000d44fb35c731c)
+    /// cull each note by its top row in `FUN_0056eca0` (mode 1 y<=240,
+    /// mode 2 y>=240, mode 3 204..275; ev_0ceb10dc23a977fc6bd2fcf6a839bca53295c611d80aacfe1fa8f1989b81b23e).
+    /// `ReverseDark` (modes 4/5/6, effect sub-object) keeps the
+    /// provisional spans pending a trace. `Full` paints everything.
     pub fn paint_curtained(
         &self,
         frame: &mut Frame<'_>,
@@ -3454,8 +3499,10 @@ impl PlayingView {
         curtain: LaneCurtain,
     ) {
         for (lane, y) in self.visible(geom) {
-            // Per-lane column clip (A34): a note survives only inside
-            // its own staged column and the curtain's y-band spans.
+            if !exe_curtain_admits(geom, curtain, self.band_mode, self.band_gate_open, y) {
+                continue;
+            }
+            // Shell lane-column clip (deviation; no exe clip found).
             let clips = geom.lane_clip_rects(lane, curtain);
             self.paint_note(frame, geom, lane, y, &clips);
         }
@@ -3542,11 +3589,12 @@ impl PlayingView {
         fill_rect(frame, &geom.receptor_pad(lane), ink);
     }
 
-    /// One falling note clipped to its own lane column and the
-    /// curtain's y-band spans: the staged head when present (wide art
-    /// dies at the lane edge), else the lane's own [`LANE_NOTE_INK`]
-    /// core plus its cap highlight. Each `clips` rect paints its own
-    /// slice, so disjoint spans never leak pixels.
+    /// One falling note clipped to its own lane column (a shell
+    /// deviation: no exe lane-column clip was found). Curtain mode
+    /// admission (`exe_curtain_admits`) and the item mode band
+    /// (`head_visible_in_mode_band`) run before this paint. The staged
+    /// head paints when present (wide art dies at the shell lane edge),
+    /// else the lane's own [`LANE_NOTE_INK`] core plus its cap highlight.
     /// Shell row scaled back onto the exe's 480-row canvas, the
     /// row the mode-band gate reads (`FUN_0056eca0` band arm,
     /// file `0x16eca0`): the dispatcher computes `y480` and the
@@ -3606,9 +3654,11 @@ impl PlayingView {
     }
 }
 
-/// Item-text curtain for one skill ring (geometry stays built in
-/// `o2jam-render::visible_spans`): the lane rings show everything,
-/// each sight ring covers or reveals its fifth of the highway.
+/// Shell curtain selector for one skill ring. `Hidden`/`Sudden`/`Dark`
+/// carry exe modes 1/2/3 (screen-y bands in [`exe_curtain_admits`]);
+/// `ReverseDark` modes 4/5/6 stay on the provisional
+/// `o2jam-render::visible_spans` spans pending an effect trace; lane
+/// rings show everything.
 fn curtain_for_ring(ring: SkillRing) -> LaneCurtain {
     match ring {
         SkillRing::Hidden => LaneCurtain::Hidden,
@@ -4720,13 +4770,20 @@ impl LivePlay {
                     hold.arm_tick_cursor(cursor);
                 }
             }
+            // Judge Cool/Good hold-head arm calls the combo helper
+            // `FUN_00541620` (judge `0x576d86`, `ev_11194058…`): one
+            // +10 bonus tick (game `+0x3978`) and +1 long-note combo
+            // (`+0x3972`), on top of the scorer's plain-combo `+1`.
+            self.bonus.hold_tick();
         }
         if judgement == Judgement::Bad && is_hold {
-            // Code-`0xe` bookkeeping on a hold-bit Bad resets the
-            // combo word (dispatcher case `0xe`, tier `0x40`) even
-            // when a pill saved the head rating; then the paired
-            // tail rates through the `0x180` tail-kill arm.
-            self.score.combo = 0;
+            // Exe code `0xe` (sink case 0xe, tier 0x40) zeroes only the
+            // long-note counter `+0x3972`; it never touches the plain
+            // combo `+0x396a` (ev_14ac3e61185fab21bd045d66dac4d7af0e3680d18c03e811311083b74c94f084).
+            // A pill-saved Bad already ran scorer tier 4 and kept the
+            // plain combo; the paired tail then rates through the
+            // `0x180` tail-kill arm, whose scorer Miss resets the plain
+            // combo for both pill and no-pill heads.
             self.rate_tail_kill();
         }
         judgement
@@ -4876,28 +4933,21 @@ impl LivePlay {
     }
 
     /// Rate one armed-tail release judgement through the exe's tail
-    /// arms (`FUN_0056e170` case 1 tail branch + case `0xe`): the
-    /// scorer variant without its own combo write
-    /// ([`Score::apply_rated_without_combo`]), then the combo helper
-    /// on Cool/Good tails (`FUN_00541620` files `0x16e5c1`/`0x16e73e`:
-    /// `+1` combo and one `+10` bonus tick), or the code-`0xe` combo
-    /// reset on Bad/Miss tails — after any pill spend, so a
-    /// pill-saved Bad tail still breaks the combo. The streak and
-    /// word arms run as on heads (sink Cool/Good/Bad arms).
+    /// arms (`FUN_0056e170` case 1 tail branch + case `0xe`,
+    /// `ev_1b3807e0…`): the sink calls the same scorer
+    /// (`FUN_00570510`, `ev_9b04a523…`), which counts, applies life,
+    /// scores, feeds jam and bumps/resets the plain combo `+0x396a`.
+    /// A Cool/Good tail then takes the combo helper `FUN_00541620`
+    /// (one `+10` bonus tick; its `+1` lands in the long-note counter
+    /// `+0x3972`). The code-`0xe` event resets only that long-note
+    /// counter, not the plain combo. The streak and word arms run as
+    /// on heads.
     fn rate_tail(&mut self, judgement: Judgement) {
         let level_before = self.score.jam.level();
         self.streak.note(judgement, &mut self.pills);
-        self.score
-            .apply_rated_without_combo(judgement, &mut self.pills);
-        match judgement {
-            Judgement::Cool | Judgement::Good => {
-                self.bonus.hold_tick();
-                self.score.combo = self.score.combo.saturating_add(1);
-                self.score.max_combo = self.score.max_combo.max(self.score.combo);
-            }
-            Judgement::Bad | Judgement::Miss => {
-                self.score.combo = 0;
-            }
+        self.score.apply_rated(judgement, &mut self.pills);
+        if matches!(judgement, Judgement::Cool | Judgement::Good) {
+            self.bonus.hold_tick();
         }
         self.finish_rating(judgement, level_before);
     }
@@ -5126,14 +5176,16 @@ impl LivePlay {
     }
 
     /// Whether a tail row survives the worn sight-ring curtain (same
-    /// span rule as falling notes).
+    /// exe per-note y-band rule and band gate as falling notes,
+    /// `FUN_0056eca0`, ev_3d5e24850fa03845f009d5cc081910a5f897f72c6461469b41d311cb806b5c72).
     fn tail_shown(&self, _frame: &Frame<'_>, geom: &HighwayGeometry, y: i32) -> bool {
-        if self.curtain == LaneCurtain::Full {
-            return true;
-        }
-        visible_spans(self.curtain, &geom.highway_rect())
-            .iter()
-            .any(|span| y >= span.y && y < span.y + span.h as i32)
+        exe_curtain_admits(
+            geom,
+            self.curtain,
+            self.view.band_mode,
+            self.view.band_gate_open,
+            y,
+        )
     }
 
     /// Lit receptor pads plus burst art on flashed lanes (staged
@@ -6561,6 +6613,7 @@ mod live_play_tests {
             .count()
     }
 
+    /// OPEN: the +7 y life-band, -7/+14 JAM bar and +29/+2 label offsets are capture-pinned (#843), not exe-static. Next evidence step: trace the Playing1.opi control placement arms. Seam: pure placement-to-rect translation in PlayingHudLayout.
     #[test]
     fn capture_pins_rewrite_staged_hud_anchors_when_the_playing_sprites_are_staged() {
         // Live chain: main.rs::run_play -> ScreenGame::paint ->
@@ -6633,6 +6686,7 @@ mod live_play_tests {
         );
     }
 
+    /// OPEN: the pinned JAM bar rect uses the capture-pinned offset (not exe-static). Next evidence step: trace the exe control placement for Jamgauge_left_bar.ojs. Seam: data-gated paint of the rewritten clone.
     #[test]
     fn jam_bar_shell_inks_the_pinned_rect_when_staged_art_is_present() {
         // Live chain: main.rs::run_play -> ScreenGame::paint ->
@@ -6678,6 +6732,7 @@ mod live_play_tests {
         );
     }
 
+    /// OPEN: the pinned life-band rect uses the capture-pinned +7 y offset. Next evidence step: trace the exe control placement for Life_gauge_left_bar.ojs. Seam: data-gated paint of the rewritten clone.
     #[test]
     fn life_band_paints_orange_ink_inside_the_pinned_rect() {
         // Live chain: main.rs::run_play -> ScreenGame::paint ->
@@ -6743,6 +6798,7 @@ mod live_play_tests {
             .collect()
     }
 
+    /// OPEN: the pinned JAM label rows use the capture-pinned +29/+2 offset. Next evidence step: trace the exe Jam_gauge_text.ojs placement. Seam: data-gated paint pass order.
     #[test]
     fn jam_label_ink_lands_in_the_paired_rows_when_the_gauge_is_staged() {
         // Live chain: main.rs::run_play -> ScreenGame::paint ->
@@ -6806,6 +6862,7 @@ mod live_play_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_playing -> LivePlay::paint_avatar_scene_with_placements -> AvatarLayout::for_frame_placed. Seam: staged rect override; exe builds the seat from the Map_Avatar.bnd rect (FUN_004da630, ev_c1b3104fc3638a599479ff69acad23628251727cf30b922d85346deda1181815).
     #[test]
     fn avatar_seat_flows_from_staged_cavatar_rect_not_map_avatar_constant() {
         // Live chain: main.rs::run_play -> ScreenGame::paint_playing ->
@@ -6834,6 +6891,7 @@ mod live_play_tests {
         assert_eq!(fallback.seat.x, AVATAR_SEAT_NATIVE.x);
     }
 
+    /// OPEN: tally grid and +4 time-bar offsets are capture-pinned (#843), not exe-static. Next evidence step: trace the State_Playing.bnd control paint arms. Seam: pure layout translation.
     #[test]
     fn capture_pins_move_the_count_grid_and_time_bar_when_fields_are_staged() {
         // Live chain: main.rs::run_play -> ScreenGame::paint_playing ->
@@ -6887,6 +6945,7 @@ mod live_play_tests {
         false
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> judge FUN_00576540 (ev_d70792d42ef867a38ed3c3a6f1cfadad3054d85cd3a8ecbb2c0b70ba9c2b4a24) -> sink case 1 scorer FUN_00570510 (ev_2ebace552be107045cb871b8ca11d20d57ebaf49a77097a21d2f49a3b07b3446).
     #[test]
     fn strike_rates_cool_on_exact_hit() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -6896,6 +6955,7 @@ mod live_play_tests {
         assert!(live.view.visible(&geom()).is_empty());
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> judge FUN_00576540 (ev_d70792d4...) -> sink Cool sound arm FUN_005703f0 (ev_4dcbe2552a32a41b2496606c718c3749afd4ae654a7ff85ed78b2930b4165f07): bit-24-clear key sound.
     #[test]
     fn struck_notes_queue_their_samples() {
         let mut live = LivePlay::new(&[(2, 1000, 7), (2, 1100, 9)]);
@@ -6911,11 +6971,12 @@ mod live_play_tests {
         assert_eq!(live.drain_sounds(), Vec::<QueuedSound>::new());
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::advance -> LivePlay::advance_to -> expiry scan FUN_005772f0 (ev_2ebace55...) -> sink Miss arm (ev_1b3807e0e351d397f3567181d731d9c161b0eeddd3a2a466ee1c957883021db2): sound only when mode word 0x77ee84 == 2 and bit 24 clear.
+    /// Exe pin (7.55, word `0x77ee84`): the pass-Miss sound arm reads
+    /// the battle mode word == 2 with the tail bit clear (sink code-1 `0x80`
+    /// arm, file `0x16e437`); outside battle mode an expired note is
+    /// silent. docs/audio-playing-cues-statics.md.
     #[test]
-    // Exe pin (7.55, word `0x77ee84`): the pass-Miss sound arm reads
-    // the battle mode word == 2 with the tail bit clear (sink code-1 `0x80`
-    // arm, file `0x16e437`); outside battle mode an expired note is
-    // silent. docs/audio-playing-cues-statics.md.
     fn expired_miss_queues_no_sound_outside_battle_mode() {
         // Sink code-1 `0x80` arm: the payload sounds only in battle
         // mode (word `0x77ee84` == 2). Default NORMAL expiry is silent.
@@ -6925,6 +6986,7 @@ mod live_play_tests {
         assert_eq!(live.drain_sounds(), Vec::<QueuedSound>::new());
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::advance -> LivePlay::advance_to -> expiry scan FUN_005772f0 (ev_2ebace55...) -> sink Miss arm (ev_1b3807e0...): battle-mode cue forwards the payload word through FUN_005703f0 (ev_4dcbe255...).
     #[test]
     fn battle_mode_expired_miss_queues_the_payload_cue_with_flags() {
         // Same expiry under the battle arm: the head sample queues
@@ -6942,6 +7004,7 @@ mod live_play_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane/advance_to -> judge hold arm (ev_11194058c55962b71fffd2954344f15d4891fb0df89dbcb8635660b370be99c7) and combo helper FUN_00541620 (ev_2ebace55...); no sound call rides the tick.
     #[test]
     fn held_long_note_ticks_bonus_without_queueing_sound() {
         // The combo helper (`FUN_00541620`, file `0x141620`) adds
@@ -6959,6 +7022,7 @@ mod live_play_tests {
         );
     }
 
+    /// Seam: pure backing-schedule pump. Exe autoplay scan FUN_005763d0 dispatches the full record word to sink case 2 ('2 ms' channel slot lane+9; ev_17a908d02cb74587e554d82ffad1f893f54e8cf53a00dcba0320c8b09e07cf39, ev_1b3807e0...). The exe +4 ms firing lookahead is not asserted here.
     #[test]
     fn backing_schedule_carries_payload_flags_to_the_pump() {
         // Autoplay scan (file `0x1764ed`) dispatches the full payload
@@ -6982,6 +7046,7 @@ mod live_play_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> judge FUN_00576540 (ev_d70792d4...): |diff| 7..18 -> tier 0x20 -> scorer Good 100+5X (ev_2ebace55...).
     #[test]
     fn strike_rates_good_on_early_hit() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -6989,6 +7054,7 @@ mod live_play_tests {
         assert_eq!(live.score().points, 100);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> judge FUN_00576540 (ev_d70792d4...): |diff| 19..25 -> tier 0x40 -> scorer Bad +4 and combo reset (ev_2ebace55..., ev_9b04a5239c82e303b7b667fb4dd9ec03eda97648b870cbe3d3924d18fd7adaf5).
     #[test]
     fn strike_rates_bad_on_late_hit() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -6997,6 +7063,7 @@ mod live_play_tests {
         assert_eq!(live.score().points, 4);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::advance -> LivePlay::advance_to -> expiry scan FUN_005772f0 (ev_2ebace55...) expires past at+25 -> sink Miss scorer tier 1 (ev_1b3807e0..., ev_9b04a523...).
     #[test]
     fn late_notes_rate_miss_on_advance() {
         let mut live = LivePlay::new(&[(1, 1000, 7)]);
@@ -7005,6 +7072,7 @@ mod live_play_tests {
         assert_eq!(live.score().points, 0);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::set_life_difficulty -> LivePlay::set_life_difficulty -> LifeBar; switch FUN_00570f90 Easy {-50} / Hard {-30} (ev_4dcbe2552a32a41b2496606c718c3749afd4ae654a7ff85ed78b2930b4165f07) + adder 0x540a80 (ev_c94575ffd272a501621f7bc5119d8fac72e56fde0c515846f370c6ac26f0711b).
     #[test]
     fn life_difficulty_selects_the_verified_drain_rate() {
         let mut easy = LivePlay::new(&[(0, 1000, 7)]);
@@ -7016,6 +7084,7 @@ mod live_play_tests {
         assert_eq!(hard.score().life.life(), LIFE_MAX - 30);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> judge ev_d70792d4... -> scorer Normal Cool +2, Miss -40 (ev_4dcbe255..., ev_c94575ff...).
     #[test]
     fn selected_life_deltas_refill_on_cool() {
         let mut live = LivePlay::new(&[(0, 1000, 7), (0, 2000, 7)]);
@@ -7026,6 +7095,7 @@ mod live_play_tests {
         assert_eq!(live.score().life.life(), LIFE_MAX - 40 + 2);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::set_life_difficulty -> LivePlay::set_life_difficulty; switch FUN_00570f90 has no arm outside 0..=2 (ev_4dcbe255...), so the current set stays.
     #[test]
     fn unknown_life_difficulty_keeps_the_current_set() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -7034,6 +7104,7 @@ mod live_play_tests {
         assert_eq!(live.score().life.life(), LIFE_MAX - 50);
     }
 
+    /// Seam: reads the Life channel bar word directly. Exe life word game+0x3970 is the u16 the scorer adds through 0x540a80 (ev_2ebace55..., ev_c94575ff...).
     #[test]
     fn life_read_reports_the_painted_bar_word() {
         // Public Life-channel seam: starts full, drains on Miss,
@@ -7047,11 +7118,12 @@ mod live_play_tests {
         assert_eq!(live.life(), LIFE_MAX - 40 + 2);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> judge code-9 arm FUN_00576540 (ev_d70792d4...) -> sink case 9 sound FUN_005703f0 (ev_1b3807e0...): no scorer/word write. The lane flash is the shell's local click effect.
+    /// tier 0 seam: the code-9 note-click arm is a local effect with no
+    /// scorer or wire write; the tier 3 boot leg in
+    /// `live_playing_shell_legs` drives the same arm through
+    /// `ScreenGame::strike_at` and reads the painted burst.
     #[test]
-    // tier 0 seam: the code-9 note-click arm is a local effect with no
-    // scorer or wire write; the tier 3 boot leg in
-    // `live_playing_shell_legs` drives the same arm through
-    // `ScreenGame::strike_at` and reads the painted burst.
     fn empty_press_paints_the_note_click_burst_without_rating_a_note() {
         let mut live = LivePlay::new(&[(3, 2000, 7)]);
         assert_eq!(live.strike_lane(3, 1000), None);
@@ -7079,6 +7151,7 @@ mod live_play_tests {
         assert_eq!(lit[42 * 70 + 7], HIT_BURST, "the empty press lights lane 3");
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> judge candidate walk nearest-before/after compare (FUN_00576540, ev_d70792d4...).
     #[test]
     fn nearest_note_wins_in_lane() {
         let mut live = LivePlay::new(&[(2, 1000, 7), (2, 1100, 9)]);
@@ -7087,6 +7160,7 @@ mod live_play_tests {
         assert_eq!(live.score().combo, 2);
     }
 
+    /// OPEN: score and judgement-word fallback anchors in the no-archive layout are capture-pinned, not exe-static (the combo box origin is exe-pinned A45). Next evidence step: trace the exe HUD word paint for a fallback layout. Seam: paint geometry TX.
     #[test]
     fn paint_shows_score_combo_and_word() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -7131,6 +7205,7 @@ mod live_play_tests {
         ));
     }
 
+    /// OPEN: the procedural JAM bar fill formula is not exe-traced. Next evidence step: trace the exe Jamgauge fill painter. Seam: pure integer scaling math.
     #[test]
     fn jam_fill_rows_scales_verified_progress_to_height() {
         assert_eq!(jam_fill_rows(0, 24), 0);
@@ -7208,6 +7283,7 @@ mod live_play_tests {
         ])
     }
 
+    /// Seam: archive parser and PlaySkin frame staging. Exe applier FUN_004e7850 resolves Note_Click to the bare Note_Click.oja arm when the display gate is clear (ev_5c70c90e5321a86532bb669d91c13db61152deababc0454ee06a6539e0198fc1).
     #[test]
     fn note_click_oja_frames_stage_the_hit_burst() {
         // The `.oja` bare arm of `_Note_Click` wins the burst slot
@@ -7248,6 +7324,7 @@ mod live_play_tests {
         oja55_body(&refs)
     }
 
+    /// Seam: archive parser and PlaySkin frame staging. Exe applier FUN_004e7850 resolves Playing_Effect_Jam to the bare Playing_Effect_Jam.oja arm (ev_5c70c90e...). The 45 ms step is the shell presentation stand-in, not an exe literal.
     #[test]
     fn playing_effect_jam_oja_frames_stage_the_jam_flash() {
         // The `.oja` bare arm of `_Playing_Effect_Jam` stages the jam
@@ -7269,6 +7346,7 @@ mod live_play_tests {
         assert!(skin.jam_flash_frame(RECEPTOR_FRAME_MS * 3).is_none());
     }
 
+    /// Seam: paint_playing_avatar_animations over the texture atlas. Exe avatar builders FUN_004e0b00/FUN_004e0bf0 set animation modes 3 (ohm) and 4 (one-shot) and tick FUN_0042f040 advances/wraps mode 3 and stops mode 4 (ev_5c70c90e..., ev_59ae8dd854e91dd25c4b3d8e971e87801afa8c516bf0d64e1264c338657bf9ac). The 45 ms interval is a presentation stand-in.
     #[test]
     fn avatar_ohm_and_jam_effects_animate_on_the_occupied_seat() {
         // Live chain: ScreenGame::paint_playing ->
@@ -7327,6 +7405,7 @@ mod live_play_tests {
         assert_eq!(third[jam_pixel], 0, "the jam body also plays once");
     }
 
+    /// OPEN: the Playing jam-grant trigger is not exe-traced (the EFFECTJAM writer's only caller is the shop paint). Next evidence step: stopped-state watch on the jam-grant effect control. Seam: shell flash paint over the staged Playing_Effect_Jam.oja body.
     #[test]
     fn jam_level_grant_flashes_the_staged_jam_effect() {
         // A jam level grant (26 Cools cross the 50-progress level:
@@ -7398,6 +7477,7 @@ mod live_play_tests {
         ])
     }
 
+    /// OPEN: exe FUN_004e7850 resolves the generic LongNote_Effect arm to a stage-numbered body (.ojt/%s%d.%s or .ojs), never the literal LongNote_Effect.oja (ev_5c70c90e...). Next evidence step: implement the generic stage-suffixed arm and re-pin. Seam: current shell parser staging.
     #[test]
     fn long_note_effect_oja_rings_stage_the_hold_paint() {
         // The literal `LongNote_Effect.oja` stem stages the animated
@@ -7424,6 +7504,7 @@ mod live_play_tests {
         assert!(skin.long_effect().is_some());
     }
 
+    /// OPEN: the staged ring body uses the shell-only LongNote_Effect.oja entry; exe resolves LongNote_Effect by stage (FUN_004e7850, ev_5c70c90e...). Next evidence step: trace and stage the stage-numbered body. Seam: shell hold-span paint order.
     #[test]
     fn held_note_paints_the_staged_ring_frames() {
         // The rings join the held span paint over the lane beams (the
@@ -7481,6 +7562,7 @@ mod live_play_tests {
         assert!(steady.contains(&solid_ink(0x03E0)));
     }
 
+    /// Seam: parser fallback merging the two exe display-gate arms. FUN_004e7850 selects Note_Click.oja when the gate is clear and Note_Click<stage>_<variant>.ojt otherwise (ev_5c70c90e...).
     #[test]
     fn hit_burst_ojt_stages_when_the_oja_arm_is_absent_or_corrupt() {
         // The stage-numbered `.ojt` stays the fallback body: without
@@ -7503,6 +7585,7 @@ mod live_play_tests {
         );
     }
 
+    /// Seam: staged burst paint over the lane flash. Exe Note_Click.oja arm (FUN_004e7850, ev_5c70c90e...) and the shell frame stepping.
     #[test]
     fn note_click_oja_burst_bypasses_the_white_column() {
         // The staged `.oja` rings ride the existing burst slot: the
@@ -7542,6 +7625,7 @@ mod live_play_tests {
         assert!(!second.contains(&solid_ink(0x7FE0)));
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_playing -> LivePlay::paint_hit_bursts -> paint_lane_flash -> paint_staged_burst. Seam: .oja span-plane parser math.
     #[test]
     fn packed_run_spans_land_as_one_centered_hit_burst_body() {
         // Tier-0 shell body guard for #1048. Live chain:
@@ -7613,6 +7697,7 @@ mod live_play_tests {
         assert_eq!(scattered, 0, "the runs paste inside one centred body");
     }
 
+    /// OPEN: the no-archive procedural JAM gauge colours and geometry are not exe-static. Next evidence step: trace the exe Jamgauge control paint arms. Seam: shell fallback paint.
     #[test]
     fn jam_gauge_empty_shows_shell_without_fill() {
         let mut live = LivePlay::default();
@@ -7634,6 +7719,7 @@ mod live_play_tests {
         assert!(!buf.contains(&fill));
     }
 
+    /// OPEN: the procedural edge-bar fill formula is not exe-traced (the +2/+1 jam feed is pinned in ev_9b04a523...). Next evidence step: trace the exe Jamgauge fill painter. Seam: shell fallback paint.
     #[test]
     fn jam_gauge_cool_and_good_fill_both_edge_bars() {
         let mut live = LivePlay::new(&[(0, 1000, 7), (0, 1100, 7)]);
@@ -7666,6 +7752,7 @@ mod live_play_tests {
         assert_eq!(buf[546 * 800 + 5], shell);
     }
 
+    /// OPEN: the no-archive JAM gauge paint anchors are not exe-static (level/progress +2 feed and strict-greater grant are pinned, ev_9b04a523...). Next evidence step: trace the exe Jamgauge/digit paint. Seam: shell fallback paint.
     #[test]
     fn jam_gauge_grant_advances_level_digits_and_empties_fill() {
         // 26 Cools: 25 fill the 50-progress level exactly (no grant
@@ -7704,6 +7791,7 @@ mod live_play_tests {
         assert_eq!(buf[53 * 70 + 2], pack_xrgb(0x10, 0x10, 0x30));
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> sink Bad pill arm calls scorer tier 4 (ev_1b3807e0...) which feeds jam +2 and bumps the plain combo (ev_9b04a523...).
     #[test]
     fn jam_gauge_pill_saved_bad_feeds_progress_like_cool() {
         let notes: Vec<(u8, u64, u32)> = (0..16u32)
@@ -7719,9 +7807,14 @@ mod live_play_tests {
         assert_eq!(live.score().jam.progress(), 30);
         assert_eq!(live.strike_lane(0, 2500 + 20), Some(Judgement::Bad));
         assert_eq!(live.score().jam.progress(), 32);
-        assert_eq!(live.score().combo, 15);
+        assert_eq!(
+            live.score().combo,
+            16,
+            "pill-saved Bad runs the Cool combo bump"
+        );
     }
 
+    /// OPEN: the 1.5 s outro window is a shell constant; exe song-end scan FUN_00577630 walks the chart event list (ev_6c9ce5e1f1e798c831bb3002360f5ff4ed22f247ac41dbd2af18781189f8b688) and emits end event 10. Next evidence step: map the end-marker event list. Seam: judged gate.
     #[test]
     fn finishes_after_tail_with_all_judged() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -7731,12 +7824,14 @@ mod live_play_tests {
         assert!(live.is_finished(2500));
     }
 
+    /// OPEN: empty-chart finish rule is a shell model; exe song-end scan FUN_00577630 (ev_6c9ce5e1...). Next evidence step: map empty event lists. Seam: pure model.
     #[test]
     fn empty_chart_never_finishes() {
         let live = LivePlay::default();
         assert!(!live.is_finished(u64::MAX));
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::release -> LivePlay::release_lane -> judge key-up tail branch (ev_d70792d4...) -> sink Cool scorer (ev_1b3807e0..., ev_9b04a523...). The 1.5 s finish window is a shell constant (exe song-end scan ev_6c9ce5e1..., OPEN).
     #[test]
     fn release_strike_rates_the_armed_tail_exact_cool() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
@@ -7748,6 +7843,7 @@ mod live_play_tests {
         assert!(live.is_finished(3500));
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at/release -> LivePlay::strike_lane/release_lane/paint. Exe FUN_00576540 tests payload bits 0x03000000==0x02000000 (head) and 0x01000000 (tail) and reads no team/rank field (ev_d70792d42ef867a38ed3c3a6f1cfadad3054d85cd3a8ecbb2c0b70ba9c2b4a24, ev_2ebace55...).
     #[test]
     fn tier0_battle_hold_uses_the_exe_bit_masks_for_every_seat() {
         // Exe pin: `FUN_00576540` (VA `0x576540` / file `0x176540`,
@@ -7795,6 +7891,7 @@ mod live_play_tests {
         assert_eq!(paint(&mut battle, 2_100), solo_after);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::release -> LivePlay::release_lane -> judge key-up cursor read/clear at +0x864[lane] (FUN_00576540, ev_d70792d4...).
     #[test]
     fn tail_judgement_is_one_shot_per_armed_cursor() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
@@ -7805,6 +7902,7 @@ mod live_play_tests {
         assert_eq!(live.score().counts, [2, 0, 0, 0]);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::release -> LivePlay::release_lane -> judge key-up shared windows (FUN_00576540, ev_d70792d4...) -> sink scorer (ev_1b3807e0...).
     #[test]
     fn release_tiers_the_tail_with_the_shared_windows() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7), (2, 3000, 4000, 8)]);
@@ -7815,6 +7913,7 @@ mod live_play_tests {
         assert_eq!(live.score().counts, [2, 1, 1, 0]);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::release/advance -> LivePlay::release_lane/advance_to -> judge tail Miss (ev_d70792d4...) and hold scan FUN_00578110 (ev_1b3807e0...); the hold head helper tick fires at strike (ev_11194058...).
     #[test]
     fn early_release_misses_the_tail_and_bonus_keeps_ticking() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
@@ -7824,14 +7923,16 @@ mod live_play_tests {
         assert_eq!(live.release_lane(2, 1500), Some(Judgement::Miss));
         assert_eq!(live.score().counts, [1, 0, 0, 1]);
         assert_eq!(live.score().combo, 0);
-        // The hold flag never clears mid-song: the armed span keeps
-        // ticking its bonus (one tick from the release advance).
-        assert_eq!(live.bonus().ticks(), 1);
+        // The hold flag never clears mid-song: the head helper tick plus
+        // the release-advance scan tick both land (exe judge helper
+        // `0x576d86` + bonus scan `FUN_00578110`).
+        assert_eq!(live.bonus().ticks(), 2);
         // The judged tail never rates a second Miss on expiry.
         live.advance_to(2000 + 25 + 1);
         assert_eq!(live.score().counts, [1, 0, 0, 1]);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::advance/release -> LivePlay::advance_to/release_lane -> expiry scan FUN_005772f0 cursor rule (ev_2ebace55...) and judge tail Miss (ev_d70792d4...).
     #[test]
     fn held_tail_never_expires_and_late_release_misses() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
@@ -7847,6 +7948,7 @@ mod live_play_tests {
         assert_eq!(live.score().combo, 0);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::advance -> LivePlay::advance_to -> expiry scan tail kill 0x180 (ev_2ebace55...) -> sink 0x180 scorer Miss tier 1 (ev_1b3807e0...).
     #[test]
     fn hold_missing_head_kills_the_tail() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
@@ -7858,6 +7960,7 @@ mod live_play_tests {
         assert!(live.is_finished(3500));
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> judge Bad hold-head arm marks tail 0x180 and emits its sink event (FUN_00576540, ev_d70792d4...) -> sink 0x180 scorer Miss (ev_1b3807e0...).
     #[test]
     fn bad_head_strike_kills_the_paired_tail() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
@@ -7873,10 +7976,11 @@ mod live_play_tests {
         assert!(live.is_finished(3500));
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> judge Bad hold arm (ev_d70792d4...) -> sink 0x180 calls scorer Miss tier 1 (ev_1b3807e0...) with Miss score floor and life delta (ev_9b04a523...).
+    /// Judge-audit guard (#1320 item 2): the `0x180` tail-kill rates
+    /// through the scorer (Miss tier) after the Bad head rating —
+    /// dispatcher case `0x180` calls the scorer with tier 1.
     #[test]
-    // Judge-audit guard (#1320 item 2): the `0x180` tail-kill rates
-    // through the scorer (Miss tier) after the Bad head rating —
-    // dispatcher case `0x180` calls the scorer with tier 1.
     fn bad_hold_head_rates_the_tail_kill_miss_through_the_scorer() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
         assert_eq!(live.strike_lane(2, 1020), Some(Judgement::Bad));
@@ -7888,11 +7992,11 @@ mod live_play_tests {
         assert_eq!(live.score().life.life(), LIFE_MAX - 60);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> sink Bad pill arm spends one pill and calls scorer tier 4 (ev_1b3807e0...) -> Cool count/combo/score/life (ev_9b04a523...); sink case 0xe only zeroes the long-note counter `+0x3972` (ev_14ac3e61185fab21bd045d66dac4d7af0e3680d18c03e811311083b74c94f084), never the plain combo `+0x396a`; the tail-kill 0x180 scorer Miss resets the plain combo (ev_1b3807e0...).
+    /// Judge-audit guard: a pill-saved Bad hold head still ends at combo
+    /// 0 — not through code `0xe`, which touches only `+0x3972`, but
+    /// through the paired `0x180` tail-kill Miss scorer arm.
     #[test]
-    // Judge-audit guard: a pill saved Bad hold head still breaks the
-    // combo — the code-`0xe` bookkeeping (tier `0x40`, hold bit set)
-    // resets the combo word after the pill-saved head rating, and
-    // the `0x180` tail-kill then rates Miss.
     fn pill_saved_bad_hold_head_still_breaks_combo_and_kills_tail() {
         let mut live = LivePlay::new_holds(&[(0, 1000, 1000, 7), (2, 2000, 3000, 7)]);
         live.pills = PillStock::new(1);
@@ -7900,17 +8004,20 @@ mod live_play_tests {
         assert_eq!(live.score().combo, 1);
         assert_eq!(live.strike_lane(2, 2020), Some(Judgement::Bad));
         assert_eq!(live.pills.count(), 0, "the pill is spent on the head");
-        assert_eq!(live.score().combo, 0, "code-0xe breaks despite the pill");
-        assert_eq!(live.score().counts, [1, 0, 1, 1]);
+        assert_eq!(live.score().combo, 0, "tail-kill Miss breaks the combo");
+        // Pill-saved Bad runs the scorer Cool branch (tier 4): Cool count
+        // increments; the tail-kill Miss is the sole Miss count.
+        assert_eq!(live.score().counts, [2, 0, 0, 1]);
         // Cool 200 + pill-saved Bad-at-Cool 200 − tail-kill Miss 10.
         assert_eq!(live.score().points, 390);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_playing -> BP gauge paint FUN_004ef920: rect.top = trunc(bottom - word*(bottom/5.0)) with double 5.0 at 0x64b310 (ev_1e604117939bb245c62aee35187a29e93ce52ee221bf9659c3faa3ffe8859d7a, ev_23a9afc3e16b3a970fbbb63b9421a6924b175da3803e58cda6f3ea340b2c0ac8).
+    /// BP fill pin (solo arm `FUN_004ef920`, file `0xef9ec`-`0xefa0f`):
+    /// `rect.top = trunc(bottom - word*(bottom/5.0))`, word = pill
+    /// stock dword `DAT_77ee6c`. Mutations run red: divisor 5.0 -> 4.0
+    /// moves every fractional row; trunc -> round moves (242, 1).
     #[test]
-    // BP fill pin (solo arm `FUN_004ef920`, file `0xef9ec`-`0xefa0f`):
-    // `rect.top = trunc(bottom - word*(bottom/5.0))`, word = pill
-    // stock dword `DAT_77ee6c`. Mutations run red: divisor 5.0 -> 4.0
-    // moves every fractional row; trunc -> round moves (242, 1).
     fn exe_bp_fill_top_pins_the_exe_rect_top_formula() {
         let cases: &[(i32, i32, i32)] = &[
             (242, 0, 242),
@@ -7945,10 +8052,11 @@ mod live_play_tests {
         }
     }
 
+    /// Live chain: main.rs::run_play -> LivePlay::rate -> CoolStreak + sink Cool/Bad pill arms (ev_1b3807e0...): 15th Cool mints (streak > 14, pills < 5), Bad spends (pill adder -1) and runs scorer tier 4 (ev_9b04a523...).
+    /// Live-chain guard: boot rating path mints the pill at the 15th
+    /// consecutive Cool (B5), `pill_count` reads it back as the BP
+    /// fill word, and a Bad spends it (fill empties again).
     #[test]
-    // Live-chain guard: boot rating path mints the pill at the 15th
-    // consecutive Cool (B5), `pill_count` reads it back as the BP
-    // fill word, and a Bad spends it (fill empties again).
     fn fifteen_cools_mint_the_pill_that_fills_the_bp_gauge() {
         let mut live = LivePlay::new_holds(&[]);
         assert_eq!(live.pill_count(), 0);
@@ -7962,17 +8070,18 @@ mod live_play_tests {
         assert_eq!(live.pill_count(), 0, "Bad spends the pill");
     }
 
+    /// Live chain: ScreenGame::strike_at/advance -> LivePlay::strike_lane/advance_to -> LivePlay::rate -> scorer Miss calls streak setter 0x540890 (FUN_00570510, ev_9b04a523..., ev_2ebace55...).
+    /// Exe: the dispatcher miss arms `0x80`/`0x180` skip the pill word
+    /// (`+0x398c` scan `ev_98cf769802f23fd843184fbe42966867c7d4abdb69e8d3579852938b00187e8d`,
+    /// `+0x3990` scan `ev_65fe7eb1ad3f9468202db28c352b2f35f1da121842f61f20b452e05f5c1cf105`),
+    /// but both call scorer `FUN_00570510`, whose Miss block pushes 0
+    /// (`0x57084e`, `ev_aad83d88ccb0ab3bfea9faaf99502f0a57390678b2630ee6bcf3a20bd18e282b`),
+    /// sets ECX to sub-object `+0x1820` (`0x570853`, `ev_c0be1d265996041b1961e6cc2ac747f855d169067ed106553476a53984a8672c`),
+    /// and calls the streak setter `0x540890` (`0x570859`,
+    /// `ev_b7d7ff0bd49e9d81590d14aa1afb4b14cf6afd9a804fab5ffc060caae0e45574`).
+    /// Live chain: `ScreenGame::strike_at` -> `LivePlay::strike_lane`/
+    /// `advance_to` -> `LivePlay::rate` -> `CoolStreak::note`.
     #[test]
-    // Exe: the dispatcher miss arms `0x80`/`0x180` skip the pill word
-    // (`+0x398c` scan `ev_98cf769802f23fd843184fbe42966867c7d4abdb69e8d3579852938b00187e8d`,
-    // `+0x3990` scan `ev_65fe7eb1ad3f9468202db28c352b2f35f1da121842f61f20b452e05f5c1cf105`),
-    // but both call scorer `FUN_00570510`, whose Miss block pushes 0
-    // (`0x57084e`, `ev_aad83d88ccb0ab3bfea9faaf99502f0a57390678b2630ee6bcf3a20bd18e282b`),
-    // sets ECX to sub-object `+0x1820` (`0x570853`, `ev_c0be1d265996041b1961e6cc2ac747f855d169067ed106553476a53984a8672c`),
-    // and calls the streak setter `0x540890` (`0x570859`,
-    // `ev_b7d7ff0bd49e9d81590d14aa1afb4b14cf6afd9a804fab5ffc060caae0e45574`).
-    // Live chain: `ScreenGame::strike_at` -> `LivePlay::strike_lane`/
-    // `advance_to` -> `LivePlay::rate` -> `CoolStreak::note`.
     fn miss_resets_the_cool_streak_before_the_pill_mint() {
         let mut notes: Vec<(u8, u64, u32)> = (0..14u64).map(|i| (0, 1000 + i * 100, 7)).collect();
         notes.push((0, 3000, 7));
@@ -7998,11 +8107,14 @@ mod live_play_tests {
         );
     }
 
+    /// Live chain: ScreenGame::strike_at/release -> LivePlay::strike_lane/release_lane -> judge hold-head helper call at 0x576d86 (ev_11194058...) + sink Cool tail helper (ev_1b3807e0...) + scorer (ev_9b04a523...).
+    /// Judge-audit guard (fresh: judge `0x576d86` `ev_11194058…`, sink tail
+    /// arm `ev_1b3807e0…`, helper `FUN_00541620` `ev_2ebace55…`): the
+    /// Cool/Good hold head and the Cool/Good tail both call the combo
+    /// helper, each feeding one `+10` bonus tick. The scorer bumps the
+    /// plain combo on the head and on the tail (`ev_9b04a523…`), so the
+    /// combo reaches 2.
     #[test]
-    // Judge-audit guard: a Cool tail's combo `+1` comes from the
-    // combo helper (`FUN_00541620`), which also feeds one `+10`
-    // bonus tick — at an exact-tail release the span tick does not
-    // fire (strict span end), so the helper tick is the only one.
     fn cool_tail_feeds_the_combo_helper_tick() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
@@ -8010,14 +8122,17 @@ mod live_play_tests {
         assert_eq!(live.score().combo, 2);
         assert_eq!(
             (live.bonus().ticks(), live.bonus().points()),
-            (1, HOLD_TICK_BONUS_POINTS)
+            (2, 2 * HOLD_TICK_BONUS_POINTS)
         );
     }
 
+    /// Live chain: ScreenGame::release -> LivePlay::release_lane -> judge key-up Bad tier (ev_d70792d4...) -> sink Bad pill arm spends one pill and calls scorer tier 4 (ev_1b3807e0..., ev_9b04a523...). The 0xe event resets only the long-note counter +0x3972.
+    /// Judge-audit guard (fresh scorer `ev_9b04a523…`, sink Bad arm
+    /// `ev_1b3807e0…`): a Bad tail spends a pill and takes the scorer's
+    /// Cool branch verbatim — Cool count and plain-combo `+1`; the
+    /// code-`0xe` event resets only the long-note counter `+0x3972`.
     #[test]
-    // Judge-audit guard: a Bad tail spends a pill and scores at the
-    // Cool branch, but the code-`0xe` reset still breaks the combo.
-    fn bad_tail_with_pill_spends_the_pill_but_breaks_combo() {
+    fn bad_tail_with_pill_spends_the_pill_and_scores_cool_path() {
         let mut live = LivePlay::new_holds(&[(0, 1000, 1000, 7), (2, 2000, 3000, 7)]);
         live.pills = PillStock::new(1);
         assert_eq!(live.strike_lane(0, 1000), Some(Judgement::Cool));
@@ -8025,18 +8140,19 @@ mod live_play_tests {
         assert_eq!(live.score().combo, 2);
         assert_eq!(live.release_lane(2, 3020), Some(Judgement::Bad));
         assert_eq!(live.pills.count(), 0);
-        assert_eq!(live.score().combo, 0);
-        assert_eq!(live.score().counts, [2, 0, 1, 0]);
+        assert_eq!(live.score().combo, 3);
+        assert_eq!(live.score().counts, [3, 0, 0, 0]);
         // Two head Cools (200+200) + pill-saved tail at Cool value.
         assert_eq!(live.score().points, 600);
     }
 
+    /// Live chain: ScreenGame::release -> LivePlay::release_lane -> judge key-up cursor null branch (FUN_00576540, ev_d70792d4...): no rating, no sound, no lane walk.
+    /// Exe pin (7.55, cursor `+0x864[lane]`, file `0x1765e4`): the
+    /// key-up branch rates only the single tail cursor; a null or
+    /// never-armed cursor rates nothing, sounds nothing, and leaves
+    /// the head for a later key-down. Judge-audit (a)-(f) table:
+    /// docs/parity/judgement-input-audit.md.
     #[test]
-    // Exe pin (7.55, cursor `+0x864[lane]`, file `0x1765e4`): the
-    // key-up branch rates only the single tail cursor; a null or
-    // never-armed cursor rates nothing, sounds nothing, and leaves
-    // the head for a later key-down. Judge-audit (a)-(f) table:
-    // docs/parity/judgement-input-audit.md.
     fn release_without_armed_cursor_rates_nothing() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
         assert_eq!(live.release_lane(2, 1000), None);
@@ -8046,10 +8162,11 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
+    /// Live chain: ScreenGame::strike_at/release -> LivePlay::strike_lane/release_lane -> judge single per-lane cursor +0x864[lane] store (ev_d70792d4...).
+    /// Judge-audit guard: one cursor per lane — a second Cool/Good
+    /// head arm overwrites `+0x864[lane]`, so one release rates only
+    /// the newest tail; the earlier tail is orphaned unrated.
     #[test]
-    // Judge-audit guard: one cursor per lane — a second Cool/Good
-    // head arm overwrites `+0x864[lane]`, so one release rates only
-    // the newest tail; the earlier tail is orphaned unrated.
     fn newest_same_lane_arm_overwrites_the_tail_cursor() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 3000, 7), (2, 1100, 1200, 8)]);
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
@@ -8061,10 +8178,11 @@ mod live_play_tests {
         assert!(live.is_finished(3000 + 1500));
     }
 
+    /// Live chain: ScreenGame::strike_at/advance -> LivePlay::strike_lane/advance_to -> judge windows <7/19/26 (ev_d70792d4...) and expiry rule now > at+25 (ev_2ebace55...).
+    /// Judge-audit guard (window edges, exe `6/18/25` inclusive):
+    /// strikes at ±6 rate Cool, ±7/±18 Good, ±19/±25 Bad; the pass
+    /// edge rates Miss only strictly past `at + bad`.
     #[test]
-    // Judge-audit guard (window edges, exe `6/18/25` inclusive):
-    // strikes at ±6 rate Cool, ±7/±18 Good, ±19/±25 Bad; the pass
-    // edge rates Miss only strictly past `at + bad`.
     fn strike_tiers_at_the_exe_window_edges() {
         let edges: [(u64, i64, Judgement); 8] = [
             (1000, 6, Judgement::Cool),
@@ -8093,11 +8211,12 @@ mod live_play_tests {
         assert_eq!(edge.score().counts[3], 1, "past the edge: pass Miss");
     }
 
+    /// Live chain: ScreenGame::release/strike_at/advance -> LivePlay::release_lane/strike_lane/advance_to -> judge key-up cursor branch (ev_d70792d4...) + hold scan ticks (ev_11194058..., ev_1b3807e0...).
+    /// tier 0 seam: the exclusive key-up cursor branch is pure judge
+    /// routing; the tier 3 boot leg names the live input chain.
+    /// 7.55 pin: `FUN_00576540` file `0x1765cd` event-byte test and
+    /// `0x1765e4` cursor read, ev_957650308f9b926db34bcd7d92924500f7af59bdcb22031a281d3547def5de85.
     #[test]
-    // tier 0 seam: the exclusive key-up cursor branch is pure judge
-    // routing; the tier 3 boot leg names the live input chain.
-    // 7.55 pin: `FUN_00576540` file `0x1765cd` event-byte test and
-    // `0x1765e4` cursor read, ev_957650308f9b926db34bcd7d92924500f7af59bdcb22031a281d3547def5de85.
     fn keyup_rates_only_the_armed_tail_and_leaves_other_heads_unjudged() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7), (2, 1500, 1500, 9)]);
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
@@ -8109,28 +8228,31 @@ mod live_play_tests {
         assert!(!live.pending[1].judged, "key-up must not strike a head");
         assert_eq!(live.strike_lane(2, 1500), Some(Judgement::Cool));
         assert_eq!(live.score().counts, [2, 0, 0, 1]);
-        // The hold flag never clears mid-song: every advance through
-        // the open span ticks (release, key-down, then 1600 ms).
+        // The hold flag never clears mid-song: the head helper tick plus
+        // every advance through the open span (release, key-down, 1600).
         live.advance_to(1600);
-        assert_eq!(live.bonus().ticks(), 3);
+        assert_eq!(live.bonus().ticks(), 4);
     }
 
+    /// Live chain: ScreenGame::strike_at/advance -> LivePlay::strike_lane/advance_to -> judge hold-head helper (ev_11194058...) + scan FUN_00578110 strict span gate (ev_1b3807e0...).
     #[test]
     fn hold_bonus_ticks_only_while_armed_and_span_open() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
-        // One +10 tick per advance inside the open span (strict ends).
+        // The head helper tick plus one +10 tick per advance inside the
+        // open span (strict ends).
         live.advance_to(1500);
         assert_eq!(
             (live.bonus().ticks(), live.bonus().points()),
-            (1, HOLD_TICK_BONUS_POINTS)
+            (2, 2 * HOLD_TICK_BONUS_POINTS)
         );
         live.advance_to(1999);
-        assert_eq!(live.bonus().ticks(), 2);
+        assert_eq!(live.bonus().ticks(), 3);
         live.advance_to(2000);
-        assert_eq!(live.bonus().ticks(), 2);
+        assert_eq!(live.bonus().ticks(), 3);
     }
 
+    /// Live chain: ScreenGame::advance -> LivePlay::advance_to -> scan FUN_00578110 armed gate (ev_1b3807e0...) and expiry tail kill (ev_2ebace55...).
     #[test]
     fn hold_bonus_needs_an_armed_hold() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
@@ -8141,6 +8263,7 @@ mod live_play_tests {
         assert_eq!(live.score().counts, [0, 0, 0, 2]);
     }
 
+    /// Live chain: ScreenGame::advance -> LivePlay::advance_to; exe tick FUN_00571060 calls FUN_00575d70 (miss scan FUN_005772f0 + judge) before FUN_00578110 hold scan (ev_e741092293f1a99aa86cd85c4e9a4c23a589fcd0738d2275fc2158284e7572fb).
     /// Exe tick `0x575d70`: miss (`FUN_005772f0`) before hold-bonus
     /// scan (`FUN_00577920`); evidence ev_2bbcf91dc11013ec235f37f4d1713f7eb732175b1b4d0e4eed55b9642f713a17.
     #[test]
@@ -8163,6 +8286,7 @@ mod live_play_tests {
         assert!(live.bonus().ticks() >= 1);
     }
 
+    /// Seam: pure model HoldSpan::new treats tail <= head as a tap; exe payload head/tail bits (ev_d70792d4...). The 1.5 s finish window is a shell constant (exe song-end scan ev_6c9ce5e1..., OPEN).
     #[test]
     fn empty_tail_degrades_to_tap() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 1000, 7)]);
@@ -8171,6 +8295,7 @@ mod live_play_tests {
         assert!(live.is_finished(2500));
     }
 
+    /// Seam: lane-map remap of pending/view. Exe lane table FUN_00571c30 mirror row 6-i (ev_933dfb1db1534f695a64092dae590d6f9b59dc485e076afc955ac55737f39c3d).
     #[test]
     fn lane_remap_moves_pending_and_view() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -8179,6 +8304,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(0, 1000), None);
     }
 
+    /// Seam: remap then sort pending by onset time; exe lane map setup FUN_00571c30 (ev_933dfb1d...).
     #[test]
     fn lane_remap_keeps_time_order() {
         let mut live = LivePlay::new(&[(0, 1100, 7), (6, 1000, 9)]);
@@ -8187,44 +8313,49 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(6, 1100), Some(Judgement::Cool));
     }
 
+    /// Live chain: ScreenGame::paint_playing -> PlayingView::paint_curtained -> exe mode 2 cull (480-row canvas, FUN_0056eca0 ev_3d5e24850fa03845f009d5cc081910a5f897f72c6461469b41d311cb806b5c72); gate word +0x17d4 zero and mode +0x12c nonzero; mode map FUN_0056f900 6->2 (ev_621327cb...). Seam: paint pass.
     #[test]
-    fn sudden_curtain_hides_notes_above_the_bottom_fifth() {
+    fn sudden_curtain_shows_only_the_lower_half_from_the_240_line() {
         let geom = HighwayGeometry::centered(70, 60);
-        let mut view = PlayingView::new(vec![(0, 1500), (0, 2900)]);
-        view.advance_to(1000);
-        assert_eq!(view.visible(&geom).len(), 2);
-        let mut full = vec![0u32; 70 * 60];
-        view.paint_curtained(
+        let mut low = PlayingView::new(vec![(0, 1500)]);
+        low.set_note_band(2, true);
+        low.advance_to(1000);
+        let mut low_buf = vec![0u32; 70 * 60];
+        low.paint_curtained(
             &mut Frame {
-                buf: &mut full,
-                w: 70,
-                h: 60,
-            },
-            &geom,
-            LaneCurtain::Full,
-        );
-        let mut sudden = vec![0u32; 70 * 60];
-        view.paint_curtained(
-            &mut Frame {
-                buf: &mut sudden,
+                buf: &mut low_buf,
                 w: 70,
                 h: 60,
             },
             &geom,
             LaneCurtain::Sudden,
         );
-        let note = lane_note_ink(0).core;
-        assert!(full.contains(&note));
-        assert!(!sudden.contains(&note));
+        assert!(low_buf.contains(&lane_note_ink(0).core));
+        let mut high = PlayingView::new(vec![(0, 2900)]);
+        high.set_note_band(2, true);
+        high.advance_to(1000);
+        let mut high_buf = vec![0u32; 70 * 60];
+        high.paint_curtained(
+            &mut Frame {
+                buf: &mut high_buf,
+                w: 70,
+                h: 60,
+            },
+            &geom,
+            LaneCurtain::Sudden,
+        );
+        assert!(!high_buf.contains(&lane_note_ink(0).core));
     }
 
+    /// Live chain: ScreenGame::paint_playing -> PlayingView::paint_curtained -> exe mode 1 cull (480-row canvas, FUN_0056eca0 ev_3d5e2485...); mode map FUN_0056f900 5->1 (ev_621327cb...). Seam: paint pass.
     #[test]
     fn hidden_curtain_keeps_notes_at_the_top() {
         let geom = HighwayGeometry::centered(70, 60);
-        let mut view = PlayingView::new(vec![(0, 2900)]);
-        view.advance_to(1000);
+        let mut high = PlayingView::new(vec![(0, 2900)]);
+        high.set_note_band(1, true);
+        high.advance_to(1000);
         let mut hidden = vec![0u32; 70 * 60];
-        view.paint_curtained(
+        high.paint_curtained(
             &mut Frame {
                 buf: &mut hidden,
                 w: 70,
@@ -8234,18 +8365,102 @@ mod live_play_tests {
             LaneCurtain::Hidden,
         );
         assert!(hidden.contains(&lane_note_ink(0).core));
+        let mut low = PlayingView::new(vec![(0, 1500)]);
+        low.set_note_band(1, true);
+        low.advance_to(1000);
+        let mut clipped = vec![0u32; 70 * 60];
+        low.paint_curtained(
+            &mut Frame {
+                buf: &mut clipped,
+                w: 70,
+                h: 60,
+            },
+            &geom,
+            LaneCurtain::Hidden,
+        );
+        assert!(!clipped.contains(&lane_note_ink(0).core));
     }
 
+    /// Live chain: ScreenGame::paint_playing -> PlayingView::paint_curtained -> exe_curtain_admits -> head_visible_in_mode_band on the 480-row canvas; FUN_0056eca0 edges <=0xf0, >=0xf0, 0xcc..=0x113 (ev_3d5e24850fa03845f009d5cc081910a5f897f72c6461469b41d311cb806b5c72), gate +0x17d4 and mode +0x12c (0x56ecac/0x56ecb8). Seam: pure helper + paint pass.
     #[test]
-    fn hidden_curtain_culls_wide_note_head_overhang_past_its_lane_column() {
-        // Native lane columns span x 3..206 (exe table `0x680038`
-        // row 1, #1315); lane 0 spans 3..31. A staged
-        // head wider than its lane overhangs lane 1's column when the
-        // clip is the lane-span box — the exe clips each note to its
-        // own lane column (claim A34/B26, #103).
+    fn curtain_mode_bands_pin_the_480_row_edges_and_gate() {
+        let geom = HighwayGeometry::centered(800, 600);
+        // Native line_y 487: shell row 244 maps to canvas 240; 245 -> 241.
+        assert!(exe_curtain_admits(&geom, LaneCurtain::Hidden, 1, true, 243));
+        assert!(exe_curtain_admits(&geom, LaneCurtain::Hidden, 1, true, 244));
+        assert!(!exe_curtain_admits(
+            &geom,
+            LaneCurtain::Hidden,
+            1,
+            true,
+            245
+        ));
+        // Mode 2 (Sudden): canvas >= 240.
+        assert!(!exe_curtain_admits(
+            &geom,
+            LaneCurtain::Sudden,
+            2,
+            true,
+            243
+        ));
+        assert!(exe_curtain_admits(&geom, LaneCurtain::Sudden, 2, true, 244));
+        // Mode 3 (Dark): canvas 204..=275 -> shell 207..=280.
+        assert!(!exe_curtain_admits(&geom, LaneCurtain::Dark, 3, true, 206));
+        assert!(exe_curtain_admits(&geom, LaneCurtain::Dark, 3, true, 207));
+        assert!(exe_curtain_admits(&geom, LaneCurtain::Dark, 3, true, 280));
+        assert!(!exe_curtain_admits(&geom, LaneCurtain::Dark, 3, true, 281));
+        // Closed gate word or mode 0 paints unbanded.
+        assert!(exe_curtain_admits(
+            &geom,
+            LaneCurtain::Hidden,
+            1,
+            false,
+            480
+        ));
+        assert!(exe_curtain_admits(&geom, LaneCurtain::Hidden, 0, true, 480));
+        // 70x60 paint pass: mode 3 admits shell row 24 (canvas 240) and
+        // culls shell row 36 (canvas 360).
+        let small = HighwayGeometry::centered(70, 60);
+        let mut mid = PlayingView::new(vec![(0, 2000)]);
+        mid.set_note_band(3, true);
+        mid.advance_to(1000);
+        let mut mid_buf = vec![0u32; 70 * 60];
+        mid.paint_curtained(
+            &mut Frame {
+                buf: &mut mid_buf,
+                w: 70,
+                h: 60,
+            },
+            &small,
+            LaneCurtain::Dark,
+        );
+        assert!(mid_buf.contains(&lane_note_ink(0).core));
+        let mut low = PlayingView::new(vec![(0, 1500)]);
+        low.set_note_band(3, true);
+        low.advance_to(1000);
+        let mut low_buf = vec![0u32; 70 * 60];
+        low.paint_curtained(
+            &mut Frame {
+                buf: &mut low_buf,
+                w: 70,
+                h: 60,
+            },
+            &small,
+            LaneCurtain::Dark,
+        );
+        assert!(!low_buf.contains(&lane_note_ink(0).core));
+    }
+
+    /// OPEN: shell lane-column clip deviation; exe FUN_0056eca0 -> FUN_0056b730 blits the lane sprite at the lane x offset with the sprite extent clamped to the 480 row and no lane-column clip was found (ev_3d5e2485..., ev_65b4047b...). Next evidence step: stopped-state clip trace. Seam: shell clip only; mode 2 admits the y=366 head.
+    #[test]
+    fn sudden_curtain_culls_wide_note_head_overhang_past_its_lane_column() {
+        // Shell deviation: lane columns span x 3..206 (table 0x680038
+        // row 1); lane 0 spans 3..31. The shell cuts a wide head at its
+        // lane column; the exe has no lane-column clip.
         let geom = HighwayGeometry::centered(800, 600);
         let overhang_head = solid_sprite(40, 7, 0x7C1F);
         let mut view = PlayingView::new(vec![(0, 1500)]);
+        view.set_note_band(2, true);
         view.advance_to(1000);
         view.set_skin(PlaySkin::default().with_note_head(0, overhang_head));
         let mut buf = vec![0u32; 800 * 600];
@@ -8256,23 +8471,23 @@ mod live_play_tests {
                 h: 600,
             },
             &geom,
-            LaneCurtain::Hidden,
+            LaneCurtain::Sudden,
         );
         // Head row: 487 - (500 * 487 / 2000) = 366; probe mid-head.
         let row = 369;
         let px = |x: usize| buf[row * 800 + x];
-        // The curtain admits the probe pixel at the lane head…
+        // Mode 2 admits the lane head...
         assert_eq!(px(10), solid_ink(0x7C1F));
-        // …and rejects the off-lane pixel inside lane 1's column
-        // (odd lanes carry the shell tint there, never the overhang).
+        // ...and the shell clip rejects the off-lane pixel inside lane 1.
         assert_ne!(px(36), solid_ink(0x7C1F));
         assert_eq!(px(36), pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
+    /// OPEN: shell lane-column clip deviation; no exe lane-column clip found (FUN_0056b730 ev_65b4047b..., FUN_0056eca0 ev_0ceb10dc...). Next evidence step: stopped-state clip trace. Seam: shell clip only.
     #[test]
-    fn hidden_curtain_culls_overhang_while_the_neighbour_lanes_note_survives() {
-        // Same row, both lanes: lane 0's overhang dies at its column
-        // edge while lane 1's own head paints inside its column.
+    fn sudden_curtain_culls_overhang_while_the_neighbour_lanes_note_survives() {
+        // Shell deviation: same row, both lanes: lane 0's overhang dies
+        // at its column edge while lane 1's own head paints inside it.
         let geom = HighwayGeometry::centered(800, 600);
         let wide_head = solid_sprite(40, 7, 0x7C1F);
         let lane_one_head = solid_sprite(22, 7, 0x03E0);
@@ -8280,6 +8495,7 @@ mod live_play_tests {
             .with_note_head(0, wide_head)
             .with_note_head(1, lane_one_head);
         let mut view = PlayingView::new(vec![(0, 1500), (1, 1500)]);
+        view.set_note_band(2, true);
         view.advance_to(1000);
         view.set_skin(skin);
         let mut buf = vec![0u32; 800 * 600];
@@ -8290,7 +8506,7 @@ mod live_play_tests {
                 h: 600,
             },
             &geom,
-            LaneCurtain::Hidden,
+            LaneCurtain::Sudden,
         );
         let row = 369;
         let px = |x: usize| buf[row * 800 + x];
@@ -8300,6 +8516,7 @@ mod live_play_tests {
         assert_eq!(px(50), solid_ink(0x03E0));
     }
 
+    /// Seam: MeasureReshuffle predicate. Exe planner FUN_00574330 builds a per-measure flag array and rebuilds the map per plain measure and once per hold run (ev_462df631e5cdd602a5cd33525359813944104ab28b512761677784069ed547ad).
     #[test]
     fn reshuffle_rebuilds_every_plain_measure() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -8314,9 +8531,10 @@ mod live_play_tests {
         move || words.next().expect("stub randomness exhausted")
     }
 
+    /// Seam: ring setup maps to FUN_00571c30 reversal row 6-i (ev_933dfb1d...); the ring-item to selector mapping is room-side OPEN. No curtain is set by the lane-table path.
+    /// OPEN: this negative assertion is not yet exe-pinned.
+    /// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn mirror_ring_flips_lanes_with_no_curtain() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
         let mut never_called = || -> u32 { panic!("mirror draws no randomness") };
@@ -8325,9 +8543,10 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(6, 1000), Some(Judgement::Cool));
     }
 
+    /// Seam: ring setup maps to full shuffle FUN_00573940 per-lane swap (ev_462df631...); the ring-item to modifier-byte mapping is room-side OPEN. No curtain is set by the lane-table path.
+    /// OPEN: this negative assertion is not yet exe-pinned.
+    /// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn random_ring_shuffles_lanes_with_no_curtain() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
         live.apply_skill_ring(
@@ -8340,6 +8559,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(0, 1000), None);
     }
 
+    /// OPEN: seam only — SkillRing::Hidden -> LaneCurtain::Hidden and unchanged lanes; the ring item to exe code byte 5 link comes from data-side catalog byte +10, not FUN_0056f900 (ev_621327cb...). This test makes no band assert.
     #[test]
     fn hidden_ring_keeps_lanes_and_covers_the_bottom() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -8348,6 +8568,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
+    /// OPEN: seam only — SkillRing::Sudden -> LaneCurtain::Sudden and unchanged lanes; the ring item to exe code byte 6 link comes from data-side catalog byte +10, not FUN_0056f900 (ev_621327cb...). This test makes no band assert.
     #[test]
     fn sudden_ring_keeps_lanes_and_shows_only_the_bottom() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -8356,6 +8577,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
+    /// OPEN: seam only — SkillRing::Dark -> LaneCurtain::Dark and unchanged lanes; the ring item to exe code byte 7 link comes from data-side catalog byte +10 (ev_621327cb...). This test makes no mode 3 band assert.
     #[test]
     fn dark_ring_keeps_lanes_and_shows_only_the_middle() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -8364,6 +8586,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
+    /// OPEN: reverse-dark geometry is untraced (FUN_0056f900 code bytes 9/10/11 map to modes 4/6/5, which feed the effect sub-object; ev_621327cb...). Next evidence step: trace the effect sub-object paint. Lanes stay unmapped.
     #[test]
     fn reverse_dark_ring_keeps_lanes_and_covers_the_middle() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -8372,6 +8595,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
+    /// Seam: panic setup uses the full shuffle builder and the per-measure predicate; exe FUN_00574330 rebuilds the table per plain measure for shuffle bytes (ev_462df631...). The ring-item to modifier-byte mapping is room-side OPEN.
     #[test]
     fn panic_ring_shuffles_and_rebuilds_each_plain_measure() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -8384,6 +8608,7 @@ mod live_play_tests {
         assert!(!live.should_rebuild_map(true));
     }
 
+    /// Seam: modifier byte 2 maps to FUN_00573940 full shuffle (FUN_00571c30, ev_933dfb1d..., ev_462df631...).
     #[test]
     fn modifier_byte_two_shuffles_without_curtain() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -8392,6 +8617,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(3, 1000), Some(Judgement::Cool));
     }
 
+    /// Seam: modifier byte 0 maps to FUN_00573a10 narrow shuffle (FUN_00571c30, ev_462df631...): four slots, skip slot 1, rand % 3 draws; lanes outside the four-slot table stay put.
     #[test]
     fn modifier_byte_zero_builds_the_narrow_table_without_curtain() {
         let mut live = LivePlay::new(&[(0, 1000, 7), (5, 1100, 9)]);
@@ -8403,6 +8629,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(5, 1100), Some(Judgement::Cool));
     }
 
+    /// Seam: modifier bytes other than 0/2 build the identity table (FUN_00571c30, ev_933dfb1d...).
     #[test]
     fn unknown_modifier_byte_plays_straight_through() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -8411,6 +8638,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
+    /// Live chain: main.rs::run_play -> OnlineSession 4015 handler -> LivePlay::apply_peer_stats -> PeerBars. Exe FUN_0055fa20: slot < 8, kind 0 Life writes +0x2150, kind 1 Jam writes +0x214e, both forward queue (0x12, kind, slot, 0) (ev_ccb92f860273f4c664a6dcaf4c503725acc43e536ee53a30ed774fc070f1f476).
     #[test]
     fn peer_stats_update_forwards_queue_event_and_stores_life() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -9484,6 +9712,7 @@ mod live_play_tests {
     fn sudden_curtain_hides_tail_beams() {
         let mut live = LivePlay::new_holds(&[(0, 1500, 2900, 7)]);
         live.set_curtain(LaneCurtain::Sudden);
+        live.set_note_band(2, true);
         let mut buf = vec![0u32; 70 * 60];
         live.paint(
             &mut Frame {
@@ -11740,16 +11969,18 @@ mod highway_tests {
         let mut live = LivePlay::new_holds(&[(2, 1000, 3000, 7)]);
         live.set_scroll(6, bpm120_tempo());
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
+        // Judge hold-head helper tick at the strike (`0x576d86`).
+        assert_eq!(live.bonus().ticks(), 1, "head helper tick");
         live.advance_to(1010);
-        assert_eq!(live.bonus().ticks(), 1, "due tick fires once");
+        assert_eq!(live.bonus().ticks(), 2, "due tick fires once");
         live.advance_to(1050);
         assert_eq!(
             live.bonus().ticks(),
-            1,
+            2,
             "cursor 102 not yet due at tick 100"
         );
         live.advance_to(1100);
-        assert_eq!(live.bonus().ticks(), 2, "due again past tick 102");
+        assert_eq!(live.bonus().ticks(), 3, "due again past tick 102");
     }
 
     #[test]
@@ -11919,6 +12150,7 @@ mod highway_tests {
     #[test]
     fn sudden_curtain_hides_skinned_notes() {
         let mut view = PlayingView::new(vec![(0, 2900)]);
+        view.set_note_band(2, true);
         view.advance_to(1000);
         view.set_skin(PlaySkin::default().with_note_head(0, solid_sprite(6, 4, 0x7C00)));
         let mut buf = vec![0u32; 70 * 60];
