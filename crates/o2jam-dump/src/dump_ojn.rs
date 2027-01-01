@@ -228,20 +228,23 @@ mod tests {
         assert!(report.contains("[level 1] events=0"), "{report}");
     }
 
-    /// OPEN DEVIATION (report strings are ours; walked-total rule partly exe-aligned).
-    /// `count_walked_notes` counts nonzero-low-word payloads (`decode_note_value`) on
-    /// kinds `>= 2` as total and lane kinds `2..=8` as playable — matching this fixture's
-    /// header fields `3` and `2` and exe `FUN_00571d60`'s lane arm (`kind` in `2..key_count+2`
-    /// = `2..=8` on 7-key vs value-class kinds `>= 9` into `+0x504`)
-    /// (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97). Exe validator
-    /// `FUN_005718b0` checks header counts against catalog expectations in some modes
-    /// (file `0x1718b0`, ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99),
-    /// but never prints `"notes total=3 (header 3)"`.
+    /// OPEN DEVIATION (report strings are ours; kind split matches exe but value filter differs).
+    /// `count_walked_notes` counts `decode_note_value(*value).is_some()` on `kind >= 2`
+    /// as total and `ojn_lane_of_kind` (`2..=8`) as playable. `decode_note_value` requires
+    /// BOTH `raw != 0` and nonzero low 16 bits (`raw & 0xffff != 0`), whereas exe
+    /// `FUN_00571d60`'s lane and value-class arms accept ANY nonzero full dword (`!= 0`)
+    /// — so a payload like `0x0400_0000` counts in the exe arrays but not in our walker
+    /// (ev_60fab9f3923357051a15a66a11c300394aa60d9c85c60648b5fafd8c2a43e79b,
+    /// ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97). Only the
+    /// kind split (`2..key_count+2` = `2..=8` on 7-key vs value class `>= 9`) matches
+    /// the lane arm; the value filter does NOT claim exe parity. Exe validator
+    /// `FUN_005718b0` (file `0x1718b0`, ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99)
+    /// never prints `"notes total=3 (header 3)"`.
     /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:164`) -> `format_ojn_report`;
     /// `seam: pure diagnostic report formatter`.
-    /// next evidence step: check `FUN_005718b0`/`FUN_00571d60` header count fields
-    /// (`+28`/`+40` triplets) for exact equality vs range checks and pin parser totals
-    /// directly on the `OjnChartFile` struct (#916).
+    /// next evidence step: decide via ADR whether our walked-count helpers should use
+    /// full-dword `raw != 0` like `FUN_00571d60` or keep the low-16 check, and pin on
+    /// `OjnChartFile` struct fields rather than report text (#916).
     #[test]
     fn tutorial_fixture_counts_kinds_and_note_totals() {
         let blob = tutorial_shaped_fixture();
@@ -253,15 +256,19 @@ mod tests {
         assert!(report.contains("playable=2 (header 2)"), "{report}");
     }
 
-    /// OPEN DEVIATION (`anyhow::Error` from our formatter vs exe validator integer `1`).
+    /// OPEN DEVIATION (tool `anyhow::Result` error contract only; exe validator-1 abort is settled).
     /// `format_ojn_report("bad.ojn", b"ZZZZ....")` is `Err` because `parse_ojn` fails on
-    /// 8 bytes. Exe chart validator `FUN_005718b0` (VA `0x5718b0`, file `0x1718b0`) returns
-    /// integer `1` when `param_5 < 300` (checked FIRST, before any magic read) and `0` on
-    /// pass — it never returns a Rust `anyhow::Error` (ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99).
+    /// 8 bytes — via `decrypt_ojn_new_format` / `detect_kind` BEFORE `plain.len() < 300`
+    /// (`crates/o2jam-file/src/ojn.rs:536-541`), NOT via a size-first check. Exe validator
+    /// `FUN_005718b0` (VA `0x5718b0`, file `0x1718b0`) returns integer `1` when `param_5 < 300`
+    /// (checked first there) (ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99),
+    /// and on validator `1` loader `FUN_00571d60` runs `_free(local_a54)` and returns `void`
+    /// with NO popup — silent load abort is statically pinned
+    /// (ev_60fab9f3923357051a15a66a11c300394aa60d9c85c60648b5fafd8c2a43e79b). Exe never
+    /// returns a Rust `anyhow::Error`.
     /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:164`) -> `format_ojn_report` -> `parse_ojn` Err.
-    /// next evidence step: confirm our `parse_ojn` checks `bytes.len() < 300` BEFORE reading
-    /// header words (matching `FUN_005718b0`'s size-first order) with a direct unit assert,
-    /// and trace exe `FUN_00571d60` caller handling when validator returns `1` (#916).
+    /// next evidence step: pin the `o2jam-dump` CLI exit-code/stderr contract on
+    /// `format_ojn_report` returning `Err` in `src/main.rs` (exe free+void abort is settled, #916).
     #[test]
     fn garbage_bytes_report_an_error() {
         assert!(format_ojn_report("bad.ojn", b"ZZZZ....").is_err());
