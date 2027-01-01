@@ -1371,11 +1371,11 @@ impl WireMessage for ExitWaitingAnswer {
 /// StartGame answer 4011: zero enters state 10; 1..4 and a state
 /// mismatch refuse (VA `0x55f630`).
 ///
-/// Memoryer's `StartGameEventData` writes `Result` first and an optional
-/// `SkillsSeed` word second. The live 2026-11-30 capture carries that
-/// seed on success (`0000000000000000`) and omits it on a generic-error
-/// answer (`04000000`). The exe reads the result word only, so both
-/// body widths name the same result field.
+/// Exe `FUN_0055f630` reads the i32 result word first (file `0x15f630`);
+/// the result-0 arm calls `FUN_00541440`, which reads a second 4-byte
+/// word into slot `+0x2178` (VA `0x541440`, fresh batch
+/// `ev_d1cd9c25…`). Success bodies are therefore 8 bytes; refusal
+/// results 1..4 read no second word and are 4 bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StartGameAnswer {
     /// Zero enters state 10; 1..4 and a state mismatch refuse.
@@ -1386,16 +1386,31 @@ impl WireMessage for StartGameAnswer {
     const COMMAND: u16 = 4011;
 
     fn encode_body(&self) -> Vec<u8> {
-        self.result.to_le_bytes().to_vec()
+        let mut body = self.result.to_le_bytes().to_vec();
+        if self.result == 0 {
+            body.extend_from_slice(&0u32.to_le_bytes());
+        }
+        body
     }
 
     fn decode_body(body: &[u8]) -> Result<Self, Error> {
-        let mut reader = Reader::new(body);
-        let result = reader.read_i32()?;
-        if reader.remaining() == 4 {
-            let _skills_seed = reader.read_i32()?;
+        if body.len() < 4 {
+            return Err(Error::TruncatedMessage {
+                need: 4,
+                have: body.len(),
+            });
         }
-        reader.finish()?;
+        let result = i32::from_le_bytes([body[0], body[1], body[2], body[3]]);
+        let expected = if result == 0 { 8 } else { 4 };
+        if body.len() < expected {
+            return Err(Error::TruncatedMessage {
+                need: expected,
+                have: body.len(),
+            });
+        }
+        if body.len() > expected {
+            return Err(Error::TrailingBytes(body.len() - expected));
+        }
         Ok(Self { result })
     }
 }
@@ -1681,8 +1696,8 @@ impl WireMessage for MusicLoaded {
 
 /// One counted member/value row from WaitingEvent 4029 (`0x55ff00`).
 /// The handler reads `u8` member, `i32` value; an in-range member with
-/// value == 1 then consumes one 45-byte member record plus one state
-/// byte, an out-of-range member consumes the 45-byte record only, and
+/// value == 1 then consumes one 40-byte member record plus one state
+/// byte, an out-of-range member consumes the 40-byte record only, and
 /// every other row ends after the value word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WaitingMemberRow {
@@ -1702,8 +1717,9 @@ pub struct WaitingMemberRows {
 }
 
 /// Wire size of the member record the 4029 value-1 arm drains through
-/// `FUN_005411a0` (same 15-field row as the 4018 score row).
-const WAITING_MEMBER_RECORD_LEN: usize = 45;
+/// `FUN_005411a0` (15 reads: 6 u16 + u32 + u16 + 2 u32 + u8 + 2 u32 +
+/// u8 + u32 = 40 bytes; the 4018 row adds member/active outside it).
+const WAITING_MEMBER_RECORD_LEN: usize = 40;
 
 impl WireMessage for WaitingMemberRows {
     const COMMAND: u16 = 4029;
@@ -3073,19 +3089,21 @@ mod waiting_wire_codec_tests {
         assert_eq!(ExitWaitingAnswer::decode_frame(&frame), Ok(answer));
     }
 
-    /// Exe FUN_0055f630 (file 0x15f630, EV_B `ev_792c43be…`) reads the i32
-    /// result word only; the live 8-byte success body carries a trailing
-    /// seed word the handler ignores.
+    /// Exe FUN_0055f630 result-0 arm calls FUN_00541440 (VA 0x541440,
+    /// fresh batch EV_QA `ev_d1cd9c25…`) which reads a second 4-byte word
+    /// into slot +0x2178; a 4-byte result-0 body is short.
     #[test]
     fn start_answer_accepts_the_live_eight_byte_success_body() {
         // #1183, live wire 2026-11-30 14:05:17 +08:00: S2C 4011
-        // `len=8 hex=0000000000000000`. Memoryer's StartGameEventData
-        // appends a skills-seed word; the exe's 0x55f630 reads the
-        // result word and ignores the tail.
+        // `len=8 hex=0000000000000000`.
         let frame = decode_frame(&encode_frame(4011, &[0u8; 8])).unwrap();
         assert_eq!(
             StartGameAnswer::decode_frame(&frame),
             Ok(StartGameAnswer { result: 0 })
+        );
+        assert_eq!(
+            StartGameAnswer::decode_body(&[0, 0, 0, 0]),
+            Err(Error::TruncatedMessage { need: 8, have: 4 })
         );
     }
 
@@ -3339,13 +3357,13 @@ mod waiting_wire_codec_tests {
             ],
         };
         let body = rows.encode_body();
-        // head 4 + row1 (1+4+45+1) + row2 (1+4)
-        assert_eq!(body.len(), 4 + 51 + 5);
+        // head 4 + row1 (1+4+40+1) + row2 (1+4)
+        assert_eq!(body.len(), 4 + 46 + 5);
         assert_eq!(&body[4..5], &[1]);
         assert_eq!(&body[5..9], &[1, 0, 0, 0]);
-        assert_eq!(&body[54..55], &[4]);
-        assert_eq!(&body[55..56], &[2]);
-        assert_eq!(&body[56..60], &[2, 0, 0, 0]);
+        assert_eq!(&body[49..50], &[4]);
+        assert_eq!(&body[50..51], &[2]);
+        assert_eq!(&body[51..55], &[2, 0, 0, 0]);
         let frame = decode_frame(&rows.encode()).unwrap();
         assert_eq!(WaitingMemberRows::decode_frame(&frame), Ok(rows));
     }

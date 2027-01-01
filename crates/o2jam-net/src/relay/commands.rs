@@ -997,14 +997,23 @@ pub const MEMBER_OFF_MATCH_INDEX: u32 = 0x217d;
 /// matches the slot (slot-ctor default and reset-loop value).
 /// (ERRORS-06: plain constant, no `unwrap`; PERF-07: no narrowing casts.)
 pub const MEMBER_MATCH_INDEX_UNSET: u8 = 0xFF;
-/// Equipment count word the music/equipment helper reads (`i32` at
-/// `+0x2038`, helper file `0x140e40`, call site file `0x159e30`; the
-/// `0x11` loop bound at file `0x140eb1` stages 17 words at
-/// [`MEMBER_OFF_EQUIPMENTS`]).
+/// First equipment dword read at `+0x2038` (helper file `0x140e40`, call
+/// site file `0x159e30`; EV_F `ev_85b5c26e…`). The value is a catalog key,
+/// not a count: when nonzero the helper maps it through the catalog and
+/// copies it into the indexed slot at [`MEMBER_OFF_EQUIPMENTS`].
 pub const MEMBER_OFF_EQUIP_COUNT: u32 = 0x2038;
-/// Store offset of [`MemberInfo::equipments`] (17 `i32` words, helper file
-/// `0x140e40`, call site file `0x159e30`).
+/// Store offset of the 16 indexed equipment slots (helper file `0x140e40`,
+/// EV_F `ev_85b5c26e…`). Slot `i` is written at `MEMBER_OFF_EQUIPMENTS +
+/// MEMBER_EQUIPMENT_INDEX_TABLE[i] * 8`; the table max index 28 puts the
+/// last slot at `0x2120` (table bytes `0x64ca38`, EV_EQUIP
+/// `ev_4c715d4d…`). The wire [`MemberInfo::equipments`] still carries 17
+/// consecutive `i32` words in read order.
 pub const MEMBER_OFF_EQUIPMENTS: u32 = 0x2040;
+/// Equipment slot index table read by `FUN_00540e40` for local indices
+/// `1..=16` (table base `0x64ca38`, bytes at index 1..17, EV_EQUIP
+/// `ev_4c715d4d…`).
+pub const MEMBER_EQUIPMENT_INDEX_TABLE: [u32; 16] =
+    [6, 11, 12, 9, 19, 13, 7, 8, 10, 14, 5, 20, 21, 22, 23, 28];
 /// Store offset of the music-id count (`i32`, helper file `0x140db0`,
 /// call site file `0x159e48`; the loop bound is the stored count, and
 /// each `u16` is split into `+0x38` low bits plus `+0x1038` high nibble).
@@ -2639,11 +2648,11 @@ mod live_handshake_tests {
     use super::*;
     use crate::frame::decode_frame;
 
-    /// OPEN DEVIATION: 4046 send body and 4047/4055/4056 bodies are empty
-    /// in handlers/builder (4047 handler EV_E `ev_7bfcb2ac…` sets flag;
-    /// 4056 handler EV_E no read; 4055 builder case 0xfd7 EV_H
-    /// `ev_2aa8fa32…`); the 4046 UHP send site was not re-read this pass.
-    /// Next step: decompile the UHP helper around file 0x18d580.
+    /// Exe FUN_0058d580 writes word 0x0fce (4046) at VA 0x58d8a1 and word
+    /// 4 at 0x58d8ac (EV_QA `ev_d1cd9c25…`, EV_4046 `ev_ff1f3e09…`),
+    /// forming the empty 4046 frame `04 00 CE 0F`. 4047/4056 handlers read
+    /// no body (EV_E `ev_7bfcb2ac…`); 4055 builder case 0xfd7 is empty
+    /// (EV_H `ev_2aa8fa32…`).
     #[test]
     fn punch_report_frames_exact_uhp_bytes() {
         assert_eq!(ReportUdpPunchHole.encode(), vec![0x04, 0x00, 0xCE, 0x0F]);
@@ -3267,14 +3276,45 @@ mod member_slot_tests {
     }
 
     /// Exe FUN_00540e40 (EV_F `ev_85b5c26e…`) reads the first equipment
-    /// dword at +0x2038 and stages 16 more at 0x2040 + table[idx]*8
-    /// (table max index 28 -> 0x2120; EV_EQUIP `ev_4c715d4d…`), not a
-    /// contiguous 4-byte span.
+    /// dword into +0x2038 and stages 16 more at `0x2040 + table[i]*8`
+    /// using the 16-entry table at 0x64ca38 (max index 28 -> 0x2120;
+    /// EV_EQUIP `ev_4c715d4d…`). The test stages all 17 dwords the same
+    /// way and reads them back.
     #[test]
     fn equipment_words_sit_at_high_table() {
-        assert_eq!(MEMBER_OFF_EQUIP_COUNT, 0x2038);
-        assert_eq!(MEMBER_OFF_EQUIPMENTS, 0x2040);
-        assert_eq!(MEMBER_OFF_EQUIPMENTS + 28 * 8, 0x2120);
+        let mut slot = vec![0u8; usize::try_from(MEMBER_SLOT_STRIDE).unwrap_or(0)];
+        let first = 0x1111_0001i32;
+        let base = usize::try_from(MEMBER_OFF_EQUIP_COUNT).unwrap_or(0);
+        slot[base..base + 4].copy_from_slice(&first.to_le_bytes());
+        let slot_base = usize::try_from(MEMBER_OFF_EQUIPMENTS).unwrap_or(0);
+        for (index, table_index) in MEMBER_EQUIPMENT_INDEX_TABLE.iter().enumerate() {
+            let word = 0x2222_0000i32 + i32::try_from(index + 1).unwrap_or(0);
+            let offset = slot_base + usize::try_from(*table_index).unwrap_or(0) * 8;
+            slot[offset..offset + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        assert_eq!(
+            i32::from_le_bytes([slot[base], slot[base + 1], slot[base + 2], slot[base + 3],]),
+            first
+        );
+        for (index, table_index) in MEMBER_EQUIPMENT_INDEX_TABLE.iter().enumerate() {
+            let offset = slot_base + usize::try_from(*table_index).unwrap_or(0) * 8;
+            let expected = 0x2222_0000i32 + i32::try_from(index + 1).unwrap_or(0);
+            assert_eq!(
+                i32::from_le_bytes([
+                    slot[offset],
+                    slot[offset + 1],
+                    slot[offset + 2],
+                    slot[offset + 3],
+                ]),
+                expected
+            );
+        }
+        let max_index = MEMBER_EQUIPMENT_INDEX_TABLE
+            .iter()
+            .copied()
+            .max()
+            .unwrap_or(0);
+        assert_eq!(MEMBER_OFF_EQUIPMENTS + max_index * 8, 0x2120);
     }
 
     /// Exe FUN_00540db0 reads i32 count at +0x34 and u16 ids stored from

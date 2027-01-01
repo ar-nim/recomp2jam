@@ -2832,15 +2832,29 @@ impl OnlineSession {
         self.game.push_playing_user_message(&message);
     }
 
-    /// Route 4015 by the width the exe handler reads. Selectors 0/1
-    /// consume a `u16` value before the eight place bytes, so their
-    /// body is 13 bytes; any other selector consumes 11 bytes. Other
-    /// widths drop with a trace (`FUN_0055fa20`, `ev_f5391cd3…`).
+    /// Route 4015 by the selector the exe handler reads: selectors 0/1
+    /// consume a u16 value before the eight place bytes (13-byte body);
+    /// any other selector consumes only the eight place bytes (11-byte
+    /// body). Mismatched widths drop with a trace (`FUN_0055fa20`,
+    /// EV_QA `ev_d1cd9c25…`).
     fn apply_4015_frame(&mut self, frame: &Frame) {
-        match frame.payload.len() {
-            GAME_STATS_UPDATE_BODY_LEN => self.apply_stats_exchange(frame),
-            RANK_EXCHANGE_BODY_LEN => self.apply_rank_exchange(frame),
-            other => tracing::debug!(id = frame.id, other, "dropping alien 4015 width"),
+        if frame.payload.len() < 3 {
+            tracing::debug!(
+                id = frame.id,
+                len = frame.payload.len(),
+                "dropping short 4015"
+            );
+            return;
+        }
+        let selector = u16::from_le_bytes([frame.payload[1], frame.payload[2]]);
+        match (selector, frame.payload.len()) {
+            (0 | 1, GAME_STATS_UPDATE_BODY_LEN) => self.apply_stats_exchange(frame),
+            (_, RANK_EXCHANGE_BODY_LEN) if !matches!(selector, 0 | 1) => {
+                self.apply_rank_exchange(frame);
+            }
+            (selector, len) => {
+                tracing::debug!(id = frame.id, selector, len, "dropping alien 4015 shape");
+            }
         }
     }
 
@@ -15582,11 +15596,10 @@ pub(super) mod session_tests {
 
     #[test]
     fn unknown_channel_echo_keeps_bars_but_broadcasts_ranks() {
-        let echo = GameStatsUpdate {
+        let echo = o2jam_net::play::RankExchange {
             member_id: 1,
-            kind_code: 9,
-            value: 7,
-            ranks: [0; 8],
+            rank: 9,
+            ranked_members: [0; 8],
         };
         let (mut session, server) = playing_session(move |mut stream| {
             stream.write_all(&echo.encode()).unwrap();

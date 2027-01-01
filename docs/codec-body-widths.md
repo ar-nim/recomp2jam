@@ -13,7 +13,7 @@ are not strict sites.
 | 2024 | `SendMusicList` | `crates/o2jam-net/src/message.rs:170` | 4 + 2*N (i32 count + N u16 ids) | none (C2S) | count-derived; tolerant prefix possible |
 | 2035 | `FreeMusicStatusAnswer` | `crates/o2jam-net/src/message.rs:1200` | 4, or 5 when `result == 0` (+u8 level_cap) | none | load-bearing (optional field at end) |
 | 5027 | `SyncMemberMusicList` | `crates/o2jam-net/src/message.rs:1444, 1469` | 1 + 4 + 2*N (member + i32 count + N u16 words) | none | count-derived; tolerant prefix possible |
-| 4029 | `WaitingMemberRows` | `crates/o2jam-net/src/message.rs:1534, 1562` | 4 + per row (u8 member + i32 value; in-range value 1 adds a 45-byte record + u8 state; member >= 8 adds a 45-byte record only) | none | count-derived; exe FUN_0055ff00 (fresh EV_C, file 0x15ff00) |
+| 4029 | `WaitingMemberRows` | `crates/o2jam-net/src/message.rs:1534, 1562` | 4 + per row (u8 member + i32 value; in-range value 1 adds a 40-byte record + u8 state; member >= 8 adds a 40-byte record only) | none | count-derived; exe FUN_0055ff00 / FUN_005411a0 (fresh EV_C, EV_QA `ev_d1cd9c25…`; file 0x15ff00) |
 | 4028 | `WaitingValueMemberEvent` | `crates/o2jam-net/src/message.rs:1605` | 5 (u32 value + u8 member) | none | load-bearing |
 | 3001 | `KeyModeDescriptorChanged` | `crates/o2jam-net/src/message.rs:1658` | 2 strings + 5 bytes + u16 | {19} (captured) | load-bearing (member_word_flag at end) |
 | 2001 | `CharacterInfo` | `crates/o2jam-net/src/character.rs:236` | variable (counts + arrays + finish) | {269} (captured) | load-bearing (penalty_level at end) |

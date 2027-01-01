@@ -434,11 +434,16 @@ impl WireMessage for GameStatsUpdate {
                 body.len() - GAME_STATS_UPDATE_BODY_LEN,
             ));
         }
+        let kind_code = u16::from_le_bytes([body[1], body[2]]);
+        // Exe FUN_0055fa20 reads the u16 value only for selector 0/1
+        // (fresh batch EV_QA `ev_d1cd9c25…`); another selector is the
+        // 11-byte RankExchange form with no value word.
+        StatKind::from_u16(kind_code)?;
         let mut ranks = [0u8; 8];
         ranks.copy_from_slice(&body[5..13]);
         Ok(Self {
             member_id: body[0],
-            kind_code: u16::from_le_bytes([body[1], body[2]]),
+            kind_code,
             value: u16::from_le_bytes([body[3], body[4]]),
             ranks,
         })
@@ -1352,36 +1357,43 @@ impl WireMessage for ScoreSubmission {
 /// Per-member verdict inside [`ScoreCompleted`] (Memoryer
 /// `ScoreCompletedEventData.MatchResult`).
 ///
-/// Exe-side the verdict byte lands at member slot `+0x2166` (row-reader
-/// size-1 read, push file `0x14126a`, call file `0x141279`, wire row
-/// offset 31 — `ev_cbd5ca48…`); the Draw/Win/Lose labels are
-/// Memoryer-corroborated against that one stored byte.
+/// Exe-side the verdict byte lands raw at member slot `+0x2166`
+/// (row-reader size-1 read, push file `0x14126a`, call file `0x141279`,
+/// wire record offset 26 — fresh batch EV_QA `ev_d1cd9c25…`); the
+/// Draw/Win/Lose labels are Memoryer-corroborated against that byte and
+/// any other byte is preserved as [`MatchResult::Raw`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
 pub enum MatchResult {
     /// Tied top score.
-    Draw = 0,
+    Draw,
     /// Sole top score.
-    Win = 1,
+    Win,
     /// Beaten.
-    Lose = 2,
+    Lose,
+    /// Any other wire byte, kept raw.
+    Raw(u8),
 }
 
 impl MatchResult {
-    /// Parse a wire byte; unknown verdicts are an error.
-    ///
-    /// # Errors
-    ///
-    /// `Error::InvalidField` outside 0–2.
-    pub fn from_u8(value: u8) -> Result<Self, Error> {
+    /// Parse a wire byte; bytes outside 0–2 stay raw.
+    #[must_use]
+    pub fn from_u8(value: u8) -> Self {
         match value {
-            0 => Ok(Self::Draw),
-            1 => Ok(Self::Win),
-            2 => Ok(Self::Lose),
-            _ => Err(Error::InvalidField {
-                field: "match result",
-                reason: "not 0, 1, or 2",
-            }),
+            0 => Self::Draw,
+            1 => Self::Win,
+            2 => Self::Lose,
+            other => Self::Raw(other),
+        }
+    }
+
+    /// Wire byte (the original raw byte for [`Self::Raw`]).
+    #[must_use]
+    pub fn as_u8(self) -> u8 {
+        match self {
+            Self::Draw => 0,
+            Self::Win => 1,
+            Self::Lose => 2,
+            Self::Raw(value) => value,
         }
     }
 }
@@ -1431,9 +1443,14 @@ pub struct ScoreEntry {
     pub long_note_score: i32,
 }
 
-/// Wire size of one [`ScoreEntry`]:
-/// 1 + 4 + 6×2 + 4 + 2 + 4 + 4 + 1 + 4 + 4 + 1 + 4.
-const SCORE_ENTRY_LEN: usize = 45;
+/// Wire size of one active [`ScoreEntry`] row (5-byte row head plus
+/// the 40-byte record): 1 + 4 + 6×2 + 4 + 2 + 4 + 4 + 1 + 4 + 4 + 1 + 4.
+const SCORE_ENTRY_LEN: usize = SCORE_ROW_HEAD_LEN + SCORE_RECORD_LEN;
+/// Wire size of the per-row member + value gate: `u8` + `i32`.
+const SCORE_ROW_HEAD_LEN: usize = 5;
+/// Wire size of the 40-byte row record read by `FUN_005411a0` (15
+/// reads: six u16, u32, u16, two u32, u8, two u32, u8, u32).
+const SCORE_RECORD_LEN: usize = 40;
 /// Wire size of the [`ScoreCompleted`] head: `i32` count + `u8` master.
 const SCORE_COMPLETED_HEAD_LEN: usize = 5;
 
@@ -1447,44 +1464,32 @@ fn s32_at(body: &[u8], at: usize) -> i32 {
     i32::from_le_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]])
 }
 
-/// Parse one [`ScoreEntry`] from exactly [`SCORE_ENTRY_LEN`] bytes.
-fn decode_score_entry(chunk: &[u8]) -> Result<ScoreEntry, Error> {
-    debug_assert_eq!(chunk.len(), SCORE_ENTRY_LEN);
-    let active = match dword_at(chunk, 1) {
-        0 => false,
-        1 => true,
-        _ => {
-            return Err(Error::InvalidField {
-                field: "score active",
-                reason: "not 0 or 1",
-            });
-        }
-    };
+/// Parse one 40-byte [`ScoreEntry`] record for an admitted member.
+fn decode_score_record(member_id: u8, chunk: &[u8]) -> Result<ScoreEntry, Error> {
+    debug_assert_eq!(chunk.len(), SCORE_RECORD_LEN);
     Ok(ScoreEntry {
-        member_id: chunk[0],
-        active,
-        cool: word_at(chunk, 5),
-        good: word_at(chunk, 7),
-        bad: word_at(chunk, 9),
-        miss: word_at(chunk, 11),
-        max_combo: word_at(chunk, 13),
-        jam: word_at(chunk, 15),
-        score: dword_at(chunk, 17),
-        reward: word_at(chunk, 21),
-        level: s32_at(chunk, 23),
-        experience: s32_at(chunk, 27),
-        result: MatchResult::from_u8(chunk[31])?,
-        gem: s32_at(chunk, 32),
-        cash_point: s32_at(chunk, 36),
-        speed: chunk[40],
-        long_note_score: s32_at(chunk, 41),
+        member_id,
+        active: true,
+        cool: word_at(chunk, 0),
+        good: word_at(chunk, 2),
+        bad: word_at(chunk, 4),
+        miss: word_at(chunk, 6),
+        max_combo: word_at(chunk, 8),
+        jam: word_at(chunk, 10),
+        score: dword_at(chunk, 12),
+        reward: word_at(chunk, 16),
+        level: s32_at(chunk, 18),
+        experience: s32_at(chunk, 22),
+        result: MatchResult::from_u8(chunk[26]),
+        gem: s32_at(chunk, 27),
+        cash_point: s32_at(chunk, 31),
+        speed: chunk[35],
+        long_note_score: s32_at(chunk, 36),
     })
 }
 
-/// Write one [`ScoreEntry`] in field order.
-fn encode_score_entry(entry: &ScoreEntry, body: &mut Vec<u8>) {
-    body.push(entry.member_id);
-    body.extend_from_slice(&i32::from(entry.active).to_le_bytes());
+/// Write one 40-byte [`ScoreEntry`] record in field order.
+fn encode_score_record(entry: &ScoreEntry, body: &mut Vec<u8>) {
     for tally in [
         entry.cool,
         entry.good,
@@ -1499,7 +1504,7 @@ fn encode_score_entry(entry: &ScoreEntry, body: &mut Vec<u8>) {
     body.extend_from_slice(&entry.reward.to_le_bytes());
     body.extend_from_slice(&entry.level.to_le_bytes());
     body.extend_from_slice(&entry.experience.to_le_bytes());
-    body.push(entry.result as u8);
+    body.push(entry.result.as_u8());
     body.extend_from_slice(&entry.gem.to_le_bytes());
     body.extend_from_slice(&entry.cash_point.to_le_bytes());
     body.push(entry.speed);
@@ -1508,8 +1513,11 @@ fn encode_score_entry(entry: &ScoreEntry, body: &mut Vec<u8>) {
 
 /// `ScoreCompleted` 4018: final ranked tallies for the room.
 ///
-/// `i32` row count, `u8` room-master slot, then that many fixed
-/// [`SCORE_ENTRY_LEN`]-byte rows. Live-proven: a solo submit against
+/// `i32` row count, `u8` room-master slot, then that many variable rows:
+/// each starts with `u8` member + `i32` value (5 bytes); member < 8 with
+/// value 1 then carries the 40-byte record (`FUN_005411a0`); member >= 8
+/// drains the record without committing it; other rows end at 5 bytes.
+/// Live-proven: a solo submit against
 /// the local Memoryer Full-mode gateway broadcasts a 50-byte body
 /// (count 1, master 0, one full row echoing the 4016 tally plus
 /// server rewards/levels — see
@@ -1584,7 +1592,11 @@ impl WireMessage for ScoreCompleted {
         body.extend_from_slice(&count.to_le_bytes());
         body.push(self.room_master);
         for entry in &self.scores {
-            encode_score_entry(entry, &mut body);
+            body.push(entry.member_id);
+            body.extend_from_slice(&i32::from(entry.active).to_le_bytes());
+            if entry.member_id >= 8 || entry.active {
+                encode_score_record(entry, &mut body);
+            }
         }
         body
     }
@@ -1600,34 +1612,41 @@ impl WireMessage for ScoreCompleted {
         // signed JGE (files 0x15fc83/0x15fce5/0x15fd2e), so a negative count
         // runs zero rows instead of rejecting the frame.
         let count = usize::try_from(s32_at(body, 0)).unwrap_or(0);
-        // No row cap: the exe bounds every 4018 loop by the count word
-        // alone, so any non-negative count that fits the body decodes.
-        // Checked math keeps a hostile count from wrapping the need.
-        let rows_len = count
-            .checked_mul(SCORE_ENTRY_LEN)
-            .ok_or(Error::InvalidField {
-                field: "score count",
-                reason: "row bytes overflow address space",
-            })?;
-        let need = SCORE_COMPLETED_HEAD_LEN
-            .checked_add(rows_len)
-            .ok_or(Error::InvalidField {
-                field: "score count",
-                reason: "row bytes overflow address space",
-            })?;
-        if body.len() < need {
-            return Err(Error::TruncatedMessage {
-                need,
-                have: body.len(),
-            });
+        let mut scores = Vec::new();
+        let mut at = SCORE_COMPLETED_HEAD_LEN;
+        for _ in 0..count {
+            let head_end = at
+                .checked_add(SCORE_ROW_HEAD_LEN)
+                .ok_or(Error::InvalidField {
+                    field: "score count",
+                    reason: "row bytes overflow address space",
+                })?;
+            if body.len() < head_end {
+                return Err(Error::TruncatedMessage {
+                    need: head_end,
+                    have: body.len(),
+                });
+            }
+            let member_id = body[at];
+            let value = s32_at(body, at + 1);
+            at = head_end;
+            let has_record = member_id >= 8 || value == 1;
+            if has_record {
+                let record_end = at + SCORE_RECORD_LEN;
+                if body.len() < record_end {
+                    return Err(Error::TruncatedMessage {
+                        need: record_end,
+                        have: body.len(),
+                    });
+                }
+                if member_id < 8 {
+                    scores.push(decode_score_record(member_id, &body[at..record_end])?);
+                }
+                at = record_end;
+            }
         }
-        if body.len() > need {
-            return Err(Error::TrailingBytes(body.len() - need));
-        }
-        let mut scores = Vec::with_capacity(count);
-        for index in 0..count {
-            let at = SCORE_COMPLETED_HEAD_LEN + index * SCORE_ENTRY_LEN;
-            scores.push(decode_score_entry(&body[at..at + SCORE_ENTRY_LEN])?);
+        if at != body.len() {
+            return Err(Error::TrailingBytes(body.len() - at));
         }
         Ok(Self {
             room_master: body[4],
@@ -1756,22 +1775,19 @@ mod song_sync_tests {
         assert_eq!(GameRankUpdate::COMMAND, 4040);
     }
 
-    /// OPEN DEVIATION: exe row reader stores the verdict byte at +0x2166
-    /// raw (EV_C `ev_23cfe671…`); 0/1/2 = Draw/Win/Lose labels are
-    /// Memoryer-corroborated, not statically mapped. Next step: find the
-    /// Result-screen reader of +0x2166.
+    /// Exe row reader stores the verdict byte raw at +0x2166
+    /// (FUN_005411a0, EV_C `ev_23cfe671…`, EV_QA `ev_d1cd9c25…`);
+    /// bytes outside 0..2 stay raw; Draw/Win/Lose labels are Memoryer
+    /// names for 0/1/2.
     #[test]
-    fn match_result_names_win_draw_lose() {
-        assert_eq!(MatchResult::from_u8(0), Ok(MatchResult::Draw));
-        assert_eq!(MatchResult::from_u8(1), Ok(MatchResult::Win));
-        assert_eq!(MatchResult::from_u8(2), Ok(MatchResult::Lose));
-        assert_eq!(
-            MatchResult::from_u8(3),
-            Err(Error::InvalidField {
-                field: "match result",
-                reason: "not 0, 1, or 2"
-            })
-        );
+    fn match_result_keeps_unknown_verdict_bytes_raw() {
+        assert_eq!(MatchResult::from_u8(0), MatchResult::Draw);
+        assert_eq!(MatchResult::from_u8(1), MatchResult::Win);
+        assert_eq!(MatchResult::from_u8(2), MatchResult::Lose);
+        assert_eq!(MatchResult::from_u8(9), MatchResult::Raw(9));
+        for value in [0u8, 1, 2, 3, 9, 0xff] {
+            assert_eq!(MatchResult::from_u8(value).as_u8(), value);
+        }
     }
 
     /// Exe FUN_0055fba0 (file 0x15fba0, EV_C `ev_23cfe671…`) reads one
@@ -1909,31 +1925,24 @@ mod song_sync_tests {
         assert_eq!(back, completed);
     }
 
-    /// seam: exe has no count clamp (EV_C `ev_23cfe671…`); our checked
-    /// arithmetic reports an unfunded count as truncation before alloc.
+    /// Exe FUN_0055fbe0 has no count clamp (EV_C `ev_23cfe671…`, EV_QA
+    /// `ev_d1cd9c25…`): a huge funded count continues past nine rows and
+    /// reports truncation at the next missing row header.
     #[test]
     fn score_completed_reports_unfunded_count_without_capping() {
-        // A huge count is a truncation report, not a range error, and
-        // the need is computed before any row allocation.
-        // Evidence: `docs/net-protocol.md` §4c `4018 ScoreCompleted`
-        // (ticket #900 cites line 132; the section has moved since).
-        // Handler file `0x15fbe0`: the only `push 8` is the flag-array
-        // memset length at `0x15fc17`, the only compare against 8 is
-        // the per-row member guard at `0x15fd54`, and all three loop
-        // exits test the count word at `0x15fc80`/`0x15fce2`/`0x15fd28`
-        // (signed `jge`). No count clamp exists: a negative count
-        // yields zero rows, any funded count decodes.
-        // Red proof: the same `count.min(8)` mutation failed this guard
-        // with `TruncatedMessage { need: 365, have: 5 }` instead of the
-        // computed `need: 4500005`. Both mutations were reverted.
-        let count: i32 = 100_000;
-        let mut body = Vec::from(count.to_le_bytes());
-        body.push(0x00);
+        let entry = live_score_entry();
+        let completed = ScoreCompleted {
+            room_master: 0,
+            scores: vec![entry; 9],
+        };
+        let mut body = completed.encode_body();
+        body[..4].copy_from_slice(&100_000i32.to_le_bytes());
+        let used = body.len();
         assert_eq!(
             ScoreCompleted::decode_body(&body),
             Err(Error::TruncatedMessage {
-                need: SCORE_COMPLETED_HEAD_LEN + 100_000 * SCORE_ENTRY_LEN,
-                have: body.len(),
+                need: used + SCORE_ROW_HEAD_LEN,
+                have: used,
             })
         );
     }
@@ -1962,37 +1971,34 @@ mod song_sync_tests {
         );
     }
 
-    /// OPEN DEVIATION: exe row reader stores any verdict byte at +0x2166
-    /// (EV_C `ev_23cfe671…`); our enum rejects values above 2 and the
-    /// label mapping is Memoryer-only. Next step: Result reader of +0x2166.
+    /// Exe row reader stores any verdict byte raw at +0x2166
+    /// (FUN_005411a0, EV_C `ev_23cfe671…`, EV_QA `ev_d1cd9c25…`); no
+    /// 0..2 check exists, and re-encoding keeps the raw byte.
     #[test]
-    fn score_completed_rejects_bad_verdict() {
+    fn score_completed_keeps_a_raw_verdict_byte() {
         let mut body = live_completed_body();
         body[5 + 31] = 0x09;
-        assert_eq!(
-            ScoreCompleted::decode_body(&body),
-            Err(Error::InvalidField {
-                field: "match result",
-                reason: "not 0, 1, or 2"
-            })
-        );
+        let completed = ScoreCompleted::decode_body(&body).unwrap();
+        assert_eq!(completed.scores[0].result, MatchResult::Raw(9));
+        assert_eq!(completed.encode_body(), body);
     }
 
-    /// OPEN DEVIATION: exe compares active == 1 and skips the row reader
-    /// otherwise (FUN_0055fbe0, EV_C `ev_23cfe671…`); our codec expects a
-    /// 45-byte row for every entry and rejects non 0/1. Next evidence
-    /// step: capture an inactive 4018 row to fix the wire shape.
+    /// Exe FUN_0055fbe0 reads member u8 + value i32 per row. For member
+    /// < 8 only value == 1 reads the 40-byte record; other values consume
+    /// no record. Member >= 8 consumes the 40-byte record and commits
+    /// nothing (fresh batch EV_QA `ev_d1cd9c25…`, EV_C
+    /// `ev_23cfe671…`).
     #[test]
-    fn score_completed_rejects_bad_active_flag() {
-        let mut body = live_completed_body();
-        body[5 + 1] = 0x09;
-        assert_eq!(
-            ScoreCompleted::decode_body(&body),
-            Err(Error::InvalidField {
-                field: "score active",
-                reason: "not 0 or 1"
-            })
-        );
+    fn score_completed_skips_inactive_and_out_of_range_rows() {
+        let mut body = vec![2, 0, 0, 0, 0];
+        // row 1: member 0, value 9 -> no record
+        body.extend_from_slice(&[0, 9, 0, 0, 0]);
+        // row 2: member 8, value 1 -> 40-byte record consumed, not committed
+        body.extend_from_slice(&[8, 1, 0, 0, 0]);
+        body.extend_from_slice(&[0u8; SCORE_RECORD_LEN]);
+        let completed = ScoreCompleted::decode_body(&body).unwrap();
+        assert_eq!(completed.room_master, 0);
+        assert!(completed.scores.is_empty());
     }
 
     /// Exe FUN_00559a60 (file 0x159a60, EV_C `ev_23cfe671…`) reads eight
@@ -2399,29 +2405,33 @@ mod song_sync_tests {
     // Exe handler FUN_0055fa20 (file 0x15fa20, EV_4015) reads the u16
     // value only for selector 0/1; any other selector is the 11-byte
     // RankExchange form, so a 13-byte unknown-selector body is invalid.
-    /// OPEN DEVIATION: exe FUN_0055fa20 (EV_B `ev_792c43be…`) reads the
-    /// u16 value only for selector 0/1; another selector uses the 11-byte
-    /// RankExchange form. Session/connect 4015 routing still keys on body
-    /// length and decodes this 13-byte unknown-selector shape. Next
-    /// evidence step: rewrite `apply_4015_frame`/`await_peer_bar` to
-    /// selector-based routing and update the two recomp2jam tests.
+    /// Exe FUN_0055fa20 (fresh batch EV_QA `ev_d1cd9c25…`, EV_B
+    /// `ev_792c43be…`) reads the u16 value only for selector 0/1; any
+    /// other selector reads eight rank bytes at offsets 3..11 and has
+    /// the 11-byte RankExchange body.
     #[test]
-    fn game_stats_update_keeps_unknown_channel_raw() {
-        let mut update = GameStatsUpdate {
+    fn game_stats_update_rejects_unknown_selector_in_the_thirteen_byte_form() {
+        let update = GameStatsUpdate {
             member_id: 1,
             kind_code: 9,
             value: 7,
             ranks: [0; 8],
         };
-        let back = GameStatsUpdate::decode_body(&update.encode_body()).unwrap();
-        assert_eq!(back.kind(), None);
-        assert_eq!(back.kind_code, 9);
-        update.ranks[0] = 1;
-        assert_ne!(
-            GameStatsUpdate::decode_body(&update.encode_body())
-                .unwrap()
-                .ranks,
-            [0; 8]
+        assert_eq!(
+            GameStatsUpdate::decode_body(&update.encode_body()),
+            Err(Error::InvalidField {
+                field: "stat kind",
+                reason: "not 0 or 1"
+            })
+        );
+        let exchange = RankExchange {
+            member_id: 1,
+            rank: 9,
+            ranked_members: [0; 8],
+        };
+        assert_eq!(
+            RankExchange::decode_body(&exchange.encode_body()),
+            Ok(exchange)
         );
     }
 

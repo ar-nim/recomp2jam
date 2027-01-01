@@ -43,14 +43,19 @@ evidence step named). Pure port-only helpers with no exe counterpart are
 | EV_FLDCW | `ev_d49f46197afe8a070a16fcf39f0b0a6609f4e7cee46819780448a33555e96859` | `0x4ddbd9`/`0x4ddbe5` FLDCW |
 | EV_EQUIP | `ev_4c715d4d81984da464af9d364c9172f7f4dc41f2d1dc1e593eb6fa9e36e6babe` | table at `0x64ca38` (17 dwords; max index 28) |
 | EV_ID | `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8` | binary overview: PE image base `0x400000`, sha256 match, 11,451 procedures, 7 segments |
+| EV_QA | `ev_d1cd9c25f241e162bcd67ad23e2befd8dac56bf42b716d98dee5da0ec1ae3f80` | `0x55f630`/`0x55f703` 4011 success arm, `0x541440` second-word read, `0x58d580` 4046 sender, `0x5411a0` 40-byte row record, `0x55fa20` 4015 selector |
+| EV_4046 | `ev_ff1f3e093f851b8afc5932e6a4b33cd975a44bb92530773602dde9f9ce72dbae` | bytes `0x58d890..0x58d8bf`: word `0x0fce` at `0x58d8a1` + length 4 at `0x58d8ac` |
+| QA pins | `ev_97d67e06e195f1f29744a73826030f837926f2b07c173ef33ab77af52652462e`, `ev_a81a29b168f76adb9837610f361a678bba64b462fb17b3977f8116a753b5051d`, `ev_8eda35dccdbb82d1cff41fbf4d93b21ed2ff0854d178cf1bae1d531a4ddbddf3`, `ev_47a06c90aa01b33605a37ea0527911bf7fd210655c7d6f1f9fc69ea30058b301`, `ev_afd96fc7fa4ca48f4db1ccbcc75f9c0ac3a9362471a3c48842bd67840b645a4a`, `ev_0a8c265d2c07a219348186b8d574c9cec80fdf6552e404f0212934a1f37151e9`, `ev_450e20112ffd5ef701b562dd51d996130a00870a70121f9738d626592ff2255c`, `ev_b86f0cdfb91c844361735b124d78b588e99b3370dca98b75b8df644ecf67cf65`, `ev_498482f9910cf50d0893f3fc08773e11f0f20b9f948babee7f34857fcbda0203`, `ev_61db61bdaeaae5728b9c6b736b9b2b042414522be0244db53dddbd5063c10612`, `ev_40c6d8cf98eb714b7c9d63e1379016b8cb655774314561606634ffb8cbd6a422` | QA-supplied pins for 4029 record size, 4018 rows, 4015 selector, 4011 second word, 4046 sender, equipment table |
 
 ## Fresh code changes (WRONG CODE / WRONG TEST)
 
-- **4029 `WaitingMemberRows` shape** (EV_C `0x55ff00`): row is `u8` member +
-  `i32` value (was `u8` value); in-range member with `value == 1` consumes a
-  45-byte member record (`FUN_005411a0`) **and** one state byte; an out-of-range
-  member consumes the 45-byte record only; other rows end after the value word.
-  Count is signed i32 (negative -> zero rows). Codec/record fixed; test rewritten.
+- **4029 `WaitingMemberRows` shape** (EV_C `0x55ff00`, EV_QA `0x5411a0`): row
+  is `u8` member + `i32` value (was `u8` value); in-range member with
+  `value == 1` consumes a **40-byte** record (`FUN_005411a0`: 15 reads sum 40)
+  **and** one state byte; an out-of-range member consumes the 40-byte record
+  only; other rows end after the value word. Count is signed i32 (negative ->
+  zero rows). Codec/record fixed to 40; test rewritten (seat row 46 bytes,
+  out-of-range row 45 bytes, other row 5 bytes).
 - **1005 flag clamp** (EV_HDR `0x55a110`): second word is stored as false unless
   it equals 1; codec now clamps instead of rejecting. Test renamed/rewritten.
 - **1003 active byte** (EV_HDR `0x559ff0`, EV_K `0x475260`): handler reads raw
@@ -60,25 +65,41 @@ evidence step named). Pure port-only helpers with no exe counterpart are
   exe CREATE arm writes ASCII `1` into the password buffer when the lock flag
   is zero; encoder now emits `1\0`. The older creator-tap body with `00 00` is
   not exe-produced; test rewritten to the 18-byte exe shape.
-- **4018 negative count** (EV_C `0x55fbe0`, JGE at `0x15fc83`/`0x15fce5`/
-  `0x15fd2e`): negative count runs zero rows instead of `InvalidField`; test
-  rewritten.
+- **4018 negative count and row shape** (EV_C `0x55fbe0`, EV_QA `0x5411a0`,
+  JGE at `0x15fc83`/`0x15fce5`/`0x15fd2e`): negative count runs zero rows.
+  Per-row member u8 + value i32 gates the 40-byte record: member < 8 reads
+  the record only for value == 1; member >= 8 drains 40 bytes and commits
+  nothing. The verdict byte at `+0x2166` is kept raw (0..2 get Draw/Win/Lose
+  names, other bytes are `MatchResult::Raw`). Fixed decoder, encoder, and tests.
+- **4015 selector routing** (EV_B `0x55fa20`, EV_QA `ev_d1cd9c25…`): the u16
+  value is read only for selectors 0/1; other selectors are the 11-byte
+  `RankExchange`. `GameStatsUpdate` rejects unknown selectors;
+  `OnlineSession::apply_4015_frame` and `connect::await_peer_bar` route by
+  selector; both recomp2jam unknown-channel tests send the 11-byte body.
+- **4011 success second word** (EV_QA `0x55f630`/`0x55f703`/`0x541440`): the
+  result-0 success arm calls `FUN_00541440` and reads 4 bytes into slot
+  `+0x2178`; success body is 8 bytes, refusal results 1..4 are 4 bytes.
+  Codec/test fixed; a 4-byte result-0 body is truncated.
+- **4046 punch frame** (EV_QA `0x58d580`, EV_4046 bytes): word `0x0fce` at
+  `0x58d8a1` + length 4 at `0x58d8ac` forms `04 00 CE 0F` with an empty body;
+  verdict is CONFIRMED.
 - **4031 `MusicListAnswer` count** (EV_D `0x5593b0`): exe reads an unsigned
   `u16` count (ushort loop), not signed i16; codec/helper and test fixed.
 - **2026 0x20 premium branch** (EV_K `0x55a9a0`, EV_2026 bytes): both `0x20`
   and `0x800` jump to the premium branch at VA `0x55acf5` (2 lines when
   premium off, 5 when on); function and test fixed.
-- **Member equipment layout test** (EV_F `0x540e40`, EV_EQUIP table): the 17
-  equipment dwords are not a contiguous `0x2040 + i*4` span (`0x2040 +
-  table[idx]*8`, max `0x2120`); test assertion and comment fixed (WRONG TEST).
+- **Member equipment layout test** (EV_F `0x540e40`, EV_EQUIP table): first
+  dword at `+0x2038`; 16 more at `0x2040 + table[i]*8` with the 16-entry table
+  at `0x64ca38` (max 28 -> `0x2120`). Production doc/table constant updated;
+  test stages all 17 dwords and reads them back (WRONG TEST).
 
 ## Counts
 
 | scope | assigned | CONFIRMED | WRONG TEST | WRONG CODE | OPEN DEVIATION |
 |---|---:|---:|---:|---:|---:|
-| message.rs | 95 | 80 | 0 | 4 | 11 |
-| play.rs | 86 | 69 | 0 | 2 | 15 |
-| relay/commands.rs | 108 | 87 | 1 | 1 | 19 |
+| message.rs | 95 | 79 | 0 | 5 | 11 |
+| play.rs | 86 | 68 | 0 | 7 | 11 |
+| relay/commands.rs | 108 | 88 | 1 | 1 | 18 |
 | command.rs | 18 | 16 | 0 | 0 | 2 |
 | frame.rs | 8 | 8 | 0 | 0 | 0 |
 | reader.rs | 9 | 9 | 0 | 0 | 0 |
@@ -91,7 +112,7 @@ evidence step named). Pure port-only helpers with no exe counterpart are
 | relay/udp.rs | 12 | 1 | 0 | 0 | 11 |
 | client.rs | 7 | 7 | 0 | 0 | 0 |
 | rows.rs | 18 | 17 | 0 | 1 | 0 |
-| **total** | **389** | **317** | **1** | **8** | **63** |
+| **total** | **389** | **316** | **1** | **14** | **58** |
 
 The totals sum to 389; each row's verdict in the tables above is the count
 source.
@@ -165,7 +186,7 @@ source.
 | `free_music_status_with_a_nonzero_result_carries_no_cap_byte` | EV_D `ev_dbceb0c0…` | CONFIRMED | cap skipped on nonzero. |
 | `free_music_status_rejects_a_cap_after_a_nonzero_result` | EV_D `ev_dbceb0c0…` | CONFIRMED | seam strict width comment. |
 | `exit_waiting_answer_keeps_a_nonzero_result_without_clearing` | EV_A `ev_d2fdd795…` `0x55d700` | CONFIRMED | reset gated on zero. |
-| `start_answer_accepts_the_live_eight_byte_success_body` | EV_B `ev_792c43be…` `0x55f630` | CONFIRMED | handler reads result word only; 8-byte capture tail ignored. |
+| `start_answer_accepts_the_live_eight_byte_success_body` | EV_QA `ev_d1cd9c25…` `0x55f630`/`0x541440`; EV_B | WRONG CODE | Result-0 arm reads second word into +0x2178; success body must be 8 bytes; 4-byte result-0 now truncated. |
 | `start_answer_reads_the_live_four_byte_generic_error_body` | EV_B `ev_792c43be…` `0x55f630` | CONFIRMED | i32 result read; result 4 refusal caption. |
 | `start_game_answer_decodes_each_pinned_refusal_code` | EV_B `ev_792c43be…` `0x55f630` | CONFIRMED | refusal arms 1..4 confirmed. |
 | `room_closed_and_disappeared_events_carry_no_fields` | EV_A `ev_d2fdd795…` `0x55e2f0`/`0x55f210` | CONFIRMED | no packet read. |
@@ -180,7 +201,7 @@ source.
 | `set_room_music_echo_decodes_seat_and_carries_tail` | EV_B `ev_792c43be…` `0x55f3f0` | CONFIRMED | one seat byte + guard <8; tail opaque. |
 | `waiting_value_member_event_decodes_and_carries_tail` | EV_C `ev_23cfe671…` `0x560a00` | CONFIRMED | 4-byte value + member byte; no guard. |
 | `sync_member_music_list_splits_each_word_and_guards_the_seat` | EV_D `ev_dbceb0c0…` `0x563880`; EV_F `ev_85b5c26e…` `0x540db0` | CONFIRMED | count + u16 split confirmed; seat guard. |
-| `counted_waiting_rows_read_the_record_and_state_only_on_value_one` | EV_C `ev_23cfe671…` `0x55ff00` | WRONG CODE | Row = member u8 + value i32 + 45-byte record + state on value-1; rewritten from wrong 2/3-byte shape. |
+| `counted_waiting_rows_read_the_record_and_state_only_on_value_one` | EV_C `ev_23cfe671…` `0x55ff00`; EV_QA `0x5411a0` | WRONG CODE | Row = member u8 + value i32 + 40-byte record + state on value-1 (seat row 46 B, out-of-range 45 B, other 5 B); 40-byte fix. |
 | `waiting_value_member_event_keeps_an_unchecked_member_byte` | EV_C `ev_23cfe671…` `0x560a00` | CONFIRMED | no member range guard. |
 | `skill_lists_round_trip_their_counted_ids_and_seat_value` | EV_C `ev_23cfe671…` `0x5602a0`/`0x560600` | CONFIRMED | u32 count/ids/value + u8 member confirmed. |
 | `key_mode_descriptor_3001_round_trips_the_pinned_body_shape` | EV_A `ev_d2fdd795…` `0x55ca00` | CONFIRMED | two strings + five bytes + u16 confirmed. |
@@ -202,19 +223,19 @@ source.
 |---|---|---|---|
 | `command_ids_match_song_types` | EV_H `ev_2aa8fa32…`, EV_B `ev_792c43be…`, EV_HDR | CONFIRMED | seam enum consistency comment. |
 | `command_ids_match_tally_answers` | EV_C `ev_23cfe671…` | CONFIRMED | seam enum consistency comment. |
-| `match_result_names_win_draw_lose` | EV_C `ev_23cfe671…` `0x5411a0` | OPEN DEVIATION | verifier byte stored raw; labels Memoryer; next step Result reader of +0x2166. |
+| `match_result_keeps_unknown_verdict_bytes_raw` (was `match_result_names_win_draw_lose`) | EV_C `ev_23cfe671…` `0x5411a0`; EV_QA `0x5411a0` | WRONG CODE | Raw verdict byte kept via MatchResult::Raw; renamed/rewritten. |
 | `score_submission_round_trips_member_byte` | EV_C `ev_23cfe671…` `0x55fba0` | CONFIRMED | one-byte body + guard <8 confirmed. |
 | `score_submission_rejects_empty_body` | EV_C `ev_23cfe671…` | CONFIRMED | seam strict one-byte guard. |
 | `score_submission_rejects_trailing_bytes` | EV_C `ev_23cfe671…` | CONFIRMED | seam strict width comment. |
-| `score_completed_decodes_live_capture` | EV_C `ev_23cfe671…` `0x55fbe0`/`0x5411a0` | CONFIRMED | 45-byte row field order confirmed. |
+| `score_completed_decodes_live_capture` | EV_C `ev_23cfe671…` `0x55fbe0`/`0x5411a0`; EV_QA | CONFIRMED | 45-byte active row (5-byte gate + 40-byte record) field order confirmed. |
 | `score_completed_negative_count_decodes_zero_rows` | EV_C `ev_23cfe671…` `0x55fbe0` | WRONG CODE | Negative count runs zero rows (signed JGE); renamed/rewritten. |
 | `score_completed_decodes_empty_count` | EV_C `ev_23cfe671…` | CONFIRMED | count 0 + master byte confirmed. |
 | `score_completed_decodes_more_than_eight_rows` | EV_C `ev_23cfe671…` | CONFIRMED | no count clamp confirmed. |
-| `score_completed_reports_unfunded_count_without_capping` | EV_C `ev_23cfe671…` | CONFIRMED | seam truncation report; no cap confirmed. |
+| `score_completed_reports_unfunded_count_without_capping` | EV_C `ev_23cfe671…`; EV_QA `0x5411a0` | WRONG CODE | Decoder walks rows; 9 active rows + count 100000 reports need next 5-byte row header (415/410); no cap. |
 | `score_completed_rejects_truncated_row` | EV_C `ev_23cfe671…` | CONFIRMED | seam strict row plan. |
 | `score_completed_rejects_trailing_bytes` | EV_C `ev_23cfe671…` | CONFIRMED | seam strict width comment. |
-| `score_completed_rejects_bad_verdict` | EV_C `ev_23cfe671…` | OPEN DEVIATION | exe stores raw verdict byte; enum labels Memoryer; next step Result reader. |
-| `score_completed_rejects_bad_active_flag` | EV_C `ev_23cfe671…` | OPEN DEVIATION | exe active==1 gates row read; next step inactive-row capture. |
+| `score_completed_keeps_a_raw_verdict_byte` (was `score_completed_rejects_bad_verdict`) | EV_C `ev_23cfe671…`; EV_QA `0x5411a0` | WRONG CODE | Verdict 9 decodes to MatchResult::Raw(9) and re-encodes unchanged; rewritten. |
+| `score_completed_skips_inactive_and_out_of_range_rows` (was `score_completed_rejects_bad_active_flag`) | EV_C `ev_23cfe671…`; EV_QA `0x5411a0` | WRONG CODE | member<8 value!=1 consumes no record; member>=8 drains 40 bytes and commits nothing; rewritten. |
 | `game_rank_update_round_trips_leader_places` | EV_C `ev_23cfe671…` `0x559a60`; EV_F `0x5414a0` | CONFIRMED | eight place bytes + writer confirmed. |
 | `game_rank_update_rejects_short_body` | EV_C `ev_23cfe671…` | CONFIRMED | seam strict 8-byte guard. |
 | `game_rank_update_rejects_trailing_bytes` | EV_C `ev_23cfe671…` | CONFIRMED | seam strict width comment. |
@@ -245,7 +266,7 @@ source.
 | `update_game_stats_rejects_bad_channel` | EV_H `ev_2aa8fa32…` | CONFIRMED | seam strict enum guard. |
 | `game_stats_update_decodes_peer_bar` | EV_B `ev_792c43be…` `0x55fa20` | CONFIRMED | 13-byte member/selector/value/ranks order confirmed. |
 | `game_stats_update_decodes_live_capture` | EV_B `ev_792c43be…` `0x55fa20` | CONFIRMED | live 13-byte bodies match handler. |
-| `game_stats_update_keeps_unknown_channel_raw` | EV_B `ev_792c43be…` `0x55fa20` | OPEN DEVIATION | Exe reads value only for 0/1 (11-byte form otherwise); session/connect still route by length. Next step rewrite 4015 routing + two recomp2jam tests. |
+| `game_stats_update_rejects_unknown_selector_in_the_thirteen_byte_form` (was `game_stats_update_keeps_unknown_channel_raw`) | EV_B `ev_792c43be…`; EV_QA `0x55fa20` | WRONG CODE | Unknown selector rejects the 13-byte form; pins 11-byte RankExchange; session/connect route by selector. |
 | `game_stats_update_rejects_short_body` | EV_B `ev_792c43be…` | CONFIRMED | seam strict 13-byte guard. |
 | `rank_exchange_round_trips_the_pinned_handler_body` | EV_B `ev_792c43be…` `0x55fa20` | CONFIRMED | 11-byte form + live chain comment. |
 | `tier0_rank_exchange_rejects_a_handled_selector_without_its_value_word` | EV_B `ev_792c43be…` `0x55fa20` | CONFIRMED | handled selector needs extra 2-byte value. |
@@ -338,7 +359,7 @@ source.
 | `room_state_maps_all_lifecycle_codes` | EV_ID `ev_ae7bfbe6…` | OPEN DEVIATION | Memoryer names; next step exe room-list consumer. |
 | `difficulty_maps_all_chart_codes` | EV_ID | OPEN DEVIATION | Memoryer names; next step chart-select consumer. |
 | `game_speed_maps_all_scroll_codes` | EV_ID | OPEN DEVIATION | Memoryer names; next step speed consumer. |
-| `punch_report_frames_exact_uhp_bytes` | EV_E `0x563d90`; EV_H `0x4dd460` | OPEN DEVIATION | 4046 send site not re-read; next step UHP helper file 0x18d580. |
+| `punch_report_frames_exact_uhp_bytes` | EV_QA `0x58d580` `0x58d8a1`/`0x58d8ac`; EV_4046 bytes; EV_E `0x563d90`; EV_H | CONFIRMED | 4046 frame `04 00 CE 0F` empty body pinned; test assertion correct. |
 | `punch_and_confirm_round_trip_empty` | EV_E `ev_7bfcb2ac…`; EV_H `ev_2aa8fa32…` | CONFIRMED | empty-body handlers/ builder confirmed; seam round trip. |
 | `punch_and_confirm_reject_payload` | EV_E, EV_H | CONFIRMED | seam strict empty-body guards. |
 | `punch_report_rejects_confirm_command` | EV_E `0x563d50` | CONFIRMED | seam frame-id guard. |
@@ -372,7 +393,7 @@ source.
 | `identity_fields_sit_at_low_offsets` | EV_F; EV_K `0x53fe50` | CONFIRMED | +4/+5/+0x20/+0x28/+0x2c confirmed. |
 | `seat_bytes_sit_at_expected_offsets` | EV_F | CONFIRMED | +0x31/+0x32/+0x217c confirmed. |
 | `match_index_follows_music_state_with_unset_sentinel` | EV_F `0x5414a0` | CONFIRMED | +0x217d writer confirmed; sentinel 0xFF noted old pin. |
-| `equipment_words_sit_at_high_table` | EV_F `0x540e40`; EV_EQUIP `0x64ca38` | WRONG TEST | Rewritten: first dword +0x2038, 16 more at `+0x2040 + table*8` up to 0x2120. |
+| `equipment_words_sit_at_high_table` | EV_F `0x540e40`; EV_EQUIP `0x64ca38`; QA pin `ev_61db61bd…`/`ev_40c6d8cf…` | WRONG TEST | Production doc/table fixed; test stages all 17 dwords at +0x2038 and `+0x2040 + table[i]*8` and reads back. |
 | `music_ids_follow_their_count_word` | EV_F `0x540db0` | CONFIRMED | count +0x34, ids +0x38 confirmed. |
 | `trailing_state_orders_cash_then_flags_then_streak` | EV_F | CONFIRMED | offsets/order confirmed. |
 | `win_streak_ends_exactly_at_slot_end` | EV_F `0x541560` | CONFIRMED | +0x218c i32 ends at 0x2190. |
@@ -586,43 +607,30 @@ source.
    password 11-byte caps, UTF-8 boundary truncation, and non-UTF-8 rejection are
    port/Memoryer policies; exe writer copies raw `strlen+1` bytes. Next step:
    read the sheet edit-control length limits and CP949/UTF-8 conversion.
-7. **4015 unknown-selector routing (play.rs).** Exe FUN_0055fa20 (EV_B
-   `0x55fa20`) reads the u16 value only for selector 0/1; another selector
-   has the 11-byte RankExchange body. `OnlineSession::apply_4015_frame` and
-   `connect::await_peer_bar` still route on body length and the two
-   recomp2jam unknown-channel tests construct a 13-byte selector-9 frame.
-   Next step: rewrite both to selector-based routing and update those two
-   tests.
-8. **4018 inactive rows / verdict labels (play.rs).** Exe compares active == 1
-   and reads no 45-byte row otherwise; verdict byte stored raw at `+0x2166`;
-   our codec expects fixed 45-byte rows and prints Memoryer Draw/Win/Lose
-   labels. Next step: capture an inactive 4018 row and read the Result screen
-   consumer of `+0x2166`.
-9. **C2S shapes with no fresh builder read (play.rs):** 4000 SetRoomMusic,
+7. **C2S shapes with no fresh builder read (play.rs):** 4000 SetRoomMusic,
    4012 ConfirmMusicLoaded, 4036 SyncMemberMusicState, 4025 MusicState state 4
    writer, installed→Ready mapping, 4034 AcquireMusicRequest send site, 5012
    SyncMusicDownload send site, 4038 SetDownloadProgress, 4004 SetRoomTeam,
    4008 Ready send sites. Next step: decompile each send arm listed in
    `docs/net-protocol.md` §4c and `docs/music-availability.md`.
-10. **Relay body layouts (relay/commands.rs).** Ops 1–7 ctors pin body widths
+8. **Relay body layouts (relay/commands.rs).** Ops 1–7 ctors pin body widths
    and post-routing field offsets; the 24-byte routing preface interior order,
-   op 10/11 bodies, MemberRole 0..3 labels, and 4046 UHP send body are
-   Memoryer/docs-corroborated. Next step: read the routing serializer/setters,
-   CreateSession/DeleteSession ctors, the `0x77ee86` role branch sites, and the
-   UHP helper around file `0x18d580`.
-11. **Relay enum tables (relay/commands.rs).** RoomState/Difficulty/GameSpeed
-    value names are Memoryer-corroborated; exe consumers not read this pass.
-    Next step: read the room-list/chart-select/speed consumer arms.
-12. **4042/4044 live requests (relay/commands.rs).** Empty bodies in the
+   op 10/11 bodies, and MemberRole 0..3 labels are Memoryer/docs-corroborated.
+   Next step: read the routing serializer/setters, CreateSession/DeleteSession
+   ctors, and the `0x77ee86` role branch sites.
+9. **Relay enum tables (relay/commands.rs).** RoomState/Difficulty/GameSpeed
+   value names are Memoryer-corroborated; exe consumers not read this pass.
+   Next step: read the room-list/chart-select/speed consumer arms.
+10. **4042/4044 live requests (relay/commands.rs).** Empty bodies in the
     census/Memoryer; send arms not read this pass. Next step: locate the
     GetLiveState/GetP2PList send builders.
-13. **UDP envelope (relay/udp.rs).** Ack type values and `[u16 len][zlib]`
+11. **UDP envelope (relay/udp.rs).** Ack type values and `[u16 len][zlib]`
     envelope are Memoryer-shaped; only the relay selector ports are exe-read.
     Next step: decompile exe UDP send/recv at files `0x1b1ad2`/`0x1b19cd`.
-14. **Negative enum-space shop claims (command.rs).** No 5041..5044 visitor
+12. **Negative enum-space shop claims (command.rs).** No 5041..5044 visitor
     opcodes in the census, but the dispatcher was not freshly decompiled this
     pass. Next step: fresh FUN_00558080 decompile + image search.
-15. **Member slot sentinel/extra dword docs (relay/commands.rs).** `0xFF`
+13. **Member slot sentinel/extra dword docs (relay/commands.rs).** `0xFF`
     match-index sentinel and `+0x2134` extra dword come from docs pins; fresh
     helper reads only confirmed neighbor offsets. Next step: fresh read of slot
     ctor/reset (`0x13fcc8`) and the 3003 parse site `0x15d03c`.

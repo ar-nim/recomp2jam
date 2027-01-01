@@ -256,8 +256,8 @@ pub fn run_song_flow(
     send_music_state(gateway, options)?;
     send_start(gateway, options)?;
     send_tick(gateway, options)?;
-    let peer_bar = await_peer_bar(gateway, options, &mut skipped);
-    let (peers, peer_queue, peer_ranks) = mirror_peer_bar(peer_bar);
+    let peer_echo = await_peer_bar(gateway, options, &mut skipped);
+    let (peer_bar, peers, peer_queue, peer_ranks) = mirror_peer_bar(peer_echo);
     send_tally(gateway, options)?;
     gateway
         .set_timeouts(Some(SONG_FLOW_IO_TIMEOUT))
@@ -361,28 +361,57 @@ fn send_tick(gateway: &mut GatewayConnection, options: &SongFlowOptions) -> Resu
         .map_err(net_context)
 }
 
+enum PeerEcho {
+    Stats(GameStatsUpdate),
+    Ranks(o2jam_net::play::RankExchange),
+}
+
 /// Wait briefly for the tracker's peer-bar echo; `None` means the
-/// room stayed quiet (solo rooms may), never a hard failure.
+/// room stayed quiet (solo rooms may), never a hard failure. Selectors
+/// 0/1 carry the 13-byte stats echo; any other selector carries the
+/// 11-byte rank exchange (`FUN_0055fa20`, EV_QA `ev_d1cd9c25…`).
 fn await_peer_bar(
     gateway: &mut GatewayConnection,
     options: &SongFlowOptions,
     skipped: &mut Vec<u16>,
-) -> Option<GameStatsUpdate> {
+) -> Option<PeerEcho> {
     gateway.set_timeouts(Some(options.peer_bar_timeout)).ok()?;
     let frame = await_lenient(gateway, GameStatsUpdate::COMMAND, skipped).ok()?;
-    GameStatsUpdate::decode_frame(&frame).ok()
+    if frame.payload.len() < 3 {
+        return None;
+    }
+    let selector = u16::from_le_bytes([frame.payload[1], frame.payload[2]]);
+    match selector {
+        0 | 1 => GameStatsUpdate::decode_frame(&frame)
+            .ok()
+            .map(PeerEcho::Stats),
+        _ => o2jam_net::play::RankExchange::decode_frame(&frame)
+            .ok()
+            .map(PeerEcho::Ranks),
+    }
 }
 
 /// Mirror one 4015 echo into fresh peer bars (quiet rooms stay empty).
 fn mirror_peer_bar(
-    echo: Option<GameStatsUpdate>,
-) -> (PeerBars, Option<QueueEvent>, Vec<RankDelivery>) {
+    echo: Option<PeerEcho>,
+) -> (
+    Option<GameStatsUpdate>,
+    PeerBars,
+    Option<QueueEvent>,
+    Vec<RankDelivery>,
+) {
     let mut peers = PeerBars::new();
-    let Some(update) = echo else {
-        return (peers, None, Vec::new());
-    };
-    let applied = apply_peer_update(&mut peers, update);
-    (peers, applied.queue, applied.ranks)
+    match echo {
+        None => (None, peers, None, Vec::new()),
+        Some(PeerEcho::Stats(update)) => {
+            let applied = apply_peer_update(&mut peers, update);
+            (Some(update), peers, applied.queue, applied.ranks)
+        }
+        Some(PeerEcho::Ranks(exchange)) => {
+            let ranks = peers.apply_rank_broadcast(exchange.ranked_members);
+            (None, peers, None, ranks)
+        }
+    }
 }
 
 fn send_tally(gateway: &mut GatewayConnection, options: &SongFlowOptions) -> Result<()> {
@@ -1988,11 +2017,11 @@ mod song_flow_tests {
 
     /// Drive the standard flow against a fake gateway, answering the
     /// arena select with `arena_echoed` and the peer-bar window with
-    /// `peer_echo` (`None` stays quiet).
+    /// raw 4015 body `peer_echo` (`None` stays quiet).
     fn run_flow_with_arena_and_echo(
         arena_sent: i32,
         arena_echoed: i32,
-        peer_echo: Option<GameStatsUpdate>,
+        peer_echo: Option<Vec<u8>>,
     ) -> anyhow::Result<super::SongFlowReport> {
         let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream| {
             assert_eq!(read_frame(&mut stream).id, Request::SetRoomMusic.id());
@@ -2015,8 +2044,8 @@ mod song_flow_tests {
                 UpdateGameStats::decode_body(&tick.payload).unwrap(),
                 flow_options().tick()
             );
-            if let Some(echo) = peer_echo {
-                stream.write_all(&echo.encode()).unwrap();
+            if let Some(body) = peer_echo {
+                stream.write_all(&encode_frame(4015, &body)).unwrap();
             }
             assert_eq!(read_frame(&mut stream).id, Request::SubmitScore.id());
             assert_eq!(read_frame(&mut stream).id, Request::FinalizeRank.id());
@@ -2031,19 +2060,22 @@ mod song_flow_tests {
     }
 
     /// Drive the standard flow against a fake gateway, answering the
-    /// peer-bar window with `echo` (`None` stays quiet).
-    fn run_flow_with_echo(echo: Option<GameStatsUpdate>) -> super::SongFlowReport {
-        run_flow_with_arena_and_echo(0, 0, echo).unwrap()
+    /// peer-bar window with raw 4015 body `echo_body` (`None` stays quiet).
+    fn run_flow_with_echo(echo_body: Option<Vec<u8>>) -> super::SongFlowReport {
+        run_flow_with_arena_and_echo(0, 0, echo_body).unwrap()
     }
 
     #[test]
     fn jam_echo_mirrors_jam_word_and_ranks() {
-        let report = run_flow_with_echo(Some(GameStatsUpdate {
-            member_id: 1,
-            kind_code: StatKind::Jam.as_u16(),
-            value: 42,
-            ranks: [0; 8],
-        }));
+        let report = run_flow_with_echo(Some(
+            GameStatsUpdate {
+                member_id: 1,
+                kind_code: StatKind::Jam.as_u16(),
+                value: 42,
+                ranks: [0; 8],
+            }
+            .encode_body(),
+        ));
         let peer = report.peer_bar.unwrap();
         assert_eq!(peer.kind(), Some(StatKind::Jam));
         assert_eq!(report.peers.jam(1), Some(42));
@@ -2056,13 +2088,15 @@ mod song_flow_tests {
 
     #[test]
     fn unknown_channel_echo_keeps_bars_but_broadcasts_ranks() {
-        let report = run_flow_with_echo(Some(GameStatsUpdate {
-            member_id: 1,
-            kind_code: 9,
-            value: 7,
-            ranks: [0; 8],
-        }));
-        assert_eq!(report.peer_bar.unwrap().kind(), None);
+        let report = run_flow_with_echo(Some(
+            o2jam_net::play::RankExchange {
+                member_id: 1,
+                rank: 9,
+                ranked_members: [0; 8],
+            }
+            .encode_body(),
+        ));
+        assert!(report.peer_bar.is_none());
         assert_eq!(report.peer_queue, None);
         assert_eq!(report.peers.life(1), Some(0));
         assert_eq!(report.peers.jam(1), Some(0));
