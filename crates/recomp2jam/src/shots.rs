@@ -3014,16 +3014,20 @@ mod tests {
         assert_eq!(staged.screen(), Screen::Result, "spent chart missed Result");
     }
 
-    /// OPEN DEVIATION: `VOL 58` value is photo-pinned
-    /// (`docs/playing-reference.md`); the exe's VOLUME text writer is not
-    /// traced. next evidence step: trace the exe writer for the
-    /// `IDC_TEXT_SPLAY_VLOLUME` control and pin its format/value.
+    /// CONFIRMED: the exe VOLUME writer is `FUN_004e9b70` (team) /
+    /// `FUN_004ef920` (solo): raw volume `+0xeac` divided by the double
+    /// 2.55 at `0x644890`, truncated, formatted with `%d％` at `0x64b308`
+    /// into control `+0x7b0` (analysis
+    /// `ev_dbef871e25e499acb582143f43cf4a34eb86ac5c1af31b418bec74b28738bda8`,
+    /// `ev_c07c70641ecdf637e951c7fe9384210fde88c9ad9ad363acad2b1913ce851545`;
+    /// assembly `ev_851fdc98f5f4a629ea098bdef54f5ac205e1178fe08f02132b828d57e0cb950e`,
+    /// `ev_5c5adbd9996927a056f8c5d71c965853b41886f041754dc07bccddc88189582c`).
+    /// The bound VOLUME rect is archive data; the shot box isolates that
+    /// ink.
     #[test]
     fn playing_shot_paints_the_staged_volume_readout() {
-        // The reference photo's tally strip carries a `58％` readout;
-        // the shot stages raw volume 148 (148 / 2.55 truncated = 58) so
-        // `playing.png` shows the exe `%d％` ink at the bound VOLUME
-        // rect (705,579).
+        // Raw volume 148 (148 / 2.55 truncated = 58) paints the exe
+        // `%d％` ink at the bound VOLUME rect (705,579).
         let walk_to_playing = |game: &mut ScreenGame| {
             game.menu_key(MenuKey::Back, true);
             game.click_planet(136, 88);
@@ -3602,9 +3606,16 @@ mod tests {
         );
     }
 
-    /// OPEN DEVIATION: the bar row y=560 is capture-pinned (#843) while
-    /// the parsed TIMEBAR rect is y=556; no exe writer traced for the TIME
-    /// fill rect. next evidence step: trace the exe TIME fill rect source per #916.
+    /// CONFIRMED: the exe TIME fill writes a width fraction on the
+    /// TIME control itself — `FUN_004ef920` copies the control rect
+    /// (`FUN_0050dc60`) and sets width `trunc((right-left)*percent/100.0)`
+    /// (double 100.0 at `0x644548`; analysis
+    /// `ev_dbef871e25e499acb582143f43cf4a34eb86ac5c1af31b418bec74b28738bda8`,
+    /// assembly `ev_5c5adbd9996927a056f8c5d71c965853b41886f041754dc07bccddc88189582c`);
+    /// the team twin `FUN_004e9b70` does the same over its local rect
+    /// (`ev_851fdc98f5f4a629ea098bdef54f5ac205e1178fe08f02132b828d57e0cb950e`).
+    /// The bound TIMEBAR rect (State_Playing.bnd rect 2) therefore owns
+    /// the fill; the old y=560 shell capture pin is retired.
     #[test]
     fn playing_time_fill_stays_inside_the_staged_bar_rect() {
         // Ticket #102 leg 2: the procedural TIME shell and fill

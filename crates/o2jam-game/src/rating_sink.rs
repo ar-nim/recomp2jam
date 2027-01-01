@@ -96,18 +96,19 @@
 //! packs); the outcome below carries the abstract intents the
 //! caller maps. No `o2jam-game` dependency on `o2jam-net` is added.
 //!
-//! OPEN with next steps: the exact mode bytes gating the relay
-//! dispatcher (`0x77cd33`, `0x77ee84`, `+0xb54`) stay abstracted
-//! behind [`RatingSink::relay_live`] — next step is a Ghidra dossier
-//! on the writers of those cells plus a live capture of when
-//! `0x56ddf0` sends. The Miss sound gate is pinned (2026-12-06,
-//! `docs/audio-playing-cues-statics.md`): the code-1 Miss arm sounds
-//! the payload only in battle mode (word `0x77ee84` == 2) with the
-//! tail bit clear; [`RatingSink::set_miss_sounds`] carries that arm.
-//! The sound helper's `+0xb54 == 1` suppression and the
-//! `0x778a50 == 1` solo branch are pinned at the read sites; their
-//! writers stay OPEN. The pill / long-note mode-`6` exemptions follow
-//! the existing crate rule (documented, not modeled).
+//! The exact mode bytes gating the relay dispatcher (`0x77cd33`,
+//! `0x77ee84`) stay abstracted behind [`RatingSink::relay_live`]. The
+//! Miss sound gate is pinned (`docs/audio-playing-cues-statics.md`):
+//! the code-1 Miss arm sounds the payload only in battle mode (word
+//! `0x77ee84` == 2) with the tail bit clear;
+//! [`RatingSink::set_miss_sounds`] carries that arm. The `+0xb54 == 1`
+//! suppression is dead in 7.55: a stopped live song reads 0, and the
+//! only `+0xb54` displacement store in the image belongs to the Vorbis
+//! codebook cleaner on its own object (`docs/audio-cue-inventory.md`
+//! §OPEN-6; fresh displacement sweep `ev_2cea6721e56546d1d9fb324d1b3119dd9d7bff754b29ceeec2a456e46e627ea5`,
+//! store at `0x5c1917`). The `0x778a50 == 1` solo branch is pinned at
+//! the read site. The pill / long-note mode-`6` exemptions follow the
+//! existing crate rule (documented, not modeled).
 
 use crate::{CoolStreak, HoldSpan, Judgement, LongNoteBonus, PillStock, Score};
 
@@ -768,11 +769,13 @@ mod tests {
     /// `FUN_0056e170` Miss arm (file `0x16e170`, `0x16e92d`-`0x16e948`,
     /// ev_25a7614d0dbde4b497c4c0427e09298be854a4fe2ecb9c168ad89d484ed02195):
     /// sound requires `*(int *)(this + 0xb54) == 0`, mode word
-    /// `0x77ee84 == 2`, and the tail bit clear. The `+0xb54 == 1`
-    /// suppression is pinned by that read.
-    /// OPEN: `miss_sounds` has no `+0xb54` input and always acts as
-    /// `+0xb54 == 0`; only the writers of `+0xb54` and `0x77ee84` are
-    /// untraced. Next step: trace the mode/flag writers.
+    /// `0x77ee84 == 2`, and the tail bit clear. The `+0xb54` word reads
+    /// 0 in a live song and has no reachable writer (the sole
+    /// displacement store is the Vorbis codebook cleaner on another
+    /// object: `docs/audio-cue-inventory.md` §OPEN-6; fresh sweep
+    /// `ev_2cea6721e56546d1d9fb324d1b3119dd9d7bff754b29ceeec2a456e46e627ea5`),
+    /// so the `+0xb54 == 1` arm is dead and `miss_sounds` needs no such
+    /// input.
     #[test]
     fn miss_sounds_only_under_the_battle_arm() {
         // Sink code-1 `0x80` arm (file `0x16e437` region): the payload

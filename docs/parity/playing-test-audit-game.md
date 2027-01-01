@@ -85,17 +85,17 @@ Evidence legend (fresh reads this audit):
 | `destination_returns_none_outside_the_table` | seam table lookup | CONFIRMED | Marked seam. |
 | `remapped_chart_moves_hits_through_the_map` | seam model of `FUN_00574330` reinsertion; `EV_LANE` | CONFIRMED | Marked seam. |
 | `remapped_chart_keeps_uncovered_lanes_in_place` | seam table lookup | CONFIRMED | Marked seam. |
-| `mirror_ring_reverses_without_randomness` | ring selection room-side OPEN; reversal arm `EV_LANE` | OPEN DEVIATION | Next step trace room ring byte into `DAT_007789e4`. |
-| `random_ring_shuffles_once_for_the_chart` | per-measure rebuild: `FUN_00574330` byte 2 `FUN_00573940` (`EV_LANE`, ev_4f0fbcb0…); ring->byte mapping untraced | OPEN DEVIATION | Per-measure assert follows exe (Random `reshuffles_each_measure` true), but golden map still assumes untraced Random->byte-2 mapping; same OPEN caveat as Panic. Next step room ring byte trace. |
-| `hidden_ring_leaves_lanes_straight_through` | ring mapping OPEN; `EV_LANE` | OPEN DEVIATION | Next step room ring byte trace. |
-| `sudden_ring_leaves_lanes_straight_through` | ring mapping OPEN; `EV_LANE` | OPEN DEVIATION | Next step room ring byte trace. |
-| `dark_ring_leaves_lanes_straight_through` | ring mapping OPEN; `EV_LANE` | OPEN DEVIATION | Next step room ring byte trace. |
-| `reverse_dark_ring_leaves_lanes_straight_through` | ring mapping OPEN; `EV_LANE` | OPEN DEVIATION | Next step room ring byte trace. |
-| `panic_ring_rebuilds_a_fresh_shuffle_each_measure` | ring mapping OPEN; builder `FUN_00573940` `EV_LANE` | OPEN DEVIATION | Next step room ring byte trace. |
+| `mirror_ring_reverses_without_randomness` | catalog row 1495 kind 2 -> `FUN_0056ffa0` type-2 mode 1 -> `FUN_00571c30` mode 1/7KEY reversal (`EV_LANE`, `ev_dda9185d…`) | CONFIRMED | Added catalog `ring_kind`/`type2_mode` assertions; data-gated catalog read test pins row 1495 kind 2. |
+| `random_ring_shuffles_once_for_the_chart` | catalog row 1499 kind 3 -> type-2 mode 2 -> full shuffle `FUN_00573940` once at chart load (`EV_LANE`); `FUN_00574330` returns unless stack arg == 3 (`0x574374 CMP/JNZ`, `ev_16ed5f7f…`; caller pushes type-2 mode at `0x572c33`, `ev_a31fcadb…`, `ev_632dc2e0…`, `ev_d7bfec3f…`) | CONFIRMED | Exe fact corrected: Random mode 2 never enters the planner; test asserts `!reshuffles_each_measure()`. Only Panic mode 3 rebuilds per measure. |
+| `hidden_ring_leaves_lanes_straight_through` | catalog row 1503 kind 5 -> `FUN_0056f900` mode 1; lane identity `EV_LANE` | CONFIRMED | Mapping settled from shipped row byte +10; test asserts kind 5/mode 1. |
+| `sudden_ring_leaves_lanes_straight_through` | catalog row 1507 kind 6 -> `FUN_0056f900` mode 2; lane identity `EV_LANE` | CONFIRMED | Mapping settled; test asserts kind 6/mode 2. |
+| `dark_ring_leaves_lanes_straight_through` | catalog row 1511 kind 7 -> `FUN_0056f900` mode 3; lane identity `EV_LANE` | CONFIRMED | Mapping settled; test asserts kind 7/mode 3. |
+| `reverse_dark_ring_leaves_lanes_straight_through` | catalog row 1519 kind 9 -> `FUN_0056f900` mode 4; lane identity `EV_LANE` | CONFIRMED | Mapping settled; test asserts kind 9/mode 4 (effect sub-object paint stays OPEN in live-1 row 74). |
+| `panic_ring_rebuilds_a_fresh_shuffle_each_measure` | catalog row 1515 kind 4 -> type-2 mode 3 -> planner gate `0x574374` passes -> full shuffle rebuild every plain measure `FUN_00573940` (`EV_LANE`, `ev_16ed5f7f…`, `ev_a31fcadb…`, `ev_73068d57…`) | CONFIRMED | Mapping settled; Panic is the only ring that enters `FUN_00574330`. |
 | `modifier_byte_two_builds_the_full_shuffle` | `FUN_00571c30` arg1 = type-2 mode (`EV_CALL571`), mode 2/3 + byte2 = full, mode0 identity; `EV_LANE` | FIXED CODE | Added `lane_map_for_setup` full branch; test rewritten to pin mode dependence. |
 | `modifier_byte_zero_builds_the_narrow_table` | `FUN_00571c30`: mode2/3+byte0 narrow, mode1+byte0 swap 0/3, mode1+other mirror; `EV_LANE`, `EV_CALL571` | FIXED CODE | Added setup function and assertions for narrow/swap/mirror arms. |
 | `unknown_modifier_byte_plays_straight_through` | `FUN_00571c30`: mode 0 identity regardless modifier; mode2/3 unknown modifier leaves buffer (model identity OPEN); `EV_LANE` | FIXED CODE | Test now pins the exe mode-0 identity arm; mode2/3 unknown arm noted OPEN in comment. |
-| `every_ring_lists_exactly_once_in_catalog_order` | ring catalog from avatar data, not exe static; `EV_LANE` | OPEN DEVIATION | Next step read `Itemdata_Korea.dat` ring rows. |
+| `every_ring_lists_exactly_once_in_catalog_order` | shipped `Itemdata_Korea.dat` consumable rows 1495/1499/1503/1507/1511/1515/1519 -> kinds 2/3/5/6/7/4/9 (`Itemdata_Korea.dat`, local read 2026-12-11) | FIXED TEST | Order fixed to catalog row order (Panic before ReverseDark); data-gated catalog assertion added. |
 | `measure_index_groups_ticks_by_192` | `FUN_00571d60` 0xc0 ticks per measure; `EV_SCORER` | CONFIRMED | Marked seam with evidence. |
 | `reshuffle_rebuilds_every_plain_measure` | `FUN_00574330` zero-flag measure rebuild; `EV_LANE` | CONFIRMED | Added exe-site comment. |
 | `reshuffle_shares_one_map_across_a_hold_span` | `FUN_00574330` flagged-run shared map; flag builder extends hold run by one measure (`EV_LANE`, ev_4f0fbcb0…, ev_90051fa1…) | FIXED CODE | `MeasureReshuffle` now models `effective = raw || previous_raw`; following plain-flag measure shares span map; next plain measure rebuilds. Test updated. |
@@ -130,8 +130,8 @@ Evidence legend (fresh reads this audit):
 | `jam_level_progress_tracks_position_inside_the_level` | model over verified level/progress; `EV_SCORER` | CONFIRMED | Added comment. |
 | `jam_level_span_matches_verified_threshold_step` | threshold step 50; `EV_SCORER` | CONFIRMED | Added exe-site comment. |
 | `jam_gauge_empty_shows_no_fill` | counters verified `EV_SCORER`; fill 0 projection | CONFIRMED | Removed stale OPEN marker after fresh read; zero fill follows zero progress. |
-| `jam_gauge_cool_and_good_fill_toward_the_first_threshold` | counters verified; 60 permille is model fill scale | OPEN DEVIATION | Next step find exe jam-gauge paint reader of `+0x396c`/`+0x396e`. |
-| `jam_gauge_full_bar_grants_only_past_the_threshold` | counters/grant verified; 1000/40 fill scale model | OPEN DEVIATION | Same next step for gauge paint reader. |
+| `jam_gauge_cool_and_good_fill_toward_the_first_threshold` | counters verified; `FUN_004df5d0`/`FUN_004dfa90` read cumulative progress `% 50` over 50.0 (`ev_ab2b24a5…`, `ev_fff43e6f…`, `ev_811197d7…`) | CONFIRMED | `bar_progress`/`fill_milli` now the exe modulo fraction (3 -> 60 permille); comment updated. |
+| `jam_gauge_bar_wraps_at_the_exact_threshold` (was `jam_gauge_full_bar_grants_only_past_the_threshold`) | `FUN_004df5d0`/`FUN_004dfa90` width = `trunc(width*(progress % 50)/50.0)`; at 50 progress `% 50 == 0` (`ev_ab2b24a5…`, `ev_fff43e6f…`, `ev_811197d7…`) | FIXED CODE | `fill_milli` used `progress - level*50` (1000 at exact threshold); exe bar word is `progress % 50` so exact 50 paints empty; fixed `JamState::bar_progress`/`fill_milli` and rewrote assertions (2 of next level -> 40). |
 | `jam_gauge_bad_and_miss_clear_level_and_progress` | Bad/Miss reset `FUN_00570510`; `EV_SCORER` | CONFIRMED | Added exe-site comment. |
 | `jam_gauge_pill_saved_feeds_like_cool` | saved Bad Cool feed +2; `EV_DISP`, `EV_SCORER` | CONFIRMED | Added exe-site comment. |
 | `rated_scores_jam_multiplier_on_cool_and_good` | `FUN_00570510` pre-feed level multiplier; `EV_SCORER` | CONFIRMED | Added exe-site comment. |
@@ -218,7 +218,7 @@ Evidence legend (fresh reads this audit):
 | `good_level_up_reports_gateway_jam` | `FUN_00570510` + `FUN_0056e170`; `EV_SCORER`, `EV_DISP` | OPEN DEVIATION | Level-up routing confirmed; snapshot value word timing OPEN (same next step). |
 | `solo_cool_level_up_queues_locally_and_never_on_the_wire` | `FUN_0056e170` `DAT_00778a50==1` local queue; `EV_DISP` | CONFIRMED | Added exe-site comment. |
 | `bad_never_reports_jam_even_when_pill_saved_levels_up` | Bad arm ignores scorer return; pill Cool path grants; `EV_DISP`, `EV_SCORER` | FIXED CODE | Scenario now 25 Cools -> progress 50, saved Bad crosses to 52 (grants level 1) and still no report; Score pill path fixed. |
-| `miss_sounds_only_under_the_battle_arm` | Miss arm needs `*(this+0xb54)==0`, `0x77ee84==2`, tail clear; read pinned at `0x16e92d`-`0x16e948`, ev_25a7614d0dbde4b497c4c0427e09298be854a4fe2ecb9c168ad89d484ed02195 | OPEN DEVIATION | Read condition and `+0xb54==1` suppression pinned; model `miss_sounds` has no `+0xb54` input and assumes 0 -> next step add input; writers of `+0xb54`/`0x77ee84` stay OPEN. |
+| `miss_sounds_only_under_the_battle_arm` | Miss arm needs `*(this+0xb54)==0`, `0x77ee84==2`, tail clear (`0x16e92d`-`0x16e948`, ev_25a7614d0dbde4b497c4c0427e09298be854a4fe2ecb9c168ad89d484ed02195); `+0xb54` live stopped read 0 and sole displacement store is the Vorbis codebook cleaner (`ev_2cea6721e56546d1d9fb324d1b3119dd9d7bff754b29ceeec2a456e46e627ea5`) | CONFIRMED | `+0xb54==1` arm is dead in 7.55 (no reachable song-object writer); model needs no input; comments updated. |
 | `miss_never_reports_jam_and_resets_progress` | Miss scorer reset + no return; `EV_SCORER`, `EV_DISP` | CONFIRMED | Added exe-site comment. |
 | `sound_event_plays_its_payload_sample_and_reports_nothing` | case 9 -> `FUN_005703f0` sample low12-1, track lane+2; `EV_DISP` | CONFIRMED | Replaced stale OPEN marker with case-9 evidence doc; test assertions unchanged. The module-level sound note existed before this branch; helper doc now names the bit-26 branch. |
 | `dispatch_sound_code_reports_no_server_payload` | case 9 sound-only; `EV_DISP` | CONFIRMED | Removed stale OPEN. |
@@ -247,12 +247,9 @@ Evidence legend (fresh reads this audit):
 
 | test / code | OPEN behaviour | next evidence step |
 |---|---|---|
-| `SkillRing` tests (7: mirror/random/hidden/sudden/dark/reverse_dark/panic) + `every_ring_lists_exactly_once_in_catalog_order` | ring item -> modifier byte / catalog order is room/data side | trace room ring byte into `DAT_007789e4` and read `Itemdata_Korea.dat` ring rows |
 | `lane_map_for_setup` mode2/3 unknown modifier arm | exe leaves caller buffer untouched | initialize/read the caller buffer in `FUN_00571d60`; then model that arm |
 | `tied_team_totals_fall_back_to_the_lowest_team_id` | tie-break assumption D26 | live relay capture of server win-flag byte with tied totals |
 | `vacated_seat_loses_team_and_total` | no room-leave handler read fresh | trace S->C leave/seat-clear into member table |
-| `jam_gauge_cool_and_good_fill_toward_the_first_threshold`, `jam_gauge_full_bar_grants_only_past_the_threshold` | `fill_milli` 0..1000 scale is model projection | find exe jam-gauge paint reader of `+0x396c`/`+0x396e` |
 | `cool_level_up_reports_gateway_jam`, `good_level_up_reports_gateway_jam`, `jam_report_carries_post_grant_score_and_sequence` | 4014 snapshot globals `0x77ee4e/60/58/80` and shared sequence cadence | stopped-state read of the four words at the grant send; trace life-tick 4014 site |
 | `rank_broadcast_delivers_each_byte_to_its_rank_holder` (`rank_rows`) | rank-row display storage is model-only | trace the rank-row widget consumer of holder `+0x217d` |
 | Zero tick-length measure (kind-0 `-0.0`) tick space | exe advances measure time with zero tick advance; model `ms_at_tick`/`tick_at_ms` guard the non-advancing loop by returning the current base/measure start | add a per-measure time map (measure index -> f32 base) so zero-length measures keep time order |
-| `miss_sounds_only_under_the_battle_arm` model input | read `+0xb54==0` and suppression pinned; model has no `+0xb54` input (assumes 0); writers of `+0xb54`/`0x77ee84` OPEN | add `+0xb54` input and trace writers of `+0xb54` and `0x77ee84` |

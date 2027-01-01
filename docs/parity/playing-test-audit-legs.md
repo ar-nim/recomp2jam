@@ -125,10 +125,10 @@ Fresh evidence legend:
 | 60 | `shots::playing_shot_paints_the_held_long_note_beam` | exe hold-span beam/tail sprite consumer untraced; `0x67fe8c` is the ported option width-pair table (`FUN_0056bf40`/`FUN_0056bfb0`, `ev_8e6dce29…`, `ev_200d3528…`, `ev_1e28538d…`) | OPEN DEVIATION | removed false 0x67fe8c style-table claim; corrected next step to trace hold-span beam painter. |
 | 61 | `shots::playing_shot_paints_the_staged_combo_digit` | box `0x59,0x3C..0xD5,0xD2`; glyph offsets OPEN | CONFIRMED | doc line; OPEN glyph offsets noted. |
 | 62 | `shots::playing_shot_paints_the_staged_long_note_caption` | gate `FUN_004e21c0` + sink 0xe; plate anchor photo-pinned; `E_APP1`, `E_SINK2` | OPEN DEVIATION | marked OPEN for photo anchor; next step traced rect. |
-| 63 | `shots::playing_shot_paints_the_staged_volume_readout` | `VOL 58` photo-pinned; VOLUME writer untraced | OPEN DEVIATION | marked OPEN; next step writer trace. |
+| 63 | `shots::playing_shot_paints_the_staged_volume_readout` | `FUN_004e9b70`/`FUN_004ef920`: raw volume `+0xeac` / double 2.55 at `0x644890` truncated, `%d％` at `0x64b308` into control `+0x7b0` (`ev_dbef871e25e499acb582143f43cf4a34eb86ac5c1af31b418bec74b28738bda8`, `ev_c07c7064…`, `ev_851fdc98…`, `ev_5c5adbd9…`) | CONFIRMED | Writer traced; raw 148 -> `58％`; bound VOLUME rect is archive data. |
 | 64 | `shots::playing_shot_pins_solo_composition_despite_live_room` | team room must stage P2P family (`FUN_004dcab0`, `E_APP1`); shot overrides solo | OPEN DEVIATION | marked OPEN; next step solo room/duo recapture. |
 | 65 | `shots::playing_strip_blits_the_archive_digit_frames_at_the_table_origins` | VA `0x67e120` origins (368,561)(368,580)(439,561)(439,580)(107,573); `E_TABLE` | CONFIRMED | doc line; origins match bytes. |
-| 66 | `shots::playing_time_fill_stays_inside_the_staged_bar_rect` | bar y=560 capture-pinned vs staged 556; no exe fill rect source | OPEN DEVIATION | removed the contradictory stale OPEN comment under `#[test]`; next step TIME fill rect trace. |
+| 66 | `shots::playing_time_fill_stays_inside_the_staged_bar_rect` | `FUN_004ef920` copies the TIME control rect (`FUN_0050dc60`) and writes width `trunc((right-left)*percent/100.0)` (`ev_dbef871e…`, `ev_5c5adbd9…`); team twin `FUN_004e9b70` (`ev_851fdc98…`) | CONFIRMED | Exe fill is a width fraction on the control's own staged rect; old y=560 shell capture pin retired. |
 | 67 | `shots::playing_venue_stages_the_room_arena_backdrop` | team `FUN_004dcab0` stage%2 -> P2PBG1; frame slot 2=image 1; `E_APP1`, `E_TICK` | CONFIRMED | doc line; matches. |
 | 68 | `shots::scripted_hold_keyup_spends_the_chart_into_result` | head helper `FUN_00576540` 0x576d86 + tail sink `FUN_0056e170` case1 -> `FUN_00541620`; `E_TICK`, `E_SINK2`, `E_APP1` | FIXED TEST | test was RED: bonus 10 -> 20 (head + tail each +10); comment fixed. |
 | 69 | `shots::skinned_highway_renders_hold_tails_and_tick_feedback` | `+0x2152` word = 2 after head helper + one tick; `FUN_004e21c0` paints `word - 1` = 1 (`ev_f21790e0…`; copy 0x4dffc9 `ev_6b4a3988…`; `ev_7d334412…`); tail/beam sprite consumer OPEN | FIXED CODE | shell now paints `word - 1`; test expects 1; removed false 0x67fe8c claim. |
@@ -148,15 +148,15 @@ Fresh evidence legend:
 | 83 | `live_input_legs::live_result_retry_reaches_playing_from_boot` | `FUN_004c2cf0` solo retry sends 0xfaa, no battle sibling gate; `E_HANDLERS` | CONFIRMED | 4010 body empty + life reset confirmed. |
 | 84 | `live_art::live_matches_declaration_on_walked_screens_when_archives_present` | staging-vs-declaration seam over the walked Play screen set | CONFIRMED | seam: staging checklist; Playing row included. |
 
-Counts after second QA: CONFIRMED 66, OPEN DEVIATION 14, FIXED TEST 3, FIXED CODE 1. Post-merge TimeBar drift fix moves row 8 to FIXED TEST: CONFIRMED 65, OPEN DEVIATION 14, FIXED TEST 4, FIXED CODE 1.
+Counts after second QA: CONFIRMED 66, OPEN DEVIATION 14, FIXED TEST 3, FIXED CODE 1. Post-merge TimeBar drift fix moves row 8 to FIXED TEST: CONFIRMED 65, OPEN DEVIATION 14, FIXED TEST 4, FIXED CODE 1. Burndown settles rows 63 (VOL writer) and 66 (TIME fill rect) to CONFIRMED: CONFIRMED 67, OPEN DEVIATION 12, FIXED TEST 4, FIXED CODE 1.
 
 ## OPEN section (next evidence steps)
 
-1. **Long-note art / anchors (tests 11, 60, 62, 63, 69)**: exe
+1. **Long-note art / anchors (tests 11, 60, 62, 69)**: exe
    hold-span beam/tail sprite consumer untraced (`0x67fe8c` is the
    ported option width-pair table via `FUN_0056bf40`/`FUN_0056bfb0`,
    not a style table); caption plate (91,282) and digit row (110,304)
-   photo-pinned; `VOL 58` photo-pinned with no traced writer.
+   photo-pinned. Row 63's VOL writer is now traced (CONFIRMED).
    Next: trace the hold-span beam/tail sprite consumer and the control
    rect writers.
 4. **Peer gauge paint (test 57)**: 4015 Life reaches the peer word
@@ -166,8 +166,6 @@ Counts after second QA: CONFIRMED 66, OPEN DEVIATION 14, FIXED TEST 3, FIXED COD
    in a Live duo room; exe would stage the team P2P family. Next: solo room
    shot or duo-family recapture.
 6. **Receptor rest layer (test 52)**: census G6 remains OPEN.
-7. **TIME fill rect (test 66)**: bar row 560 (#843 capture) vs staged rect
-   556; no exe fill rect source. Next: trace the exe TIME fill writer.
 8. **Tutorial cull cadence (test 71)**: N-CHART OPEN; next: chart-timed cull
    capture paired with note onsets.
 9. **Ctor offsets (test 32)**: production fresh defaults are now pinned

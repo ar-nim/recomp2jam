@@ -2,11 +2,11 @@
 //!
 //! How the 7.55 client applies them (behavior paraphrased from the
 //! executable; never original code):
-//! - The session modifier byte lives at VA `0x7789e4` (file `0x3789e4`).
+//! - The room key-mode byte lives at VA `0x7789e4` (file `0x3789e4`).
 //!   It mirrors room field `+0x20d`, which the room message `0x24200002`
 //!   handler syncs over the network (`FUN_00436360`, file `0x36360`,
-//!   dossier `ev_6838819a…`). Session defaults (byte = 2) are written by
-//!   `FUN_00495110` (file `0x95110`, dossier `ev_5b520d70…`).
+//!   dossier `ev_6838819a…`). Session defaults (byte = 2, 7KEY) are
+//!   written by `FUN_00495110` (file `0x95110`, dossier `ev_5b520d70…`).
 //! - Lane-map setup `FUN_00571c30` (file `0x171c30`, dossier
 //!   `ev_41695a9b…`) seeds the CRT generator (`_srand` at VA `0x5f7229`,
 //!   file `0x1f7229`) and builds the source→destination lane table:
@@ -15,13 +15,19 @@
 //!   The shuffle width (`+0x82c`) is initialized to 7 at file `0x1717e3`.
 //! - The gameplay planner `FUN_00574330` (file `0x174330`, dossier
 //!   `ev_d880e00e…`) rebuilds the table at every plain measure and once
-//!   per hold-note span, then spawns notes through it.
+//!   per hold-note span, then spawns notes through it. It returns
+//!   immediately unless its stack argument is 3 (`0x574374` CMP/JNZ,
+//!   `ev_16ed5f7fe3cacacee1a92b0c71368147bc0f211ffa73c4021301bca2f1f13459`);
+//!   the loader passes the type-2 mode from `FUN_0056ffa0`, so only
+//!   Panic (kind 4 -> mode 3) enters the planner. Random (kind 3 ->
+//!   mode 2) shuffles once at chart load.
 //!
-//! Which ring item selects which byte value is decided room-side and
-//! stays OPEN; only the byte semantics above are verified in-exe. The
-//! CRT generator itself is not reproduced here — builders take any
-//! `next_random` word source, so tests pin the swap algorithm with a
-//! stub instead of depending on CRT internals.
+//! Ring items select these modes through shipped `Itemdata_Korea.dat`
+//! row byte `+10` (`ring_kind`), copied into the equipped vector's byte
+//! `+6`: mirror=2, random=3, panic=4, hidden=5, sudden=6, dark=7,
+//! reverse-dark=9. The CRT generator itself is not reproduced here —
+//! builders take any `next_random` word source, so tests pin the swap
+//! algorithm with a stub instead of depending on CRT internals.
 
 use super::Lane;
 use crate::chart::LevelChart;
@@ -175,17 +181,25 @@ pub const MODIFIER_BYTE_NARROW_SHUFFLE: u8 = 0;
 /// dark shows only the middle fifth, reverse-dark covers the middle
 /// fifth, and panic (super-random) shuffles the same way.
 ///
-/// Which ring item selects which modifier byte is translated
-/// room-side and stays OPEN; only the lane builders for bytes 0 and 2
-/// plus the mirror reversal are verified in-exe, so this enum carries
-/// the per-ring lane behavior and lets song setup hang the matching
-/// item-text curtain without claiming wire values.
+/// Catalog row byte `+10` (`ring_kind`) is the ring code the exe reads
+/// from the equipped vector's byte `+6`; the shipped `Itemdata_Korea.dat`
+/// rows (locals read 2026-12-11 via `parse_avatar_item_table` on the
+/// installed `avatar.opa`: ids 1495/1499/1503/1507/1511/1515/1519 and
+/// their permanent twins) give mirror=2, random=3, panic=4, hidden=5,
+/// sudden=6, dark=7, reverse-dark=9. Type-2 rings (2/3/4) reach
+/// `FUN_0056ffa0` (type byte `+0xb == 2`) and map kind 2/3/4 to
+/// type-2 mode 1/2/3 consumed by `FUN_00571c30`
+/// (`ev_dda9185d01dfe9d9ce24d72d53bb1f39069dd860ab223e8a897ca943b46f173f`);
+/// type-3 rings (5/6/7/9/10/11) reach `FUN_0056f900`'s mode switch
+/// (`ev_621327cbe6245c04b614ffb1b63c06a80984454fbb5d94f7e000d44fb35c731c`).
+/// The second selector in `FUN_00571c30` (`DAT_007789e4`) is the room
+/// key mode (`0` 3KEY, `2` 7KEY), not a ring byte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SkillRing {
     /// Left-right flip, no randomness.
     Mirror,
-    /// Shuffles the full lane table; the exe planner rebuilds it every
-    /// plain measure (item text says once per chart — not corroborated).
+    /// Shuffles the full lane table once at chart load (type-2 mode 2;
+    /// the planner gate rejects mode 2).
     Random,
     /// Bottom fifth covered (lanes untouched).
     Hidden,
@@ -195,13 +209,15 @@ pub enum SkillRing {
     Dark,
     /// Middle fifth covered (lanes untouched).
     ReverseDark,
-    /// Fresh full shuffle every plain measure (same planner arm as
-    /// random).
+    /// Fresh full shuffle every plain measure (type-2 mode 3; the only
+    /// mode that enters `FUN_00574330`).
     Panic,
 }
 
 impl SkillRing {
-    /// Every effect ring, in catalog order.
+    /// Every effect ring, in shipped catalog row order (consumable rings
+    /// ids 1495 mirror, 1499 random, 1503 hidden, 1507 sudden, 1511 dark,
+    /// 1515 panic/super-random, 1519 reverse-dark).
     #[must_use]
     pub fn all() -> [Self; 7] {
         [
@@ -210,20 +226,66 @@ impl SkillRing {
             Self::Hidden,
             Self::Sudden,
             Self::Dark,
-            Self::ReverseDark,
             Self::Panic,
+            Self::ReverseDark,
         ]
+    }
+
+    /// Shipped `Itemdata_Korea.dat` row byte `+10` (`ring_kind`) for this
+    /// ring: mirror 2, random 3, panic 4, hidden 5, sudden 6, dark 7,
+    /// reverse-dark 9 (read from the installed catalog rows).
+    #[must_use]
+    pub const fn catalog_ring_kind(self) -> u8 {
+        match self {
+            Self::Mirror => 2,
+            Self::Random => 3,
+            Self::Panic => 4,
+            Self::Hidden => 5,
+            Self::Sudden => 6,
+            Self::Dark => 7,
+            Self::ReverseDark => 9,
+        }
+    }
+
+    /// `FUN_0056ffa0` type-2 mode for the lane-affecting rings: kind 2 ->
+    /// mode 1, kind 3 -> mode 2, kind 4 -> mode 3. Curtain rings return
+    /// `None` (they are type-3 entries).
+    #[must_use]
+    pub const fn type2_mode(self) -> Option<u8> {
+        match self {
+            Self::Mirror => Some(1),
+            Self::Random => Some(2),
+            Self::Panic => Some(3),
+            Self::Hidden | Self::Sudden | Self::Dark | Self::ReverseDark => None,
+        }
+    }
+
+    /// `FUN_0056f900` `+300` mode for the curtain rings: kind 5 -> 1
+    /// (hidden), 6 -> 2 (sudden), 7 -> 3 (dark), 9 -> 4 (reverse-dark).
+    /// Lane rings return `None`.
+    #[must_use]
+    pub const fn type3_mode(self) -> Option<u8> {
+        match self {
+            Self::Hidden => Some(1),
+            Self::Sudden => Some(2),
+            Self::Dark => Some(3),
+            Self::ReverseDark => Some(4),
+            Self::Mirror | Self::Random | Self::Panic => None,
+        }
     }
 
     /// Lane table for this ring: mirror reversal, the verified N-lane
     /// swap builder for random/panic, identity for the curtain rings.
     ///
-    /// `FUN_00574330` (file `0x174330`,
-    /// ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce)
-    /// rebuilds the table every plain measure for both shuffle bytes
-    /// (0 and 2), so random and panic share both the builder and the
-    /// per-measure rebuild; the item text's "whole chart" split is not
-    /// corroborated.
+    /// Random (catalog kind 3 -> type-2 mode 2) runs the setup builder
+    /// `FUN_00571c30` once at chart load; the planner `FUN_00574330`
+    /// returns immediately unless its stack argument is 3 (`0x574374`
+    /// CMP/JNZ, `ev_16ed5f7f…`). Panic (kind 4 -> mode 3) also builds
+    /// at setup and is the only ring that enters the planner to rebuild
+    /// every plain measure and once per hold-note span
+    /// (`ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce`, `ev_a31fcadb…`,
+    /// `ev_632dc2e0…`, `ev_73068d57…`). The item text's split (random
+    /// once per chart, super-random every measure) is corroborated.
     #[must_use]
     pub fn build_lane_map(self, width: usize, next_random: &mut impl FnMut() -> u32) -> LaneMap {
         match self {
@@ -235,12 +297,12 @@ impl SkillRing {
         }
     }
 
-    /// Both shuffle rings (random and panic) rebuild the table every
-    /// plain measure and once per hold-note span (`FUN_00574330`,
-    /// ev_4f0fbcb0…).
+    /// Only Panic (type-2 mode 3) rebuilds the table every plain measure
+    /// and once per hold-note span (`FUN_00574330`, `ev_4f0fbcb0…`,
+    /// gate `ev_16ed5f7f…`). Random builds once at chart load.
     #[must_use]
     pub fn reshuffles_each_measure(self) -> bool {
-        matches!(self, Self::Random | Self::Panic)
+        matches!(self, Self::Panic)
     }
 }
 
@@ -249,15 +311,15 @@ impl SkillRing {
 /// the function branches on BOTH arguments — the caller's `type2_mode`
 /// (`FUN_0056ffa0` result, passed from `FUN_00571d60` arg 4; see the
 /// call at VA `0x571e42`, ev_bc99a170c2d456c8d7240038290eb2e01c8e70fdb502a498c82f1ea6f569efac)
-/// and the session modifier byte `DAT_007789e4`.
+/// and the room key-mode byte `DAT_007789e4` (`0` 3KEY, `2` 7KEY).
 ///
-/// - `type2_mode == 1`: modifier 0 seeds the identity table then swaps
-///   slots 0 and 3; any other modifier writes the reversal `6 - i`.
-/// - `type2_mode` 2 or 3: modifier 0 builds the narrow 4-slot table
-///   (`FUN_00573a10`), modifier 2 the full 7-lane table (`FUN_00573940`);
-///   any other modifier leaves the caller's buffer untouched (OPEN:
+/// - `type2_mode == 1`: key mode 0 seeds the identity table then swaps
+///   slots 0 and 3; any other key mode writes the reversal `6 - i`.
+/// - `type2_mode` 2 or 3: key mode 0 builds the narrow 4-slot table
+///   (`FUN_00573a10`), key mode 2 the full 7-lane table (`FUN_00573940`);
+///   any other key-mode value leaves the caller's buffer untouched (OPEN:
 ///   the model returns identity for that arm).
-/// - any other `type2_mode` (0, 4+): identity, regardless of modifier.
+/// - any other `type2_mode` (0, 4+): identity, regardless of key mode.
 #[must_use]
 pub fn lane_map_for_setup(
     type2_mode: u8,
@@ -477,25 +539,24 @@ mod tests {
         assert_eq!(chart.hits[0].lane, 6);
     }
 
-    /// OPEN: ring-to-modifier-byte selection is decided room-side and
-    /// is not statically traced; the reversal arm itself matches
-    /// `FUN_00571c30` mode1/nonzero modifier (ev_35b5ddd9…). Next step:
-    /// trace the room ring byte into `DAT_007789e4`.
+    /// Catalog row `+10` kind 2 (mirror) reaches `FUN_0056ffa0` type-2
+    /// mode 1; `FUN_00571c30` mode 1 with 7KEY (`DAT_007789e4` != 0)
+    /// writes the `6 - i` reversal (ev_35b5ddd9…).
     #[test]
     fn mirror_ring_reverses_without_randomness() {
         let mut never_called = || -> u32 { panic!("mirror draws no randomness") };
         let map = SkillRing::Mirror.build_lane_map(FULL_WIDTH_LANES, &mut never_called);
+        assert_eq!(SkillRing::Mirror.catalog_ring_kind(), 2);
+        assert_eq!(SkillRing::Mirror.type2_mode(), Some(1));
         assert_eq!(map, LaneMap::mirrored(FULL_WIDTH_LANES));
         assert!(!SkillRing::Mirror.reshuffles_each_measure());
     }
 
-    /// OPEN: ring-to-modifier-byte mapping is untraced (same caveat as
-    /// panic). Under the assumed byte-2 mapping, `FUN_00574330` (file
-    /// `0x174330`,
-    /// ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce)
-    /// rebuilds the lane table every plain measure for byte 2
-    /// (`FUN_00573940`), so random also reshuffles each measure. Next
-    /// step: trace the room ring byte into `DAT_007789e4`.
+    /// Catalog row `+10` kind 3 (random) -> `FUN_0056ffa0` type-2 mode
+    /// 2; `FUN_00571c30` mode 2 with 7KEY builds the full shuffle
+    /// (`FUN_00573940`) once at chart load. `FUN_00574330` returns
+    /// immediately unless its stack argument is 3 (`0x574374` CMP/JNZ,
+    /// `ev_16ed5f7f…`), so Random never rebuilds per measure.
     #[test]
     fn random_ring_shuffles_once_for_the_chart() {
         let mut random = stub_random(vec![3, 1, 4, 8, 5, 9, 6]);
@@ -504,53 +565,64 @@ mod tests {
             .map(|lane| map.destination(lane).expect("covered lane"))
             .collect();
         assert_eq!(destinations, vec![3, 0, 2, 1, 5, 4, 6]);
-        assert!(SkillRing::Random.reshuffles_each_measure());
+        assert_eq!(SkillRing::Random.catalog_ring_kind(), 3);
+        assert_eq!(SkillRing::Random.type2_mode(), Some(2));
+        assert!(!SkillRing::Random.reshuffles_each_measure());
     }
 
-    /// OPEN: ring mapping is untraced (ev_35b5ddd9…); the identity result
-    /// is the model's curtain-ring assumption. Next step: room ring byte
-    /// trace into `DAT_007789e4`.
+    /// Catalog row `+10` kind 5 (hidden) reaches `FUN_0056f900` mode 1
+    /// (`ev_621327cb…`); the lane builder is not called, so lanes stay
+    /// identity (ev_35b5ddd9…).
     #[test]
     fn hidden_ring_leaves_lanes_straight_through() {
         let mut random = stub_random(vec![]);
         let map = SkillRing::Hidden.build_lane_map(FULL_WIDTH_LANES, &mut random);
+        assert_eq!(SkillRing::Hidden.catalog_ring_kind(), 5);
+        assert_eq!(SkillRing::Hidden.type3_mode(), Some(1));
         assert_eq!(map, LaneMap::identity(FULL_WIDTH_LANES));
         assert!(!SkillRing::Hidden.reshuffles_each_measure());
     }
 
-    /// OPEN: ring mapping is untraced (ev_35b5ddd9…); identity is the
-    /// model's curtain-ring assumption. Next step: room ring byte trace.
+    /// Catalog row `+10` kind 6 (sudden) reaches `FUN_0056f900` mode 2
+    /// (`ev_621327cb…`); lanes stay identity (ev_35b5ddd9…).
     #[test]
     fn sudden_ring_leaves_lanes_straight_through() {
         let mut random = stub_random(vec![]);
         let map = SkillRing::Sudden.build_lane_map(FULL_WIDTH_LANES, &mut random);
+        assert_eq!(SkillRing::Sudden.catalog_ring_kind(), 6);
+        assert_eq!(SkillRing::Sudden.type3_mode(), Some(2));
         assert_eq!(map, LaneMap::identity(FULL_WIDTH_LANES));
         assert!(!SkillRing::Sudden.reshuffles_each_measure());
     }
 
-    /// OPEN: ring mapping is untraced (ev_35b5ddd9…); identity is the
-    /// model's curtain-ring assumption. Next step: room ring byte trace.
+    /// Catalog row `+10` kind 7 (dark) reaches `FUN_0056f900` mode 3
+    /// (`ev_621327cb…`); lanes stay identity (ev_35b5ddd9…).
     #[test]
     fn dark_ring_leaves_lanes_straight_through() {
         let mut random = stub_random(vec![]);
         let map = SkillRing::Dark.build_lane_map(FULL_WIDTH_LANES, &mut random);
+        assert_eq!(SkillRing::Dark.catalog_ring_kind(), 7);
+        assert_eq!(SkillRing::Dark.type3_mode(), Some(3));
         assert_eq!(map, LaneMap::identity(FULL_WIDTH_LANES));
         assert!(!SkillRing::Dark.reshuffles_each_measure());
     }
 
-    /// OPEN: ring mapping is untraced (ev_35b5ddd9…); identity is the
-    /// model's curtain-ring assumption. Next step: room ring byte trace.
+    /// Catalog row `+10` kind 9 (reverse-dark) reaches `FUN_0056f900`
+    /// mode 4 (`ev_621327cb…`); lanes stay identity (ev_35b5ddd9…).
     #[test]
     fn reverse_dark_ring_leaves_lanes_straight_through() {
         let mut random = stub_random(vec![]);
         let map = SkillRing::ReverseDark.build_lane_map(FULL_WIDTH_LANES, &mut random);
+        assert_eq!(SkillRing::ReverseDark.catalog_ring_kind(), 9);
+        assert_eq!(SkillRing::ReverseDark.type3_mode(), Some(4));
         assert_eq!(map, LaneMap::identity(FULL_WIDTH_LANES));
         assert!(!SkillRing::ReverseDark.reshuffles_each_measure());
     }
 
-    /// OPEN: ring mapping is untraced; the fresh-shuffle property rides
-    /// the verified `FUN_00573940` builder (ev_35b5ddd9…) but Panic's
-    /// ring-to-byte link stays OPEN. Next step: room ring byte trace.
+    /// Catalog row `+10` kind 4 (super-random/panic) reaches
+    /// `FUN_0056ffa0` type-2 mode 3; `FUN_00571c30` mode 3 with 7KEY
+    /// builds the full shuffle (`FUN_00573940`, ev_35b5ddd9…) each plain
+    /// measure.
     #[test]
     fn panic_ring_rebuilds_a_fresh_shuffle_each_measure() {
         assert!(SkillRing::Panic.reshuffles_each_measure());
@@ -559,6 +631,8 @@ mod tests {
         let one = SkillRing::Panic.build_lane_map(FULL_WIDTH_LANES, &mut first);
         let two = SkillRing::Panic.build_lane_map(FULL_WIDTH_LANES, &mut second);
         assert_ne!(one, two);
+        assert_eq!(SkillRing::Panic.catalog_ring_kind(), 4);
+        assert_eq!(SkillRing::Panic.type2_mode(), Some(3));
     }
 
     /// `FUN_00571c30` (file `0x171c30`, ev_35b5ddd9…): modifier 2
@@ -619,9 +693,10 @@ mod tests {
         assert_eq!(map, LaneMap::identity(FULL_WIDTH_LANES));
     }
 
-    /// OPEN: ring catalog ordering comes from the avatar-shop data file,
-    /// not an exe static read in this slice; next step: read the
-    /// `Itemdata_Korea.dat` ring rows.
+    /// Shipped `Itemdata_Korea.dat` consumable-ring rows in file order:
+    /// 1495 mirror (kind 2), 1499 random (3), 1503 hidden (5), 1507
+    /// sudden (6), 1511 dark (7), 1515 super-random/panic (4), 1519
+    /// reverse-dark (9). Data-gated (skips without install-root).
     #[test]
     fn every_ring_lists_exactly_once_in_catalog_order() {
         assert_eq!(
@@ -632,10 +707,42 @@ mod tests {
                 SkillRing::Hidden,
                 SkillRing::Sudden,
                 SkillRing::Dark,
-                SkillRing::ReverseDark,
                 SkillRing::Panic,
+                SkillRing::ReverseDark,
             ]
         );
+        let Some(data_dir) = o2jam_file::data_root::pack_dir_for_test(
+            &o2jam_file::data_root::install_root(),
+            stringify!(every_ring_lists_exactly_once_in_catalog_order),
+        ) else {
+            return;
+        };
+        let archive = std::fs::read(data_dir.join("Image/avatar.opa")).expect("avatar.opa");
+        let entries = o2jam_file::parse_opi(&archive).expect("opi parses");
+        let entry =
+            o2jam_file::find_opi_entry(&entries, "Itemdata_Korea.dat").expect("item table entry");
+        let body = o2jam_file::opi_entry_body(&archive, entry).expect("item table body");
+        let table = o2jam_file::parse_avatar_item_table(body).expect("item table parses");
+        let matches: Vec<(u32, u8)> = table
+            .rows
+            .iter()
+            .filter(|row| matches!(row.ring_kind(), 2 | 3 | 4 | 5 | 6 | 7 | 9))
+            .map(|row| (row.item_id, row.ring_kind()))
+            .collect();
+        for (id, kind) in [
+            (1495, 2),
+            (1499, 3),
+            (1503, 5),
+            (1507, 6),
+            (1511, 7),
+            (1515, 4),
+            (1519, 9),
+        ] {
+            assert!(
+                matches.contains(&(id, kind)),
+                "shipped ring row {id} carries kind {kind}: {matches:?}"
+            );
+        }
     }
 
     /// seam: 192 ticks per measure (`0xc0` in `FUN_00571d60`, file
