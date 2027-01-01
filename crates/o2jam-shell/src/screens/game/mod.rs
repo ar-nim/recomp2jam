@@ -15596,10 +15596,10 @@ impl ScreenGame {
             &self.playing.occupied_peer_seats(),
             self.playing.peers(),
         );
-        if let Some(info) = self.byname_art.get(AVATAR_INFO_BIND) {
+        if let Some(map) = self.byname_art.get(MAP_AVATAR_BIND) {
             paint_playing_avatar_animations(
                 frame,
-                &byname_rects(&info.placements),
+                &byname_rects(&map.placements),
                 &seats,
                 self.playing.staged_skin(),
                 now_ms,
@@ -15767,6 +15767,7 @@ impl ScreenGame {
                 paint_playing_chat_bubbles(
                     frame,
                     &byname_rects(&info.placements),
+                    &byname_rects(&map.placements),
                     figures,
                     &seats,
                     &self.playing_bubbles,

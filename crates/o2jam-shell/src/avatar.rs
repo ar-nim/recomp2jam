@@ -4371,8 +4371,20 @@ mod avatar_figure_tests {
         assert_ne!(buf[400 * 800 + 500], o2jam_render::pack_xrgb(255, 0, 0));
     }
 
-    /// The three room modes the photo and the wire name: solo 7-key
-    /// (the reference photo), solo 3-key, team 7-key.
+    /// OPEN DEVIATION: the per-mode family selection table is not
+    /// fully statically traceable. Exe statics pin only parts:
+    /// `FUN_004ed650` creates `BpPoint_Left_bar.ojs` at code
+    /// `0x1b500004` (file `0xed650`) and `FUN_004e5d90` creates both
+    /// `BpPoint_Left_bar.ojs` and `BpPoint_Right_bar.ojs`
+    /// (ev_da4f4cc21bc03c7e034696d90764709700c880856d2364163c1ab37ba6230b5e);
+    /// the team applier `FUN_004e7850` binds slots 0xd/0xe to the
+    /// left/right life and jam gauges (ev_fb117f88015988db940fe699f47ea40ee453df6c21e4ae6c830ce3ffcd6b1f17).
+    /// The `Note_BG`/`3Key_Note_BG`/`P2P*KeyNote_BG`/`Life_gauge_back`
+    /// names are not exe literals; they are ControlList/archive data
+    /// and the solo photo (`docs/playing-reference.md`). Next
+    /// evidence step: read `ControlList_Playing.txt` entries and
+    /// trace the control-list loader plus the room-mode arms. Seam:
+    /// pure predicate over a fixed table.
     #[test]
     fn playing_members_select_by_room_mode() {
         let solo7 = PlayingArtMode {
@@ -4414,9 +4426,17 @@ mod avatar_figure_tests {
         assert!(!playing_member_selected("Note_BG.ojs", &solo3));
     }
 
-    /// The frame cut rides the family table: `Note_BG.ojs` loads its
-    /// exe-selected image 0 only; every other sprite loads whole (the
-    /// other family members are single-frame bodies).
+    /// OPEN DEVIATION: the frame cut rides the family table, but the
+    /// `Some(0)` arm (image 0 selected for `Note_BG.ojs`) is
+    /// capture-backed, not statically pinned. Statics pin only the
+    /// image-control ctor `FUN_0042ee70` writing current frame
+    /// `+0x164 = 0` and `FUN_0042f040` skipping a zero current frame
+    /// (ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a);
+    /// no exe writer sets BACK2's control (`docs/notebg-cover.md`
+    /// sweep, not re-run). Next evidence step: pin the BACK2 frame
+    /// word at rest with a stopped-state read, or a matched capture
+    /// showing image 0 ink. Other members' single-frame bodies are
+    /// archive data. Seam: pure table function.
     #[test]
     fn note_bg_frame_cut_selects_image_zero() {
         assert_eq!(playing_member_frame("Note_BG.ojs"), Some(0));
@@ -4425,9 +4445,14 @@ mod avatar_figure_tests {
         assert_eq!(playing_member_frame("Playing_BG.ojs"), None);
     }
 
-    /// Loading through the room mode leaves the unselected members'
-    /// slots empty (the exe slot-loader rule: a miss loads nothing and
-    /// an empty slot paints nothing).
+    /// OPEN DEVIATION: the slot-empty rule is exe-static - the
+    /// appliers store the loader return (0 on a miss) straight into
+    /// the control slot with no fallback (`FUN_004e7850`/`FUN_004ee600`,
+    /// ev_fb117f88015988db940fe699f47ea40ee453df6c21e4ae6c830ce3ffcd6b1f17) -
+    /// but which family member is unselected rests on the OPEN
+    /// member-selection table (`playing_members_select_by_room_mode`).
+    /// Next evidence step: same ControlList/room-mode trace as that
+    /// test. Seam: pure archive loader predicate.
     #[test]
     fn room_mode_loads_leave_unselected_slots_empty() {
         let red = sprite55_blob(1, 0xFFFF, 1, 1, &[0x00, 0x7C]);
@@ -4485,7 +4510,15 @@ mod avatar_figure_tests {
     /// image 1 (whole-image dword sweep: zero `0x1B500072` hits; the
     /// view draws one frame, `docs/ui-draw.md` steps 3–6), and the
     /// reference photo pins venue over that band. The room-mode load
-    /// must cut the figure to the selected frame.
+    /// must cut the figure to the selected frame. OPEN DEVIATION:
+    /// statics pin only the image-control ctor leaving current frame
+    /// 0 (`FUN_0042ee70`) and `FUN_0042f040` skipping a zero current
+    /// frame; the frame setter is `FUN_0042f870`
+    /// (ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a).
+    /// Image 0's paint in play is not statically pinned. Next
+    /// evidence step: a stopped-state read of the BACK2 frame word at
+    /// rest (or a matched capture of the image-0 strip). Seam: pure
+    /// archive loader + painter seam.
     #[test]
     fn note_bg_room_load_keeps_only_the_left_strip() {
         let archive = opa_blob(&[("Note_BG.ojs", &two_strip_note_bg())]);
@@ -4609,6 +4642,11 @@ mod avatar_figure_tests {
         assert_eq!(placed[1].rect.x, 400);
     }
 
+    // Evidence: the exe rect pairing `FUN_00548640` (file `0x148640`)
+    // computes `(code & 0xfff) - 1`; an ordinal at or past the sheet
+    // count (or the zero low-word underflow) writes the all-zero
+    // rect (ev_fb117f88015988db940fe699f47ea40ee453df6c21e4ae6c830ce3ffcd6b1f17).
+    // Seam: pure rect-pairing function.
     #[test]
     fn scene_rect_misses_stage_the_all_zero_rect() {
         // Verified pairing: ordinal 2 misses the 1-rect table, and a
@@ -4685,6 +4723,12 @@ mod avatar_figure_tests {
         }
     }
 
+    // Evidence: the exe rect pairing `FUN_00548640` (file `0x148640`)
+    // picks sheet rect `(code & 0xfff) - 1` (EXIT ordinal 1 -> rect
+    // 0, VOLUME ordinal 17 -> rect 16); the appliers create slots in
+    // ascending order (`FUN_004e7850`/`FUN_004ee600`),
+    // ev_fb117f88015988db940fe699f47ea40ee453df6c21e4ae6c830ce3ffcd6b1f17.
+    // Seam: pure rect-pairing function.
     #[test]
     fn playing_rects_map_the_bound_run_by_ordinal() {
         // Verified pairing: the run's codes carry ordinals 1-17, so
@@ -4705,6 +4749,15 @@ mod avatar_figure_tests {
         assert_ne!(placed[0].id, block.all_entries()[1].id);
     }
 
+    // OPEN DEVIATION: the file-order staging rule is static (the
+    // control walker `FUN_0050ddf0` walks the vector in order and
+    // the appliers create slots ascending), but the panel set and
+    // the BACK3 (`Playing_Menu.ojs`) non-paint rest on the matched
+    // capture and archive data. Next evidence step: stopped-state
+    // watch on the BACK3 control `0x1B500073` visible/frame word at
+    // rest (no immediate reference in the exe,
+    // ev_433124d3068a3572634dad3c93c1d389b15ca8ce479c74425c7e7d6b9b2fbe9c) and the
+    // ControlList entry list. Seam: pure block-binder test.
     #[test]
     fn playing_backdrops_stage_ahead_of_bound_rects() {
         // Static edge panels among entries 0-212 stage as anchor
@@ -5016,6 +5069,12 @@ mod avatar_figure_tests {
         assert!(load_archive_sprite(&archive, "Missing.ojs").is_none());
     }
 
+    // Evidence: the `_`-name appliers (`FUN_004ee600` file `0xee600`,
+    // `FUN_004e7850` file `0xe7850`) build `%s%d.ojs` from the
+    // underscore stem with the applier stage word and store the
+    // loader result (0 on a miss) with no bare-stem fallback;
+    // ev_fb117f88015988db940fe699f47ea40ee453df6c21e4ae6c830ce3ffcd6b1f17.
+    // Seam: pure archive loader.
     #[test]
     fn arena_stage_loads_the_numbered_backdrop_sibling() {
         // With the room stage, `_Playing_BG.ojs` resolves through the
@@ -5062,6 +5121,10 @@ mod avatar_figure_tests {
         assert!(load_archive_sprite_for_stage(&archive, "_Note_LongCombo.ojs", Some(7)).is_some());
     }
 
+    // Evidence: the `_`-name applier rule (`FUN_004ee600`/`FUN_004e7850`)
+    // resolves `_Playing_BG.ojs` to `Playing_BG<stage>.ojs`
+    // (ev_fb117f88015988db940fe699f47ea40ee453df6c21e4ae6c830ce3ffcd6b1f17).
+    // Seam: pure archive scene loader.
     #[test]
     fn scene_figures_resolve_stage_numbered_names() {
         // The scene loader passes the stage through: the venue entry

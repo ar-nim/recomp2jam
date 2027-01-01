@@ -276,6 +276,13 @@ fn loading_hides_the_unpinned_progress_bar() {
     assert!(!buf.contains(&pack_xrgb(0x30, 0xB0, 0x30)));
 }
 
+// Evidence: the exe note draw selects the lane's own sprite from the
+// note bank `+0x40 + mode*0x38 + lane*8` (`FUN_0056eca0` file
+// `0x16eca0`, blit `FUN_0056b730` file `0x16b730`) and places it at
+// y = 0x1e0 - (onset - now)*rate[lane] + height[lane] (`FUN_0056e170`
+// case 5/6, ev_9c00f0a8c386813a28300b4a959af54e611f5cb1f1a3d4035ffb1a5f5355207b).
+// Seam: ScreenGame painter seam with a synthetic chart; the lane ink
+// table itself is pinned in `o2jam-shell::playing`.
 #[test]
 fn playing_places_struck_note_on_highway() {
     let mut game = ScreenGame::new();
@@ -286,6 +293,11 @@ fn playing_places_struck_note_on_highway() {
     assert!(buf.contains(&o2jam_shell::playing::lane_note_ink(2).core));
 }
 
+// OPEN DEVIATION: the Playing -> Result auto-advance and the
+// negative score-digit anchor are not statically re-derived here.
+// Next evidence step: trace the Playing end-of-song state transition
+// call site and the Result score-digit control writer before
+// claiming exe parity. Seam: ScreenGame seam with a synthetic chart.
 #[test]
 fn finished_song_lands_on_result_without_invented_score_digits() {
     let mut game = ScreenGame::new();
@@ -301,6 +313,10 @@ fn finished_song_lands_on_result_without_invented_score_digits() {
     assert!(!has_ink_near(&buf, pack_xrgb(0xFF, 0xFF, 0xFF)));
 }
 
+// OPEN DEVIATION: the Playing -> Result transition on song end is
+// not statically re-derived here (see the sibling test). Next
+// evidence step: trace the Playing end-of-song state transition
+// call site. Seam: ScreenGame seam walk with a synthetic chart.
 #[test]
 fn menu_walks_full_session_to_results() {
     let mut game = ScreenGame::new();
@@ -380,6 +396,10 @@ fn loading_back_returns_to_waiting() {
     assert_eq!(game.screen(), Screen::Waiting);
 }
 
+// OPEN DEVIATION: the splash (CStateAvi) ignores key-release input;
+// this is a shell seam assertion not re-derived from exe statics.
+// Next evidence step: trace the CStateAvi input/UI-message handler
+// for key-up events. Seam: ScreenGame input seam.
 #[test]
 fn splash_ignores_key_release() {
     let mut game = ScreenGame::new();
@@ -399,6 +419,11 @@ fn unfinished_chart_stays_in_playing() {
     assert_eq!(buf[0], playing_background());
 }
 
+// OPEN DEVIATION: the rejected transition list comes from
+// docs/lifecycle.md, not from a fresh static read of the exe state
+// table. Next evidence step: trace the exe state-change call sites
+// (state factory/exit commands) and re-pin every `can_enter` row.
+// Seam: pure state-machine table.
 #[test]
 fn flow_rejects_jumps_the_client_never_makes() {
     let illegal = [
@@ -434,6 +459,11 @@ fn flow_rejects_jumps_the_client_never_makes() {
     assert_eq!(flow.current(), Screen::Avi);
 }
 
+// OPEN DEVIATION: the allowed transition list comes from
+// docs/lifecycle.md; the Focus-return exits (`0x5a4b90`) are
+// offset-pinned in docs/pins, the rest are not re-derived here.
+// Next evidence step: trace each exe state transition call site and
+// re-pin every `can_enter` row. Seam: pure state-machine table.
 #[test]
 fn flow_allows_every_documented_edge() {
     let journey = [
@@ -587,6 +617,11 @@ fn loading_layers_staged_art_without_the_open_bar() {
     assert!(!buf.contains(&pack_xrgb(0x30, 0xB0, 0x30)));
 }
 
+// Evidence: lane note ink comes from the note bank per lane
+// (`FUN_0056eca0`/`FUN_0056b730`, file `0x16eca0`/`0x16b730`),
+// ev_9c00f0a8c386813a28300b4a959af54e611f5cb1f1a3d4035ffb1a5f5355207b.
+// Seam: synthetic staged-figure composition test over the painter;
+// the staged figure is a test-owned stand-in, not archive art.
 #[test]
 fn playing_layers_notes_over_staged_gauges() {
     let mut game = ScreenGame::new();

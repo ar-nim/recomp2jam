@@ -357,6 +357,12 @@ mod tests {
         }
     }
 
+    // Synthetic harness test: no exe claim. ADR-0011 supersedes
+    // ADR-0001; the sample clock stays an approved deviation and the
+    // exe song clock is wall-paced (`FUN_00575d70` gates on
+    // `+0x828 == 2` and uses `timeGetTime`, tick→ms at `FUN_0057a240`,
+    // ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a).
+    // Seam: deterministic clock harness, pure math.
     #[test]
     fn frame_schedule_is_monotonic_and_reproducible() {
         let a = FrameSchedule::new(16, 5, 0xA44).wall_times(500);
@@ -375,7 +381,11 @@ mod tests {
     /// Regression (audit #102-era): a schedule declaring jitter above
     /// the nominal frame must not underflow the jittered delta — the
     /// amplitude saturates at a zero-length frame and the wall times
-    /// stay reproducible and non-decreasing.
+    /// stay reproducible and non-decreasing. Synthetic harness test
+    /// (no exe claim); ADR-0011 leaves the sample clock an approved
+    /// deviation (wall clock exe site `FUN_00575d70`,
+    /// ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a).
+    /// Seam: deterministic clock harness, pure math.
     #[test]
     fn frame_schedule_survives_jitter_above_nominal() {
         let a = FrameSchedule::new(2, 10, 0xA44).wall_times(200);
@@ -387,6 +397,11 @@ mod tests {
         );
     }
 
+    // Synthetic sample-clock engine test: no exe parity claim. The
+    // retired ADR-0001 deviation (sample clock) is superseded by
+    // ADR-0011 (exe wall clock `FUN_00575d70`,
+    // ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a).
+    // Seam: pure arithmetic over the synthetic device contract.
     #[test]
     fn sample_engine_consumes_frames_proportionally_with_carry() {
         let mut engine = SampleClockEngine::new(48_000);
@@ -404,6 +419,11 @@ mod tests {
         assert!(bulk.position_ms() <= 1000, "carry must not lag behind");
     }
 
+    // Synthetic trace codec test: no exe claim. The wall trace is the
+    // harness input shape; the live song clock stays wall-paced per
+    // ADR-0011 (`FUN_00575d70`,
+    // ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a).
+    // Seam: pure text codec.
     #[test]
     fn wall_trace_lines_round_trip() {
         let trace = record_wall_trace();
@@ -412,12 +432,20 @@ mod tests {
         assert_eq!(parsed, trace);
     }
 
+    // Synthetic trace codec negative case: no exe claim (ADR-0011
+    // wall clock, `FUN_00575d70`,
+    // ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a).
+    // Seam: pure text codec.
     #[test]
     fn wall_trace_from_lines_rejects_non_monotonic_frames() {
         let text = "frame 10\nframe 5\npress 0 10 20\n";
         assert!(WallTrace::from_lines(text).is_none());
     }
 
+    // Synthetic drift pairing test: no exe claim (ADR-0011 wall
+    // clock, `FUN_00575d70`,
+    // ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a).
+    // Seam: pure pairing math.
     #[test]
     fn max_per_judgement_drift_pairs_by_note() {
         let wall = vec![JudgedHit {
@@ -453,14 +481,17 @@ mod tests {
         nearest > drift
     }
 
-    /// Claim B52 guard (issue #99): replaying the wall trace against
-    /// the sample-clock engine keeps every per-judgement position
-    /// inside the Cool window (6 ms); hits clear of the window edges
-    /// never change tier, so the ADR-0001 sample-clock deviation
-    /// cannot change any judgement on a fixed clock.
+    /// OPEN DEVIATION: this guard documents the B52 window bound for
+    /// the retired ADR-0001 sample-clock deviation; ADR-0011
+    /// supersedes it and the live client reads the exe's wall clock
+    /// (`FUN_00575d70` gates on `+0x828 == 2` and uses `timeGetTime`,
+    /// tick→ms at `FUN_0057a240`,
+    /// ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a).
+    /// It claims no exe parity: the exe judgement windows live in
+    /// `FUN_00576540` (not re-read here). Next evidence step: pin the
+    /// live device-vs-wall latency number on the rig (B52).
+    /// Seam: synthetic replay harness over fixed clocks.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn song_clock_equivalence_replay_stays_inside_the_pinned_windows() {
         let onsets = fixture_onsets();
         let trace = record_wall_trace();
@@ -501,6 +532,11 @@ mod tests {
     /// Negative control: a device consuming half the frames per wall
     /// delta (a broken device contract) diverges past the Cool window,
     /// so the 6 ms bound in the equivalence guard can actually fail.
+    /// Synthetic harness test, no exe claim; ADR-0011 makes the wall
+    /// clock (`FUN_00575d70`) the live source and keeps the sample
+    /// clock as an approved deviation only for replays
+    /// (ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a).
+    /// Seam: synthetic replay harness over fixed clocks.
     #[test]
     fn clock_divergence_detects_a_half_rate_device() {
         let trace = record_wall_trace();

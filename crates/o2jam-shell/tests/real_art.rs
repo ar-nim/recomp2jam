@@ -890,6 +890,14 @@ fn loading_layers_real_art_without_the_open_bar() {
     );
 }
 
+// Evidence: exe string `0x643864` `Playing1.opi` is referenced from the
+// archive open path (`FUN_0040a5e0`/`FUN_00410f40`), not a Playing-state
+// call site (ev_543bd6190c6f6f68931e82834bbcd91f59a656e3f33bc347ad8e856ec55c84bc);
+// `FUN_004ed650` (file `0xed650`) creates the bound Playing controls
+// including `BpPoint_Left_bar.ojs` and `Normal_TimeBar.ojs`
+// (ev_da4f4cc21bc03c7e034696d90764709700c880856d2364163c1ab37ba6230b5e).
+// Seam: data-gated soak over the real archive; skips cleanly when
+// install-root is absent (CI).
 #[test]
 fn playing_layers_notes_over_bound_gauges() {
     let path = archive_path(PLAYING_ARCHIVE);
@@ -969,10 +977,12 @@ fn playing_sheet(name: &str) -> Option<Bnd> {
 }
 
 /// The network sheet parses its 19 exit-path rects (#165): the exe
-/// loads `State_Playing_network.bnd` literally by name (no `BOUND`
-/// block mounts it), and `paint.rs` pins record 18 to the
-/// Winner/Challenger exit-path placement. Staged by the by-name arm
-/// (`playing_network_sheet_stages_nineteen_rects_by_name`).
+/// loads `State_Playing_network.bnd` literally by name (`FUN_004e5d90`
+/// file `0xe5d90`; ev_da4f4cc21bc03c7e034696d90764709700c880856d2364163c1ab37ba6230b5e,
+/// string `0x64b080` in ev_543bd6190c6f6f68931e82834bbcd91f59a656e3f33bc347ad8e856ec55c84bc),
+/// and `paint.rs` pins record 18 to the Winner/Challenger exit-path
+/// placement. The 19 rect values are archive data, not exe statics.
+/// Seam: pure archive parser; skips cleanly when install-root is absent.
 #[test]
 fn playing_network_sheet_parses_nineteen_exit_path_rects() {
     let Some(bind) = playing_sheet("State_Playing_network.bnd") else {
@@ -998,9 +1008,12 @@ fn playing_network_sheet_parses_nineteen_exit_path_rects() {
 }
 
 /// The avatar-info sheet parses its 10 member-gauge rects (#165):
-/// the exe loads `Avatar_Info.bnd` literally by name (no `BOUND`
-/// block mounts it). Staged by the by-name arm
-/// (`avatar_info_sheet_stages_ten_rects_by_name`).
+/// the exe loads `Avatar_Info.bnd` literally by name (`FUN_004da630`
+/// file `0xda630` calls `FUN_00548450` with string `0x64ab9c`;
+/// ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8,
+/// ev_543bd6190c6f6f68931e82834bbcd91f59a656e3f33bc347ad8e856ec55c84bc).
+/// The ten rect values are archive data, not exe statics.
+/// Seam: pure archive parser; skips cleanly when install-root is absent.
 #[test]
 fn avatar_info_sheet_parses_ten_gauge_rects() {
     let Some(bind) = playing_sheet("Avatar_Info.bnd") else {
@@ -1014,10 +1027,13 @@ fn avatar_info_sheet_parses_ten_gauge_rects() {
 }
 
 /// The seat-map sheet parses its 8 avatar-seat rects (#165): the exe
-/// loads `Map_Avatar.bnd` literally by name (no `BOUND` block mounts
-/// it), and `playing.rs` pins rect 0 to the solo seat box the
-/// reference photo verifies. Staged by the by-name arm
-/// (`map_avatar_sheet_stages_eight_rects_by_name`).
+/// loads `Map_Avatar.bnd` literally by name (`FUN_004da630` file
+/// `0xda630` calls `FUN_00548450` with string `0x64abac`;
+/// ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8,
+/// ev_543bd6190c6f6f68931e82834bbcd91f59a656e3f33bc347ad8e856ec55c84bc),
+/// and `playing.rs` pins rect 0 to the solo seat box the reference
+/// photo verifies. The eight rect values are archive data.
+/// Seam: pure archive parser; skips cleanly when install-root is absent.
 #[test]
 fn map_avatar_sheet_parses_eight_seat_rects() {
     let Some(bind) = playing_sheet("Map_Avatar.bnd") else {
@@ -1085,27 +1101,36 @@ fn assert_byname_sheet_stages_parsed_rects(bind_file: &str, expected: usize) {
 }
 
 /// The network sheet stages its 19 exit-path rects by name (#166):
-/// the exe loads `State_Playing_network.bnd` literally (files
-/// `0x24b080`), so the by-name row stages the file's own contents
-/// beside the Playing scene.
+/// the exe loads `State_Playing_network.bnd` literally (`FUN_004e5d90`
+/// file `0xe5d90`; ev_da4f4cc21bc03c7e034696d90764709700c880856d2364163c1ab37ba6230b5e,
+/// string `0x64b080` ev_543bd6190c6f6f68931e82834bbcd91f59a656e3f33bc347ad8e856ec55c84bc),
+/// so the by-name row stages the file's own contents beside the
+/// Playing scene.
+/// Seam: archive stager over the real file; skips when archives are absent.
 #[test]
 fn playing_network_sheet_stages_nineteen_rects_by_name() {
     assert_byname_sheet_stages_parsed_rects("State_Playing_network.bnd", 19);
 }
 
 /// The avatar-info sheet stages its 10 member-gauge rects by name
-/// (#166): the exe loads `Avatar_Info.bnd` literally (files
-/// `0x24aba7`), so the by-name row stages the file's own contents
-/// beside the Playing scene.
+/// (#166): the exe loads `Avatar_Info.bnd` literally (`FUN_004da630`
+/// string `0x64ab9c`; ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8,
+/// ev_543bd6190c6f6f68931e82834bbcd91f59a656e3f33bc347ad8e856ec55c84bc),
+/// so the by-name row stages the file's own contents beside the
+/// Playing scene.
+/// Seam: archive stager over the real file; skips when archives are absent.
 #[test]
 fn avatar_info_sheet_stages_ten_rects_by_name() {
     assert_byname_sheet_stages_parsed_rects("Avatar_Info.bnd", 10);
 }
 
 /// The seat-map sheet stages its 8 avatar-seat rects by name (#166):
-/// the exe loads `Map_Avatar.bnd` literally (files `0x24aba7`), so
-/// the by-name row stages the file's own contents beside the Playing
-/// scene.
+/// the exe loads `Map_Avatar.bnd` literally (`FUN_004da630` string
+/// `0x64abac`; ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8,
+/// ev_543bd6190c6f6f68931e82834bbcd91f59a656e3f33bc347ad8e856ec55c84bc),
+/// so the by-name row stages the file's own contents beside the
+/// Playing scene.
+/// Seam: archive stager over the real file; skips when archives are absent.
 #[test]
 fn map_avatar_sheet_stages_eight_rects_by_name() {
     assert_byname_sheet_stages_parsed_rects("Map_Avatar.bnd", 8);
@@ -1113,9 +1138,13 @@ fn map_avatar_sheet_stages_eight_rects_by_name() {
 
 /// The Playing list mounts only the solo sheet (#165):
 /// `ControlList_Playing.txt` declares exactly one block
-/// (`STATE_PLAYING` → `State_Playing.bnd`), so the trio above has no
-/// `BOUND` row for `resolve_bound_row` to consume — the negative
-/// evidence (ADR-0009) behind the missing table rows.
+/// (`STATE_PLAYING` -> `State_Playing.bnd`), so the trio above has no
+/// `BOUND` row for `resolve_bound_row` to consume, the negative
+/// evidence (ADR-0009) behind the missing table rows. The block
+/// count and bound name are archive data (the exe reads the block's
+/// bound sheet pointer at `+0x18` in `FUN_004ed650`,
+/// ev_da4f4cc21bc03c7e034696d90764709700c880856d2364163c1ab37ba6230b5e).
+/// Seam: pure archive parser; skips cleanly when install-root is absent.
 #[test]
 fn playing_control_list_mounts_only_the_solo_sheet() {
     let path = archive_path(PLAYING_ARCHIVE);
