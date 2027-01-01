@@ -74,9 +74,14 @@ Event 0+1.
 
 ## In-exe OJM loader — MAPPED (addrs VA; `ev_1601a757…`)
 
-- Sniffer `0x54e7c0`: memcmp magic vs `M30`→`0x30000` else
-  `OMC`→`0x20000+minor` / `OJM`→`0x20000+minor`, minor from a
-  float version arg (`(int)(v+0.01)<<16 | (int)(frac(v+0.01)*10)`).
+- Sniffer `0x54e7c0` (`FUN_0054e7c0`, fresh decompile
+  `ev_06a7089a04d6da31d927af0c8aae37fba60279715564a916f9b8aad2127e3c23`)
+  has two branches. At version float arg `param_1 == 0.0` it compares the
+  3-byte tag with `strnicmp`: `M30`→`0x30000`, `OMC`→`0x20009` (fixed),
+  `OJM`→`0x20000` (fixed), else `0` (also `0` if the 4-byte read fails).
+  At `param_1 != 0.0` it never checks the tag: outside `[2.0, 2.9]` it
+  returns `0`, else computes major/minor halves from `(param_1 + 0.01)`
+  (`major << 16 | minor`, minor from fractional part × 10).
 - Init `0x54e930`: M30 reads `0x1c` B at obj+`0x108`; OMC reads
   `0x14` B at +`0x168`, count = words at +`0x16c`/`0x16e`.
   Flag bits at +`0x110`: `|2` if desc ≥ `0x20008` (17-way),

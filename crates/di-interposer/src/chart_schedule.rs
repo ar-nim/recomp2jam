@@ -332,7 +332,7 @@ mod tests {
     /// CONFIRMED at exact onsets (0, 192, 240 ticks -> 0, 2400, 3000 ms at 100 BPM).
     /// Exe `FUN_00571d60` (VA `0x571d60`, file `0x171d60`) accumulates measure bases
     /// `240000.0/BPM` and per-tick `f32` steps `240000.0/(bpm*192.0)`, flooring with `OR 0xc00`
-    /// + `FISTP` (sites VA `0x57211b`/`0x5722a8`/`0x57230b`, file `0x17211b` etc.)
+    /// and `FISTP` (sites VA `0x57211b`/`0x5722a8`/`0x57230b`, file `0x17211b` etc.)
     /// (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97,
     /// ev_bbb15496d8b7998bb34190e920de87205cc06a13722c73d0312dd5441b2560ae). `tick_at_ms` is
     /// our Rust inverse (the exe scrolls in tick space); this pins round-trip at exact onsets.

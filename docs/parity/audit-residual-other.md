@@ -90,15 +90,15 @@ Full evidence IDs are also written directly in every row and doc comment.
 
 ## Counts
 
+Final totals over all **78** assigned tests (re-derived from the rows below).
+
 | verdict | count |
 |---|---:|
-| CONFIRMED | 14 |
+| CONFIRMED | 17 |
 | WRONG TEST | 1 |
 | WRONG CODE | 0 |
-| OPEN DEVIATION | 55 |
-| **total** | **70** |
-
-(Counts above are updated as each file's rows are added; the final totals cover all 78 assigned tests.)
+| OPEN DEVIATION | 60 |
+| **total** | **78** |
 
 ## `crates/di-interposer/tests/schedule_to_dik_feed.rs` (12)
 
@@ -238,3 +238,70 @@ Extra uncovered test: `no_coords_on_unknown` had `//` lines between `#[test]` an
 | `resolves_known_control_rect` | `FUN_00548640` (VA `0x548640`, file `0x48640`) ordinal `(code & 0xfff) - 1` into `0x10`-stride 4-dword rect copy; `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b` | CONFIRMED | Doc comment cites ordinal/rect EV, `o2jam-dump` `main` chain, and notes `min` vs `saturating_sub` asymmetry on inverted rects. |
 | `unknown_control_fails_loudly` | `FUN_00548640` returns zero rect on out-of-range ordinal, never `Err` (file `0x48640`); `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b` | OPEN DEVIATION | Doc comment cites zero-rect fallback vs our tool's `anyhow::Err` and names exe caller next step. |
 | `no_coords_on_unknown` | Same `FUN_00548640` zero-rect fallback (file `0x48640`); `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b` | OPEN DEVIATION | Replaced misplaced `//` lines with `///` doc above `#[test]` (keeps `#916` + next step); strengthened body from bare `.is_err()` to also assert error text names `IDC_MISSING`. |
+
+## `crates/o2jam-game/src/lib.rs` (2)
+
+Both uncovered by prior ledgers (other 89 tests in `lib.rs` are already rows in existing ledgers).
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `grade_max_reference_subtracts_26_and_wraps_below` | `FUN_004c22c0` (VA `0x4c22c0` file `0xc22c0`): `SUB EAX,0x1a` at file `0xc22f2`, unsigned `XOR EDX,EDX`/`DIV 0x19` at `0xc22f5`/`0xc230a`, `IMUL 0xc8` at `0xc2319`, 32-bit wrap; `ev_8898753f241603563edae16e9078306b4c15d1da7dac801eaef11398a69d8d2f`, `ev_4f694453e94287bfe1df9d5b2073edda5c46f74c6947940b94b3bcebf5b57771` | CONFIRMED | Replaced `ev_dd250fed…` shorthand and false "word 0 defensive guard" claim with fresh assembly EVs, exact wrap math and verified live chain through `paint_result` -> `ScreenGame::grade`. |
+| `grade_plate_uses_the_wrapped_reference_below_26` | `FUN_004c4dd0` (VA `0x4c4dd0` file `0xc4dd0`): life `DAT_0077ee50==0` -> 1 (here full life), first band `score < 0.30*ref` -> 2; `FUN_004c22c0` wrap refs; `ev_96ed83352c49cfa06f2c6fa6ad1e6a29c65efdcb28bd5fc3a61444f60e34a353`, `ev_8898753f241603563edae16e9078306b4c15d1da7dac801eaef11398a69d8d2f` | CONFIRMED | Replaced shorthand EV and false "defensive off arm" claim with fresh chooser/reference EVs and live chain. |
+
+## `crates/o2jam-game/tests/ojn_bit26_pipeline.rs` (1)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `synthetic_bit26_lane_note_is_preserved_and_judge_invisible` | `FUN_00571d60` lane arm stores raw word verbatim into `+0x42c` without bit-26 test (kinds 2/3 -> hits; kind 9 -> value-class `+0x504`); hold masks `(p&0x3000000)==0x2000000` (`FUN_00575fa0`) and `0x1000000` (`FUN_005772f0`/`FUN_00576540`) exclude bit 26; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a`, `ev_4f694453e94287bfe1df9d5b2073edda5c46f74c6947940b94b3bcebf5b57771`, `ev_96ed83352c49cfa06f2c6fa6ad1e6a29c65efdcb28bd5fc3a61444f60e34a353` | CONFIRMED | Added full fresh EVs, `stage_chart_bytes` live chain and scope clarification: "judge_invisible" covers hold head/tail arming only — exe's lane arm still admits a bit-26-only note as a tap candidate. |
+
+## `crates/o2jam-net/tests/dispatch_inventory.rs` (3)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `every_dispatched_id_has_an_inventory_entry` | `FUN_00558080` (VA `0x558080` file `0x158080`) dispatches explicit opcode compares/switch cases, whereas test scrapes our Rust source + `net-protocol.md`; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97` | OPEN DEVIATION | Doc comment above `#[test]` names exe switch-table gap (exe-only opcodes missing from Rust pass) and next step to derive required set from switch tables. |
+| `every_inventory_row_names_a_codec_or_an_open_status` | Exe binds opcodes to handler functions (`FUN_00558080` file `0x158080`), not string prefixes; test checks `contains("OPEN")` or `starts_with("o2jam-net::")` only; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97` | OPEN DEVIATION | Doc comment notes substring/prefix laxity and next step resolving codec paths to real symbols. |
+| `every_inventory_row_cites_evidence` | `FUN_00558080` handler mapping (`ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`); test checks only non-empty and `!= "-"` | OPEN DEVIATION | Doc comment notes any placeholder passes and next step requiring `ev_`/`FUN_` citations cross-checked to case targets. |
+
+## `crates/wl-smoke-compositor/src/driver.rs` (1)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `smoke_game_args_never_opt_into_hardware_audio` | `--no-sound` is our #283 harness fence, not an exe CLI flag (exe sha256 `83a04541…72c823b`); `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8` | OPEN DEVIATION | Added EV, live example chain (`frame_callback_smoke:126`/`input_smoke:176`) and next step; notes `spawn_game` appends `extra_args` after `GAME_ARGS` (unchecked here). |
+
+## `crates/wl-smoke-compositor/src/state.rs` (1)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `click_sequence_is_enter_motion_button_button_leave` | Wayland `wl_pointer`/`BTN_LEFT 0x110` contract is Linux client-side, not exe Win32/DI input; `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8` | OPEN DEVIATION | Added EV and finding that `PointerEvent::click_at` has NO production/example caller (`input_smoke` uses `wire_events_for` + manual Enter/Leave); next step wires or removes dead helper. |
+
+## OPEN deviations and next evidence steps (60 OPEN DEVIATION tests)
+
+No OPEN item below claims exe parity. Each test's doc comment also carries its
+specific `next evidence step:`. Summary by family:
+
+1. **DI feed container, schedule grammar and fallback timings (11 OPEN in `di-interposer`)**
+   (`schedule_to_dik_feed` 8 OPEN: parse groups/dup DIK/80 ms build/80 ms-vs-span mix/invalid hold/encode header/encode release bit 8/pinned 403 groups; `chart_schedule` 3 OPEN: window bounds + 2 text round-trips): the `<ms>:<hex>@hold` grammar, `O2DI1701` binary header, packed `DIK | pressed<<8` bit 8, 80 ms tap fallback and inclusive window filter are our rig tool contracts, never parsed by `OTwo.exe`.
+   - Next evidence steps: (a) trace `tools/di-interposer/dinput-interposer.c` `read_feed_entries` -> `GetDeviceData` to prove packed bit `0x100` maps to DirectInput `dwData` bit `0x80` and release to `0`; (b) check Option.ini key-bind UI for duplicate `KEY_n` rejection (`FUN_00543290` map fill uses first match without rejecting duplicates); (c) run `di-chart-schedule [--holds]` -> `di-interposer` -> C DLL on a Wine pack and close the judge-registration gap documented in `docs/di-interposer.md` (#699, #916).
+2. **ASCII stand-in and modern ab_glyph font pipeline (11 OPEN in `o2jam-text/src/font.rs`)**
+   - Exe draws via GDI `TextOutA` (`FUN_0042c4c0`) with `Trebuchet MS`/`Arial`/`굴림체`, no `?` substitution, no box cells, and no LF row loop inside `TextOutA`. ab_glyph + Noto is the owner-approved replacement (`docs/gdi-text.md`), so font metrics, stand-in `0.6` em advance and row steps are not exe-pinned.
+   - Several tests compare a wrapper against the very function it calls (`cp949_draw_without_font_reaches_the_stand_in`, `system_face_cp949_draw_matches_decoded_draw_when_present`, `end - 4 == px_i32(width)` in `system_face_draws_shaped_text_when_present`) — internal consistency, not an independent oracle.
+   - Next evidence steps: run `scripts/check-rendered-compare.py` on Latin/Hangul and clipped captions against 7.55 reference frames; trace `FUN_0041c860` (`CreateFontA` wrapper) failure behavior and `DrawTextA` multiline flags on the relay-down notice (#916).
+3. **Rust codec error/replacement policy (3 OPEN in `o2jam-text/src/decode.rs`)**
+   - `DecodeError::Malformed` `sample` (4 bytes) and Display string are Rust-only. Exe `FUN_00406360` passes flag `8` (`MB_ERR_INVALID_CHARS`) to `MultiByteToWideChar(949)` but ignores its return and calls `WideCharToMultiByte` with `lpDefaultChar = NULL`, so neither strict `Err` nor `U+FFFD` lossy replacement is exe-pinned.
+   - Next evidence steps: trace `0x406360` callers `0x406100`/`0x4064a0` on conversion failure and run a Windows/Wine `MultiByteToWideChar`/`WideCharToMultiByte` probe on `[0x61, 0x81]` to record actual lossy output bytes (or ADR-pin `U+FFFD`) (#916).
+4. **Parser `FileError` taxonomy on malformed synthetic files (12 OPEN in `malformed_corpus.rs` and `archive_reader.rs`)**
+   - Exe readers return `0`/`1` or void and use popups (`FUN_005a35c0`) or notices (`FUN_00478c90`), or `malloc` + unchecked `Read` lengths — not our `FileError` variants. Specific divergences found: `OJNList.dat` reader `FUN_00479f90` does not check per-record `ojn` magic (and the test's seed uses our non-exe compat arm); OJM fetcher `FUN_0054eca0` does not check `OggS`; BND `FUN_00548450` reads `count*0x10` without a short-read check; `corrupt_variant_fails_to_parse` only asserts `.is_err()` on an opaque helper.
+   - Next evidence steps: decompile `FUN_004069b0` (short-read semantics), the `PackingFile` table/entry reader after `0x10` header read (search stride `0x98`), `FUN_0047dd60` (`OJNList` record ingest), `FUN_0041c860`/`FUN_0054e7c0` callers, and byte-search `"NUMBER_OF_"` for the ControlList parser; then boot mutated files in a scratch Wine install per `docs/file-formats/corpus.md` (#905, #916).
+5. **Test-local manifest/verifier self-checks and test-data gate policy (9 OPEN in `full_pack_sample.rs` and `real_data_gate.rs`)**
+   - Manifest parsing/digest check/`verify_charts` live inside `full_pack_sample.rs` itself; `real_data_gate.rs` pins our `pack_dir_for_test` SKIP/panic policy (#906), not client behavior. `sample_manifest_digests_are_full_length_hex` allows uppercase hex despite doc; `full_pack_sample_rejects_a_changed_chart_hash` uses a shared pid-less temp dir.
+   - Next evidence steps: cross-check the 12 SHA-256 digests against the clean 7.55 `Music_Full.exe` manifest; tighten lowercase hex + unique temp dirs; trace exe's missing-data open failure popup (`FUN_0040a5e0`/`FUN_00479f90`) rather than test-gate strings (#737, #906, #916).
+6. **Dump report strings and rect-query errors (9 OPEN: 7 in `dump_ojm.rs`/`dump_ojn.rs`, 2 in `rect_query.rs`)**
+   - Tests assert our CLI's English report substrings, which do not exist in the exe; error test asserts `anyhow::Result::is_err()` where exe returns descriptor `0` / validator `1`. Fixture header/strides mostly match fresh loader reads (`0x54e930`, `0x54eca0`, `0x571d60`), except `old_omc_fixture` uses our 16-byte legacy OMC header while `FUN_0054e930` reads a 20-byte header for that branch.
+   - Next evidence steps: locate exe's 36-byte legacy OMC reader (stride `0x24` outside mode 3), trace sniffer-`0`/validator-`1` caller handling, and assert parsed struct fields against exe loader semantics instead of report text where parser parity is the goal (#916).
+   - Also `rect_query` has 2 OPEN (`unknown_control_fails_loudly` and `no_coords_on_unknown`): duplicate unknown-id `Err` checks where exe `FUN_00548640` returns a zero rect. Next step: trace exe control-creation handling of unknown codes (and dedup once pinned).
+7. **Dispatch inventory doc lint (3 OPEN in `dispatch_inventory.rs`)**
+   - Tests scrape our Rust/doc ids rather than exe `FUN_00558080` switch tables; codec check is a string prefix test; evidence check only requires non-`-` text.
+   - Next evidence steps: build required opcode set from `FUN_00558080` (+ C2S/relay switches) case tables and check inventory `o2jam-net::` symbols resolve and carry real `ev_`/`FUN_` citations matching case handler VAs (#916).
+8. **Smoke compositor helpers (2 OPEN in `wl-smoke-compositor`)**
+   - `smoke_game_args_never_opt_into_hardware_audio` checks `GAME_ARGS` contains `--no-sound` but `spawn_game` appends `extra_args` afterwards. `click_at` is only called by its own test (`input_smoke` uses `wire_events_for` + manual Enter/Leave).
+   - Next evidence steps: inspect live child `/proc/<pid>/cmdline` and audio streams for both smoke examples, and wire `click_at` into `input_smoke` (or remove it) then run the example (#283, #916).
