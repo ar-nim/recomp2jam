@@ -201,10 +201,21 @@ pub fn log_tail(scratch: &Path) -> String {
 mod driver_tests {
     use super::*;
 
-    /// Seam-suffices (#283): the two examples (`frame_callback_smoke`,
-    /// `input_smoke`) are `spawn_game`'s only callers, so the constant
-    /// they hand it pins every smoke spawn. Asserts the argument list,
-    /// never a device.
+    /// OPEN DEVIATION (harness audio-safety fence #283, not an exe behavior).
+    /// Asserts `GAME_ARGS` contains `RIG_FENCE` (`"--no-sound"`), our rule to keep
+    /// smoke probes from opening the operator's output device (#283). OTwo.exe 7.55
+    /// has no `--no-sound` flag or Wayland smoke driver (target sha256 `83a04541…72c823b`,
+    /// `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
+    /// Live chain: `frame_callback_smoke`/`input_smoke` `main` -> `driver::spawn_game`
+    /// -> `Command::args(GAME_ARGS).args(extra_args)` (examples at `examples/frame_callback_smoke.rs:126`
+    /// and `examples/input_smoke.rs:176` are `spawn_game`'s only non-test callers).
+    /// seam: shared smoke-spawn constant contract (#283); note `spawn_game` appends
+    /// `extra_args` AFTER `GAME_ARGS`, so this test alone does not stop a caller's
+    /// `extra_args` from carrying a conflicting flag (today `input_smoke` passes `extra_args`
+    /// — its values are not asserted here).
+    /// next evidence step: spawn both smoke examples (or dry-run `resolve_game_binary`/
+    /// `Command` argv) and assert `/proc/<pid>/cmdline` has `--no-sound` and no audio opt-in,
+    /// plus confirm no ALSA/Pulse output stream opens (#283, #916).
     #[test]
     fn smoke_game_args_never_opt_into_hardware_audio() {
         assert!(

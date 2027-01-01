@@ -308,6 +308,20 @@ fn inventory_rows() -> Vec<(u16, String, String)> {
         .collect()
 }
 
+/// OPEN DEVIATION (repo doc-inventory completeness vs Rust/doc scrape, not exe tables).
+/// `required` is the union of ids scraped from `o2jam-net/src/*.rs`, `session.rs` and
+/// `docs/net-protocol.md` §4 — NOT the ids actually dispatched by the exe. Fresh read
+/// of exe dispatcher `FUN_00558080` (VA `0x558080`, file `0x158080`) shows explicit
+/// `uVar1` comparisons and switch tables (`0x3e9`, `0x7d1..0x7f3`, `0xbb9..0xbc6`,
+/// `0xfa1..0x13af`, `6000` = `0x1770`, etc.)
+/// (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97). An exe-dispatched
+/// opcode missing from our Rust source/doc would pass this test.
+/// Live chain of guarded seam (not of this test): gateway/relay frames ->
+/// `OnlineSession::poll_wire` -> `Response::from_id`/`Event::from_id`/`Generic::from_id`/
+/// `RelayCommand::from_id`/`WireMessage::decode_frame`.
+/// next evidence step: derive a machine-pinned opcode list from the switch tables of
+/// `FUN_00558080` and its C2S/relay sibling dispatchers (see `docs/pins/opcode-census.md`)
+/// and assert `docs/dispatch-inventory.md` covers THAT set (#916).
 #[test]
 fn every_dispatched_id_has_an_inventory_entry() {
     let rows = inventory_rows();
@@ -323,6 +337,17 @@ fn every_dispatched_id_has_an_inventory_entry() {
     );
 }
 
+/// OPEN DEVIATION (documentation column convention; prefix check only).
+/// Accepts any cell whose trimmed text contains `"OPEN"` (even mid-word, e.g. in prose)
+/// or starts with `o2jam-net::` (even if that type/function does not exist — no symbol
+/// lookup is performed). That is our ledger formatting rule, not exe behavior.
+/// Exe dispatch context `FUN_00558080` (VA `0x558080`, file `0x158080`) binds opcodes to
+/// concrete handler functions, not to string labels
+/// (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97).
+/// seam: `docs/dispatch-inventory.md` schema contract (module doc cites ADR-0014/live seam).
+/// next evidence step: parse the backticked `o2jam-net::...` codec path and assert it
+/// resolves to a real type/function declaration under `crates/o2jam-net/src`, and check
+/// each codec against its handler arm in `FUN_00558080` (#916).
 #[test]
 fn every_inventory_row_names_a_codec_or_an_open_status() {
     let rows = inventory_rows();
@@ -340,6 +365,15 @@ fn every_inventory_row_names_a_codec_or_an_open_status() {
     );
 }
 
+/// OPEN DEVIATION (non-empty cell check only — does not verify any evidence content).
+/// Passes for arbitrary non-`-` strings (even `"TBD"` or `"x"`); the only rule is
+/// `!evidence.trim().is_empty() && evidence != "-"`. That is a documentation lint,
+/// not an exe rule. Exe's dispatch handlers are pinned by decompilation of
+/// `FUN_00558080` (VA `0x558080`, file `0x158080`, case -> `FUN_...` target mapping)
+/// (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97).
+/// seam: `docs/dispatch-inventory.md` schema lint.
+/// next evidence step: tighten to require an `ev_[0-9a-f]{16,}` ID or `file 0x…`/`FUN_`
+/// site per row and cross-check the cited handler VA against `FUN_00558080`'s case target (#916).
 #[test]
 fn every_inventory_row_cites_evidence() {
     let uncited: Vec<u16> = inventory_rows()

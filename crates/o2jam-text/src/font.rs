@@ -504,6 +504,16 @@ mod tests {
             .count()
     }
 
+    /// OPEN DEVIATION (ab_glyph TrueType/TTC parser validation, not an exe code path).
+    /// The exe never parses font files: `FUN_004e47a0` (VA `0x4e47a0`, file `0xe47a0`) creates
+    /// `Trebuchet MS`/`Arial`/`굴림체` via `FUN_0041c860(..., 400)` (`CreateFontA`), and text painters
+    /// call GDI `TextOutA` (`FUN_0042c4c0`, file `0x2c4c0`)
+    /// (ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826).
+    /// Live chain: `main.rs::run_play` -> `paint_cp949_into_rect` -> `system_font` ->
+    /// `load_system_font` -> `parse_kr_face` -> `RasterFont::from_bytes`/`from_bytes_at_face`.
+    /// seam: pure parser input validation on synthetic bytes.
+    /// next evidence step: decompile `FUN_0041c860` to pin what the exe does when `CreateFontA`
+    /// fails (stock-font fallback vs NULL), for font-failure parity #916.
     #[test]
     fn garbage_bytes_are_not_a_font() {
         assert!(RasterFont::from_bytes(&[]).is_none());
@@ -511,6 +521,15 @@ mod tests {
         assert!(RasterFont::from_bytes_at_face(&[0x00; 64], 99).is_none());
     }
 
+    /// OPEN DEVIATION (`?` substitution is our fallback policy, not exe text behavior).
+    /// Exe `FUN_0042c4c0` (VA `0x42c4c0`, file `0x2c4c0`) passes raw NUL-terminated bytes to
+    /// `TextOutA` (`SetBkMode(hdc, 1)` TRANSPARENT) without mapping non-ASCII to `?`
+    /// (ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826).
+    /// Live chain: `main.rs::run_play` -> `paint_cp949_into_rect` (`paint.rs:3451`) ->
+    /// `paint_text_into_rect` (`paint.rs:3344`) -> `draw_text` (`system_font()` is `None` when
+    /// Noto Sans CJK is absent) -> `draw_stand_in_text` -> `ascii_stand_in`.
+    /// next evidence step: record a rendered diff (`scripts/check-rendered-compare.py`) of a
+    /// non-ASCII caption with the Noto font hidden to document the approved stand-in vs GDI gap (#916).
     #[test]
     fn ascii_stand_in_maps_non_ascii_to_question_marks() {
         assert_eq!(ascii_stand_in("Lv.43 한글"), "Lv.43 ??");
@@ -519,6 +538,15 @@ mod tests {
         assert_eq!(ascii_stand_in(""), "");
     }
 
+    /// OPEN DEVIATION (synthetic hollow-box stand-in cells and `0.6` em advance are our fallback).
+    /// Exe paints glyphs with GDI `TextOutA` (`FUN_0042c4c0`, VA `0x42c4c0`, file `0x2c4c0`,
+    /// ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826), never box cells,
+    /// and paints a space via GDI (advance measured by GDI, no ink for a blank space is GDI's).
+    /// Live chain: `main.rs::run_play` -> `paint_cp949_into_rect` -> `paint_text_into_rect`
+    /// -> `draw_text(None, ...)` (`system_font()` absent) -> `draw_stand_in_text`.
+    /// next evidence step: capture a Wine `TextOutA` space-vs-nonspace advance pair via
+    /// `GetTextExtentPoint32A` (IAT `0x63f038`) to decide a space advance target, then review
+    /// the stand-in constants under an ADR (#916).
     #[test]
     fn absent_font_draws_the_ascii_stand_in_cells() {
         let mut image = Image::blank(64, 32);
@@ -532,15 +560,31 @@ mod tests {
         assert_eq!(lit_image_pixels(&spaced), 0, "space paints nothing");
     }
 
+    /// OPEN DEVIATION (`ASCII_ADVANCE_EM = 0.6` fixed advance is our stand-in metric).
+    /// Exe font helpers use GDI font metrics (`GetTextExtentPoint32A` / `GetTextMetricsA` per
+    /// `docs/gdi-text.md`; painters `FUN_0042c4c0`/`FUN_0042c730` draw via `TextOutA` with GDI
+    /// fonts `Trebuchet MS`/`Arial`/`굴림체`, weight 400 —
+    /// ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826).
+    /// Live chain: `main.rs::run_play` -> text paint -> `cp949_text_width_at_scale` (`paint.rs:2923`)
+    /// or `cp949_width_at_scale` (`paint.rs:3209`) -> `measure_text_stand_in` when `system_font()` is `None`.
+    /// next evidence step: read the width params of `FUN_0041c860` in 7.55 to size GDI advance
+    /// vs em and record an ADR for the stand-in advance (#916).
     #[test]
     fn stand_in_measure_counts_every_character() {
         assert_eq!(measure_text_stand_in("한글", 10.0), 2.0 * 0.6 * 10.0);
         assert_eq!(measure_text_stand_in("", 10.0), 0.0);
     }
 
-    /// The exe stores explicit line breaks in its CP949 strings
-    /// (`RELAY_DOWN_MESSAGE_CP949`, `docs/parity/channel.md`); a
-    /// newline must start a new row, not become a glyph cell.
+    /// OPEN DEVIATION (`\n` row break with `NEWLINE_STEP_EM = 1.0` is our layout contract).
+    /// Fresh read of `FUN_0042c4c0` (VA `0x42c4c0`, file `0x2c4c0`): it calls `TextOutA` once
+    /// with `_strlen` bytes and has NO LF-to-new-row loop
+    /// (ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826). Our shell does
+    /// split CP949 strings on `\n` (`paint_text_into_rect` at `paint.rs:3352` also splits rows),
+    /// so the row-start behavior is our multiline layout seam, not `TextOutA` behavior.
+    /// Live chain: `main.rs::run_play` -> `paint_cp949_into_rect` -> `paint_text_into_rect`
+    /// -> `draw_text(None, ...)` -> `draw_stand_in_text` (`\n` row advance).
+    /// next evidence step: trace which exe dialog painters use `DrawTextA` (IAT `0x63f468`) with
+    /// `DT_*` flags on `RELAY_DOWN_MESSAGE_CP949` to pin real row height (#916).
     #[test]
     fn newline_starts_a_new_row_without_the_system_face() {
         let mut image = Image::blank(64, 40);
@@ -562,6 +606,15 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION (widest-row measure + `0.6` em advance are our stand-in layout rule).
+    /// Exe painters `FUN_0042c4c0`/`FUN_0042c730` pass byte strings to GDI `TextOutA` (file
+    /// `0x2c4c0`/`0x2c7df`; fonts via `FUN_0041c860` in `FUN_004e47a0`)
+    /// (ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826); max-row width
+    /// is our multiline box fitter (`paint_text_into_rect` row split at `paint.rs:3352`).
+    /// Live chain: `main.rs::run_play` -> text paint -> `cp949_text_width_at_scale` /
+    /// `cp949_width_at_scale` -> `measure_text_stand_in` -> `widest_row` (font absent).
+    /// next evidence step: trace exe multiline caption width measurement (`GetTextExtentPoint32A`
+    /// per line vs `DrawTextA` `DT_CALCRECT`) on a multi-line relay/billing notice (#916).
     #[test]
     fn stand_in_measure_uses_the_widest_line_for_multiline_text() {
         assert_eq!(
@@ -570,6 +623,17 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION (tests equality of our two stand-in helpers, not exe pixels).
+    /// `draw_text_cp949` uses `decode_cp949_lossy` (WHATWG `euc-kr`, replaces bad bytes with
+    /// U+FFFD) whereas exe `FUN_00406360` calls `MultiByteToWideChar(0x3b5, 8, ...)` then
+    /// `WideCharToMultiByte` without checking the return value
+    /// (ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30), and draws via
+    /// `TextOutA` (`FUN_0042c4c0`, ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826).
+    /// seam: `draw_text_cp949` has test callers only (production `paint_cp949_into_rect` decodes
+    /// with `decode_cp949_lossy` then calls `draw_text`); also checks `end == plain_end` against
+    /// code, but both sides advance `2 * round(0.6 * 16)` for two `?` cells.
+    /// next evidence step: add a caller-chain or direct glyph assertion for the stand-in cells'
+    /// positions (x offsets) and compare `paint_cp949_into_rect` rendered output to the 7.55 frame (#916).
     #[test]
     fn cp949_draw_without_font_reaches_the_stand_in() {
         let mut image = Image::blank(64, 32);
@@ -588,6 +652,16 @@ mod tests {
         assert_eq!(lit_image_pixels(&image), lit_image_pixels(&plain));
     }
 
+    /// OPEN DEVIATION (owner-approved modern ab_glyph rasterizer, not exe GDI font output).
+    /// Owner ruling in `docs/gdi-text.md` replaces GDI rasterization with ab_glyph + OFL Noto
+    /// Sans CJK; exe itself rasterizes `Trebuchet MS`/`Arial`/`굴림체` through `TextOutA` (`FUN_0042c4c0`,
+    /// file `0x2c4c0`; font ctors in `FUN_004e47a0`, file `0xe47a0`, weight `400`)
+    /// (ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826). Notdef `0`
+    /// convention and glyph outline metrics come from ab_glyph/Noto, not OTwo.exe.
+    /// Live chain: `main.rs::run_play` -> `paint_cp949_into_rect` -> `paint_text_into_rect`
+    /// -> `system_font()` -> `draw_text(Some(font), ...)` (rasterization seam tested here).
+    /// next evidence step: run `scripts/check-rendered-compare.py` on a Latin+Hangul caption
+    /// region against a 7.55 reference frame to gate perceived placement/ink parity (#916).
     #[test]
     fn system_face_rasterizes_latin_and_hangul_when_present() {
         let Some(font) = system_face() else {
@@ -604,6 +678,16 @@ mod tests {
         assert_ne!(rasterize(font, '한', 32.0), rasterize(font, '글', 32.0));
     }
 
+    /// OPEN DEVIATION (ab_glyph shaped advance/cap-height baseline is our approved port layout).
+    /// Exe draws via `TextOutA` on a page DC (`FUN_0042c4c0`, VA `0x42c4c0`, file `0x2c4c0`) and
+    /// outlines/halos via offset `TextOutA` loops (`FUN_0042c730`, file `0x2c730`), not our
+    /// cap-height top anchor or single-pass ab_glyph advance
+    /// (ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826). Note the test's
+    /// `end - 4 == px_i32(width)` compares `draw_shaped_text` cursor sum with `measure_text`
+    /// cursor sum — both use `advance_of` (internal consistency, not independent of production).
+    /// Live chain: `main.rs::run_play` -> `paint_cp949_into_rect` -> `paint_text_into_rect` -> `draw_text`.
+    /// next evidence step: compare caption advance and right-edge position against exe
+    /// `GetTextExtentPoint32A` in a rendered frame diff (`scripts/check-rendered-compare.py`, #916).
     #[test]
     fn system_face_draws_shaped_text_when_present() {
         let Some(font) = system_face() else {
@@ -625,6 +709,17 @@ mod tests {
         assert_eq!(end - 4, px_i32(width));
     }
 
+    /// OPEN DEVIATION (checks our CP949 decode + draw pipeline agrees with itself).
+    /// `draw_text_cp949` calls `decode_cp949_lossy` (`C7D1 B1DB` -> `한글` in WHATWG `euc-kr`,
+    /// matching CP949 codepage `0x3b5` used by `FUN_00406360` at file `0x639a`) and then calls
+    /// the exact `draw_text` function the test passes on the right-hand side
+    /// (ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30). Exe `TextOutA`
+    /// output on GDI fonts is not the oracle here
+    /// (ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826).
+    /// seam: `draw_text_cp949` boundary helper (test callers only); production chain is
+    /// `paint_cp949_into_rect` -> `decode_cp949_lossy` -> `draw_text`.
+    /// next evidence step: compare a CP949 caption drawn through `paint_cp949_into_rect` with
+    /// the 7.55 rendered frame via `scripts/check-rendered-compare.py` (#916).
     #[test]
     fn system_face_cp949_draw_matches_decoded_draw_when_present() {
         let Some(font) = system_face() else {
@@ -654,6 +749,16 @@ mod tests {
         assert_eq!(cp949.rgba, text.rgba);
     }
 
+    /// OPEN DEVIATION (software RGBA buffer bounds clipping is our canvas contract).
+    /// `Image::paint` drops pixels outside `0..width`/`0..height` (`font.rs` `Image::paint`);
+    /// the test asserts only `lit_image_pixels > 0` after drawing twice partially off-canvas.
+    /// Exe clips at the DirectDraw page DC in GDI (`FUN_0042c0a0` DC getter called by
+    /// `FUN_0042c4c0` at VA `0x42c4c0`, file `0x2c4c0`,
+    /// ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826), not `Image::paint`.
+    /// Live chain: `main.rs::run_play` -> `paint_cp949_into_rect` -> `paint_text_into_rect`
+    /// -> `draw_text` -> `paint_mask_at` -> `Image::paint`.
+    /// next evidence step: assert exact expected lit-pixel set for one clipped glyph and run a
+    /// rendered diff of a caption clipped by its cell rect against 7.55 (#916).
     #[test]
     fn shaped_text_clips_at_image_edges() {
         let Some(font) = system_face() else {

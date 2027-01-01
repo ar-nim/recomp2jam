@@ -76,10 +76,28 @@ fn sweep_chart(bytes: &[u8]) -> Vec<Bit26Hit> {
     hits
 }
 
-/// The 13 new-format songs ship zero bit-26 payloads, and every
-/// Tutorial hit is a kind-9 BGM record with flags `0x0400` and a
-/// contiguous sample id — the B22 autoplay encoding, not a hold flag
-/// on a playable lane (docs/ojn-bit26.md).
+/// WRONG TEST (fixed): the old non-Tutorial loop asserted `hit.raw & 0x0400_0000 != 0`
+/// and `hit.raw & !0x0400_0000 >= 1`, BOTH entailed by `sweep_chart`'s own filter
+/// (`kind >= 2 && raw != 0 && raw & 0xFFFF != 0 && raw & 0x0400_0000 != 0`), so it could
+/// never fail on any returned hit. Its name and old comment also implied kind-9-only
+/// (`0x0400` flags) pack-wide, which a full-pack walk refutes (kinds `9..=23`, flag high
+/// words `0x0400/0x04a0/0x04c0/0x04e0/0x04f0`).
+/// Exe rule now pinned non-tautologically per non-Tutorial hit (`FUN_00571d60`, VA
+/// `0x571d60`, file `0x171d60`): bit-26 flag-table marks happen ONLY on the value-class
+/// branch (7-key kinds `9..=0x21` = `9..=33`, reaching `+0x504` array; lane kinds `2..=8`
+/// never mark the table) and index `local_704[(raw & 0xfff) - 1]` in a 1000-byte table
+/// with no bounds check, so valid slot indices require `(raw & 0xfff)` in `1..=1000`
+/// (`0` wraps unchecked to `-1`) (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97,
+/// ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a). `sweep_chart`
+/// does not constrain kind to `>=9` or low-12 to `1..=1000`, so both checks are red-capable.
+/// Data-pinned (shipped-file observation, not exe code constants): `>=14` install floor
+/// and Tutorial's exact 12 level-0 kind-9 hits `0x0400_0000 | (id + 1)` for ids `0..=11`.
+/// Live chain: `scripts/gate-check.sh` full-pack sweep (`--exact` in `run_full_pack_sweep_if_stale`)
+/// -> `sweep_chart` (raw decrypt + manual framing) -> assertions; `seam: parser-independent
+/// chart byte walk cross-checking the decoder's bit-26 rules`.
+/// next evidence step: pin which emitter/game path consumes the `+1000` staged effect
+/// copies for non-kind-9 bit-26 channels (`FUN_005734e0` registers by entry slot; sample
+/// dispatch `FUN_005703f0` add `0x3e8` at file `0x170431`) via a rig slot sweep (#83, #916).
 #[test]
 fn shipped_charts_set_bit26_only_on_tutorial_bgm_records() {
     let Some(dir) = music_dir("shipped bit-26 sweep") else {
@@ -116,20 +134,22 @@ fn shipped_charts_set_bit26_only_on_tutorial_bgm_records() {
                 );
             }
         } else {
-            // Full-pack finding (ticket #286 extraction): more charts
-            // than Tutorial ship bit 26 - o2ma100.ojn carries it on
-            // all three levels. The pinned invariant is the ENCODING
-            // (docs/ojn-bit26.md: BGM channel kind 9, flags 0x0400 +
-            // 1-based sample id), not Tutorial exclusivity - that was
-            // an artifact of the 14-chart install.
+            // Exe-derived per-hit rules from FUN_00571d60: value-class
+            // channels on 7-key are kinds 9..=33 (not lane kinds 2..=8),
+            // and the 1000-byte flag table indexes `(raw & 0xfff) - 1`
+            // without a bounds check, so the 1-based slot must be 1..=1000.
+            // Neither condition is guaranteed by sweep_chart's filter.
             for hit in &hits {
-                // Structural encoding only for the wider pack: the
-                // kind set is OPEN (full-pack sightings: kind 9 on
-                // o2ma100, kind 10 on o2ma132 - the small-install pin
-                // said kind 9; exe verification pending, see
-                // docs/ojn-bit26.md).
-                assert!(hit.raw & 0x0400_0000 != 0, "{name}: autoplay flags 0x0400");
-                assert!(hit.raw & !0x0400_0000 >= 1, "{name}: 1-based sample id");
+                assert!(
+                    (9..=0x21).contains(&hit.kind),
+                    "{name}: bit-26 payload on kind {} outside exe value-class kinds 9..=33",
+                    hit.kind
+                );
+                let slot_1_based = hit.raw & 0xfff;
+                assert!(
+                    (1..=1000).contains(&slot_1_based),
+                    "{name}: bit-26 1-based slot {slot_1_based} outside 1000-byte flag table"
+                );
             }
         }
     }

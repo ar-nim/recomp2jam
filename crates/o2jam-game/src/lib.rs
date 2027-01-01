@@ -3040,10 +3040,21 @@ mod tests {
         assert_eq!(score.points, 5_200 + 210);
     }
 
-    /// `FUN_004c22c0` (file `0xc22c0`, ev_dd250fed…): at word 26 the
-    /// scored split is 0 but the accumulator opens at `26 * 200 = 5200`.
-    /// Word 0 is the model's defensive below-26 guard (the exe wraps
-    /// unsigned at `sub 0x1a`).
+    /// CONFIRMED: `grade_max_reference` reproduces `FUN_004c22c0`'s 32-bit unsigned
+    /// wrap for note words 26, 25, 0 (`5_200`, `3_435_978_852`, `3_435_973_862`).
+    /// Fresh `FUN_004c22c0` (VA `0x4c22c0`, file `0xc22c0`) assembly:
+    /// `MOVZX` u16 word `[0x778a00]`, `SUB EAX, 0x1a` at file `0xc22f2` (word 0 is
+    /// NOT a defensive guard — it wraps unsigned just like 25), unsigned divide by
+    /// `0x19` (25) via `XOR EDX, EDX` + `DIV ECX` at file `0xc22f5`/`0xc230a` (so
+    /// quotient and remainder are computed on the WRAPPED u32 dividend, e.g.
+    /// `0xffffffff` for word 25 -> `g = 171798691, r = 20`), accumulator `IMUL 0xc8`
+    /// (`200`) from full word at file `0xc2319`, and 32-bit wrapping group/tail
+    /// `IMUL`s (closed form `base + 125*g*(g+1) + (g+1)*10*r` modulo `2^32`)
+    /// (ev_8898753f241603563edae16e9078306b4c15d1da7dac801eaef11398a69d8d2f,
+    /// ev_4f694453e94287bfe1df9d5b2073edda5c46f74c6947940b94b3bcebf5b57771).
+    /// Live chain: `main.rs::run_play` -> `ScreenGame::paint_result` (`game/mod.rs:16141`,
+    /// calls `self.grade()`) -> `ScreenGame::grade` (`game/mod.rs:10331`) ->
+    /// `result_grade_frame` (`paint/result.rs:279`) -> `Score::grade_frame` -> `grade_max_reference`.
     #[test]
     fn grade_max_reference_subtracts_26_and_wraps_below() {
         assert_eq!(grade_max_reference(26), 5_200);
@@ -3212,9 +3223,18 @@ mod tests {
         assert_eq!(grade_frame(0, reference, false, true), 1);
     }
 
-    /// `FUN_004c22c0` (ev_dd250fed…): word 26 has reference 5200, so the
-    /// plate is graded (score 200 < 0.30*5200 = 1560 -> frame 2). Word 0
-    /// is the defensive off arm for the exe's unsigned underflow.
+    /// CONFIRMED: `Score::grade_frame` picks frame 2 for score 200 on words 26, 25, 0.
+    /// Fresh reads of `FUN_004c22c0` (file `0xc22c0`: unsigned wrap below 26 gives
+    /// references `3_435_978_852`/`3_435_973_862` and `5_200` at 26) and chooser
+    /// `FUN_004c4dd0` (VA `0x4c4dd0`, file `0xc4dd0`): life word `DAT_0077ee50 == 0`
+    /// gives frame 1 (here `Score::default()` has a full life bar, so `is_dead()` is
+    /// false); otherwise the FIRST threshold compares `score < 0.30 * reference`
+    /// and assigns `local_1c = 2` before any combo check. Word 0 is not an off arm —
+    /// the wrapped reference is huge, so 200 falls below band 1 for all three words
+    /// (ev_96ed83352c49cfa06f2c6fa6ad1e6a29c65efdcb28bd5fc3a61444f60e34a353,
+    /// ev_8898753f241603563edae16e9078306b4c15d1da7dac801eaef11398a69d8d2f).
+    /// Live chain: `main.rs::run_play` -> `ScreenGame::paint_result` -> `ScreenGame::grade`
+    /// -> `result_grade_frame` -> `Score::grade_frame` -> `grade_max_reference`/`grade_frame`.
     #[test]
     fn grade_plate_uses_the_wrapped_reference_below_26() {
         // At 26 the split is zero and the reference is 5 200 (200/5 200

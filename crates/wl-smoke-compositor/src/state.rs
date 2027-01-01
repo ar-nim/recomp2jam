@@ -360,9 +360,19 @@ pub fn announce_seat_capabilities(seat: &wl_seat::WlSeat) {
 mod tests {
     use super::*;
 
-    /// The injected click must be the standard wire sequence: a press
-    /// never arrives positionless (the motion precedes it) and the
-    /// button edges bracket the pair with enter before and leave after.
+    /// OPEN DEVIATION (Wayland smoke-compositor event order; `click_at` has NO live caller).
+    /// `PointerEvent::click_at` is called ONLY by this unit test (grep across
+    /// `crates/wl-smoke-compositor` finds its definition and this test, not `examples/`).
+    /// Live `input_smoke` injection instead uses `wire_events_for` (Motion + Button edges)
+    /// with manual `PointerEvent::Enter`/`Leave` in `examples/input_smoke.rs:217-245`. So
+    /// this guard pins a test-only helper's wire vector (Enter, Motion, Button `0x110` down,
+    /// Button up, Leave), not a live feature path. `BTN_LEFT = 0x110` is Linux input-event
+    /// code; the Windows 7.55 exe consumes Win32/DirectInput mouse input, not `wl_pointer`
+    /// (exe overview `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
+    /// seam: `click_at` helper wire-vector contract (test-only caller today); the vec
+    /// equality against an explicit 5-element literal is non-tautological.
+    /// next evidence step: wire `PointerEvent::click_at` into `input_smoke` (or delete the
+    /// unused helper) and run `input_smoke` to prove a click lands at the target control (#916).
     #[test]
     fn click_sequence_is_enter_motion_button_button_leave() {
         let sequence = PointerEvent::click_at(400.0, 300.0);

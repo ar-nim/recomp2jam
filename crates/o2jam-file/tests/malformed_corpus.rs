@@ -230,6 +230,21 @@ fn song_list_seed() -> Vec<u8> {
     bytes
 }
 
+/// OPEN DEVIATION (synthetic corpus pinning our `FileError` variants, not exe behavior).
+/// Exe `FUN_0040a5e0` (`PackingFile.cpp`, VA `0x40a5e0`, file `0xa5e0`) calls `FUN_005a35c0`
+/// (`0x32`) ONLY when the path string's first byte is NUL (empty filename). With a
+/// non-empty filename whose `FUN_004068b0` open fails, it takes basename (`FUN_0040b440`),
+/// `stricmp`s `Avatar.opa`/`Interface1.opi`/`Playing1.opi` -> `FUN_005a8840(2/3/4, 0)` on
+/// match, then `FUN_00478c50(0x10)` — NO `FUN_005a35c0` popup. On success it ignores the
+/// byte count from `FUN_004069b0` for the `0x10` header read (`ReadFile` wrapper returning
+/// bytes read, 0 on failure) and returns `void` (ev_e2aa34563aeede92f55813dd3b7b4b1dc82164957b53b417d3c0b6383ce602ba,
+/// ev_184f6c2203acd3eb4cb26a574ffaf53539e5fe65d9d7b4ca0f94273b7c572477). Our `parse_opi`
+/// bounds checks and `FileError` variants are a Rust seam (callers like
+/// `load_archive_sprite_for_stage` collapse them via `.ok()?`).
+/// seam: `docs/file-formats/corpus.md` (#905) parser `FileError` contract on synthetic seeds.
+/// next evidence step: trace the directory/table read after `FUN_0040a5e0`'s `0x10` header
+/// read (slot-count and entry-size fields) and the downstream of `FUN_005a8840`/`FUN_00478c50(0x10)`
+/// on open failure, plus boot mutated `.opi` files in a scratch Wine install (#905, #916).
 #[test]
 fn opi_parser_rejects_corpus_mutations() {
     let seed = opi_seed();
@@ -271,6 +286,17 @@ fn opi_parser_rejects_corpus_mutations() {
     ]);
 }
 
+/// OPEN DEVIATION (our `TooShort`/`UnknownFormat`/`Truncated` taxonomy on synthetic `.ojn`).
+/// Exe validator `FUN_005718b0` (VA `0x5718b0`, file `0x1718b0`) returns integer `1` (not
+/// `FileError`) when size `< 300`, `stricmp` magic differs, or slice values fail checks
+/// (ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99); parser `FUN_00571d60`
+/// aborts mid-walk on kind `> 0x21` or count `> 0xc0` by freeing the buffer and exiting
+/// (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97). Neither is pinned
+/// to map to our exact `TooShort`/`Truncated` variants.
+/// seam: `docs/file-formats/corpus.md` (#905) parser `FileError` contract on synthetic seeds.
+/// next evidence step: compare `parse_ojn_levels` slice-end checks with `FUN_005718b0` offset
+/// fields (`+0x814` array in `FUN_00571d60`) and run the mutated `.ojn` files in a scratch Wine
+/// install to capture the client-visible failure mode (#905, #916).
 #[test]
 fn ojn_parser_rejects_corpus_mutations() {
     let seed = ojn_seed();
@@ -314,6 +340,24 @@ fn ojn_parser_rejects_corpus_mutations() {
     ]);
 }
 
+/// OPEN DEVIATION (strictly our Rust `FileError` error-type seam on synthetic `.ojm`/`.omc`).
+/// The four cases do NOT mutate `OggS` bytes: (1) cut last payload byte of M30 body,
+/// (2) set M30 body size to 999, (3) flip magic `M` -> `X`, (4) cut last payload byte of
+/// OMC body. Cases 1/2/4 hit our parser's `end > bytes.len()` bounds (`Truncated`) and
+/// `check_ogg` is not what rejects them; case 3 hits magic (`UnknownFormat`).
+/// Exe sniffer `FUN_0054e7c0` (file `0x14e7c0`) rejects flipped tag -> `X` at descriptor
+/// level (`0` -> silent abort). Header/entry reads in `FUN_0054e930`/`FUN_0054eca0` use
+/// `FUN_00412620`, which requires EXACT length (`bytes_read == requested`) and returns `0`
+/// on failure (ev_d61587610d1c26b280550a4f2656a39e7a773a3ef61363adb60db0061f38fc18).
+/// Audio bodies are read later by `FUN_0054ef60`, also exact `FUN_00412620(size)` returning
+/// `0` on short read (ev_40b1f8420ff2143530dc7f4f0b38ad42c1b92cfd9f55533a8ff22f9b54d5e6a5);
+/// `FUN_005734e0` then closes the OJM and aborts loading (ev_984e0c048fa73a3be2576c81eb75d87179ed262a9114788c4efb2e8dbecf0899).
+/// So exe short-body rejection at sample-load time IS pinned; what differs is return shape
+/// (`0`/`void` silent abort vs our `FileError` enum) — no exe parity claim on `FileError`.
+/// seam: `docs/file-formats/corpus.md` (#905) parser `FileError` contract on synthetic seeds.
+/// next evidence step: ADR whether our loader adapter should surface OJM short-body aborts
+/// at load time as a non-fatal skip (mirroring `FUN_005734e0` close+abort) instead of a
+/// parse-time `FileError`, and record that seam contract (#905, #916).
 #[test]
 fn ojm_parser_rejects_corpus_mutations() {
     let seed = ojm_seed();
@@ -364,6 +408,19 @@ fn ojm_parser_rejects_corpus_mutations() {
     ]);
 }
 
+/// OPEN DEVIATION (synthetic `.bnd` cuts pinned to Rust `FileError` variants).
+/// Fresh read of exe `.bnd` loader `FUN_00548450` (VA `0x548450`, file `0x148450`): on missing
+/// resource it pops `FUN_005a35c0` (`InputManager.cpp` line `0x273`); otherwise it reads a
+/// 4-byte word and only proceeds when it equals `-1` (`0xFFFFFFFF`), reads a u16 count, mallocs
+/// `count * 0x10` bytes and reads `count << 4` bytes via `FUN_004069b0` — which is a plain
+/// `ReadFile` wrapper returning bytes read (`0` on failure), never throwing
+/// (ev_184f6c2203acd3eb4cb26a574ffaf53539e5fe65d9d7b4ca0f94273b7c572477) — and `FUN_00548450`
+/// IGNORES that return count (ev_1c6bdce33f724aa4b6c1f3ecc7beea4ad1113b0fbc39a77687cad50ccf6c471e),
+/// never returning `TooShort`/`Truncated` (batch `ev_e3d2a87f9aa690e8f14383f40c8e110c93e7b09655d8a160c04152ddfcc658c2`).
+/// seam: `docs/file-formats/corpus.md` (#905) parser `FileError` contract on synthetic seeds.
+/// next evidence step: pin downstream handling of the partially filled BND rect buffer
+/// (control rect consumer `FUN_00548640` reads the malloc'd buffer) or
+/// run count-2-on-6-bytes `.bnd` in a scratch Wine install to capture visible behavior (#905, #916).
 #[test]
 fn bnd_parser_rejects_corpus_mutations() {
     let seed = bnd_seed();
@@ -404,6 +461,16 @@ fn bnd_parser_rejects_corpus_mutations() {
     ]);
 }
 
+/// OPEN DEVIATION (our text grammar rejects on hex prefix/braces with `UnknownFormat`).
+/// Exe's ControlList text parser was not located by literal `"ControlList_"` string search
+/// (0 Ghidra string hits, ev_e30b8e7ba4261ff8b5ca72fba3f28259ebc51dcdcfb7d93b25b00e79136d8e4a);
+/// its rect consumer `FUN_00548640` (VA `0x548640`, file `0x48640`) returns an all-zero rect on
+/// an out-of-range ordinal rather than raising a text error
+/// (ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b). Our `UnknownFormat`
+/// choices on `"0X"`, extra `"}"`, and `"0Z"` are Rust parser contracts, not exe-pinned.
+/// seam: `docs/file-formats/corpus.md` (#905) parser `FileError` contract on synthetic seeds.
+/// next evidence step: run `search_bytes` for the `NUMBER_OF_` text prefix in `.rdata`, decompile
+/// its xref (exe ControlList parser), and record its handling of bad hex codes and extra `}` (#905, #916).
 #[test]
 fn control_list_parser_rejects_corpus_mutations() {
     let seed = control_list_seed();
@@ -447,6 +514,23 @@ fn control_list_parser_rejects_corpus_mutations() {
     ]);
 }
 
+/// OPEN DEVIATION (our `TooShort`/`Truncated`/`UnknownFormat` mapping of synthetic table rows).
+/// Fresh read of exe item-table loader `FUN_0052cff0` (VA `0x52cff0`, file `0x12cff0`):
+/// reads a length-prefixed name checked with `stricmp` against `"Itemdata_Korea.dat"`, then a
+/// u32 row count and per-row u32 row id; if `row_id > count` it closes the file and returns `0`
+/// (early abort, not a typed error). It mallocs declared string lengths and reads them via
+/// `FUN_004069b0` (and has 42 `0x2a` counted filename slots and `0x184`-byte records), so a
+/// declared text length `999` is not a checked `Truncated` return
+/// (ev_d1666820f36e13b9b51c3de5b1bc1a02816792536eb70407277c327b2e2a87e9). `parse_set_info_table`'s
+/// `TooShort` on flipped id `2` is our stop-and-rewrap mapping. Short-read statics are
+/// settled: `FUN_00406af0` ignores the read count and returns `local_8` even on short read
+/// (ev_5531e729774a5e830dc8b8bd36d66bd444fccb49098e51ecb30bdc0d23a198ca) and string bodies
+/// read via `FUN_004069b0` (`ReadFile` bytes-read return, ignored; never throws,
+/// ev_184f6c2203acd3eb4cb26a574ffaf53539e5fe65d9d7b4ca0f94273b7c572477).
+/// seam: `docs/file-formats/corpus.md` (#905) parser `FileError` contract on synthetic seeds.
+/// next evidence step: confirm whether `SetInfo` and avatar item tables share `FUN_0052cff0`
+/// or a sibling reader (for `SetInfo`'s stop-and-rewrap parity), and observe Wine behavior
+/// on an overstated text length (#905, #916).
 #[test]
 fn item_table_parsers_reject_corpus_mutations() {
     let items = item_table_seed();
@@ -524,6 +608,22 @@ fn item_table_parsers_reject_corpus_mutations() {
     ]);
 }
 
+/// OPEN DEVIATION (our `FileError` + `bytes[8..11]` magic gate; exe non-rejection is settled).
+/// The seed sets word 0 to `0` and puts `b"ojn"` at `+8`, taking `parse_ojn_list`'s fallback
+/// arm — but the non-exe magic gate is NOT only there: the count path at `ojn.rs:390` ALSO
+/// checks `bytes[8..11].eq_ignore_ascii_case(b"ojn")` (`crates/o2jam-file/src/ojn.rs:390-411`).
+/// Exe `OJNList.dat` reader `FUN_00479f90` (VA `0x479f90`, file `0x79f90`) posts
+/// `FUN_00478c90(1, 0xffe, &DAT_006479c0, 0)` on open failure; otherwise loops u32 count
+/// `local_260` times calling `FUN_004069b0(local_3a8, 300)` (short reads return fewer bytes,
+/// return value ignored by loop) then `FUN_0047dd60`, which is a plain vector push
+/// (ev_2d672f40af43a8aad30303a8249ebf57701cc91eeedfc33d042f255b380a85f5) into `FUN_00484650`
+/// copying `0x6d` dwords (`0x1b4` bytes) raw with NO magic check
+/// (ev_48c7123571191ed4a6066e1eb6b6f8b891986f6de09f8111b337556c881a46e4). So exe acceptance
+/// of flipped `ojn` bytes and non-erroring short record reads is statically settled
+/// (batch `ev_e3d2a87f9aa690e8f14383f40c8e110c93e7b09655d8a160c04152ddfcc658c2`).
+/// seam: `docs/file-formats/corpus.md` (#905) `FileError` contract on synthetic bytes.
+/// next evidence step: remove or ADR-scope `parse_ojn_list`'s `bytes[8..11]` magic gates and
+/// non-exe fallback layout to match `FUN_00479f90` count-driven raw record ingest (#905, #916).
 #[test]
 fn song_list_parser_rejects_corpus_mutations() {
     let seed = song_list_seed();
