@@ -178,18 +178,26 @@ Playing consumer stays OPEN as above.
 
 ## Quiesced menu chrome (#883, #884) — 7.55 pair pins
 
+Historical capture record: the seat-line text format below was superseded
+by the 7.55 static `FUN_0052a7d0` (`Lv:%2d %s`, VA `0x64c764`; fresh REA
+`ev_21d0c45520340d5dcf389ee92d1b4d25408fe796e3cfca1ab8bca8079a9c7201`).
+Keep the geometry/bearing records; the current exe text is recorded in the
+seat-line bullet and `docs/parity/coverage/waiting.md`.
+
 Exe oracle: `~/scratch/paired-shots-v3/states/{waiting-master,music-select}/exe.png`
 (sha `83a04541…72c823b`). Paired build at the time was `fa15011`; the
 fix below is verified against a fresh quiesced re-pair from `cb2/fix883`.
 
-- **Seat member line**: the occupied seat's line is the seat template's
+- **Seat member line** (superseded capture record for the text format):
+  the occupied seat's line is the seat template's
   `IDC_TEXT_SWAIT_AVATARINFO 0x1640002D` TEXT child, rect `(1,157,121,15)`
-  in template space, added to the seat parent `EXTENDn` origin. It prints
-  `Lv.<level>:<nickname>` (`Lv.1:t207probe`, `Lv.1:tester`) with no team
-  letter, role word or ready flag. The `.bnd` cover rect `(28,53,141,175)`
-  belongs to `Wait_Cover_Avatar.ojs`, not to this caption. The measured
-  cell bearing on the oracle is `(+1,+4)`; geometry stays in the parsed
-  template and parent rects. Guards:
+  in template space, added to the seat parent `EXTENDn` origin. The capture
+  read `Lv.<level>:<nickname>` (`Lv.1:t207probe`, `Lv.1:tester`); the 7.55
+  static `FUN_0052a7d0` formats `Lv:%2d %s`, so the exe text is
+  `Lv: 1 t207probe` with no team letter, role word or ready flag. The `.bnd`
+  cover rect `(28,53,141,175)` belongs to `Wait_Cover_Avatar.ojs`, not to
+  this caption. The measured cell bearing on the oracle is `(+1,+4)`;
+  geometry stays in the parsed template and parent rects. Guards:
   `waiting_cover_names_ink_the_template_text_cell`,
   `waiting_seat_caption_prints_level_and_name_only`.
 - **NoMusic body**: the oracle shows a clean blue card for a member with

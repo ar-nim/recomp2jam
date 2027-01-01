@@ -1184,6 +1184,10 @@ impl SyncItemPurchaseReply {
                 body.len() - SYNC_ITEM_PURCHASE_LIVE_REPLY_LEN,
             ));
         }
+        // Production invariant: the composed field widths must equal the
+        // captured 152-byte live 5001 body (`docs/shop-buy.md`). The expected
+        // side is the observed wire length, independent of the component sums;
+        // the codec tests pin the literal 152 in the error shapes.
         debug_assert_eq!(LIVE_REPLY_FIXED_LEN, SYNC_ITEM_PURCHASE_LIVE_REPLY_LEN);
         let (prefix, mut rest) = SyncItemPurchasePrefix::decode_prefix(body)?;
         let mut inventory = Vec::with_capacity(LIVE_REPLY_INVENTORY_WORDS);

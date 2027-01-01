@@ -1962,11 +1962,11 @@ mod tests {
         assert_eq!(web_sheet_for_ui_event(0x15), None);
     }
 
+    /// Seam: the five `cp_id` values are defined entirely by the archived
+    /// body contract (`docs/pins/payment.md`, hash `a283a1d9…aaa67`); there
+    /// is no live host to reach.
     #[test]
     fn coupon_select_table_pins_the_five_archived_values() {
-        // seam: the five `cp_id` values are defined entirely by the
-        // archived body contract (`docs/pins/payment.md`, hash
-        // `a283a1d9…aaa67`); there is no live host to reach.
         let codes: Vec<_> = CouponKind::ALL.iter().map(|kind| kind.code()).collect();
         assert_eq!(codes, ["KHCJR", "TRGDB", "TRKWJ", "TRIYG", "VILIV"]);
     }

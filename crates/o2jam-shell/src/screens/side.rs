@@ -9631,6 +9631,11 @@ mod side_tests {
         assert_eq!(SideScreen::Lanking.state_class(), None);
     }
 
+    /// Seam: pure staging table. `CDPayment` covers both billing views
+    /// (`docs/parity/payment.md:1`, `docs/parity/payment.md:51`); the block
+    /// and bind names come from `Interface1.opi` (sha256
+    /// `d66541198965d622ff0177b306d916885ae4d64ae07b2c2264fcbdd850d50584`;
+    /// `ev_3e032b729b8bc256b01c7cbd76053dbf6d11e6dda77ba8dc1bf70abd557f360d`).
     #[test]
     fn payment_covers_both_billing_views() {
         assert_eq!(SideScreen::Payment.block_name(), Some(PAYMENT_BLOCK));
@@ -12515,6 +12520,10 @@ mod side_tests {
         assert!(live_rank_rows(Some(&side_rank_update([0; 8]))).is_empty());
     }
 
+    /// Seam: pure band table and shell caption literals. The exe's
+    /// `STATE_PLANET` FREE text is `튜토리얼` (`docs/planet.md:153`), while
+    /// [`PLANET_FREE_LABEL`] is the shell free-pick caption over the staged
+    /// catalog (`docs/parity/coverage/planet.md:8`).
     #[test]
     fn planet_bands_cover_every_level_slot() {
         assert_eq!(PlanetBand::of_level(0), Some(PlanetBand::Easy));

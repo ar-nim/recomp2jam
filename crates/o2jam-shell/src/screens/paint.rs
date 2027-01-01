@@ -7839,7 +7839,9 @@ mod paint_tests {
     /// frame and statics: BUYITEM's type-2 arm posts caption VA `0x648b38`
     /// (file `0x248b38`) through `FUN_00499760`; `FUN_00476330` mounts
     /// `Dialog_Question1`. Evidence: `ev_8e533c73…`, `ev_b7e8be0297c3…`,
-    /// fresh decompile batch `ev_d31e2d531511dbeea2b53fc73bed841f01ab291028fbb4cd8cc679c6f5d7a44c`.
+    /// fresh decompile batch `ev_d31e2d531511dbeea2b53fc73bed841f01ab291028fbb4cd8cc679c6f5d7a44c`;
+    /// fresh 96-byte read `ev_8a0fb169d3f9afc659537aea0b728fd0b4bcd89fad3e9fb447ec672e2e3dc140`
+    /// (its first 74 bytes match the literal).
     /// The expected side is a test-local copy of that literal, not a value
     /// production can read; the live covering guard is
     /// `live_boot_cart_row_buy_paints_the_native_message_sheet`.
@@ -10892,11 +10894,17 @@ mod paint_tests {
         assert_eq!(winlose_frame_for(2, 1, 5, 1), None);
     }
 
+    /// Seam: pure constant table over the `State_Result.bnd` 7-rect walk
+    /// (7.55 `Interface1.opi`, sha256
+    /// `d66541198965d622ff0177b306d916885ae4d64ae07b2c2264fcbdd850d50584`;
+    /// rect table `docs/cresult-anchors.md:296`, block evidence
+    /// `ev_df8e0ca4…`). The RETRY/BACK fallbacks are rects 6/5 verbatim and
+    /// their control ids match the same `0x17202006`/`0x17200005` codes; the
+    /// live click path `ScreenGame::click_result` -> `result_button_hit`
+    /// reads both. The grade plate `(395,531)` anchor is pixel-pinned by
+    /// `grade_plate_paints_the_selected_frame_at_its_pinned_anchor`.
     #[test]
     fn result_fallback_rects_equal_the_state_result_bind_rects() {
-        // The `State_Result.bnd` 7-rect walk (7.55 `Interface1.opi`;
-        // rect # + corners in the `RESULT_RETRY_RECT` doc): the
-        // button fallbacks are rects 5/6 verbatim.
         assert_eq!(
             RESULT_RETRY_RECT,
             Rect {
@@ -10915,15 +10923,6 @@ mod paint_tests {
                 h: 24
             }
         );
-        // The grade plate rides rect 7 (`IDC_IMAGE_SRESULT_RANKINGFIELD`):
-        // every frame anchors at its origin (395,531).
-        let plate = Rect {
-            x: 395,
-            y: 531,
-            w: 79,
-            h: 41,
-        };
-        assert_eq!((plate.x, plate.y), (395, 531));
         assert_eq!(RESULT_RETRY_ID, "IDC_BUTTON_SRESULT_RETRY");
         assert_eq!(RESULT_BACK_ID, "IDC_BUTTON_SRESULT_BACK");
     }
@@ -13693,15 +13692,17 @@ mod paint_tests {
     }
 
     /// OPEN DEVIATION: text now matches exe `Lv:%2d %s`
-    /// (FUN_0052a7d0, ev_4c6cda9a85e0fe7521017a6c75e1e8487de29e38f67ce794c3380de3c967646e),
+    /// (FUN_0052a7d0, ev_4c6cda9a85e0fe7521017a6c75e1e8487de29e38f67ce794c3380de3c967646e;
+    /// fresh read `ev_21d0c45520340d5dcf389ee92d1b4d25408fe796e3cfca1ab8bca8079a9c7201`),
     /// but the cell bearing (+1,+4) and ready-dot ink are capture-pinned.
     /// Next evidence step: read the exe text-cell draw origin.
     #[test]
     fn waiting_cover_names_ink_the_template_text_cell() {
         // Quiesced 7.55 pair `~/scratch/paired-shots-v3/states/waiting-master/exe.png`:
-        // `Lv.1:t207probe` inks inside the red team plate at y 217, not
-        // on the cover art at y 53. The seat template's `AVATARINFO`
-        // TEXT rect `(1,157)` plus seat-parent `(37,55)` is the pin.
+        // the seat member line inks inside the red team plate at y 217
+        // (old capture reading `Lv.1:t207probe`), not on the cover art at
+        // y 53. The seat template's `AVATARINFO` TEXT rect `(1,157)` plus
+        // seat-parent `(37,55)` is the pin.
         let placements = vec![
             waiting_probe("IDC_IMAGE_SWAIT_COVERAVATAR1", None, (28, 53, 169, 228)),
             waiting_probe("IDC_IMAGE_SWAIT_COVERAVATAR2", None, (170, 53, 311, 228)),
@@ -13756,7 +13757,7 @@ mod paint_tests {
             .position(|(actual, want)| actual != want);
         assert!(
             mismatch.is_none(),
-            "first mismatch at {:?}; names must ink the template cell in Lv.<n>:<name> form",
+            "first mismatch at {:?}; names must ink the template cell in Lv:%2d %s form",
             mismatch
         );
         assert!(
@@ -19066,7 +19067,7 @@ mod paint_tests {
         // #535 re-cut: `SPEED_NUM` now inks caption level's pick-or-room
         // speed instead of the room's own speed, so the four folded
         // frames differ at that rect alone. #883 re-pins the seat line
-        // to the exe's `Lv.<n>:<name>` form (captain/ready words removed)
+        // to the exe's `Lv:%2d %s` form (captain/ready words removed)
         // and #884 drops zero skill counts from the baked X plates.
         // #883 second pass also leaves the arena-0 MAPNAME cell at the
         // sheet's baked `Random`, inks BPM bare, and keeps the bright
