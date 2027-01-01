@@ -79,13 +79,11 @@ impl LaneMap {
     /// [`NARROW_UNUSED_SLOT`] (`FUN_00573a10`, file `0x173a10`, dossier
     /// `ev_327cea5d…`): each touched slot draws `rand() % 3`; a drawn 1
     /// swaps slot 2 with slot `i % 3`, any other draw swaps slot `drawn`
-    /// with slot `i % width`. A zero width yields the identity map
-    /// instead of dividing by zero.
+    /// with slot `i % width`. The exe has no zero-width guard: the else
+    /// arm divides by the lane width (`+0x82c`, normally 7), so width 0
+    /// divides by zero. The model keeps the same division (panic).
     pub fn shuffled_narrow(width: usize, next_random: &mut impl FnMut() -> u32) -> Self {
         let mut map = Self::identity(NARROW_SLOT_COUNT);
-        if width == 0 {
-            return map;
-        }
         for source in 0..NARROW_SLOT_COUNT {
             if source == NARROW_UNUSED_SLOT {
                 continue;
@@ -166,9 +164,9 @@ pub const MODIFIER_BYTE_NARROW_SHUFFLE: u8 = 0;
 
 /// Effect ring from the avatar-shop catalog (`Itemdata_Korea.dat` in
 /// `Image/avatar.opa`): mirror flips left-right, random shuffles the
-/// whole chart, hidden covers the bottom fifth, sudden shows only it,
+/// lanes, hidden covers the bottom fifth, sudden shows only it,
 /// dark shows only the middle fifth, reverse-dark covers the middle
-/// fifth, and panic (super-random) re-randomises every measure.
+/// fifth, and panic (super-random) shuffles the same way.
 ///
 /// Which ring item selects which modifier byte is translated
 /// room-side and stays OPEN; only the lane builders for bytes 0 and 2
@@ -179,7 +177,8 @@ pub const MODIFIER_BYTE_NARROW_SHUFFLE: u8 = 0;
 pub enum SkillRing {
     /// Left-right flip, no randomness.
     Mirror,
-    /// One full shuffle for the whole chart (item text).
+    /// Shuffles the full lane table; the exe planner rebuilds it every
+    /// plain measure (item text says once per chart — not corroborated).
     Random,
     /// Bottom fifth covered (lanes untouched).
     Hidden,
@@ -189,7 +188,8 @@ pub enum SkillRing {
     Dark,
     /// Middle fifth covered (lanes untouched).
     ReverseDark,
-    /// Fresh full shuffle every plain measure (item text).
+    /// Fresh full shuffle every plain measure (same planner arm as
+    /// random).
     Panic,
 }
 
@@ -211,11 +211,12 @@ impl SkillRing {
     /// Lane table for this ring: mirror reversal, the verified N-lane
     /// swap builder for random/panic, identity for the curtain rings.
     ///
-    /// Panic shares random's builder; the per-measure rebuild (see
-    /// [`Self::reshuffles_each_measure`]) is what distinguishes it.
-    /// The planner re-randomises both shuffle bytes in-exe, so the
-    /// item text's "whole chart" versus "every measure" split is
-    /// not corroborated there — it is kept here as the catalog claims.
+    /// `FUN_00574330` (file `0x174330`,
+    /// ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce)
+    /// rebuilds the table every plain measure for both shuffle bytes
+    /// (0 and 2), so random and panic share both the builder and the
+    /// per-measure rebuild; the item text's "whole chart" split is not
+    /// corroborated.
     #[must_use]
     pub fn build_lane_map(self, width: usize, next_random: &mut impl FnMut() -> u32) -> LaneMap {
         match self {
@@ -227,11 +228,12 @@ impl SkillRing {
         }
     }
 
-    /// Only panic rebuilds the table every plain measure (and once per
-    /// hold-note span, via [`MeasureReshuffle`]).
+    /// Both shuffle rings (random and panic) rebuild the table every
+    /// plain measure and once per hold-note span (`FUN_00574330`,
+    /// ev_4f0fbcb0…).
     #[must_use]
     pub fn reshuffles_each_measure(self) -> bool {
-        matches!(self, Self::Panic)
+        matches!(self, Self::Random | Self::Panic)
     }
 }
 
@@ -369,16 +371,20 @@ mod tests {
         assert_eq!(destinations, vec![3, 0, 2, 1, 5, 4, 6]);
     }
 
-    /// OPEN deviation: `FUN_00573a10` (file `0x173a10`, ev_35b5ddd9…)
-    /// divides by the lane width in its else arm; width comes from
-    /// `+0x82c` (7) so a zero width is unreachable live. The model keeps
-    /// an early identity guard; next step is to remove it or guard at the
-    /// caller when the width source is wired.
+    /// `FUN_00573a10` (file `0x173a10`, ev_35b5ddd9…,
+    /// ev_4f0fbcb0…): no zero-width guard — the else arm divides by the
+    /// lane width (`+0x82c`). Width 0 therefore divides by zero, not
+    /// identity. The test pins the model's divide-by-zero panic.
     #[test]
     fn narrow_shuffle_with_zero_width_stays_identity() {
-        let mut random = stub_random(vec![]);
-        let map = LaneMap::shuffled_narrow(0, &mut random);
-        assert_eq!(map, LaneMap::identity(NARROW_SLOT_COUNT));
+        let mut random = stub_random(vec![0, 0, 0, 0]);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            LaneMap::shuffled_narrow(0, &mut random)
+        }));
+        assert!(
+            result.is_err(),
+            "exe divides by width +0x82c; no identity guard"
+        );
     }
 
     /// `FUN_00573a10` writes slots 0,2,3 only; slot 1 is never written
@@ -468,10 +474,12 @@ mod tests {
         assert!(!SkillRing::Mirror.reshuffles_each_measure());
     }
 
-    /// OPEN: ring mapping is untraced; note `FUN_00574330` re-shuffles
-    /// both byte 0 and byte 2 arms per segment (ev_35b5ddd9…), so the
-    /// catalog "once for the chart" split is not corroborated. Next step:
-    /// room ring -> modifier byte mapping.
+    /// `FUN_00574330` (file `0x174330`,
+    /// ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce)
+    /// rebuilds the lane table every plain measure for modifier byte 2
+    /// (`FUN_00573940`) and byte 0 (`FUN_00573a10`), so random also
+    /// reshuffles each measure. Historical test name; assertion follows
+    /// the exe.
     #[test]
     fn random_ring_shuffles_once_for_the_chart() {
         let mut random = stub_random(vec![3, 1, 4, 8, 5, 9, 6]);
@@ -480,7 +488,7 @@ mod tests {
             .map(|lane| map.destination(lane).expect("covered lane"))
             .collect();
         assert_eq!(destinations, vec![3, 0, 2, 1, 5, 4, 6]);
-        assert!(!SkillRing::Random.reshuffles_each_measure());
+        assert!(SkillRing::Random.reshuffles_each_measure());
     }
 
     /// OPEN: ring mapping is untraced (ev_35b5ddd9…); the identity result
@@ -634,9 +642,10 @@ mod tests {
         assert!(reshuffle.should_rebuild_map(false));
     }
 
-    /// `FUN_00574330` (ev_35b5ddd9…): a run of flagged (hold-span)
-    /// measures shares one table; the exe's flag builder also extends a
-    /// hold run by one measure before grouping (OPEN: builder not ported).
+    /// `FUN_00574330` (file `0x174330`, ev_35b5ddd9… / ev_4f0fbcb0…):
+    /// a run of flagged (hold-span) measures shares one table, and the
+    /// flag builder extends the flagged hold run by one measure before
+    /// the grouping loop.
     #[test]
     fn reshuffle_shares_one_map_across_a_hold_span() {
         let mut reshuffle = MeasureReshuffle::default();

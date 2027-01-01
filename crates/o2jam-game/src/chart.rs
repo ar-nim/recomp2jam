@@ -401,17 +401,20 @@ mod tests {
         ]
     }
 
-    /// 7.55 autoplay BGM scan file `0x1764ed` plays the song's music
-    /// samples at their own time, so the level must hand them out. Before
-    /// #1186 the backing notes stopped here: built, never exposed.
+    /// `FUN_00571d60` loader stores kinds 9+ in the backing array
+    /// `+0x504` (batch ev_d032553f…); the autoplay scan `FUN_005763d0`
+    /// (file `0x1763d0`, ev_17a908d02cb74587e554d82ffad1f893f54e8cf53a00dcba0320c8b09e07cf39)
+    /// dispatches each due backing record through the sink with the
+    /// channel track `local_8 + 9`. The synthetic kind-10 event sits at
+    /// measure 1 tick 192; at header BPM 100 the exe measure accumulator
+    /// `240000 / BPM` gives 2400 ms (independent hand oracle, not
+    /// `ms_at_tick` itself).
     #[test]
     fn backing_onsets_name_the_song_music_at_its_chart_times() {
         let chart = build_level_chart(100.0, &synthetic_events());
         let onsets = chart.backing_onsets_ms();
+        assert_eq!(onsets, vec![(2_400, 1)]);
         assert_eq!(onsets.len(), chart.backing.len());
-        let (ms, sample) = onsets[0];
-        assert_eq!(sample, chart.backing[0].sample_id);
-        assert_eq!(ms, chart.tempo.ms_at_tick(chart.backing[0].tick));
     }
 
     /// `FUN_00571d60` loader (file `0x171d60`, batch
@@ -446,11 +449,11 @@ mod tests {
     }
 
     /// `FUN_00571d60` kind-1 BPM slots and kind-0 meter values store the
-    /// float in measure order (file `0x171d60`, ev_d032553f0…).
-    /// OPEN: the exe kind-0 consumer sets `round(value*192+0.5)` as the
-    /// measure's tick length (`local_d68`), not a beats-per-minute time
-    /// factor; the ms effect of a meter change is not pinned by these
-    /// synthetic assertions.
+    /// float in measure order (file `0x171d60`, ev_d032553f0…). The exe
+    /// kind-0 consumer sets the measure's tick length
+    /// `round(value * 192 + 0.5)` (`local_d68`), not a beats-per-minute
+    /// time factor
+    /// (ev_60fab9f3923357051a15a66a11c300394aa60d9c85c60648b5fafd8c2a43e79b).
     #[test]
     fn tempo_map_applies_bpm_and_meter_overrides_in_order() {
         let chart = build_level_chart(100.0, &synthetic_events());

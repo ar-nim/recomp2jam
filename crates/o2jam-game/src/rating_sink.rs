@@ -507,12 +507,16 @@ impl RatingSink {
 
     /// Run the streak + scorer path and report pill movements.
     ///
-    /// Hold tails take the combo-silent scorer variant
-    /// ([`Score::apply_rated_without_combo`]): the exe's scorer has no
-    /// combo write on the tail arms, so a Cool/Good tail's single `+1`
-    /// lands exclusively in [`Self::apply_hold_tick`] (B46) and a
-    /// Bad/Miss tail's break lands exclusively in the code-14
-    /// bookkeeping arm (file `0x16ebcf`).
+    /// Tails run the same scorer tier as heads: `FUN_00570510` writes
+    /// the plain combo on every tier (Cool/Good `FUN_005409c0(1)` at
+    /// file `0x170638`; Bad/Miss `FUN_00540750(0)` at `0x1708aa`;
+    /// assembly ev_9b04a5239c82e303b7b667fb4dd9ec03eda97648b870cbe3d3924d18fd7adaf5).
+    /// The Cool/Good tail then also calls `FUN_00541620` (file
+    /// `0x141620`), which adds `+1` to the long-note combo `+0x2152`
+    /// and `+10` to `+0x2158`, never to the plain combo
+    /// (ev_dc93933e1b8e5a9e1a1fc2ac5783a55159210977cbf862062035bb8f2b8cc277).
+    /// The Bad/Miss code-14 arm clears the long-note combo `+0x3972`
+    /// (file `0x16ebcf`), not the plain combo.
     fn apply_score_path(&mut self, _payload: u32, class: RatingClass) -> (bool, bool) {
         if class == RatingClass::TailKill {
             // Case 0x180 calls only scorer tier 1 (Miss); the scorer's
@@ -535,7 +539,9 @@ impl RatingSink {
     }
 
     /// Run the hold tick on Cool/Good tails (`FUN_00541620`, files
-    /// `0x16e5c1`/`0x16e73e`): the tail's one and only combo `+1`.
+    /// `0x16e5c1`/`0x16e73e`): `+1` long-note combo `+0x2152` and `+10`
+    /// bonus `+0x2158`; it does not touch the plain combo (plain combo
+    /// already moved in the scorer; ev_9b04a523…, ev_dc93933e…).
     fn apply_hold_tick(&mut self, payload: u32, class: RatingClass) -> bool {
         let is_tail = matches!(class, RatingClass::Cool | RatingClass::Good)
             && HoldSpan::marks_hold_tail(payload);
@@ -759,10 +765,12 @@ mod tests {
         assert_eq!(saved.jam_local, None);
     }
 
-    /// `FUN_0056e170` Miss arm (file `0x16e170`, ev_dd250fed…): sound
-    /// only when mode word `0x77ee84 == 2` and the tail bit is clear;
-    /// OPEN arm: the `+0xb54 == 1` suppression and the mode-word writer
-    /// are not modelled here (next step trace their writers).
+    /// `FUN_0056e170` Miss arm (file `0x16e170`,
+    /// ev_25a7614d0dbde4b497c4c0427e09298be854a4fe2ecb9c168ad89d484ed02195):
+    /// sound requires `*(int *)(this + 0xb54) == 0`, mode word
+    /// `0x77ee84 == 2`, and the tail bit clear. `miss_sounds` models
+    /// mode == 2 with `+0xb54 == 0`; only the writers of those words stay
+    /// OPEN (next step trace the mode/flag writers).
     #[test]
     fn miss_sounds_only_under_the_battle_arm() {
         // Sink code-1 `0x80` arm (file `0x16e437` region): the payload

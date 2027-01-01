@@ -1521,8 +1521,12 @@ impl Default for LifeBar {
 /// Bad-with-pill takes the Cool path verbatim (BAD→COOL conversion).
 /// Combo rule VERIFIED (Cool/Good continue, Bad/Miss reset —
 /// `FUN_00576540` file `0x176c86` `ev_63f07dfc…` / `0x176c8c` `ev_b7f03b4d…`
-/// vs Bad/Miss path `0x176d8b` `ev_55bfa19b…`; user-confirmed);
-/// pill-save freezes the combo (no combo write on that path).
+/// vs Bad/Miss path `0x176d8b` `ev_55bfa19b…`; user-confirmed).
+/// A pill-saved Bad spends the pill and calls the scorer with tier 4
+/// (Cool), so it takes the Cool `+1` combo step at `FUN_005409c0(1)`
+/// (file `0x170638`; dispatcher `FUN_0056e170` case 1,
+/// ev_25a7614d0dbde4b497c4c0427e09298be854a4fe2ecb9c168ad89d484ed02195,
+/// scorer assembly ev_9b04a523…). It does not freeze the combo.
 /// Per-judgement order VERIFIED in `FUN_00570510` (file `0x170510`,
 /// REA `ev_ed3fbddbb6ac91c280b283895863db8bb043d925d6742217fd883b98241fed46`):
 /// the life adder runs, then the score adder with the *current*
@@ -1896,11 +1900,12 @@ pub const GRADE_REFERENCE_LEVEL_STEP: u64 = 10;
 /// `0x64a500`/`0x644888`/`0x64a4f8`/`0x64a4f0`/`0x64a4e8`/`0x64a4e0`;
 /// dossiers `ev_c61d99f8…`, `ev_615e034c…`).
 ///
-/// The reference overestimates a live all-Cool play (compare
-/// [`Score::all_cool_total`]): the base already scores the 26 unscored
-/// records at 200 each, and the live scorer grants the level mid-group
-/// while the reference scores the whole group with it — so the top
-/// grade band can sit above any played score.
+/// The reference equals a live all-Cool play for every word >= 26
+/// (compare [`Score::all_cool_total`]): the full-word base and the
+/// 26-record offset put the level-1 group on the same 25-note span as
+/// the live scorer (fresh `FUN_004c22c0` read,
+/// ev_5a915447faa211a28cc373e304b9a9b14f274ef61ba542165dacd4e1412e24f3);
+/// the top band is not above a played all-Cool score.
 #[must_use]
 pub fn grade_max_reference(note_count: u16) -> u64 {
     if u64::from(note_count) < GRADE_REFERENCE_UNSCORED_RECORDS {
