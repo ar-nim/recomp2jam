@@ -434,10 +434,17 @@ impl WireMessage for GameStatsUpdate {
                 body.len() - GAME_STATS_UPDATE_BODY_LEN,
             ));
         }
+        if body[0] >= 8 {
+            return Err(Error::InvalidField {
+                field: "game stats member slot",
+                reason: "not below 8",
+            });
+        }
         let kind_code = u16::from_le_bytes([body[1], body[2]]);
-        // Exe FUN_0055fa20 reads the u16 value only for selector 0/1
-        // (fresh batch EV_QA `ev_d1cd9c25…`); another selector is the
-        // 11-byte RankExchange form with no value word.
+        // Exe FUN_0055fa20 reads member < 8 (check at 0x55fa42-0x55fa49,
+        // fresh batch EV_QA `ev_d1cd9c25…`, QA pin `ev_47a06c90…`) before
+        // the selector value/ranks; another selector is the 11-byte
+        // RankExchange form with no value word.
         StatKind::from_u16(kind_code)?;
         let mut ranks = [0u8; 8];
         ranks.copy_from_slice(&body[5..13]);
@@ -2405,6 +2412,26 @@ mod song_sync_tests {
     // Exe handler FUN_0055fa20 (file 0x15fa20, EV_4015) reads the u16
     // value only for selector 0/1; any other selector is the 11-byte
     // RankExchange form, so a 13-byte unknown-selector body is invalid.
+    /// Exe FUN_0055fa20 (fresh batch EV_QA `ev_d1cd9c25…`, QA pin
+    /// `ev_47a06c90…`) checks member < 8 at 0x55fa42 before reading the
+    /// value word or eight rank bytes; a 13-byte selector-0/1 frame with
+    /// member 8 is invalid.
+    #[test]
+    fn game_stats_update_rejects_member_slot_at_bound() {
+        let mut body = [0u8; 13];
+        body[0] = 8;
+        body[3] = 7;
+        assert_eq!(
+            GameStatsUpdate::decode_body(&body),
+            Err(Error::InvalidField {
+                field: "game stats member slot",
+                reason: "not below 8",
+            })
+        );
+        body[0] = 7;
+        assert!(GameStatsUpdate::decode_body(&body).is_ok());
+    }
+
     /// Exe FUN_0055fa20 (fresh batch EV_QA `ev_d1cd9c25…`, EV_B
     /// `ev_792c43be…`) reads the u16 value only for selector 0/1; any
     /// other selector reads eight rank bytes at offsets 3..11 and has

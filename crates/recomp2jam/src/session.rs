@@ -2832,17 +2832,26 @@ impl OnlineSession {
         self.game.push_playing_user_message(&message);
     }
 
-    /// Route 4015 by the selector the exe handler reads: selectors 0/1
-    /// consume a u16 value before the eight place bytes (13-byte body);
-    /// any other selector consumes only the eight place bytes (11-byte
-    /// body). Mismatched widths drop with a trace (`FUN_0055fa20`,
-    /// EV_QA `ev_d1cd9c25…`).
+    /// Route 4015 by the selector the exe handler reads: member must be
+    /// below 8 (check at 0x55fa42-0x55fa49); selectors 0/1 consume a u16
+    /// value before the eight place bytes (13-byte body); any other
+    /// selector consumes only the eight place bytes (11-byte body).
+    /// Mismatched widths drop with a trace (`FUN_0055fa20`, EV_QA
+    /// `ev_d1cd9c25…`, QA pin `ev_47a06c90…`).
     fn apply_4015_frame(&mut self, frame: &Frame) {
         if frame.payload.len() < 3 {
             tracing::debug!(
                 id = frame.id,
                 len = frame.payload.len(),
                 "dropping short 4015"
+            );
+            return;
+        }
+        if frame.payload[0] >= 8 {
+            tracing::debug!(
+                id = frame.id,
+                member = frame.payload[0],
+                "dropping 4015 with member at bound"
             );
             return;
         }
@@ -15592,6 +15601,29 @@ pub(super) mod session_tests {
             0,
         );
         assert_eq!(buf[37 * 70 + 34], o2jam_render::pack_xrgb(0x20, 0xE0, 0x20));
+    }
+
+    /// Exe FUN_0055fa20 checks member < 8 at 0x55fa42-0x55fa49; a
+    /// 13-byte selector-0 frame with member 8 is dropped before stats or
+    /// ranks (EV_QA `ev_d1cd9c25…`, QA pin `ev_47a06c90…`).
+    #[test]
+    fn member_at_bound_4015_echo_is_dropped() {
+        let bad = encode_frame(4015, &[8, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        let good = GameStatsUpdate {
+            member_id: 1,
+            kind_code: StatKind::Life.as_u16(),
+            value: 1000,
+            ranks: [0xff; 8],
+        };
+        let (mut session, server) = playing_session(move |mut stream| {
+            stream.write_all(&bad).unwrap();
+            stream.write_all(&good.encode()).unwrap();
+            read_tick(&mut stream);
+        });
+        paint_until(&mut session, |s| s.peers().life(1) == Some(1000));
+        server.join().unwrap();
+        assert!(session.peer_ranks().is_empty());
+        assert_eq!(session.peers().life(1), Some(1000));
     }
 
     #[test]

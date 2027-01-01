@@ -3277,17 +3277,23 @@ mod member_slot_tests {
 
     /// Exe FUN_00540e40 (EV_F `ev_85b5c26e…`) reads the first equipment
     /// dword into +0x2038 and stages 16 more at `0x2040 + table[i]*8`
-    /// using the 16-entry table at 0x64ca38 (max index 28 -> 0x2120;
-    /// EV_EQUIP `ev_4c715d4d…`). The test stages all 17 dwords the same
-    /// way and reads them back.
+    /// using the literal 16-entry table at 0x64ca38 (max index 28 ->
+    /// 0x2120; EV_EQUIP `ev_4c715d4d…`, EV_QA/QA pins). The test pins
+    /// both offsets and the literal table, stages all 17 dwords at those
+    /// literal offsets, and reads them back.
     #[test]
     fn equipment_words_sit_at_high_table() {
+        const TABLE: [u32; 16] = [6, 11, 12, 9, 19, 13, 7, 8, 10, 14, 5, 20, 21, 22, 23, 28];
+        assert_eq!(MEMBER_OFF_EQUIP_COUNT, 0x2038);
+        assert_eq!(MEMBER_OFF_EQUIPMENTS, 0x2040);
+        assert_eq!(MEMBER_EQUIPMENT_INDEX_TABLE, TABLE);
+        assert_eq!(0x2040 + 28 * 8, 0x2120);
         let mut slot = vec![0u8; usize::try_from(MEMBER_SLOT_STRIDE).unwrap_or(0)];
         let first = 0x1111_0001i32;
-        let base = usize::try_from(MEMBER_OFF_EQUIP_COUNT).unwrap_or(0);
+        let base = 0x2038usize;
         slot[base..base + 4].copy_from_slice(&first.to_le_bytes());
-        let slot_base = usize::try_from(MEMBER_OFF_EQUIPMENTS).unwrap_or(0);
-        for (index, table_index) in MEMBER_EQUIPMENT_INDEX_TABLE.iter().enumerate() {
+        let slot_base = 0x2040usize;
+        for (index, table_index) in TABLE.iter().enumerate() {
             let word = 0x2222_0000i32 + i32::try_from(index + 1).unwrap_or(0);
             let offset = slot_base + usize::try_from(*table_index).unwrap_or(0) * 8;
             slot[offset..offset + 4].copy_from_slice(&word.to_le_bytes());
@@ -3296,7 +3302,7 @@ mod member_slot_tests {
             i32::from_le_bytes([slot[base], slot[base + 1], slot[base + 2], slot[base + 3],]),
             first
         );
-        for (index, table_index) in MEMBER_EQUIPMENT_INDEX_TABLE.iter().enumerate() {
+        for (index, table_index) in TABLE.iter().enumerate() {
             let offset = slot_base + usize::try_from(*table_index).unwrap_or(0) * 8;
             let expected = 0x2222_0000i32 + i32::try_from(index + 1).unwrap_or(0);
             assert_eq!(
@@ -3309,12 +3315,6 @@ mod member_slot_tests {
                 expected
             );
         }
-        let max_index = MEMBER_EQUIPMENT_INDEX_TABLE
-            .iter()
-            .copied()
-            .max()
-            .unwrap_or(0);
-        assert_eq!(MEMBER_OFF_EQUIPMENTS + max_index * 8, 0x2120);
     }
 
     /// Exe FUN_00540db0 reads i32 count at +0x34 and u16 ids stored from

@@ -1,8 +1,9 @@
 # o2jam-net protocol-core test audit (7.55)
 
 Scope: every `#[test]` in `crates/o2jam-net/src/{message,play,command,frame,reader,inflate,strings,connect_report,auth_parameters,gateway_flows,client,rows}.rs`,
-`relay/{commands,routing,udp}.rs` — **389 tests** (95 + 86 + 108 + 18 + 8 +
-9 + 7 + 10 + 3 + 4 + 1 + 7 + 18 + 3 + 12 = let the counts table below sum).
+`relay/{commands,routing,udp}.rs` — **390 tests** (95 + 87 + 108 + 18 + 8 +
+9 + 7 + 10 + 3 + 4 + 1 + 7 + 18 + 3 + 12 = let the counts table below sum;
+one new 4015 member-bound guard added in the QA pass).
 
 Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`
@@ -54,8 +55,9 @@ evidence step named). Pure port-only helpers with no exe counterpart are
   `value == 1` consumes a **40-byte** record (`FUN_005411a0`: 15 reads sum 40)
   **and** one state byte; an out-of-range member consumes the 40-byte record
   only; other rows end after the value word. Count is signed i32 (negative ->
-  zero rows). Codec/record fixed to 40; test rewritten (seat row 46 bytes,
-  out-of-range row 45 bytes, other row 5 bytes).
+  zero rows). Codec/record fixed to 40; test rewritten and now stages all
+  three row forms: in-range value-1 seat row 46 B, in-range other row 5 B,
+  and out-of-range member>=8 row 45 B.
 - **1005 flag clamp** (EV_HDR `0x55a110`): second word is stored as false unless
   it equals 1; codec now clamps instead of rejecting. Test renamed/rewritten.
 - **1003 active byte** (EV_HDR `0x559ff0`, EV_K `0x475260`): handler reads raw
@@ -71,11 +73,14 @@ evidence step named). Pure port-only helpers with no exe counterpart are
   the record only for value == 1; member >= 8 drains 40 bytes and commits
   nothing. The verdict byte at `+0x2166` is kept raw (0..2 get Draw/Win/Lose
   names, other bytes are `MatchResult::Raw`). Fixed decoder, encoder, and tests.
-- **4015 selector routing** (EV_B `0x55fa20`, EV_QA `ev_d1cd9c25…`): the u16
-  value is read only for selectors 0/1; other selectors are the 11-byte
-  `RankExchange`. `GameStatsUpdate` rejects unknown selectors;
-  `OnlineSession::apply_4015_frame` and `connect::await_peer_bar` route by
-  selector; both recomp2jam unknown-channel tests send the 11-byte body.
+- **4015 selector routing and member bound** (EV_B `0x55fa20`, EV_QA
+  `ev_d1cd9c25…`, QA pin `ev_47a06c90…`): the handler checks member < 8
+  (0x55fa42-0x55fa49) then reads the u16 value only for selectors 0/1;
+  other selectors are the 11-byte `RankExchange`. `GameStatsUpdate` rejects
+  member >= 8 and unknown selectors; `OnlineSession::apply_4015_frame` and
+  `connect::await_peer_bar` drop member >= 8 and route by selector; both
+  recomp2jam unknown-channel tests send the 11-byte body and new session /
+  connect guards reject member 8.
 - **4011 success second word** (EV_QA `0x55f630`/`0x55f703`/`0x541440`): the
   result-0 success arm calls `FUN_00541440` and reads 4 bytes into slot
   `+0x2178`; success body is 8 bytes, refusal results 1..4 are 4 bytes.
@@ -89,16 +94,19 @@ evidence step named). Pure port-only helpers with no exe counterpart are
   and `0x800` jump to the premium branch at VA `0x55acf5` (2 lines when
   premium off, 5 when on); function and test fixed.
 - **Member equipment layout test** (EV_F `0x540e40`, EV_EQUIP table): first
-  dword at `+0x2038`; 16 more at `0x2040 + table[i]*8` with the 16-entry table
-  at `0x64ca38` (max 28 -> `0x2120`). Production doc/table constant updated;
-  test stages all 17 dwords and reads them back (WRONG TEST).
+  dword at `+0x2038`; 16 more at `0x2040 + table[i]*8` with the literal
+  16-entry table `[6,11,12,9,19,13,7,8,10,14,5,20,21,22,23,28]` at
+  `0x64ca38` (max 28 -> `0x2120`). Production doc/table constant updated; test
+  pins `MEMBER_OFF_EQUIP_COUNT == 0x2038`, `MEMBER_OFF_EQUIPMENTS == 0x2040`,
+  the literal table and offsets, stages all 17 dwords, and reads them back
+  (WRONG TEST).
 
 ## Counts
 
 | scope | assigned | CONFIRMED | WRONG TEST | WRONG CODE | OPEN DEVIATION |
 |---|---:|---:|---:|---:|---:|
 | message.rs | 95 | 79 | 0 | 5 | 11 |
-| play.rs | 86 | 68 | 0 | 7 | 11 |
+| play.rs | 87 | 68 | 0 | 8 | 11 |
 | relay/commands.rs | 108 | 88 | 1 | 1 | 18 |
 | command.rs | 18 | 16 | 0 | 0 | 2 |
 | frame.rs | 8 | 8 | 0 | 0 | 0 |
@@ -112,7 +120,7 @@ evidence step named). Pure port-only helpers with no exe counterpart are
 | relay/udp.rs | 12 | 1 | 0 | 0 | 11 |
 | client.rs | 7 | 7 | 0 | 0 | 0 |
 | rows.rs | 18 | 17 | 0 | 1 | 0 |
-| **total** | **389** | **316** | **1** | **14** | **58** |
+| **total** | **390** | **316** | **1** | **15** | **58** |
 
 The totals sum to 389; each row's verdict in the tables above is the count
 source.
@@ -201,7 +209,7 @@ source.
 | `set_room_music_echo_decodes_seat_and_carries_tail` | EV_B `ev_792c43be…` `0x55f3f0` | CONFIRMED | one seat byte + guard <8; tail opaque. |
 | `waiting_value_member_event_decodes_and_carries_tail` | EV_C `ev_23cfe671…` `0x560a00` | CONFIRMED | 4-byte value + member byte; no guard. |
 | `sync_member_music_list_splits_each_word_and_guards_the_seat` | EV_D `ev_dbceb0c0…` `0x563880`; EV_F `ev_85b5c26e…` `0x540db0` | CONFIRMED | count + u16 split confirmed; seat guard. |
-| `counted_waiting_rows_read_the_record_and_state_only_on_value_one` | EV_C `ev_23cfe671…` `0x55ff00`; EV_QA `0x5411a0` | WRONG CODE | Row = member u8 + value i32 + 40-byte record + state on value-1 (seat row 46 B, out-of-range 45 B, other 5 B); 40-byte fix. |
+| `counted_waiting_rows_read_the_record_and_state_only_on_value_one` | EV_C `ev_23cfe671…` `0x55ff00`; EV_QA `0x5411a0`; QA pins `ev_97d67e06…`/`ev_a81a29b1…` | WRONG CODE | Row = member u8 + value i32 + 40-byte record; in-range value-1 row 46 B + state, member>=8 row 45 B, other 5 B; test stages all three forms. |
 | `waiting_value_member_event_keeps_an_unchecked_member_byte` | EV_C `ev_23cfe671…` `0x560a00` | CONFIRMED | no member range guard. |
 | `skill_lists_round_trip_their_counted_ids_and_seat_value` | EV_C `ev_23cfe671…` `0x5602a0`/`0x560600` | CONFIRMED | u32 count/ids/value + u8 member confirmed. |
 | `key_mode_descriptor_3001_round_trips_the_pinned_body_shape` | EV_A `ev_d2fdd795…` `0x55ca00` | CONFIRMED | two strings + five bytes + u16 confirmed. |
@@ -267,6 +275,7 @@ source.
 | `game_stats_update_decodes_peer_bar` | EV_B `ev_792c43be…` `0x55fa20` | CONFIRMED | 13-byte member/selector/value/ranks order confirmed. |
 | `game_stats_update_decodes_live_capture` | EV_B `ev_792c43be…` `0x55fa20` | CONFIRMED | live 13-byte bodies match handler. |
 | `game_stats_update_rejects_unknown_selector_in_the_thirteen_byte_form` (was `game_stats_update_keeps_unknown_channel_raw`) | EV_B `ev_792c43be…`; EV_QA `0x55fa20` | WRONG CODE | Unknown selector rejects the 13-byte form; pins 11-byte RankExchange; session/connect route by selector. |
+| `game_stats_update_rejects_member_slot_at_bound` (new QA guard) | EV_QA `ev_d1cd9c25…` `0x55fa20`; QA pin `ev_47a06c90…` | WRONG CODE | Member >= 8 rejects before value/ranks; member 7 decodes. |
 | `game_stats_update_rejects_short_body` | EV_B `ev_792c43be…` | CONFIRMED | seam strict 13-byte guard. |
 | `rank_exchange_round_trips_the_pinned_handler_body` | EV_B `ev_792c43be…` `0x55fa20` | CONFIRMED | 11-byte form + live chain comment. |
 | `tier0_rank_exchange_rejects_a_handled_selector_without_its_value_word` | EV_B `ev_792c43be…` `0x55fa20` | CONFIRMED | handled selector needs extra 2-byte value. |
@@ -393,7 +402,7 @@ source.
 | `identity_fields_sit_at_low_offsets` | EV_F; EV_K `0x53fe50` | CONFIRMED | +4/+5/+0x20/+0x28/+0x2c confirmed. |
 | `seat_bytes_sit_at_expected_offsets` | EV_F | CONFIRMED | +0x31/+0x32/+0x217c confirmed. |
 | `match_index_follows_music_state_with_unset_sentinel` | EV_F `0x5414a0` | CONFIRMED | +0x217d writer confirmed; sentinel 0xFF noted old pin. |
-| `equipment_words_sit_at_high_table` | EV_F `0x540e40`; EV_EQUIP `0x64ca38`; QA pin `ev_61db61bd…`/`ev_40c6d8cf…` | WRONG TEST | Production doc/table fixed; test stages all 17 dwords at +0x2038 and `+0x2040 + table[i]*8` and reads back. |
+| `equipment_words_sit_at_high_table` | EV_F `0x540e40`; EV_EQUIP `0x64ca38`; QA pin `ev_61db61bd…`/`ev_40c6d8cf…` | WRONG TEST | Pins offsets 0x2038/0x2040 and literal 16-entry table; stages 17 dwords at literal offsets and reads back. |
 | `music_ids_follow_their_count_word` | EV_F `0x540db0` | CONFIRMED | count +0x34, ids +0x38 confirmed. |
 | `trailing_state_orders_cash_then_flags_then_streak` | EV_F | CONFIRMED | offsets/order confirmed. |
 | `win_streak_ends_exactly_at_slot_end` | EV_F `0x541560` | CONFIRMED | +0x218c i32 ends at 0x2190. |

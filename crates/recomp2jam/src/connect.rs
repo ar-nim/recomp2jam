@@ -377,7 +377,7 @@ fn await_peer_bar(
 ) -> Option<PeerEcho> {
     gateway.set_timeouts(Some(options.peer_bar_timeout)).ok()?;
     let frame = await_lenient(gateway, GameStatsUpdate::COMMAND, skipped).ok()?;
-    if frame.payload.len() < 3 {
+    if frame.payload.len() < 3 || frame.payload[0] >= 8 {
         return None;
     }
     let selector = u16::from_le_bytes([frame.payload[1], frame.payload[2]]);
@@ -2084,6 +2084,19 @@ mod song_flow_tests {
         assert_eq!(queue.stat_kind, StatKind::Jam.as_u16());
         assert_eq!(report.peer_ranks.len(), 8);
         assert_eq!(report.peers.rank_row(0), Some(0));
+    }
+
+    /// Exe FUN_0055fa20 checks member < 8 at 0x55fa42-0x55fa49; a
+    /// 13-byte selector-0 frame with member 8 is not decoded or applied
+    /// (EV_QA `ev_d1cd9c25…`, QA pin `ev_47a06c90…`).
+    #[test]
+    fn member_at_bound_stats_echo_is_dropped() {
+        let report = run_flow_with_echo(Some(vec![8, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+        assert!(report.peer_bar.is_none());
+        assert_eq!(report.peer_queue, None);
+        assert!(report.peer_ranks.is_empty());
+        assert_eq!(report.peers.life(1), Some(0));
+        assert_eq!(report.peers.jam(1), Some(0));
     }
 
     #[test]

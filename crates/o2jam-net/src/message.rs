@@ -3332,14 +3332,12 @@ mod waiting_wire_codec_tests {
         assert!(SyncMemberMusicList::decode_body(&[1, 1, 0, 0, 0]).is_err());
     }
 
-    // Exe handler FUN_0055ff00 (file 0x15ff00, EV_4029): count is i32;
-    // each row is u8 member + i32 value. An in-range member with value 1
-    // then reads the 45-byte member record (FUN_005411a0) plus one state
-    // byte; every other row ends after the value word.
-    /// Exe FUN_0055ff00 (file 0x15ff00, EV_C `ev_23cfe671…`): signed
-    /// count, rows of u8 member + i32 value; value-1 in-range rows read a
-    /// 45-byte member record plus one state byte, out-of-range rows the
-    /// record only.
+    /// Exe FUN_0055ff00 (file 0x15ff00, EV_C `ev_23cfe671…`, EV_QA
+    /// `ev_d1cd9c25…`): signed count, rows of u8 member + i32 value.
+    /// In-range value-1 rows read the 40-byte record (FUN_005411a0) plus
+    /// one state byte (1+4+40+1 = 46 B); member >= 8 rows read the
+    /// 40-byte record only (1+4+40 = 45 B, no state byte); all other rows
+    /// end after the value word (5 B).
     #[test]
     fn counted_waiting_rows_read_the_record_and_state_only_on_value_one() {
         let rows = WaitingMemberRows {
@@ -3354,16 +3352,23 @@ mod waiting_wire_codec_tests {
                     value: 2,
                     state: None,
                 },
+                WaitingMemberRow {
+                    member_id: 8,
+                    value: 0,
+                    state: None,
+                },
             ],
         };
         let body = rows.encode_body();
-        // head 4 + row1 (1+4+40+1) + row2 (1+4)
-        assert_eq!(body.len(), 4 + 46 + 5);
+        // head 4 + row1 (1+4+40+1) + row2 (1+4) + row3 (1+4+40)
+        assert_eq!(body.len(), 4 + 46 + 5 + 45);
         assert_eq!(&body[4..5], &[1]);
         assert_eq!(&body[5..9], &[1, 0, 0, 0]);
         assert_eq!(&body[49..50], &[4]);
         assert_eq!(&body[50..51], &[2]);
         assert_eq!(&body[51..55], &[2, 0, 0, 0]);
+        assert_eq!(&body[55..56], &[8]);
+        assert_eq!(&body[56..60], &[0, 0, 0, 0]);
         let frame = decode_frame(&rows.encode()).unwrap();
         assert_eq!(WaitingMemberRows::decode_frame(&frame), Ok(rows));
     }
