@@ -32,15 +32,19 @@ captured frame sequence, and records what remains blocked.
   `~/scratch/240-fix/injector`, Memoryer listening on `127.0.0.1:15010`,
   and `~/scratch/run-full` plus the slot1 install data readable.
 
-## Regenerated: Playing reference frame set
+## Regenerated: Playing reference frame set (partial, kept out of the gate path)
 
-Restored under the expected path:
-
-- `~/scratch/references-o2jam/playing/exe.png`
-  (800x600, 280722 B, sha256
-  `5cd07fec3314a9a540e88121ab6a5d431c415a997d040a685f27c27db846793b`)
-- `~/scratch/references-o2jam/playing/regions.json` (12 cells,
-  200x200, names `cell_0_0` .. `cell_3_2`)
+Captured:  
+`~/scratch/rendered-oracle-restore/references-o2jam-partial/playing/exe.png`
+(800x600, 280722 B, sha256
+`5cd07fec3314a9a540e88121ab6a5d431c415a997d040a685f27c27db846793b`) and
+`regions.json` (12 cells, 200x200, names `cell_0_0` .. `cell_3_2`).
+This is an early `+2.189 s` (`MISS 0`) frame, not the 8 s `MISS 27` state
+the committed Playing shot paints; it was moved out of
+`~/scratch/references-o2jam` so the rendered-compare gate keeps its named
+SKIP until an owner-approved state-matched capture and baseline exist
+(leaving it there made the gate fail `playing/cell_0_1: 3.6425 exceeds
+baseline 1.7975` while the other 11 cells passed).
 
 Recipe (clean stop by pidfile, private display `:175`, owned null sink):
 
@@ -182,7 +186,10 @@ Verdict — three separate issues, in order:
 - `scripts/check-scene-parity.py`: still **SKIP** because
   `~/scratch/paired-shots-v3/states` is absent. A partial directory would
   turn the named SKIP into 9 missing-state failures, so none was created.
-- `scripts/check-rendered-compare.py` with the restored Playing reference:
+- `scripts/check-rendered-compare.py`: **SKIP** again after the partial
+  Playing capture was moved to
+  `~/scratch/rendered-oracle-restore/references-o2jam-partial/`. With it
+  under the gate path the step failed on state mismatch (below).
   - Against the Dec-11 baseline shot (`7b3a7233`, built in scratch): **PASS**
     all 12 regions (`cell_3_1` 0.0, `cell_0_2` 2.6275, `cell_1_2` 1.655).
   - Against current `HEAD` shots (after the zero-colorkey fix): **FAIL**
