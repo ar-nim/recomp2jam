@@ -334,10 +334,15 @@ room slot).
   the staged pane rect on the paint clock (`paint_shop_avatar`).
   Missing source/character/data keeps the old pane (never blanked);
   without a pane the art stays alone (never invented).
-- Try-on: row `ITEMPRE` previews the visible good (the exe preview
-  semantics stay OPEN — ours-by-design); `ITEMBACK` and leaving the
-  shop revert to the equipped avatar. Preview never touches
-  equipment or the wire (server-authoritative, no local minting).
+- Try-on: row `ITEMPRE` enters the exe try-on block only when the
+  record category byte `+4` is below `0x18` or above `0x1b`; the
+  inclusive `0x18..=0x1b` range falls to the epilogue with no stage
+  or notice (`FUN_00499760` case `0x14200064..0x6b`, VA `0x49ae91`;
+  `ev_c1e063a2e2a5eb5c72ae39f8553b514cb447193f39b54670bab76d7e707ed4a3`).
+  Inside the block the preview stages the visible good through
+  `FUN_0049fba0` and repaints; `ITEMBACK` and leaving the shop revert
+  to the equipped avatar. Preview never touches equipment or the wire
+  (server-authoritative, no local minting).
 - Gift: `ITEMGIFT`/`GIFTITEM` record `ShopGiftNoop` (id + next step)
   and queue nothing. Gift send has no TCP shape (web-only
   `gift_input.aspx`, `docs/gifts.md`); `Dialog_GiftView.bnd`
@@ -531,8 +536,11 @@ behavior also live in spec #178's enrichment rows.
   (wallet/inventory) stays server-authoritative, not minted locally.
   Guard: `itemback_restores_the_full_equipped_block_not_one_slot`.
   Live before/after figure frames OPEN.
-- ITEMPRE `0x14200064..6b` gates on category byte `+4` inside
-  `0x18..0x1b` and worn slot `(word +6 >> 7) & 0xf` equal to global
+- ITEMPRE `0x14200064..6b` enters the try-on block only when category
+  byte `+4` is below `0x18` or above `0x1b`; the inclusive `0x18..=0x1b`
+  range jumps to the epilogue (VA `0x49ae91..0x49aea2`;
+  `ev_c1e063a2e2a5eb5c72ae39f8553b514cb447193f39b54670bab76d7e707ed4a3`).
+  In the block the worn slot `(word +6 >> 7) & 0xf` must equal global
   `0x77cd28` or slot 2. An occupied word at object `+0x8ad` blocks
   categories other than `0x0b`/`0x16` and posts the CP949 string at
   VA `0x648878` (`ev_0a8d91c7…`, `[ 정보 ] … '소품'`); a slot
@@ -540,11 +548,15 @@ behavior also live in spec #178's enrichment rows.
   `성별이 다른 아이템은 입을 수 없습니다.`). A good passes to
   FUN_0049fba0 (`ev_82741b08…`) and repaints only then. The
   file→record join for the gate words is not pinned, so callers stage
-  them explicitly. Guards: `occupied_worn_slot_posts_the_exe_notice_and_blocks_the_try_on`,
-  `a_wrong_category_preview_press_stages_nothing_and_posts_no_notice`,
-  `a_mismatched_worn_slot_posts_the_exe_gender_notice`. The notice
-  dialog mount stays OPEN: one qualified ITEMPRE press frame on a
-  blocked slot, plus the before/after figure pixel pair.
+  them explicitly. Guards:
+  `shop_try_on_previews_visible_row_without_touching_equipped`,
+  `occupied_worn_slot_posts_the_exe_notice_and_blocks_the_try_on`,
+  `category_in_the_skip_range_stages_nothing_and_posts_no_notice`,
+  `a_mismatched_worn_slot_posts_the_exe_gender_notice`,
+  `shop_preview_overrides_equipped_slot_for_render`,
+  `shop_revert_restores_equipped_avatar`. The notice dialog mount stays
+  OPEN: one qualified ITEMPRE press frame on a blocked slot, plus the
+  before/after figure pixel pair.
 - BUYITEM `0x14200070` / GIFTITEM `0x14200071` share the web gate
   `FUN_00556680(0)`, empty-cart (`0x648cc8`) and cash/gem checks
   (`0x768b4c/50/54`, `0x768b44`; notices `0x648b38`/`0x648b14`).

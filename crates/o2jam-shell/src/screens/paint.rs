@@ -5912,6 +5912,8 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned): next evidence step is the rendered
+    /// oracle manifest; no exe static layout claim.
     #[test]
     fn featured_card_figures_land_on_the_pinned_exe_baseline_for_each_parent() {
         // Live caller chain: `write_shots` -> `shoot_side_native` ->
@@ -5966,6 +5968,8 @@ mod paint_tests {
         }
     }
 
+    /// OPEN DEVIATION (capture-pinned): next evidence step is the rendered
+    /// oracle manifest; no exe static layout claim.
     #[test]
     fn featured_card_blits_the_full_body_sprite_at_the_exe_native_box() {
         // Live caller chain: `write_shots` -> `shoot_side_native` ->
@@ -6072,6 +6076,8 @@ mod paint_tests {
         }
     }
 
+    /// OPEN DEVIATION (capture-pinned): next evidence step is the rendered
+    /// oracle manifest; no exe static colour claim.
     #[test]
     fn featured_price_row_inks_a_green_won_glyph_and_a_gold_gem_glyph() {
         // Live caller chain: boot -> stage_live_scenes ->
@@ -6100,6 +6106,8 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned): next evidence step is the rendered
+    /// oracle manifest; no exe static colour claim.
     #[test]
     fn featured_price_digits_stay_bright_neutral_inside_both_digit_boxes() {
         // Same live chain as the glyph guard. The exe's number-font
@@ -6267,6 +6275,8 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned): next evidence step is the exe text
+    /// draw origin / rendered oracle manifest.
     #[test]
     fn caption_cell_ink_lands_two_pixels_below_the_exe_cell_top() {
         // Live caller chain: `paint_side` -> `paint_myroom_overlay` /
@@ -6858,6 +6868,8 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned): next evidence step is a fixed-cell
+    /// glyph raster / rendered oracle manifest.
     #[test]
     fn wallet_numeral_cell_ink_height_and_first_row_match_the_exe() {
         // Live caller chain: main.rs::run_play -> Shell::run ->
@@ -6913,6 +6925,8 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned): next evidence step is a fixed-cell
+    /// glyph raster / rendered oracle manifest.
     #[test]
     fn lightboard_notice_cell_ink_height_and_first_row_match_the_exe() {
         // Live caller chain: main.rs::run_play -> ScreenGame::paint_at ->
@@ -7129,6 +7143,7 @@ mod paint_tests {
             ..WalletState::default()
         };
         let cart = vec![CartRecord {
+            item_id: 1,
             kind: 0,
             currency: crate::screens::side::CartCurrency::Won,
             won_price: 1000,
@@ -7780,6 +7795,8 @@ mod paint_tests {
     /// -> `paint_shop_charge_confirm` -> `paint_message_caption_in_rect`.
     /// Seam suffices for the bearing itself: the test uses the parsed BND
     /// rect and caption bytes, while the paired re-shot proves the live leg.
+    /// OPEN DEVIATION (capture-pinned): next evidence step is the rendered
+    /// oracle manifest; no exe static text-bearing claim.
     #[test]
     fn shop_shortfall_caption_inks_both_exe_lines_in_the_staged_message_rect() {
         let backdrop = ScenePlacement {
@@ -7919,6 +7936,8 @@ mod paint_tests {
         assert_eq!(buf[0], pack_xrgb(255, 0, 0));
     }
 
+    /// OPEN DEVIATION (ours-by-design marker): next evidence step is the
+    /// 5011 rank source; the marker is not an exe static arm.
     #[test]
     fn music_shop_top100_press_inks_only_the_pressed_staged_rect() {
         // #408: the board chrome marker rides the staged control
@@ -7951,6 +7970,8 @@ mod paint_tests {
         assert_eq!(frame.buf[top100_band], 0, "TOP100 button stays unmarked");
     }
 
+    /// OPEN DEVIATION (ours-by-design board): next evidence step is the
+    /// 5011 rank rows; no exe static board content claim.
     #[test]
     fn music_shop_top100_board_inks_only_the_staged_decoded_rows() {
         // Live caller chain: main.rs::run_play -> assemble_online_session

@@ -194,7 +194,7 @@ The LEFT arm (`VA 0x4ca29d..0x4ca2fc`, file `0xc829d..0xc82fc`) first reads
 the current page word at state `+0x4ec` and the cart-face flag at `+0x4e8`.
 Only a nonzero page with a nonzero face flag is stepped: the next index is
 the current page plus the page count at `+0x4f0`, minus one, reduced modulo
-that count. It always ends in `FUN_004cf960`, even when the gate refuses, so
+that count; page zero is left unchanged. It always ends in `FUN_004cf960`, even when the gate refuses, so
 the cart art is rebuilt on every press. RIGHT (`VA 0x4ca301..0x4ca375`,
 file `0xc8301..0xc8375`) instead asks the bag helper `FUN_0053bbb0` for a
 nonempty cart first. Its step is the current page plus one, but it happens
@@ -357,13 +357,15 @@ way: the exe dispatches the code carried by its UI event.
 
 ### `0x1A200087` — CONFERENCE posts one id-only notice
 
-Case body `VA 0x4ca57a..0x4ca591` (file `0xca57a..0x4ca591`). It pushes
-four zero arguments and calls `FUN_00478c90` with type `0x14`; no control
-code, no text and no extra payload. There is no gate, no state read and
-no wire frame. The exe's source for the id-`0x14` copy stays OPEN; our
-shell records the notice type and paints the standing notice against the
-pressed staged rect. The live guard asserts the type, the staged code
-and a paint change, so it fails if the press stops posting the notice.
+Case body `VA 0x4ca57a..0x4ca591` (file `0xca57a..0x4ca591`). It calls
+`FUN_00478c90(0x14, 0, 0, 0)`: type `0x14` with host `0`, no text and no
+extra payload
+(`ev_3e48dcd0e3a54ec8f5c4418b5caf72d3061f6f39216b3e17bcb8262181238811`).
+There is no gate, no state read and no wire frame. The exe's source for
+the id-`0x14` copy stays OPEN; our shell records the notice type with
+host `0`. Host `0` is not a staged MusicShop rect, so the side pixels stay
+unchanged. The live guard asserts the type and host `0`, so it fails if
+the press stops posting the notice.
 
 ### `0x1A200088` — MESSENGER picks one of two notices after a lamp helper
 
@@ -378,7 +380,9 @@ code or text. Otherwise it prefers the `+8` word: when that word is zero
 it copies the literal at `VA 0x647dc0` (file `0x247dc0`) and posts type
 `2` under control code `0x13200048`; when `+8` is nonzero but `+4` is
 zero it copies the literal at `VA 0x647e08` (file `0x247e08`) and posts
-type `1` with no code. The two byte reads are
+type `1` with host `0`
+(`ev_b39c081e19dc09e8f49620edcedb7bb1c120372dc1c391439f558f001b516531`).
+The two byte reads are
 `ev_b3d1f32dd1e4c4f954b756b011c8ae610e8f137f7d03381f39d3edba9344b5fa`
 and `ev_b53bb18b626efd4db86767f63b39d3f7e841b8b81bf6f691e5359bd6ee48e71b`;
 the first decodes to `메신져 서버와 연결이 되지 않았습니다.
@@ -390,7 +394,7 @@ the first decodes to `메신져 서버와 연결이 되지 않았습니다.
 (`MSHOP_MESSENGER_LOADING_NOTICE`). The two global words are not pinned
 to a live producer, so our shell stores the branch as an explicit
 messenger state; the guard stages Disconnected and Loading and checks
-both pinned strings and their painted notice.
+both pinned strings and their hosts (`0x13200048` and `0`).
 
 Helper reads for MUSICDELETE, MESSENGER and the UI-event packer are
 `ev_0c84d8fe81c9e40b836a922f43f303d90919f25bc748ae959563981cde400ae9`.

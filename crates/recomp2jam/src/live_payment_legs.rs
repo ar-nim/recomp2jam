@@ -295,8 +295,10 @@ mod live_cash_bill_host_leg_tests {
     ///   cash_charge_publisher_for_ui_event(publisher) ->
     ///   BillingWebHandle::rebuild_cash_bill_charge -> one mounted
     ///   cash-bill URL per publisher, with no new wire frame.
-    /// seam: the exe host-selection condition at `0x45e010` is OPEN;
-    /// this leg supplies the publisher and never claims an exe gate.
+    /// seam: `FUN_0045e010` switches on `DAT_00768b7c` cases `0..4`;
+    /// the writer/value of `DAT_00768b7c` is OPEN
+    /// (`ev_1b9fe2e8509aae71cea62249ba368f88c455fcd92fa6791b462e5e301835bbf8`).
+    /// This leg supplies the publisher and never claims an exe gate.
     /// Archives absent -> skip cleanly.
     #[test]
     fn live_native_cash_charge_covers_all_five_publisher_hosts_from_boot() {

@@ -522,7 +522,7 @@ impl NativeWebStandIn {
             Self::InGameQa => "questions and outbound links OPEN",
             Self::HotTime => "OPEN: hot_time.php page body; the arm sends no parameter",
             Self::TicketAdd => "OPEN: ticket_add.php page body; title = shop record +0x6c",
-            Self::CashBill => "OPEN: publisher host-selection condition at 0x45e010 (#1143)",
+            Self::CashBill => "OPEN: writer/value of DAT_00768b7c in FUN_0045e010 (#1143)",
             Self::Payment => "OPEN: payment_input.aspx body and wizard steps (#944)",
             Self::Gift => "OPEN: gift_input.aspx body and four-step flow (#944)",
             Self::MusicShopPanel => {
@@ -717,9 +717,9 @@ pub const fn web_sheet_for_ui_event(code: u16) -> Option<WebSheet> {
 }
 
 /// Publisher arm of our native cash-charge flow. The `0x12` UI event
-/// is pinned; the exe's host-selection condition at `0x45e010` is
-/// OPEN. The caller supplies the publisher, so this selector is
-/// ours-by-design and claims no exe gate.
+/// is pinned; `FUN_0045e010` switches on `DAT_00768b7c`, whose
+/// writer/value is OPEN. The caller supplies the publisher, so this
+/// selector is ours-by-design and claims no exe gate.
 #[must_use]
 pub const fn cash_charge_publisher_for_ui_event(
     code: u16,
@@ -1739,9 +1739,9 @@ mod tests {
         // -> BillingWebHandle::rebuild ->
         // o2jam_net::web_pages::billing_page_request.
         // The expected literals below are the doc-pinned values, not
-        // values read back from the source under test. The publisher word
-        // at 0x45e010 is pinned to the auth field, so the guard asserts the
-        // five hosts the docs pin.
+        // values read back from the source under test. `FUN_0045e010`
+        // switches on `DAT_00768b7c` cases 0..4; the guard asserts the
+        // five pinned hosts.
         const PAYMENT_HOST: &str = "game1.o2jam.com";
         const GIFT_HOST: &str = "game1.o2jam.com";
         const CASH_BILL_HOSTS: [&str; 5] = [

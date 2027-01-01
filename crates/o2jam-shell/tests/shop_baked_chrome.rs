@@ -21,6 +21,8 @@ use o2jam_shell::{GameLoop, InputSnapshot, MenuKey, Screen, ScreenGame};
 /// -> ScreenGame::load_side_scene(Screen::Shop)
 /// -> ScreenGame::visit_side -> ScreenGame::paint_side
 /// -> paint_side_scene_selected. A data-free run skips at the seam.
+/// OPEN DEVIATION (capture-pinned colours): next evidence step is the
+/// rendered oracle manifest.
 #[test]
 fn shop_back_and_messenger_lamp_stay_baked_into_the_backdrop() {
     let Some(art) = stage_shop_art(stringify!(

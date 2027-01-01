@@ -14,12 +14,16 @@ use super::super::side::{
     MusicShopCheckoutGate, MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState,
     MusicShopNotice, MusicShopPrice, MusicShopRow, OwnedSort, WalletState, MSHOP_BAG_GEM_CODE,
     MSHOP_BAG_WON_CODE, MSHOP_BPM_SORT_CODE, MSHOP_BUYITEM_INVOKE_CODE, MSHOP_CART_BUY_CODE,
-    MSHOP_CART_ROWS, MSHOP_CASHFILLUP_NOTICE_ID, MSHOP_CASH_FILLUP_CODE, MSHOP_CONFERENCE_CODE,
-    MSHOP_DIFF_SORT_CODE, MSHOP_DOWN_CANCEL_CODE, MSHOP_ENTRY_BOARD_SONG_IDS, MSHOP_GEM_BUY_CODE,
-    MSHOP_GIFT_CODE, MSHOP_MESSENGER_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_FIRST_CODE,
-    MSHOP_OWNED_ROWS, MSHOP_RANK_HEADER_COUNT, MSHOP_RANK_HEADER_FIRST_CODE, MSHOP_SEARCH_CODE,
-    MSHOP_SONG_ROWS, MSHOP_TIER_COUNT, MSHOP_TITLE_SORT_CODE,
+    MSHOP_CART_ROWS, MSHOP_CASHFILLUP_NOTICE_ID, MSHOP_CASH_FILLUP_CODE, MSHOP_DIFF_SORT_CODE,
+    MSHOP_DOWN_CANCEL_CODE, MSHOP_ENTRY_BOARD_SONG_IDS, MSHOP_EX_FIRST_CODE, MSHOP_GIFT_CODE,
+    MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_ROWS, MSHOP_RANK_HEADER_COUNT,
+    MSHOP_RANK_HEADER_FIRST_CODE, MSHOP_SEARCH_CODE, MSHOP_SONG_ROWS, MSHOP_TIER_COUNT,
+    MSHOP_TITLE_SORT_CODE, SHOP_MESSENGER_NOTICE_CONTROL,
 };
+
+/// Five-row cap on the marked owned board (`FUN_004cd310`, state
+/// `+0x450 > 4` stops marking).
+const MSHOP_OWNED_SELECT_CAP: usize = 5;
 
 /// One result of a music-shop control press. The board owns the
 /// state change; the caller owns the staged download queue. Payment
@@ -101,6 +105,11 @@ pub(crate) struct MusicShopState {
     /// Cart-list page (five rows per page, the staged music-cart
     /// `CART_EX` slots).
     pub(crate) music_shop_cart_page: usize,
+    /// Cart-face flag `+0x4e8` (`in_ECX[0x13a]`): the MS_EX row select
+    /// and buy arms set it to one; the cart pager arms read it before
+    /// stepping (`FUN_004c7f70` cases `0x1a20005e/5f`, VA `0x4c7f70`,
+    /// evidence `ev_01758c076be9b7b6bcaf0ffa4ca4b24858d584085de0dab62bf3f717f254a59a`).
+    pub(crate) music_shop_cart_flag: bool,
     /// Per-song gem/won prices from `OJNList.dat` table 3
     /// (`param_b`/`param_a`); the boot stages them once with the
     /// catalog, and a table without a song leaves its cells blank.
@@ -719,6 +728,7 @@ impl MusicShopState {
         if !self.music_shop_cart.contains(&song_id) {
             self.music_shop_cart.push(song_id);
         }
+        self.music_shop_cart_flag = true;
         self.music_shop_bag_item_codes
             .insert(song_id, Self::bag_code_for_price(gem));
     }
@@ -750,6 +760,7 @@ impl MusicShopState {
             && !self.music_shop_cart.contains(&song_id)
         {
             self.music_shop_cart.push(song_id);
+            self.music_shop_cart_flag = true;
         }
     }
 
@@ -868,6 +879,7 @@ impl MusicShopState {
                     if !self.music_shop_cart.contains(&song_id) {
                         self.music_shop_cart.push(song_id);
                     }
+                    self.music_shop_cart_flag = true;
                 }
                 MusicShopEffect::None
             }
@@ -876,16 +888,25 @@ impl MusicShopState {
                     return MusicShopEffect::None;
                 };
                 if self.bag_count() >= MAX_BAG_SONGS {
-                    self.post_notice(MusicShopNotice::CartFull, MSHOP_GEM_BUY_CODE);
+                    self.post_notice(
+                        MusicShopNotice::CartFull,
+                        MSHOP_EX_FIRST_CODE + u32::try_from(slot).unwrap_or(0),
+                    );
                     return MusicShopEffect::None;
                 }
                 if self.music_shop_bag_item_codes.contains_key(&song_id) {
-                    self.post_notice(MusicShopNotice::DuplicateCartItem, MSHOP_GEM_BUY_CODE);
+                    // Exe `FUN_004c7f70` MS_EX handler posts the
+                    // duplicate notice with host control `0`
+                    // (`FUN_00478c90(1, 0, &DAT_006486a4, 0)`, VA
+                    // `0x4c9c08`; evidence
+                    // `ev_01758c076be9b7b6bcaf0ffa4ca4b24858d584085de0dab62bf3f717f254a59a`).
+                    self.post_notice(MusicShopNotice::DuplicateCartItem, 0);
                     return MusicShopEffect::None;
                 }
                 if !self.music_shop_cart.contains(&song_id) {
                     self.music_shop_cart.push(song_id);
                 }
+                self.music_shop_cart_flag = true;
                 self.music_shop_bag_item_codes
                     .insert(song_id, Self::bag_code_for_price(gem));
                 self.music_shop_selected_row = Some(slot);
@@ -894,9 +915,13 @@ impl MusicShopState {
             }
             MusicShopAction::Top100Chrome { code } => {
                 self.music_shop_top100_pressed = Some(code);
-                if music_shop_rank_header_key(code).is_some() {
+                if rank_header_index(code).is_some() {
                     self.flip_rank_header(code);
-                    self.music_shop_rank_key = Some(code);
+                    // Only 3KEY/7KEY write the tier/rank selector word
+                    // (`+0x14e`, 6 and 7); the four sort headers keep it.
+                    if let Some(key) = music_shop_rank_header_key(code) {
+                        self.music_shop_rank_key = Some(key);
+                    }
                     self.music_shop_search_active = false;
                     self.music_shop_page = 0;
                     self.music_shop_selected_row = None;
@@ -953,9 +978,24 @@ impl MusicShopState {
                 MusicShopEffect::None
             }
             MusicShopAction::SelectAll => {
-                let select_all = !self.music_shop_select_all.unwrap_or(false);
+                // Exe case `0x1a200084`: state word `+0x450` zero calls
+                // `FUN_004cd310(1)`, which marks only while the word is
+                // at most four (five-row cap); a non-zero word calls
+                // `FUN_004cd310(0)` and clears. The toggle therefore
+                // clears whenever any row is already marked. Evidence
+                // `ev_12263a7e2848a3932c2749d37ff197716b7e34045d4ece75ffef5a6c723d4e04`.
+                let any_marked = self.music_shop_owned_marks.iter().any(|cell| *cell);
+                let select_all = !any_marked;
                 self.music_shop_select_all = Some(select_all);
-                self.music_shop_owned_marks = [select_all; MSHOP_OWNED_ROWS];
+                self.music_shop_owned_marks = [false; MSHOP_OWNED_ROWS];
+                if select_all {
+                    let owned = self.owned_rows().len();
+                    for (slot, cell) in self.music_shop_owned_marks.iter_mut().enumerate() {
+                        if slot < owned && slot < MSHOP_OWNED_SELECT_CAP {
+                            *cell = true;
+                        }
+                    }
+                }
                 MusicShopEffect::None
             }
             MusicShopAction::OwnedRow(slot) => {
@@ -968,10 +1008,10 @@ impl MusicShopState {
                         .filter(|cell| **cell)
                         .count();
                     if !already_marked && mark_count >= MAX_SELECTED_SONGS {
-                        self.post_notice(
-                            MusicShopNotice::FiveSongCap,
-                            MSHOP_OWNED_FIRST_CODE + u32::try_from(slot).unwrap_or(0),
-                        );
+                        // Exe `FUN_004cdca0` cap branch:
+                        // `FUN_00478c90(1, 0, &DAT_0064a7d8, 0)`; host is 0
+                        // (`ev_7d7568596d22eee7572a60b59480f6afc839a8704996fd49e8d90c439cbe545a`).
+                        self.post_notice(MusicShopNotice::FiveSongCap, 0);
                     } else {
                         self.music_shop_owned_marks[slot] = !already_marked;
                     }
@@ -979,15 +1019,25 @@ impl MusicShopState {
                 MusicShopEffect::None
             }
             MusicShopAction::Conference => {
-                self.post_notice(MusicShopNotice::Conference, MSHOP_CONFERENCE_CODE);
+                // Exe `FUN_004c7f70` case `0x1a200087`:
+                // `FUN_00478c90(0x14, 0, 0, 0)`; host is 0
+                // (`ev_3e48dcd0e3a54ec8f5c4418b5caf72d3061f6f39216b3e17bcb8262181238811`).
+                self.post_notice(MusicShopNotice::Conference, 0);
                 MusicShopEffect::None
             }
             MusicShopAction::Messenger => {
-                let notice = match self.music_shop_messenger_state {
-                    MusicShopMessengerState::Disconnected => MusicShopNotice::MessengerUnavailable,
-                    MusicShopMessengerState::Loading => MusicShopNotice::MessengerLoading,
+                // Exe `FUN_004c7f70` case `0x1a200088`: the `0x647e08`
+                // branch posts with host 0; the `0x647dc0` branch posts
+                // with host `0x13200048`
+                // (`ev_b39c081e19dc09e8f49620edcedb7bb1c120372dc1c391439f558f001b516531`).
+                let (notice, host) = match self.music_shop_messenger_state {
+                    MusicShopMessengerState::Disconnected => (
+                        MusicShopNotice::MessengerUnavailable,
+                        SHOP_MESSENGER_NOTICE_CONTROL,
+                    ),
+                    MusicShopMessengerState::Loading => (MusicShopNotice::MessengerLoading, 0),
                 };
-                self.post_notice(notice, MSHOP_MESSENGER_CODE);
+                self.post_notice(notice, host);
                 MusicShopEffect::None
             }
             MusicShopAction::CashFillup => {
@@ -1071,11 +1121,12 @@ impl MusicShopState {
             MusicShopAction::Sort(sort) => {
                 self.music_shop_sort = Some(sort);
                 // TITLE/DIFF/BPM double as rank headers (`0x80..82`);
-                // the lanking-only ARTIST key selects no rank table.
-                let header = Self::rank_header_for_sort(sort);
-                if let Some(code) = header {
+                // FUN_004d5720 flips their direction word and sorts the
+                // currently selected rank vector, but does not write
+                // the tier/rank selector word `+0x14e`. Evidence
+                // `ev_1ac029d86c652de4cffc32bcf92c6d1f2e9ee7b3990f85d17de98137f6447248`.
+                if let Some(code) = Self::rank_header_for_sort(sort) {
                     self.flip_rank_header(code);
-                    self.music_shop_rank_key = header;
                 }
                 self.music_shop_search_active = false;
                 self.music_shop_page = 0;
@@ -1084,11 +1135,12 @@ impl MusicShopState {
                 MusicShopEffect::None
             }
             MusicShopAction::MsPrev => {
-                let pages = self.list_pages();
-                self.music_shop_page = self
-                    .music_shop_page
-                    .checked_sub(1)
-                    .unwrap_or_else(|| pages.saturating_sub(1));
+                // Exe case `0x1a20000a` updates the page only when it is
+                // non-zero: `(page - 1 + count) % count`; page zero holds.
+                if self.music_shop_page != 0 {
+                    let pages = self.list_pages();
+                    self.music_shop_page = (self.music_shop_page + pages - 1) % pages;
+                }
                 self.clear_page_plates();
                 MusicShopEffect::None
             }
@@ -1102,11 +1154,13 @@ impl MusicShopState {
             }
             MusicShopAction::MyPrev => {
                 if !self.music_shop_download_active {
-                    let pages = self.owned_pages();
-                    self.music_shop_owned_page = self
-                        .music_shop_owned_page
-                        .checked_sub(1)
-                        .unwrap_or_else(|| pages.saturating_sub(1));
+                    // Exe case `0x1a20000c` updates the page only when it
+                    // is non-zero: `(page - 1 + count) % count`.
+                    if self.music_shop_owned_page != 0 {
+                        let pages = self.owned_pages();
+                        self.music_shop_owned_page =
+                            (self.music_shop_owned_page + pages - 1) % pages;
+                    }
                     self.music_shop_owned_marks = [false; MSHOP_OWNED_ROWS];
                 }
                 MusicShopEffect::None
@@ -1139,16 +1193,19 @@ impl MusicShopState {
                 MusicShopEffect::None
             }
             MusicShopAction::CartPrev => {
-                // Exe state +0x13B wraps modulo +0x13C at the first
-                // page; the empty cart still parks the index at zero.
-                let pages = self.cart_pages();
-                if pages > 0 {
+                // Exe case `0x1a20005e` updates the page only while it
+                // is non-zero and the cart-face flag is set: the step
+                // is `(page - 1 + count) % count`. Page zero holds.
+                if self.music_shop_cart_flag && self.music_shop_cart_page != 0 {
+                    let pages = self.cart_pages();
                     self.music_shop_cart_page = (self.music_shop_cart_page + pages - 1) % pages;
                 }
                 MusicShopEffect::None
             }
             MusicShopAction::CartNext => {
-                if self.music_shop_cart_page.saturating_add(1) < self.cart_pages() {
+                if self.music_shop_cart_flag
+                    && self.music_shop_cart_page.saturating_add(1) < self.cart_pages()
+                {
                     self.music_shop_cart_page = self.music_shop_cart_page.saturating_add(1);
                 }
                 MusicShopEffect::None

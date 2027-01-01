@@ -101,7 +101,7 @@ impl BillingPublisher {
     /// Why the publisher choice is ours, not a recovered exe gate.
     #[must_use]
     pub const fn selector_provenance() -> &'static str {
-        "OURS-BY-DESIGN: exe host-selection condition at 0x45e010 is OPEN"
+        "OURS-BY-DESIGN: FUN_0045e010 switches DAT_00768b7c; its writer/value is OPEN"
     }
 }
 
@@ -122,10 +122,9 @@ pub struct BillingPageRow {
 }
 
 /// One page-name-to-host table for the billing request-line builder.
-/// Cash-bill hosts are pinned strings, but which one the exe chooses
-/// stays OPEN: next evidence step is one local web-stub capture of
-/// the host-selection call at `0x45e010` (`docs/web-url-archive-audit.md`
-/// lines 48-53).
+/// Cash-bill hosts are pinned strings; `FUN_0045e010` (`VA 0x45e010`)
+/// switches on `DAT_00768b7c` cases `0..4`, but the writer/value of
+/// `DAT_00768b7c` stays OPEN (`ev_1b9fe2e8509aae71cea62249ba368f88c455fcd92fa6791b462e5e301835bbf8`).
 pub const BILLING_PAGE_TABLE: [BillingPageRow; 9] = [
     // `game1.o2jam.com` / `np/billing/payment/payment_input.aspx`, file `0x24b670`.
     BillingPageRow {
