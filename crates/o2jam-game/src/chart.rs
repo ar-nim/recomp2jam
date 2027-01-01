@@ -107,14 +107,15 @@ impl TempoMap {
 
     /// Song time of an absolute tick in whole milliseconds.
     ///
-    /// Accumulates whole measures with the in-exe `240000 / BPM`
-    /// per-measure duration and the per-tick time step
-    /// `240000 / (BPM * 192)` (`FUN_00571d60`). A kind-0 meter changes
-    /// only the measure's tick length (`round(value * 192 + 0.5)`),
-    /// so measure time stays `240000 / BPM`.
+    /// The exe accumulates measure bases and per-tick times in `f32`
+    /// (`FADD float`, files `0x5720d6`-`0x572138` and `0x57222b`-
+    /// `0x5722d9`) and floors each tick value (floor helper `OR 0xc00`
+    /// + `FISTP`). Measure duration stays `240000 / BPM`; a kind-0 meter
+    /// changes only the measure's tick length (`floor(value * 192 +
+    /// 0.5)`, with a zero value treated as 1.0 -> 192).
     #[must_use]
     pub fn ms_at_tick(&self, tick: u64) -> u64 {
-        let mut ms = 0.0f64;
+        let mut base = 0.0f32;
         let mut measure_start = 0u64;
         loop {
             let measure_ticks = self
@@ -123,13 +124,16 @@ impl TempoMap {
             if tick < measure_start + measure_ticks {
                 break;
             }
-            ms += 240_000.0 / f64::from(self.bpm_at(measure_start));
+            base += 240_000.0f32 / self.bpm_at(measure_start);
             measure_start += measure_ticks;
         }
         let into_measure = tick - measure_start;
-        ms += (into_measure as f64) * 240_000.0
-            / (f64::from(self.bpm_at(measure_start)) * DEFAULT_MEASURE_TICKS as f64);
-        ms.round() as u64
+        let step = 240_000.0f32 / (self.bpm_at(measure_start) * DEFAULT_MEASURE_TICKS as f32);
+        let mut value = base;
+        for _ in 0..into_measure {
+            value += step;
+        }
+        value.floor() as u64
     }
 
     /// Absolute tick of a song time in whole milliseconds: the
@@ -142,14 +146,14 @@ impl TempoMap {
     /// pair round-trips by construction.
     #[must_use]
     pub fn tick_at_ms(&self, ms: u64) -> u64 {
-        let mut acc_ms = 0.0f64;
+        let mut acc_ms = 0.0f32;
         let mut measure_start = 0u64;
         loop {
             let measure_ticks = self
                 .meter_tick_length_at(measure_start)
                 .unwrap_or(DEFAULT_MEASURE_TICKS);
-            let measure_ms = 240_000.0 / f64::from(self.bpm_at(measure_start));
-            if (ms as f64) < acc_ms + measure_ms {
+            let measure_ms = 240_000.0f32 / self.bpm_at(measure_start);
+            if (ms as f32) < acc_ms + measure_ms {
                 break;
             }
             acc_ms += measure_ms;
@@ -158,10 +162,9 @@ impl TempoMap {
         let measure_ticks = self
             .meter_tick_length_at(measure_start)
             .unwrap_or(DEFAULT_MEASURE_TICKS);
-        let step_ms =
-            240_000.0 / (f64::from(self.bpm_at(measure_start)) * DEFAULT_MEASURE_TICKS as f64);
+        let step_ms = 240_000.0f32 / (self.bpm_at(measure_start) * DEFAULT_MEASURE_TICKS as f32);
         let into_measure = if step_ms > 0.0 {
-            (((ms as f64 - acc_ms) / step_ms).floor() as u64).min(measure_ticks.saturating_sub(1))
+            (((ms as f32 - acc_ms) / step_ms).floor() as u64).min(measure_ticks.saturating_sub(1))
         } else {
             0
         };
@@ -279,9 +282,13 @@ impl LevelChart {
     }
 }
 
-/// Kind-0 tick length: `round(value * 192 + 0.5)` (truncated), the
-/// exe's `local_d68` (`FUN_00571d60`).
+/// Kind-0 tick length: the exe treats a zero float as 1.0 (file
+/// `0x572462`-`0x57247d`, ev_c008f77ee08d23644ab39734925f0f0c8f6710717a96cffb048a723b3c3e9c13;
+/// constants ev_318b6a12e6ff20ca183ca23047d4e56a2fc2b49c59192692cf2f50108cf7a88c)
+/// then floors `value * 192 + 0.5` (floor helper
+/// ev_d6130ef15d7d1de8ac95997f3e086b6ad07227a108b9f359f68a51f1fbd17a82).
 fn meter_tick_length(value: f32) -> u64 {
+    let value = if value == 0.0 { 1.0 } else { value };
     let scaled = f64::from(value) * DEFAULT_MEASURE_TICKS as f64 + 0.5;
     if scaled <= 0.0 {
         0
@@ -290,12 +297,13 @@ fn meter_tick_length(value: f32) -> u64 {
     }
 }
 
-/// Last kind-0 tick length per measure index.
+/// Last kind-0 tick length per measure index, from each kind-0 event's
+/// first payload float only (`*local_a50`, `FUN_00571d60`).
 fn measure_lengths(events: &[OjnEvent]) -> BTreeMap<i32, u64> {
     let mut lengths = BTreeMap::new();
     for event in events {
         if event.kind == 0 && event.measure >= 0 {
-            for raw in &event.values {
+            if let Some(raw) = event.values.first() {
                 let value = f32::from_le_bytes(raw.to_le_bytes());
                 lengths.insert(event.measure, meter_tick_length(value));
             }
@@ -339,7 +347,7 @@ fn collect_tempo(base_bpm: f32, events: &[OjnEvent]) -> TempoMap {
         let measure_tick = measure_tick_base(event.measure, &lengths);
         match event.kind {
             0 => {
-                for raw in &event.values {
+                if let Some(raw) = event.values.first() {
                     let value = f32::from_le_bytes(raw.to_le_bytes());
                     meters.push(MeterChange {
                         tick: measure_tick,
@@ -521,6 +529,56 @@ mod tests {
         assert_eq!(chart.tempo.ms_at_tick(336), 3_600);
     }
 
+    /// `FUN_00571d60` kind-0 zero rule: a zero float loads 1.0
+    /// (file `0x172462`-`0x17247d`,
+    /// ev_c008f77ee08d23644ab39734925f0f0c8f6710717a96cffb048a723b3c3e9c13),
+    /// so the measure length is `floor(1.0 * 192 + 0.5) = 192`, not 0.
+    #[test]
+    fn kind0_zero_value_uses_the_192_tick_default() {
+        let events = vec![OjnEvent {
+            measure: 0,
+            kind: 0,
+            values: vec![0.0f32.to_bits()],
+        }];
+        let chart = build_level_chart(120.0, &events);
+        assert_eq!(chart.tempo.meter_tick_length_at(0), Some(192));
+        assert_eq!(chart.tempo.ms_at_tick(192), 2_000);
+    }
+
+    /// `FUN_00571d60` kind-0 arm reads only the first payload float
+    /// (`*local_a50`); a second value in the same event is not used.
+    #[test]
+    fn kind0_reads_only_the_first_payload_float() {
+        let events = vec![OjnEvent {
+            measure: 0,
+            kind: 0,
+            values: vec![0.75f32.to_bits(), 0.5f32.to_bits()],
+        }];
+        let chart = build_level_chart(100.0, &events);
+        assert_eq!(chart.tempo.meters.len(), 1);
+        assert_eq!(chart.tempo.meter_tick_length_at(0), Some(144));
+    }
+
+    /// Exe f32 accumulation and floor (`FADD float` + floor helper):
+    /// 120 BPM tick 2 is `floor(2 * f32(10.41666698)) = 20` (not round
+    /// 21); 140 BPM after 2 measures is `floor(f32(1714.2858) * 2) =
+    /// 3428` (not round 3429).
+    #[test]
+    fn ms_at_tick_uses_f32_accumulation_and_floor() {
+        let t120 = TempoMap {
+            base_bpm: 120.0,
+            changes: Vec::new(),
+            meters: Vec::new(),
+        };
+        assert_eq!(t120.ms_at_tick(2), 20);
+        let t140 = TempoMap {
+            base_bpm: 140.0,
+            changes: Vec::new(),
+            meters: Vec::new(),
+        };
+        assert_eq!(t140.ms_at_tick(384), 3_428);
+    }
+
     /// `FUN_00571d60` per-measure accumulator `240000 / BPM` and per-tick
     /// step `240000 / (BPM * 192)` with default 192-tick measures
     /// (file `0x171d60`, ev_d032553f…).
@@ -585,8 +643,8 @@ mod tests {
     #[test]
     fn tick_at_ms_follows_a_bpm_change() {
         // 120 BPM for one measure (2000 ms), then 240 BPM: the second
-        // measure runs 1000 ms, so 2500 ms lands mid-second-measure
-        // at tick 192 + 96.
+        // measure runs 1000 ms. Exe f32 accumulation floors tick 288
+        // at 2499 (96 * f32(5.2083335) added to 2000).
         let tempo = TempoMap {
             base_bpm: 120.0,
             changes: vec![TempoChange {
@@ -595,9 +653,9 @@ mod tests {
             }],
             meters: Vec::new(),
         };
-        assert_eq!(tempo.ms_at_tick(288), 2500);
-        assert_eq!(tempo.tick_at_ms(2500), 288);
-        assert_eq!(tempo.tick_at_ms(2000), 192);
+        assert_eq!(tempo.ms_at_tick(288), 2_499);
+        assert_eq!(tempo.tick_at_ms(2_500), 288);
+        assert_eq!(tempo.tick_at_ms(2_000), 192);
     }
 
     /// Onsets use the loader's slot tick positions and ms array
