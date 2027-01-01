@@ -221,7 +221,17 @@ mod gateway_flow_tests {
                 &[],
                 SyncFreePassResponse {
                     result_code: 0,
-                    info: None,
+                    info: Some(crate::wallet::UserFreePassInfo {
+                        gem: 0,
+                        point: 0,
+                        o2_cash: 0,
+                        music_cash: 0,
+                        item_cash: 0,
+                        free_pass_type: crate::wallet::FreePassType::None,
+                        cash_point: 0,
+                        duration: String::new(),
+                        expiry_secs: 0,
+                    }),
                 },
             ),
         ]

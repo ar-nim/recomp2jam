@@ -99,7 +99,8 @@ impl<'body> Reader<'body> {
         self.read_capped_string(MAX_STRING_LEN)
     }
 
-    /// Null-terminated room title under its `maxLength: 21` cap.
+    /// Null-terminated room title bounded by the exe row title slot
+    /// (`ROOM_TITLE_LEN` = `0x80` bytes, row `+5` to `+0x85`).
     pub(crate) fn read_title(&mut self) -> Result<String, Error> {
         self.read_capped_string(ROOM_TITLE_LEN)
     }
@@ -253,11 +254,11 @@ mod reader_tests {
         assert_eq!(reader.finish(), Err(Error::TrailingBytes(2)));
     }
 
-    /// seam: room-title `maxLength: 21` cap is Memoryer-derived; exe
-    /// string reader copies strlen+1 uncapped (EV_HDR `ev_8882cfbf…`).
+    /// Exe 2003 room-title slot is `0x80` bytes (`FUN_0055b780` /
+    /// `FUN_00555ea0`, `ev_e15b03e9`); there is no 21-byte cap in the exe.
     #[test]
     fn title_uses_room_title_cap() {
-        // 21 content bytes with no terminator: fills the cap exactly.
+        // A full 0x80-byte unterminated content fills the slot exactly.
         let mut reader = reader_of(&[0x41; ROOM_TITLE_LEN]);
         assert_eq!(reader.read_title().unwrap(), "A".repeat(ROOM_TITLE_LEN));
         reader.finish().unwrap();

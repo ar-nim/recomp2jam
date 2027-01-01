@@ -8,8 +8,12 @@ use crate::macros::wire_enum;
 use crate::message::WireMessage;
 use crate::reader::Reader;
 use crate::strings::{encode_null_terminated, MAX_STRING_LEN};
-/// Title cap (`StringMessageField(maxLength: 21)`).
-pub const ROOM_TITLE_LEN: usize = 21;
+/// Title slot width of a 2003 room row: the exe reads the title through
+/// `FUN_00555ea0` (strlen + 1) into row `+5`, and the next field is at
+/// `+0x85`, so the slot is `0x80` bytes (127 characters plus terminator).
+/// Evidence: `FUN_0055b780` (file `0x15b780`), `ev_e15b03e9`. There is no
+/// 21-byte cap in the exe.
+pub const ROOM_TITLE_LEN: usize = 0x80;
 
 /// Room lifecycle state (`Encore.Metadata.RoomState`: 0 defaults to
 /// unavailable).
@@ -151,7 +155,7 @@ pub struct RoomListEntry {
     pub number: i32,
     /// Lifecycle code; see [`RoomState::from_code`].
     pub state_code: u8,
-    /// Room title (capped at 21 chars on the wire).
+    /// Room title (bounded by the 0x80-byte exe row slot).
     pub title: String,
     /// Password required.
     pub has_password: bool,
@@ -595,6 +599,7 @@ mod room_list_tests {
         }
     }
 
+    // Exe `FUN_0055b780` row stager (ev_e15b03e9); seam: codec round-trip.
     #[test]
     fn room_round_trips_through_frame() {
         let list = RoomList {
@@ -626,6 +631,7 @@ mod room_list_tests {
         );
     }
 
+    // Exe state byte read at `0x5268ae`, speed grid `0x526751` (ev_7a7291f3); seam: enum names.
     #[test]
     fn room_names_all_mode_codes() {
         assert_eq!(RoomState::from_code(0), Some(RoomState::Unavailable));
@@ -639,6 +645,7 @@ mod room_list_tests {
         assert_eq!(GameSpeed::from_code(12), None);
     }
 
+    // Exe row state byte read at `0x5268ae` (ev_7a7291f3); seam: enum values.
     #[test]
     fn room_state_names_each_wire_value() {
         // Icon frames render the raw byte (file 0x968ae), so the
@@ -653,6 +660,7 @@ mod room_list_tests {
         assert_eq!(RoomState::from_code(0xFF), None);
     }
 
+    // Exe `FUN_0055b780` difficulty byte at row +0x8c (ev_e15b03e9); seam: enum values.
     #[test]
     fn difficulty_names_each_wire_value() {
         // The exe indexes the level table with the raw byte (files
@@ -670,6 +678,7 @@ mod room_list_tests {
         assert_eq!(Difficulty::from_code(0xFF), None);
     }
 
+    // Exe speed grid `IMUL ECX,ECX,0xc` at `0x526751` (ev_7a7291f3); seam: enum values.
     #[test]
     fn game_speed_names_each_wire_value() {
         // Icon cells follow label order (file 0x96751: twelve cells per
@@ -695,6 +704,7 @@ mod room_list_tests {
         assert_eq!(GameSpeed::from_code(0xFF), None);
     }
 
+    // Seam: enum round-trip.
     #[test]
     fn game_speed_codes_round_trip() {
         let all = [
@@ -716,6 +726,7 @@ mod room_list_tests {
         }
     }
 
+    // Exe `FUN_00526cb0` cases 0..4 -> 1 (ev_11cbb0da); seam: pure mapper.
     #[test]
     fn om_icon_frame_one_covers_levels_0_to_4() {
         // Band table entries for levels 0..4 are all 0 (file
@@ -725,6 +736,7 @@ mod room_list_tests {
         }
     }
 
+    // Exe `FUN_00526cb0` cases 5..8 -> 2 (ev_11cbb0da); seam: pure mapper.
     #[test]
     fn om_icon_frame_two_starts_at_level_5() {
         // The 4→5 cut and the whole 5..8 run (table bytes 0x126d1d..).
@@ -734,6 +746,7 @@ mod room_list_tests {
         }
     }
 
+    // Exe `FUN_00526cb0` cases 9..0xc -> 3 (ev_11cbb0da); seam: pure mapper.
     #[test]
     fn om_icon_frame_three_starts_at_level_9() {
         // The 8→9 cut and the whole 9..12 run; 12 is the last table
@@ -744,6 +757,7 @@ mod room_list_tests {
         }
     }
 
+    // Exe `FUN_00526cb0` default -> 4 (ev_11cbb0da); seam: pure mapper.
     #[test]
     fn om_icon_frame_four_starts_at_level_13() {
         // The 12→13 cut rides the mapper's bound (compare at file
@@ -754,20 +768,33 @@ mod room_list_tests {
         }
     }
 
+    // Exe `FUN_0055b780` title slot is 0x80 bytes (ev_e15b03e9), not 21.
     #[test]
     fn title_truncates_to_cap() {
+        let mut short = lobby();
+        short.title = "x".repeat(40);
+        let back = RoomList::decode_body(
+            &RoomList {
+                rooms: vec![short.clone()],
+            }
+            .encode_body(),
+        )
+        .unwrap();
+        assert_eq!(back.rooms[0].title, short.title);
         let mut room = lobby();
-        room.title = "x".repeat(40);
+        room.title = "x".repeat(200);
         let back = RoomList::decode_body(&RoomList { rooms: vec![room] }.encode_body()).unwrap();
         assert_eq!(back.rooms[0].title.len(), ROOM_TITLE_LEN - 1);
     }
 
+    // Exe `FUN_0055b710` i32 count (ev_e15b03e9); seam: codec contract.
     #[test]
     fn empty_list_decodes() {
         let list = RoomList::decode_body(&[0x00, 0x00, 0x00, 0x00]).unwrap();
         assert!(list.rooms.is_empty());
     }
 
+    // Seam: codec count guard (exe loop bound is unsigned, ev_e15b03e9).
     #[test]
     fn rejects_negative_room_count() {
         assert_eq!(
@@ -844,6 +871,7 @@ mod room_list_tests {
         }
     }
 
+    // OPEN: 3002 empty-password 4-byte pad is capture-pinned; send builder behind 0x4900ce virtual send not read. Next: decompile that builder.
     #[test]
     fn join_request_round_trips() {
         let request = JoinRoom {
@@ -856,6 +884,7 @@ mod room_list_tests {
         assert_eq!(JoinRoom::decode_frame(&frame), Ok(request));
     }
 
+    // Exe `FUN_0055cad0` cases -1..-8 (ev_9916966e); Memoryer names; seam: enum.
     #[test]
     fn join_names_all_results() {
         assert_eq!(JoinResult::from_code(0), Some(JoinResult::Success));
@@ -873,6 +902,7 @@ mod room_list_tests {
         assert_eq!(RoomSlotState::from_code(9), None);
     }
 
+    // Exe `FUN_0055cad0` success layout (ev_9916966e); seam: codec round-trip.
     #[test]
     fn join_response_round_trips_with_mixed_slots() {
         let response = JoinRoomResponse {
@@ -895,9 +925,8 @@ mod room_list_tests {
         assert!(back.room.as_ref().unwrap().slots[1].member.is_none());
     }
 
+    // Exe `FUN_0055cad0` case -6 posts the error caption and no room (ev_9916966e).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn join_failure_carries_no_room() {
         let response = JoinRoomResponse::decode_body(&[0xFA, 0xFF, 0xFF, 0xFF]).unwrap();
         assert_eq!(response.result_code, 0xFFFF_FFFA);
@@ -908,6 +937,7 @@ mod room_list_tests {
         assert_eq!(response.room, None);
     }
 
+    // Exe `FUN_0055cad0` reads the i32 result first (ev_9916966e); seam: codec strictness.
     #[test]
     fn join_response_rejects_short_body() {
         assert_eq!(
@@ -916,6 +946,7 @@ mod room_list_tests {
         );
     }
 
+    // Seam: codec flag guard (exe row flag +0x85, ev_e15b03e9).
     #[test]
     fn rejects_bad_password_flag() {
         let room = lobby();
@@ -933,8 +964,7 @@ mod room_list_tests {
         );
     }
 
-    /// seam: pure 2003 row codec with no runtime caller beyond the
-    /// decode seam (`docs/live-path-reachability.md`).
+    // seam: pure 2003 row codec; exe `FUN_0055b780` read order ev_e15b03e9.
     #[test]
     fn room_2003_row_stages_occupancy_limits_and_skills_in_exe_field_order() {
         let expected = lobby();
@@ -959,8 +989,7 @@ mod room_list_tests {
         assert_eq!(*staged, expected);
     }
 
-    /// seam: pure 2008 codec; the field order is the pinned evidence,
-    /// and no caller exists beyond this decode seam yet.
+    // seam: pure 2008 codec; exe `FUN_0055bcb0` read sequence ev_e15b03e9.
     #[test]
     fn room_2008_descriptor_change_decodes_the_exe_field_sequence() {
         assert_eq!(RoomDescriptorChanged::COMMAND, 2008);
@@ -986,7 +1015,7 @@ mod room_list_tests {
         assert_eq!(decoded.descriptor_word, 0x1234_5678);
     }
 
-    /// seam: pure 2009 codec with no runtime caller beyond the seam.
+    // seam: pure 2009 codec; exe `FUN_0055bdf0` read sizes ev_e15b03e9.
     #[test]
     fn room_2009_user_count_decodes_index_then_occupancy_fields() {
         assert_eq!(RoomUserCountChanged::COMMAND, 2009);
@@ -1001,7 +1030,7 @@ mod room_list_tests {
         assert_eq!(decoded.descriptor_byte, 7);
     }
 
-    /// seam: pure 2011 codec with no runtime caller beyond the seam.
+    // seam: pure 2011 codec; exe `FUN_0055bec0` read order ev_e15b03e9.
     #[test]
     fn room_2011_user_list_decodes_named_counted_rows() {
         assert_eq!(RoomUserList::COMMAND, 2011);
@@ -1022,7 +1051,7 @@ mod room_list_tests {
         assert_eq!(decoded.users[1].level, 3);
     }
 
-    /// seam: pure 2020 codec with no runtime caller beyond the seam.
+    // seam: pure 2020 codec; exe `FUN_0055c600` reads i32 + u8 ev_e15b03e9.
     #[test]
     fn room_2020_state_change_decodes_index_then_state_byte() {
         assert_eq!(RoomStateChanged::COMMAND, 2020);
@@ -1038,7 +1067,7 @@ mod room_list_tests {
         );
     }
 
-    /// seam: pure 2023 codec with no runtime caller beyond the seam.
+    // seam: pure 2023 codec; exe `FUN_0055c790` reads i32,u16,u8,u8 ev_e15b03e9.
     #[test]
     fn room_2023_parameter_change_decodes_word_and_two_bytes() {
         assert_eq!(RoomParameterChanged::COMMAND, 2023);
@@ -1055,6 +1084,7 @@ mod room_list_tests {
     // `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`)
     // reads one `i32` slot, one `u16` parameter, then two `u8` descriptor
     // bytes; the stored high nibble is shifted 16 bits before OR-ing.
+    // Exe `FUN_0055c790` (file `0x15c790`), ev_e15b03e9; seam: codec contract.
     #[test]
     fn room_parameter_changed_pins_slot_word_and_two_descriptor_bytes() {
         let mut body = 2i32.to_le_bytes().to_vec();
@@ -1068,6 +1098,7 @@ mod room_list_tests {
 
     // Same handler (file `0x15c790`): seven bytes cannot supply both
     // descriptor bytes after the four-byte slot and two-byte word.
+    // Exe `FUN_0055c790` eight-byte read, ev_e15b03e9; seam: codec strictness.
     #[test]
     fn room_parameter_changed_rejects_a_body_shorter_than_eight_bytes() {
         let mut body = 2i32.to_le_bytes().to_vec();
@@ -1079,7 +1110,7 @@ mod room_list_tests {
         );
     }
 
-    /// seam: pure 2025 codec with no runtime caller beyond the seam.
+    // seam: pure 2025 codec; exe `FUN_0055c940` reads i32,count,i32s ev_e15b03e9.
     #[test]
     fn room_2025_skill_change_decodes_indexed_skill_ids() {
         assert_eq!(RoomSkillChanged::COMMAND, 2025);

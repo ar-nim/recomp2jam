@@ -197,6 +197,14 @@ impl WireMessage for CharacterInfo {
     fn decode_body(body: &[u8]) -> Result<Self, Error> {
         let mut reader = Reader::new(body);
         let invalid = reader.read_i32()? != 0;
+        // Exe `FUN_0055a350` reads only this word on a nonzero result
+        // (file `0x15a357`) and stops.
+        if invalid {
+            return Ok(Self {
+                invalid,
+                ..Self::default()
+            });
+        }
         let nickname = reader.read_string()?;
         let gender = Gender::from_byte(reader.read_u8()?).ok_or(Error::InvalidField {
             field: "character gender",
@@ -291,6 +299,7 @@ mod character_info_tests {
         body
     }
 
+    // Exe `FUN_0055a350` (file `0x15a350`) result 0 arm, ev_ce4630fe; seam: codec contract.
     #[test]
     fn decodes_minimal_character() {
         let info = CharacterInfo::decode_body(&minimal_body()).unwrap();
@@ -307,6 +316,7 @@ mod character_info_tests {
         assert_eq!(info.penalty_count, 0);
     }
 
+    // Exe `FUN_0055a350` field arms, ev_ce4630fe; seam: codec round-trip.
     #[test]
     fn round_trips_full_character() {
         let mut equipment = [0i32; EQUIPMENT_SLOTS];
@@ -367,6 +377,7 @@ mod character_info_tests {
     // read one string and one byte, then eight `i32` words and one byte.
     // Helper `0x140e40` reads the 17 equipment `i32` words (REA
     // `ev_36fe317386a4aebec0b6109d6bd48e4503919c1751100db84c88e26b784b85e5`).
+    // Exe `FUN_0055a350` prefix reads (ev_ce4630fe) and member helpers (ev_9bc86373).
     #[test]
     fn character_info_pins_result_string_gender_and_stat_prefix() {
         let mut body = minimal_body();
@@ -388,6 +399,7 @@ mod character_info_tests {
     // Same handler and helpers (files `0x15a350`, `0x140bf0`,
     // `0x140c90`, `0x140e40`): each cut lands exactly on a field edge,
     // so the next read must fail rather than silently shift the fields.
+    // Exe helper read widths, ev_ce4630fe; seam: codec bounds.
     #[test]
     fn character_info_prefix_widths_reject_early_cuts() {
         let body = minimal_body();
@@ -399,6 +411,7 @@ mod character_info_tests {
         }
     }
 
+    // Seam: codec count guard (exe `FUN_0055a350` loops on the i32 count, ev_ce4630fe).
     #[test]
     fn rejects_negative_inventory_count() {
         let mut body = minimal_body();
@@ -413,6 +426,7 @@ mod character_info_tests {
         );
     }
 
+    // Seam: codec flag guard (exe reads one byte at `FUN_0055a350`, ev_ce4630fe).
     #[test]
     fn rejects_bad_admin_byte() {
         let mut body = minimal_body();
@@ -427,6 +441,7 @@ mod character_info_tests {
         );
     }
 
+    // Seam: codec gender guard (exe reads one byte via `FUN_00540c90`, ev_9bc86373).
     #[test]
     fn rejects_unknown_gender_byte() {
         let mut body = minimal_body();
@@ -440,11 +455,17 @@ mod character_info_tests {
         );
     }
 
+    // Exe `FUN_0055a350` reads the i32 result first, ev_ce4630fe; seam: codec strictness.
     #[test]
     fn rejects_short_body() {
         assert_eq!(
             CharacterInfo::decode_body(&[0x00, 0x00]),
             Err(Error::TruncatedMessage { need: 4, have: 2 })
         );
+        // A nonzero result word ends the 2001 body (`FUN_0055a350`).
+        let invalid = CharacterInfo::decode_body(&[0x01, 0x00, 0x00, 0x00]).unwrap();
+        assert!(invalid.invalid);
+        assert!(invalid.nickname.is_empty());
+        assert_eq!(invalid.equipment, [0; EQUIPMENT_SLOTS]);
     }
 }

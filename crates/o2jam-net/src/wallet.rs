@@ -43,9 +43,10 @@ const COUPON_ROW: usize = 8;
 // per-string claim.
 const CASH_BILL_URL_RANGE: &str = "0x2466d0-0x2467b8";
 
-/// Publisher named by one pinned cash-bill URL literal. The exe's
-/// condition for choosing a publisher at `0x45e010` is not recovered,
-/// so the caller supplies the variant; no host selection is invented.
+/// Publisher named by one pinned cash-bill URL literal. `FUN_0045e010`
+/// switches on `DAT_00768b7c` cases 0..4 with no default arm (`ev_5033f05d`,
+/// QA `ev_1b9fe2e8`); the runtime value of that global stays OPEN, so the
+/// caller supplies the variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BillingPublisher {
     /// `o2jam.monawa.com`.
@@ -98,10 +99,11 @@ impl BillingPublisher {
         }
     }
 
-    /// Why the publisher choice is ours, not a recovered exe gate.
+    /// Why the publisher switch uses the recovered exe host table;
+    /// only the runtime value of the global stays OPEN.
     #[must_use]
     pub const fn selector_provenance() -> &'static str {
-        "OURS-BY-DESIGN: FUN_0045e010 switches DAT_00768b7c; its writer/value is OPEN"
+        "FUN_0045e010 switches on DAT_00768b7c (0..=4); no default arm adds no host (ev_5033f05d)"
     }
 }
 
@@ -122,9 +124,9 @@ pub struct BillingPageRow {
 }
 
 /// One page-name-to-host table for the billing request-line builder.
-/// Cash-bill hosts are pinned strings; `FUN_0045e010` (`VA 0x45e010`)
-/// switches on `DAT_00768b7c` cases `0..4`, but the writer/value of
-/// `DAT_00768b7c` stays OPEN (`ev_1b9fe2e8509aae71cea62249ba368f88c455fcd92fa6791b462e5e301835bbf8`).
+/// `FUN_0045e010` (`ev_5033f05d`) switches on `DAT_00768b7c` cases 0..4:
+/// 0 nopp, 1 pdbox, 2 gameon.nate, 3 gameangel, 4 monawa; another word
+/// adds no host. The runtime value of the global stays OPEN.
 pub const BILLING_PAGE_TABLE: [BillingPageRow; 9] = [
     // `game1.o2jam.com` / `np/billing/payment/payment_input.aspx`, file `0x24b670`.
     BillingPageRow {
@@ -140,7 +142,8 @@ pub const BILLING_PAGE_TABLE: [BillingPageRow; 9] = [
         path: "np/billing/gift/gift_input.aspx",
         file_offset: "0x24b638",
     },
-    // Five cash-bill hosts, files `0x2466d0`–`0x2467b8`; the exe's choice is OPEN.
+    // Five cash-bill hosts, files `0x2466d0`–`0x2467b8`; `FUN_0045e010` switches
+    // on `DAT_00768b7c` cases 0..4 (`ev_5033f05d`).
     BillingPageRow {
         page: "cash_bill",
         host: "o2jam.monawa.com",
@@ -346,12 +349,12 @@ wire_enum! {
     }
 }
 
-/// Wallet + pass snapshot inside [`SyncFreePassResponse`] 5026
-/// (Memoryer's `UserFreePassInfo`; Memoryer-only — the 5026 path at
-/// VA `0x4f41f4` (file `0xf41f4`) references neither body slot
-/// (`0x10`/`0x14(%ebp)`); it forwards `0xc(%ebp)` to the pass applier
-/// at VA `0x4f4300` (file `0xf4300`, reached via VA `0x4f424f`),
-/// which itself reads no stack body bytes).
+/// Wallet + pass snapshot inside [`SyncFreePassResponse`] 5026.
+///
+/// Exe handler `FUN_005631b0` (VA `0x5631b0`, file `0x1631b0`): a zero
+/// result word reads seven `i32`/`u32` words (`0x768b44`..`0x768b58`,
+/// with `0x768b34` the pass kind), a NUL-terminated duration string
+/// (`FUN_00555ea0`) and one `i32` expiry word (`0x768b38`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserFreePassInfo {
     /// Gem balance.
@@ -435,18 +438,18 @@ impl UserFreePassInfo {
     }
 }
 
-/// `SyncFreePass` 5026 response: `u32` result plus the optional
-/// wallet snapshot (absent when the body ends after `result`, like
-/// [`crate::message::ChannelLoginResponse`]'s trailing flag).
+/// `SyncFreePass` 5026 response: `u32` result plus the wallet snapshot
+/// the zero result arm reads.
 ///
-/// Dispatched by `cmpl $0x13a2` (VAs `0x4f40f2`/`0x4f40fe`, files
-/// `0xf40f2`/`0xf40fe`); the info tail is Memoryer-only (see
-/// [`UserFreePassInfo`]: the handler consumes no tail bytes).
+/// Exe handler `FUN_005631b0` (VA `0x5631b0`, file `0x1631b0`): result
+/// `0` reads the seven words, duration string and expiry word; result
+/// `-0x5e` (`Unknown`) posts the event reading nothing more; any other
+/// nonzero result reads no tail field.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncFreePassResponse {
     /// Raw result code; see [`SyncFreePassResult::from_u32`].
     pub result_code: u32,
-    /// Wallet snapshot; `None` on a 4-byte result-only body.
+    /// Wallet snapshot; `None` when the result word is nonzero.
     pub info: Option<UserFreePassInfo>,
 }
 
@@ -472,19 +475,21 @@ impl WireMessage for SyncFreePassResponse {
                 have: body.len(),
             });
         }
+        let result_code = u32::from_le_bytes([body[0], body[1], body[2], body[3]]);
+        if result_code != SyncFreePassResult::Success as u32 {
+            return Ok(Self {
+                result_code,
+                info: None,
+            });
+        }
         let tail = &body[SYNC_FREE_PASS_RESPONSE_MIN_LEN..];
-        let info = if tail.is_empty() {
-            None
-        } else {
-            let (info, rest) = UserFreePassInfo::decode_prefix(tail)?;
-            if !rest.is_empty() {
-                return Err(Error::TrailingBytes(rest.len()));
-            }
-            Some(info)
-        };
+        let (info, rest) = UserFreePassInfo::decode_prefix(tail)?;
+        if !rest.is_empty() {
+            return Err(Error::TrailingBytes(rest.len()));
+        }
         Ok(Self {
-            result_code: u32::from_le_bytes([body[0], body[1], body[2], body[3]]),
-            info,
+            result_code,
+            info: Some(info),
         })
     }
 }
@@ -547,6 +552,7 @@ mod tests {
     use super::*;
     use crate::frame::decode_frame;
 
+    // Memoryer flag enum; exe `FUN_005631b0` switch cases 0,1,2,4,8,16,32,64,128,256,512,2048, ev_585f45be; seam: enum mapping.
     #[test]
     fn free_pass_type_names_flag_values() {
         assert_eq!(FreePassType::from_u32(0), Ok(FreePassType::None));
@@ -563,6 +569,7 @@ mod tests {
         assert_eq!(FreePassType::Top100.as_u32(), 32);
     }
 
+    // Exe `FUN_005631b0` tests result 0 and -0x5e, ev_585f45be; seam: enum codes.
     #[test]
     fn sync_free_pass_result_names_codes() {
         assert_eq!(
@@ -576,6 +583,7 @@ mod tests {
         assert_eq!(SyncFreePassResult::from_u32(7), None);
     }
 
+    // Seam: enum round-trip pins only the two exe compare words (ev_585f45be).
     #[test]
     fn sync_free_pass_result_codes_round_trip() {
         for result in [SyncFreePassResult::Success, SyncFreePassResult::Unknown] {
@@ -584,26 +592,34 @@ mod tests {
         assert_eq!(SyncFreePassResult::from_u32(1), None);
     }
 
+    // Exe `FUN_005631b0` reads the info tail only on result 0, ev_585f45be.
     #[test]
     fn sync_free_pass_response_decodes_result_only() {
-        let response = SyncFreePassResponse::decode_body(&[0x00, 0x00, 0x00, 0x00]).unwrap();
-        assert_eq!(response.result_code, 0);
+        // `FUN_005631b0`: result -0x5e (Unknown) reads no tail field.
+        let response = SyncFreePassResponse::decode_body(&[0xA2, 0xFF, 0xFF, 0xFF]).unwrap();
+        assert_eq!(response.result_code, 0xFFFF_FFA2);
         assert_eq!(response.info, None);
         assert_eq!(
             SyncFreePassResult::from_u32(response.result_code),
-            Some(SyncFreePassResult::Success)
+            Some(SyncFreePassResult::Unknown)
+        );
+        // Result 0 requires the info tail: the exe reads it.
+        assert_eq!(
+            SyncFreePassResponse::decode_body(&[0, 0, 0, 0]),
+            Err(Error::TruncatedMessage { need: 28, have: 0 })
         );
     }
 
+    // Exe `FUN_005631b0` -0x5e result posts with no tail read, ev_585f45be.
     #[test]
     fn sync_free_pass_response_encodes_result_only_frame() {
         let response = SyncFreePassResponse {
-            result_code: 0,
+            result_code: 0xFFFF_FFA2,
             info: None,
         };
         assert_eq!(
             response.encode(),
-            vec![0x08, 0x00, 0xA2, 0x13, 0x00, 0x00, 0x00, 0x00]
+            vec![0x08, 0x00, 0xA2, 0x13, 0xA2, 0xFF, 0xFF, 0xFF]
         );
     }
 
@@ -621,6 +637,7 @@ mod tests {
         }
     }
 
+    // Exe `FUN_005631b0` seven words + string + expiry, ev_585f45be; seam: codec round-trip.
     #[test]
     fn sync_free_pass_response_round_trips_full_info() {
         let response = SyncFreePassResponse {
@@ -632,6 +649,7 @@ mod tests {
         assert_eq!(SyncFreePassResponse::decode_frame(&frame), Ok(response));
     }
 
+    // Exe `FUN_005631b0` info read, ev_585f45be; seam: codec strictness.
     #[test]
     fn sync_free_pass_response_rejects_short_info() {
         let body = vec![0x00, 0x00, 0x00, 0x00, 0x01];
@@ -641,6 +659,7 @@ mod tests {
         );
     }
 
+    // Seam: codec strictness (exe `FUN_005631b0` ignores trailing bytes, ev_585f45be).
     #[test]
     fn sync_free_pass_response_rejects_trailing_bytes() {
         let mut body = SyncFreePassResponse {
@@ -655,6 +674,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00563900` reads two i32 words, ev_585f45be; seam: codec encode.
     #[test]
     fn sync_cash_point_response_encodes_two_words() {
         let response = SyncCashPointResponse {
@@ -667,6 +687,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00563900` two words (gem via 0x540090, cash via 0x540d00), ev_585f45be; body from live capture.
     #[test]
     fn live_5029_body_decodes_gem_626_and_zero_cash_point() {
         // Live Memoryer body `7202000000000000` from
@@ -684,6 +705,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_004f4bd0` appends the key to the URL (ev_462f5497); seam: builder line.
     #[test]
     fn jamcard_request_uses_the_pinned_parameter_shape() {
         // Seam: no installed web bridge exists. Exe `FUN_004f4ac0`
@@ -707,15 +729,16 @@ mod tests {
         assert_eq!(coupon.body, None, "the coupon arm passes no form body");
     }
 
+    // Exe `FUN_004f38b0` (ev_462f5497) and `FUN_0057f690`/`0x580d70` (ev_7a7291f3); seam: builder line.
     #[test]
     fn request_lines_use_the_pinned_url_fragments() {
         // Exe `FUN_0057f690` and `FUN_00580d70` (VAs `0x57f690` /
-        // `0x580d70`) test the URL suffix `gameUser_list.asp` and set
-        // host dword slot `0x408` on a match. The host slot and the
-        // page body stay OPEN; this guard pins the fragments our
-        // built URL actually carries and no invented user-list page.
-        // `FUN_004f38b0` (VA `0x4f38b0`) appends the index key to the
-        // form body, so the payment target keeps its literal `?` alone.
+        // `0x580d70`) test the URL suffix `gameUser_list.asp` (ev_7a7291f3)
+        // and set dword `in_ECX + 0x1020` on a match. The host slot and
+        // the page body stay OPEN; this guard pins the fragments our built
+        // URL carries. `FUN_004f38b0` (VA `0x4f38b0`, ev_462f5497) appends
+        // the index key to a separate form-body string, so the payment
+        // target keeps its literal `?` alone.
         let payment = crate::web_pages::billing_page_request(BillingWebPage::Payment, "7");
         assert!(payment.target.contains("payment_input.aspx"));
         assert!(payment.target.ends_with("payment_input.aspx?"));
@@ -723,6 +746,7 @@ mod tests {
         assert!(!payment.target.contains("gameUser_list.asp"));
     }
 
+    // Seam: codec round-trip (exe `FUN_00563900`, ev_585f45be).
     #[test]
     fn sync_cash_point_response_round_trips_through_frame() {
         let response = SyncCashPointResponse {
@@ -734,6 +758,7 @@ mod tests {
         assert_eq!(SyncCashPointResponse::decode_frame(&frame), Ok(response));
     }
 
+    // Seam: codec strictness (exe `FUN_00563900` reads 8 bytes, ev_585f45be).
     #[test]
     fn sync_cash_point_response_rejects_short_body() {
         assert_eq!(
@@ -742,6 +767,7 @@ mod tests {
         );
     }
 
+    // Seam: codec strictness (exe ignores trailing bytes, ev_585f45be).
     #[test]
     fn sync_cash_point_response_rejects_trailing_bytes() {
         let mut body = SyncCashPointResponse {
@@ -830,10 +856,9 @@ mod tests {
             // (`docs/pins/payment.md`, #427 live half). A scripted peer
             // receives the bytes. The built line is the reproduction
             // seam; no live caller exists to trace.
-            // The host choice is pinned now: `FUN_0045e010` (VA
-            // `0x45e010`) switches on the publisher word the auth parser
-            // writes into `DAT_00768b7c`, and this guard reads the five
-            // hosts the docs pin.
+            // Host switch recovered: `FUN_0045e010` (VA `0x45e010`,
+            // ev_5033f05d) switches on `DAT_00768b7c` cases 0..4, and this
+            // guard repeats the five pins.
             const PAYMENT_HOST: &str = "game1.o2jam.com";
             const GIFT_HOST: &str = "game1.o2jam.com";
             const CASH_BILL_HOSTS: [&str; 5] = [

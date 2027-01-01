@@ -188,13 +188,15 @@ impl WireMessage for CheckGiftFreePass {
     }
 }
 
-/// One gift message inside [`GetGiftMessageListResponse`] 5018
-/// (Memoryer's `GiftEntry`; order and widths are Memoryer-only:
-/// the exe handler at VA `0x490e86` (file `0x90e86`) never reads the
-/// body — it derives a count from the UI table bounds
-/// (`0x76fc80` minus `0x76fc7c`, divided by the `0x168` UI stride)
-/// and emits UI event `0xc` when nonzero, so the wire field split
-/// stays exe-unverified).
+/// One gift message inside [`GetGiftMessageListResponse`] 5018.
+///
+/// Field order and widths are exe-derived: the 5018 receive handler
+/// `FUN_00562eb0` (VA `0x562eb0`, file `0x162eb0`) reads an `i32`
+/// validity word, and on zero a `u16` row count (`file 0x162ecf`) then
+/// per row an `i32` message id, one `u8` gift-type byte and four
+/// NUL-terminated strings through `FUN_00555ea0` (write date, sender,
+/// title, content). The string meanings follow Memoryer's
+/// `GiftEntry`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GiftMessage {
     /// Message id (passed back to [`ReadGiftMessage`]).
@@ -254,19 +256,18 @@ impl GiftMessage {
     }
 }
 
-/// Saturating `i16` collection prefix (Encore `Int16` counts).
-fn count_prefix(len: usize) -> i16 {
-    i16::try_from(len).unwrap_or(i16::MAX)
+/// Saturating `u16` collection prefix: exe `FUN_00562eb0` reads a 2-byte
+/// unsigned count at file `0x162ecf` (`ev_7bef309d`) and loops unsigned.
+fn count_prefix(len: usize) -> u16 {
+    u16::try_from(len).unwrap_or(u16::MAX)
 }
 
-/// `GetGiftMessageList` 5018 response: validity word plus an
-/// `i16`-prefixed message list.
+/// `GetGiftMessageList` 5018 response: validity word plus a
+/// `u16`-prefixed message list.
 ///
-/// Dispatched by `cmpl $0x139a` (VA `0x490a4a`, file `0x90a4a`);
-/// Memoryer shapes the body as int-flag + `Int16` collection
-/// (Memoryer-only: the handler at VA `0x490e86` reads no payload
-/// bytes, so neither the count width nor the entry split is
-/// exe-verified).
+/// Exe handler `FUN_00562eb0` (VA `0x562eb0`, file `0x162eb0`):
+/// `i32` validity word at `+0`; a nonzero word reads no further field.
+/// On zero it reads the `u16` count and that many entries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GetGiftMessageListResponse {
     /// False when `messages` is valid.
@@ -276,7 +277,7 @@ pub struct GetGiftMessageListResponse {
 }
 
 /// Body length of an empty [`GetGiftMessageListResponse`]: `i32`
-/// flag + `i16` count.
+/// flag + `u16` count.
 const GIFT_LIST_EMPTY_BODY_LEN: usize = 6;
 
 impl WireMessage for GetGiftMessageListResponse {
@@ -285,6 +286,9 @@ impl WireMessage for GetGiftMessageListResponse {
     fn encode_body(&self) -> Vec<u8> {
         let mut body = Vec::with_capacity(GIFT_LIST_EMPTY_BODY_LEN);
         body.extend_from_slice(&i32::from(self.invalid).to_le_bytes());
+        if self.invalid {
+            return body;
+        }
         body.extend_from_slice(&count_prefix(self.messages.len()).to_le_bytes());
         for message in &self.messages {
             message.encode_inner(&mut body);
@@ -293,18 +297,26 @@ impl WireMessage for GetGiftMessageListResponse {
     }
 
     fn decode_body(body: &[u8]) -> Result<Self, Error> {
+        if body.len() < 4 {
+            return Err(Error::TruncatedMessage {
+                need: 4,
+                have: body.len(),
+            });
+        }
+        let invalid = i32::from_le_bytes([body[0], body[1], body[2], body[3]]) != 0;
+        if invalid {
+            return Ok(Self {
+                invalid,
+                messages: Vec::new(),
+            });
+        }
         if body.len() < GIFT_LIST_EMPTY_BODY_LEN {
             return Err(Error::TruncatedMessage {
                 need: GIFT_LIST_EMPTY_BODY_LEN,
                 have: body.len(),
             });
         }
-        let invalid = i32::from_le_bytes([body[0], body[1], body[2], body[3]]) != 0;
-        let raw_count = i16::from_le_bytes([body[4], body[5]]);
-        let count = usize::try_from(i32::from(raw_count)).map_err(|_| Error::InvalidField {
-            field: "gift message count",
-            reason: "negative count",
-        })?;
+        let count = usize::from(u16::from_le_bytes([body[4], body[5]]));
         let mut messages = Vec::with_capacity(count);
         let mut tail = &body[GIFT_LIST_EMPTY_BODY_LEN..];
         for _ in 0..count {
@@ -356,17 +368,17 @@ impl ClaimGiftResult {
 
 /// `ClaimGift` 5024 response: validity word plus claim verdict.
 ///
-/// Dispatched by `cmpl $0x13a0` (VA `0x4a55b1`, file `0xa55b1`);
-/// the handler takes the error path unless the first word is zero
-/// (VA `0x4a6135`, file `0xa6135`), matching the validity flag;
-/// the success path (`0x4a6156` on) works the `0x24`-stride gift-box
-/// table and never reads the verdict slot (`0x14(%ebp)`), so the
-/// verdict byte is Memoryer-only (kept for server interop).
+/// Exe handler `FUN_00563010` (VA `0x563010`, file `0x163010`) reads
+/// the `i32` validity word at `+0`; a nonzero word reads no verdict
+/// byte and posts the error event. On zero it reads one verdict `u8`
+/// and picks a caption for 1/2 (`Not defined`), 3 and 4. The verdict
+/// names follow Memoryer's `ClaimGiftResult`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClaimGiftResponse {
     /// False when `result_code` applies.
     pub invalid: bool,
-    /// Raw verdict; see [`ClaimGiftResult::from_u8`].
+    /// Raw verdict; see [`ClaimGiftResult::from_u8`]. Always `0` when
+    /// `invalid` is true (the exe reads no verdict byte).
     pub result_code: u8,
 }
 
@@ -379,11 +391,26 @@ impl WireMessage for ClaimGiftResponse {
     fn encode_body(&self) -> Vec<u8> {
         let mut body = Vec::with_capacity(CLAIM_GIFT_RESPONSE_BODY_LEN);
         body.extend_from_slice(&i32::from(self.invalid).to_le_bytes());
-        body.push(self.result_code);
+        if !self.invalid {
+            body.push(self.result_code);
+        }
         body
     }
 
     fn decode_body(body: &[u8]) -> Result<Self, Error> {
+        if body.len() < 4 {
+            return Err(Error::TruncatedMessage {
+                need: 4,
+                have: body.len(),
+            });
+        }
+        let invalid = i32::from_le_bytes([body[0], body[1], body[2], body[3]]) != 0;
+        if invalid {
+            return Ok(Self {
+                invalid,
+                result_code: 0,
+            });
+        }
         if body.len() < CLAIM_GIFT_RESPONSE_BODY_LEN {
             return Err(Error::TruncatedMessage {
                 need: CLAIM_GIFT_RESPONSE_BODY_LEN,
@@ -396,7 +423,7 @@ impl WireMessage for ClaimGiftResponse {
             ));
         }
         Ok(Self {
-            invalid: i32::from_le_bytes([body[0], body[1], body[2], body[3]]) != 0,
+            invalid,
             result_code: body[4],
         })
     }
@@ -404,14 +431,15 @@ impl WireMessage for ClaimGiftResponse {
 
 /// One 5024 answer classified by the exe's validity gate (#468).
 ///
-/// The exe takes its success path when the first body word is zero
-/// (file `0xa6135`) and never reads the verdict byte (file `0xa6156`).
-/// The scripted-gateway failure body is `0100000004` (validity 1,
-/// verdict 4) from the Memoryer invalid-sell capture; its verdict
-/// byte stays opaque. The 7.55 presentation of a failed gift
-/// confirmation is OPEN (`E-PAYMENT2-5024`): the next evidence step is
-/// a scripted-gateway tapped capture through the gift wizard, whose
-/// four `gift_step_01..04` pages are archived labels only.
+/// Exe handler `FUN_00563010` (file `0x163010`, `ev_7bef309d`, QA
+/// `ev_3933cc08`): a zero validity word reads one verdict byte and picks
+/// a caption for codes 1/2 (`Not defined`), 3 and 4; a nonzero word reads
+/// no verdict byte and posts the error event. The scripted-gateway
+/// failure body is `0100000004` (validity 1, verdict 4) from the
+/// Memoryer invalid-sell capture; the exe ignores its last byte. The
+/// 7.55 presentation of a failed gift confirmation stays OPEN
+/// (`E-PAYMENT2-5024`): next evidence step is a scripted-gateway tapped
+/// capture through the gift wizard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GiftClaimReply {
     /// Valid 5024: the gift claim proceeds (any verdict byte).
@@ -480,6 +508,7 @@ mod tests {
     use crate::frame::decode_frame;
     use crate::message::{StartPayment, StartPaymentResponse, SyncCashPoint, SyncFreePass};
 
+    // Exe `FUN_00562eb0` row-type byte (ev_7bef309d); Memoryer labels; seam: enum.
     #[test]
     fn gift_type_names_wire_values() {
         assert_eq!(GiftType::from_u8(0), Ok(GiftType::Item));
@@ -495,6 +524,7 @@ mod tests {
         assert_eq!(GiftType::Music.as_u8(), 1);
     }
 
+    // Empty sends; exe `FUN_00562e90` (ev_585f45be) reads no 5016 body.
     #[test]
     fn gift_requests_encode_bare_frames() {
         assert_eq!(GetGiftMessageList.encode(), vec![0x04, 0x00, 0x99, 0x13]);
@@ -504,6 +534,7 @@ mod tests {
         assert_eq!(StartPaymentResponse.encode(), vec![0x04, 0x00, 0x98, 0x13]);
     }
 
+    // Exe `FUN_00491190` case 0x139b writes one 4-byte arg (ev_981d3709); seam: codec encode.
     #[test]
     fn read_gift_message_encodes_single_word() {
         let request = ReadGiftMessage { gift_message_id: 7 };
@@ -513,6 +544,7 @@ mod tests {
         );
     }
 
+    // Seam: codec round-trip.
     #[test]
     fn read_gift_message_round_trips_through_frame() {
         let request = ReadGiftMessage {
@@ -523,6 +555,7 @@ mod tests {
         assert_eq!(ReadGiftMessage::decode_frame(&frame), Ok(request));
     }
 
+    // Seam: codec strictness.
     #[test]
     fn read_gift_message_rejects_short_body() {
         assert_eq!(
@@ -531,6 +564,7 @@ mod tests {
         );
     }
 
+    // Seam: codec strictness.
     #[test]
     fn read_gift_message_rejects_trailing_bytes() {
         let mut body = ReadGiftMessage { gift_message_id: 1 }.encode_body();
@@ -541,6 +575,7 @@ mod tests {
         );
     }
 
+    // Seam: codec command check.
     #[test]
     fn read_gift_message_rejects_wrong_command() {
         let frame = decode_frame(&GetGiftMessageList.encode()).unwrap();
@@ -550,6 +585,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00563010` reads flag + verdict on zero (ev_7bef309d); bodies from live capture.
     #[test]
     fn live_gift_claim_bodies_pin_success_and_unknown_error() {
         // Live Memoryer legs `96bb62ce…25009b` (seeded gift box) and
@@ -581,6 +617,7 @@ mod tests {
         assert_eq!(failure.encode_body(), vec![0x00, 0x00, 0x00, 0x00, 0x04]);
     }
 
+    // Exe `FUN_004a4df0` case 0x139f writes byte, i32, i32, byte (ev_688c0107); seam: codec encode.
     #[test]
     fn claim_gift_encodes_ten_byte_body() {
         let request = ClaimGift {
@@ -597,6 +634,7 @@ mod tests {
         );
     }
 
+    // Seam: codec round-trip.
     #[test]
     fn claim_gift_round_trips_attributive_item() {
         let request = ClaimGift {
@@ -610,6 +648,7 @@ mod tests {
         assert_eq!(ClaimGift::decode_frame(&frame), Ok(request));
     }
 
+    // Seam: codec guard.
     #[test]
     fn claim_gift_rejects_bad_gift_type() {
         let mut body = ClaimGift {
@@ -629,6 +668,7 @@ mod tests {
         );
     }
 
+    // Seam: codec flag guard.
     #[test]
     fn claim_gift_rejects_bad_flag_byte() {
         let mut body = ClaimGift {
@@ -648,6 +688,7 @@ mod tests {
         );
     }
 
+    // Seam: codec strictness.
     #[test]
     fn claim_gift_rejects_short_body() {
         assert_eq!(
@@ -656,6 +697,7 @@ mod tests {
         );
     }
 
+    // Seam: codec strictness.
     #[test]
     fn claim_gift_rejects_trailing_bytes() {
         let mut body = ClaimGift {
@@ -669,6 +711,7 @@ mod tests {
         assert_eq!(ClaimGift::decode_body(&body), Err(Error::TrailingBytes(1)));
     }
 
+    // OPEN: 5040/5041 are absent from the 7.55 dispatch table; Memoryer interop shape.
     #[test]
     fn check_gift_free_pass_round_trips_name() {
         let request = CheckGiftFreePass {
@@ -679,6 +722,7 @@ mod tests {
         assert_eq!(CheckGiftFreePass::decode_frame(&frame), Ok(request));
     }
 
+    // OPEN: 5040/5041 are absent from the 7.55 dispatch table; Memoryer interop shape.
     #[test]
     fn check_gift_free_pass_encodes_terminated_name() {
         let request = CheckGiftFreePass {
@@ -701,6 +745,7 @@ mod tests {
         }
     }
 
+    // Exe `FUN_00562eb0` flag 0 then u16 count, ev_7bef309d; seam: codec contract.
     #[test]
     fn gift_list_response_decodes_empty_list() {
         let body = vec![0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -709,6 +754,7 @@ mod tests {
         assert!(response.messages.is_empty());
     }
 
+    // Exe `FUN_00562eb0` layout, ev_7bef309d; seam: codec encode.
     #[test]
     fn gift_list_response_encodes_empty_frame() {
         let response = GetGiftMessageListResponse {
@@ -721,6 +767,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00562eb0` entry reads, ev_7bef309d; seam: codec round-trip.
     #[test]
     fn gift_list_response_round_trips_one_entry() {
         let response = GetGiftMessageListResponse {
@@ -735,6 +782,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00562eb0`: a nonzero flag reads no count, ev_7bef309d.
     #[test]
     fn gift_list_response_marks_invalid() {
         let response = GetGiftMessageListResponse {
@@ -745,18 +793,19 @@ mod tests {
         assert!(back.invalid);
     }
 
+    // Seam: codec count guard (exe `FUN_00562eb0` u16 count, ev_7bef309d).
     #[test]
-    fn gift_list_response_rejects_negative_count() {
+    fn gift_list_response_reads_an_unsigned_count() {
+        // Exe `FUN_00562eb0` reads a 2-byte unsigned count and loops
+        // unsigned (ev_7bef309d): 0xFFFF is 65535, not -1.
         let body = vec![0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF];
         assert_eq!(
             GetGiftMessageListResponse::decode_body(&body),
-            Err(Error::InvalidField {
-                field: "gift message count",
-                reason: "negative count"
-            })
+            Err(Error::TruncatedMessage { need: 5, have: 0 })
         );
     }
 
+    // Seam: codec type guard (exe row byte at `FUN_00562eb0`, ev_7bef309d).
     #[test]
     fn gift_list_response_rejects_bad_entry_type() {
         let response = GetGiftMessageListResponse {
@@ -774,6 +823,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00562eb0` reads flag + u16 count, ev_7bef309d; seam: codec strictness.
     #[test]
     fn gift_list_response_rejects_short_body() {
         assert_eq!(
@@ -782,6 +832,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00563010` verdict switch 1/2, 3, 4 (ev_7bef309d); Memoryer labels.
     #[test]
     fn claim_gift_result_names_all_codes() {
         assert_eq!(ClaimGiftResult::from_u8(0), Some(ClaimGiftResult::Success));
@@ -802,6 +853,7 @@ mod tests {
         assert_eq!(ClaimGiftResult::Success.as_u8(), 0);
     }
 
+    // Exe `FUN_00563010` flag + verdict, ev_7bef309d; seam: codec encode.
     #[test]
     fn claim_gift_response_encodes_flag_plus_verdict() {
         let response = ClaimGiftResponse {
@@ -814,17 +866,23 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00563010`: zero flag reads a verdict, nonzero reads none, ev_7bef309d.
     #[test]
     fn claim_gift_response_round_trips_through_frame() {
         let response = ClaimGiftResponse {
-            invalid: true,
+            invalid: false,
             result_code: 4,
         };
         let frame = decode_frame(&response.encode()).unwrap();
         assert_eq!(frame.id, 5024);
         assert_eq!(ClaimGiftResponse::decode_frame(&frame), Ok(response));
+        // A nonzero validity word reads no verdict byte (`FUN_00563010`).
+        let rejected = ClaimGiftResponse::decode_body(&[1, 0, 0, 0, 4]).unwrap();
+        assert!(rejected.invalid);
+        assert_eq!(rejected.result_code, 0);
     }
 
+    // Seam: codec strictness (exe `FUN_00563010`, ev_7bef309d).
     #[test]
     fn claim_gift_response_rejects_short_body() {
         assert_eq!(
@@ -833,6 +891,7 @@ mod tests {
         );
     }
 
+    // Seam: codec strictness (exe ignores trailing bytes, ev_7bef309d).
     #[test]
     fn claim_gift_response_rejects_trailing_bytes() {
         let mut body = ClaimGiftResponse {
@@ -847,6 +906,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00563010` zero-flag verdict byte, ev_7bef309d; seam: codec contract.
     #[test]
     fn claim_gift_response_preserves_verdict_bytes() {
         for verdict in [1, 2, 3, 4] {
@@ -863,6 +923,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00563010` zero validity word reads one verdict byte (ev_7bef309d, ev_3933cc08); seam: pure codec.
     #[test]
     fn scripted_gift_completion_body_classifies_as_completed_claim() {
         // seam: pure codec. The 5-byte body is the pinned Memoryer
@@ -877,19 +938,22 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00563010` nonzero flag reads no verdict byte, ev_7bef309d; seam: pure codec.
     #[test]
     fn scripted_gift_failure_body_classifies_as_rejected_claim() {
         // seam: pure codec. The scripted failure body (`0100000004`)
-        // takes the exe's error path; no server verdict is invented.
+        // takes the exe's error path; `FUN_00563010` reads no verdict
+        // byte on a nonzero validity word, so the verdict is 0.
         assert_eq!(
             GiftClaimReply::decode_body(&[1, 0, 0, 0, 4]),
             Ok(GiftClaimReply::Rejected(ClaimGiftResponse {
                 invalid: true,
-                result_code: 4,
+                result_code: 0,
             }))
         );
     }
 
+    // Seam: codec strictness (ev_7bef309d).
     #[test]
     fn gift_claim_reply_rejects_short_and_trailing_bodies() {
         assert_eq!(
@@ -902,6 +966,7 @@ mod tests {
         );
     }
 
+    // OPEN: 5041 is absent from the 7.55 dispatch; Memoryer interop shape.
     #[test]
     fn check_gift_free_pass_response_round_trips() {
         let response = CheckGiftFreePassResponse {
@@ -916,6 +981,7 @@ mod tests {
         );
     }
 
+    // OPEN: 5041 is absent from the 7.55 dispatch; Memoryer interop shape.
     #[test]
     fn check_gift_free_pass_response_marks_missing_user() {
         let response = CheckGiftFreePassResponse {

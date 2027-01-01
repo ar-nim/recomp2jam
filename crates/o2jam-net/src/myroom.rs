@@ -195,6 +195,7 @@ mod tests {
         value.to_le_bytes()
     }
 
+    // Exe `FUN_00562e40` (file `0x162e40`), ev_585f45be; seam: codec contract (exe memcpy has no bounds check).
     #[test]
     fn point_sync_reads_the_one_word_the_5014_handler_reads() {
         // Handler VA `0x562e40`, file `0x162e40`: one i32 into the
@@ -205,6 +206,7 @@ mod tests {
         assert_eq!(reply.point, 712);
     }
 
+    // Exe `FUN_00562e40` reads 4 bytes, ev_585f45be; seam: codec strictness.
     #[test]
     fn point_sync_rejects_a_body_shorter_than_one_word() {
         assert_eq!(
@@ -213,6 +215,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00563a20` (file `0x163a20`), ev_585f45be; seam: codec contract.
     #[test]
     fn penalty_reset_reads_the_5035_code_word() {
         // Handler VA `0x563a20`, file `0x163a20`: one i32 forwarded
@@ -223,6 +226,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00563a20` reads 4 bytes, ev_585f45be; seam: codec strictness.
     #[test]
     fn penalty_reset_rejects_an_empty_body() {
         assert_eq!(
@@ -231,6 +235,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00563a60` (file `0x163a60`), ev_585f45be; seam: codec contract.
     #[test]
     fn bag_expansion_reads_the_success_count_and_skips_it_on_failure() {
         // Handler VA `0x563a60`, file `0x163a60`: verdict at +0;
@@ -242,6 +247,7 @@ mod tests {
         assert_eq!(failure.after, None);
     }
 
+    // Exe `FUN_00563a60` reads the second word on zero, ev_585f45be; seam: codec strictness.
     #[test]
     fn bag_expansion_rejects_a_success_without_its_count() {
         assert_eq!(
@@ -250,6 +256,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00563b20` (file `0x163b20`), ev_585f45be; `FUN_00538240` (ev_e430ac51) adds the low word, cap 999.
     #[test]
     fn bag_sort_decodes_both_lists_from_the_5039_handler() {
         // Handler VA `0x563b20`, file `0x163b20`: verdict at +0,
@@ -275,6 +282,7 @@ mod tests {
         assert_eq!(reply.restock[1].applied_quantity(), 3);
     }
 
+    // Exe `FUN_00563b20` reads the restock count after the verdict branch, ev_585f45be.
     #[test]
     fn bag_sort_reads_restock_even_when_the_verdict_fails() {
         // The second count is read after the verdict branch, outside
@@ -286,6 +294,7 @@ mod tests {
         assert_eq!(reply.restock[0].item_id, 35);
     }
 
+    // Exe `FUN_00563b20` signed loop bound, ev_585f45be; seam: codec contract.
     #[test]
     fn bag_sort_treats_a_negative_bag_count_as_zero_slots() {
         // The exe's first count is a signed loop bound, so a negative
@@ -297,6 +306,7 @@ mod tests {
             .is_empty());
     }
 
+    // Exe `FUN_00563b20` pair read, ev_585f45be; seam: codec strictness.
     #[test]
     fn bag_sort_rejects_a_truncated_restock_pair() {
         let body = [word(0), word(0), word(1), word(35)].concat();
@@ -306,6 +316,7 @@ mod tests {
         );
     }
 
+    // Dispatch table pin in `docs/pins/opcode-census.md`; seam: codec id constants.
     #[test]
     fn myroom_codecs_declare_their_dispatched_ids() {
         // Dispatcher table `docs/pins/opcode-census.md`, REA
@@ -316,6 +327,7 @@ mod tests {
         assert_eq!(BagSortResponse::COMMAND, 5039);
     }
 
+    // Frame id check; seam: codec contract.
     #[test]
     fn myroom_codecs_check_the_frame_command() {
         let frame = decode_frame(&crate::frame::encode_frame(5035, &word(0))).unwrap();

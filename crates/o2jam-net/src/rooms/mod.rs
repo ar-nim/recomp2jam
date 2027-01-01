@@ -15,8 +15,12 @@ use super::reader::Reader;
 use super::strings::{decode_null_terminated, encode_null_terminated, MAX_STRING_LEN};
 use crate::macros::wire_enum;
 
-/// Title cap (`StringMessageField(maxLength: 21)`).
-pub const ROOM_TITLE_LEN: usize = 21;
+/// Title slot width of a 2003 room row: the exe reads the title through
+/// `FUN_00555ea0` (strlen + 1) into row `+5`, and the next field is at
+/// `+0x85`, so the slot is `0x80` bytes (127 characters plus terminator).
+/// Evidence: `FUN_0055b780` (file `0x15b780`), `ev_e15b03e9`. There is no
+/// 21-byte cap in the exe.
+pub const ROOM_TITLE_LEN: usize = 0x80;
 
 /// Room lifecycle state (`Encore.Metadata.RoomState`: 0 defaults to
 /// unavailable).
@@ -158,7 +162,7 @@ pub struct RoomListEntry {
     pub number: i32,
     /// Lifecycle code; see [`RoomState::from_code`].
     pub state_code: u8,
-    /// Room title (capped at 21 chars on the wire).
+    /// Room title (bounded by the 0x80-byte exe row slot).
     pub title: String,
     /// Password required.
     pub has_password: bool,
@@ -1054,10 +1058,9 @@ impl WireMessage for SendMainRoomMessage {
     }
 }
 
-/// One main-room chat line: null-terminated sender plus raw content
-/// bytes running to end of body. Unlike [`WaitingChatLine`] there is no
-/// trailing seat id — the content length rides out-of-band
-/// (`body.len - sender_used`).
+/// One main-room chat line: two NUL-terminated strings, sender then
+/// content. Exe `FUN_0055bfa0` (ev_7282858e) reads each through
+/// `FUN_00555ea0`; bytes after the content terminator are not read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MainRoomChatLine {
     /// Chatter nickname (UTF-8, null-terminated on the wire).
@@ -1074,29 +1077,36 @@ impl MainRoomChatLine {
     }
 }
 
+/// Read raw bytes up to the first terminator (no UTF-8 check), returning
+/// the bytes and the count consumed including the terminator. A tail
+/// with no terminator fills its whole length (the exe's `strlen` stops at
+/// the body end).
+fn decode_terminated_bytes(body: &[u8]) -> (Vec<u8>, usize) {
+    match body.iter().position(|byte| *byte == 0) {
+        Some(end) => (body[..end].to_vec(), end + 1),
+        None => (body.to_vec(), body.len()),
+    }
+}
+
 fn encode_main_room_line(line: &MainRoomChatLine) -> Vec<u8> {
     let mut body = encode_null_terminated(&line.sender, MAX_STRING_LEN);
     body.extend_from_slice(&line.content);
+    body.push(0);
     body
 }
 
 fn decode_main_room_line_body(body: &[u8]) -> Result<MainRoomChatLine, Error> {
     let (sender, used) = decode_null_terminated(body, MAX_STRING_LEN)?;
-    Ok(MainRoomChatLine {
-        sender,
-        content: body[used..].to_vec(),
-    })
+    // Exe `FUN_0055bfa0`/`FUN_0055c020` read two NUL-terminated strings
+    // (`FUN_00555ea0`) and stop at the content terminator.
+    let (content, _) = decode_terminated_bytes(&body[used..]);
+    Ok(MainRoomChatLine { sender, content })
 }
 
 /// `MainRoomUserMessage` 2013 broadcast: a channel line from a player.
-/// Memoryer (`Messages/Responses/Messaging/
-/// `MainRoomUserMessageResponse.cs`): string sender (order 0), byte-array
-/// content (order 1, trailing, so raw to end of stream). Exe receive
-/// handler: file `0x15bfa0` reads sender + content through the
-/// packet-reader helper, formats `[%12s] %s` (VA `0x64d8d4`), and feeds
-/// the ControlList parent global `0x762B44` (opcode push at file
-/// `0x15bff5`; observed with GNU objdump 2.47, no new REA dossier
-/// filed — Memoryer shape is corroboration).
+/// Exe handler `FUN_0055bfa0` (file `0x15bfa0`, ev_7282858e) reads two
+/// NUL-terminated strings, formats `[%12s] %s`, and posts `0x7dd`.
+/// Memoryer names the two strings sender and content.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MainRoomUserMessage {
     /// Chatter nickname.
@@ -1140,11 +1150,8 @@ impl WireMessage for MainRoomUserMessage {
 }
 
 /// `MainRoomAdminMessage` 2014 broadcast: a channel line from an
-/// administrator. Same layout as 2013 (`Messages/Responses/Messaging/
-/// `MainRoomAdminMessageResponse.cs`). Exe receive sites push 2014
-/// beside the ControlList parent global `0x762B44` at files `0x15c075`,
-/// `0x15c11a`, `0x15c151` (observed with GNU objdump 2.47, no new REA
-/// dossier filed — Memoryer shape is corroboration).
+/// administrator. Same two-string read as 2013 (`FUN_0055c020`, file
+/// `0x15c020`, ev_7282858e; posts `0x7de`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MainRoomAdminMessage {
     /// Chatter nickname.
@@ -1455,6 +1462,10 @@ impl WireMessage for RankNotification {
     fn encode_body(&self) -> Vec<u8> {
         let mut body = Vec::with_capacity(4 + 4 + self.nickname.len() + 1 + 4);
         body.extend_from_slice(&i32::from(self.invalid).to_le_bytes());
+        // Exe `FUN_0055b4d0` reads no field after a nonzero invalid word.
+        if self.invalid {
+            return body;
+        }
         body.extend_from_slice(&self.music_id.to_le_bytes());
         body.extend_from_slice(&encode_null_terminated(&self.nickname, MAX_STRING_LEN));
         body.extend_from_slice(&self.ranking.to_le_bytes());
@@ -1462,13 +1473,27 @@ impl WireMessage for RankNotification {
     }
 
     fn decode_body(body: &[u8]) -> Result<Self, Error> {
+        if body.len() < 4 {
+            return Err(Error::TruncatedMessage {
+                need: 4,
+                have: body.len(),
+            });
+        }
+        let invalid = i32::from_le_bytes([body[0], body[1], body[2], body[3]]) != 0;
+        if invalid {
+            return Ok(Self {
+                invalid,
+                music_id: 0,
+                nickname: String::new(),
+                ranking: 0,
+            });
+        }
         if body.len() < 8 {
             return Err(Error::TruncatedMessage {
                 need: 8,
                 have: body.len(),
             });
         }
-        let invalid = i32::from_le_bytes([body[0], body[1], body[2], body[3]]) != 0;
         let music_id = i32::from_le_bytes([body[4], body[5], body[6], body[7]]);
         let (nickname, used) = decode_null_terminated(&body[8..], MAX_STRING_LEN)?;
         let tail = &body[8 + used..];
@@ -1927,11 +1952,27 @@ impl WireMessage for MusicMaxScoreAnswer {
     fn encode_body(&self) -> Vec<u8> {
         let mut body = Vec::with_capacity(MUSIC_MAX_SCORE_ANSWER_BODY_LEN);
         body.extend_from_slice(&i32::from(self.invalid).to_le_bytes());
-        body.extend_from_slice(&self.max_score.to_le_bytes());
+        // Exe `FUN_0055b640` reads the score word only on a zero invalid word.
+        if !self.invalid {
+            body.extend_from_slice(&self.max_score.to_le_bytes());
+        }
         body
     }
 
     fn decode_body(body: &[u8]) -> Result<Self, Error> {
+        if body.len() < 4 {
+            return Err(Error::TruncatedMessage {
+                need: 4,
+                have: body.len(),
+            });
+        }
+        let invalid = i32::from_le_bytes([body[0], body[1], body[2], body[3]]) != 0;
+        if invalid {
+            return Ok(Self {
+                invalid,
+                max_score: 0,
+            });
+        }
         if body.len() < MUSIC_MAX_SCORE_ANSWER_BODY_LEN {
             return Err(Error::TruncatedMessage {
                 need: MUSIC_MAX_SCORE_ANSWER_BODY_LEN,
@@ -1944,7 +1985,7 @@ impl WireMessage for MusicMaxScoreAnswer {
             ));
         }
         Ok(Self {
-            invalid: i32::from_le_bytes([body[0], body[1], body[2], body[3]]) != 0,
+            invalid,
             max_score: u32::from_le_bytes([body[4], body[5], body[6], body[7]]),
         })
     }
@@ -1989,10 +2030,10 @@ impl WireMessage for SendWaitingMessage {
     }
 }
 
-/// One waiting-room chat line: null-terminated sender, raw content
-/// bytes, trailing seat id. The content length rides out-of-band
-/// (`body.len - sender_used - 1`); the sender terminator delimits the
-/// front and the fixed seat byte anchors the end.
+/// One waiting-room chat line: NUL-terminated sender, NUL-terminated
+/// content, then the seat byte. Exe `FUN_0055e740`/`FUN_0055eca0`
+/// (ev_7282858e) read sender and content through `FUN_00555ea0`, then
+/// one byte (`FUN_00555d20`, size 1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitingChatLine {
     /// Chatter nickname (UTF-8, null-terminated on the wire).
@@ -2015,41 +2056,43 @@ impl WaitingChatLine {
 fn encode_chat_line(line: &WaitingChatLine) -> Vec<u8> {
     let mut body = encode_null_terminated(&line.sender, MAX_STRING_LEN);
     body.extend_from_slice(&line.content);
+    body.push(0);
     body.push(line.member_id);
     body
 }
 
 fn decode_chat_line_body(body: &[u8]) -> Result<WaitingChatLine, Error> {
     let (sender, used) = decode_null_terminated(body, MAX_STRING_LEN)?;
+    // Exe `FUN_0055e740`/`FUN_0055eca0` read sender string, content
+    // string (`FUN_00555ea0`) and then one seat byte.
     let tail = body.get(used..).ok_or(Error::TruncatedMessage {
         need: used.saturating_add(1),
         have: body.len(),
     })?;
-    if tail.is_empty() {
+    let Some(end) = tail.iter().position(|byte| *byte == 0) else {
         return Err(Error::TruncatedMessage {
-            need: used.saturating_add(1),
+            need: used.saturating_add(tail.len()).saturating_add(1),
             have: body.len(),
         });
-    }
-    let member_id = tail[tail.len() - 1];
+    };
+    let seat_at = used + end + 1;
+    let Some(member_id) = body.get(seat_at).copied() else {
+        return Err(Error::TruncatedMessage {
+            need: seat_at + 1,
+            have: body.len(),
+        });
+    };
     Ok(WaitingChatLine {
         sender,
-        content: tail[..tail.len() - 1].to_vec(),
+        content: tail[..end].to_vec(),
         member_id,
     })
 }
 
 /// `WaitingUserMessage` 3012 response: a chat line from a player.
-/// Memoryer (`Messages/Responses/Messaging/
-/// `WaitingUserMessageResponse.cs`): string sender (order 0), byte-array
-/// content (order 1), byte seat id (order 2). Encore 1.0.0 encodes
-/// (`ab`, `abc`, seat 5) as body `61 62 00 61 62 63 05` and
-/// (`""`, empty, seat 0) as `00 00`; its own decoder throws on these
-/// vectors (middle-collection plus trailing field), so the encode side
-/// is the verified contract and this decoder inverts it. Exe receive
-/// cluster: ten sites push 3012 beside the ControlList parent global
-/// `0x762B44` from file `0x15e601`
-/// (`ev_aba36a3aa42dfa2b7bde94cae4e28a45`).
+/// Exe handler `FUN_0055e740` (file `0x15e740`, ev_7282858e) reads
+/// sender string, content string, then one seat byte; Memoryer names
+/// the three fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitingUserMessage {
     /// Chatter nickname.
@@ -2097,17 +2140,8 @@ impl WireMessage for WaitingUserMessage {
 }
 
 /// `WaitingAdminMessage` 3013 response: a chat line from an
-/// administrator. Same layout as 3012 (`Messages/Responses/Messaging/
-/// `WaitingAdminMessageResponse.cs`); Encore 1.0.0 encodes (`ab`,
-/// `a`, seat 7) as body `61 62 00 61 07`. Exe receive cluster: three
-/// sites push 3013 beside the ControlList parent global `0x762B44`
-/// from file `0x15f051`
-/// (`ev_aba36a3aa42dfa2b7bde94cae4e28a45`). The waiting chat view
-/// (`EDIT_SWAIT_CHAT 0x16300014`, one ref at file `0xbaf1a`;
-/// `LIST_SWAIT_CHAT 0x1680002B`, five refs from file `0xb8e11`;
-/// `ev_f8422c8a059247042312e3d7224dbdff`) stages art, but the row
-/// template `TEXT_SWAIT_CHAT 0x1640003C` has zero immediate refs — the
-/// exact row-feed call stays OPEN.
+/// administrator. Same three-field read as 3012 (`FUN_0055eca0`,
+/// file `0x15eca0`, ev_7282858e; posts `0xbc5`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitingAdminMessage {
     /// Chatter nickname.
@@ -2260,6 +2294,14 @@ impl WireMessage for RoomSlotUpdate {
     }
 }
 
+/// 2001/2003/3003/3004/3009 core codecs.
+///
+/// Fresh 7.55 exe pins (OTwo.exe sha256 `83a04541…c823b`):
+/// `FUN_0055b710`/`FUN_0055b780` 2003 list and row (ev_e15b03e9),
+/// `FUN_0055cad0` 3003 join (ev_9916966e), `FUN_0055d420` 3004 join
+/// event (ev_71680f7f), `FUN_0055d820` 3007 leave and `FUN_0055ca00`
+/// 3001 (ev_f89c8f05). Seam: these are pure codec guards; no runtime
+/// caller reads beyond the decode seam (`docs/live-path-reachability.md`).
 #[cfg(test)]
 mod room_list_tests {
     use super::*;
@@ -2446,10 +2488,21 @@ mod room_list_tests {
         }
     }
 
+    // Exe `FUN_0055b780` title slot is 0x80 bytes (ev_e15b03e9), not 21.
     #[test]
     fn title_truncates_to_cap() {
+        let mut short = lobby();
+        short.title = "x".repeat(40);
+        let back = RoomList::decode_body(
+            &RoomList {
+                rooms: vec![short.clone()],
+            }
+            .encode_body(),
+        )
+        .unwrap();
+        assert_eq!(back.rooms[0].title, short.title);
         let mut room = lobby();
-        room.title = "x".repeat(40);
+        room.title = "x".repeat(200);
         let back = RoomList::decode_body(&RoomList { rooms: vec![room] }.encode_body()).unwrap();
         assert_eq!(back.rooms[0].title.len(), ROOM_TITLE_LEN - 1);
     }
@@ -2548,6 +2601,7 @@ mod room_list_tests {
         assert_eq!(JoinRoom::decode_frame(&frame), Ok(request));
     }
 
+    // OPEN: 3002 empty-password 4-byte pad is capture-pinned; send builder behind 0x4900ce virtual send not read (ev_d57f6ad7). Next: decompile that builder.
     #[test]
     fn matched_join_sends_the_exe_empty_password_padding() {
         let request = JoinRoom {
@@ -2600,8 +2654,7 @@ mod room_list_tests {
     }
 
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
+    // Exe `FUN_0055cad0` case -6 posts the error caption and no room (ev_9916966e).
     fn join_failure_carries_no_room() {
         let response = JoinRoomResponse::decode_body(&[0xFA, 0xFF, 0xFF, 0xFF]).unwrap();
         assert_eq!(response.result_code, 0xFFFF_FFFA);
@@ -2638,6 +2691,10 @@ mod room_list_tests {
     }
 }
 
+/// Waiting-room chat 3011/3012/3013 codecs.
+///
+/// Exe read shapes: `FUN_0055e740` = sender string + content string +
+/// seat byte (ev_7282858e). Seam: pure codec guards.
 #[cfg(test)]
 mod waiting_chat_tests {
     use super::*;
@@ -2676,7 +2733,7 @@ mod waiting_chat_tests {
         };
         assert_eq!(
             message.encode_body(),
-            vec![0x61, 0x62, 0x00, 0x61, 0x62, 0x63, 0x05]
+            vec![0x61, 0x62, 0x00, 0x61, 0x62, 0x63, 0x00, 0x05]
         );
         let frame = decode_frame(&message.encode()).unwrap();
         assert_eq!(frame.id, 3012);
@@ -2693,7 +2750,10 @@ mod waiting_chat_tests {
             content: vec![0x61],
             member_id: 7,
         };
-        assert_eq!(message.encode_body(), vec![0x61, 0x62, 0x00, 0x61, 0x07]);
+        assert_eq!(
+            message.encode_body(),
+            vec![0x61, 0x62, 0x00, 0x61, 0x00, 0x07]
+        );
         let frame = decode_frame(&message.encode()).unwrap();
         assert_eq!(frame.id, 3013);
         assert_eq!(WaitingAdminMessage::decode_frame(&frame), Ok(message));
@@ -2702,7 +2762,7 @@ mod waiting_chat_tests {
     #[test]
     fn empty_line_decodes_sender_plus_seat() {
         // Encore vector: empty user message -> body `00 00`.
-        let message = WaitingUserMessage::decode_body(&[0x00, 0x00]).unwrap();
+        let message = WaitingUserMessage::decode_body(&[0x00, 0x00, 0x00]).unwrap();
         assert_eq!(message.sender, String::new());
         assert!(message.content.is_empty());
         assert_eq!(message.member_id, 0);
@@ -2733,6 +2793,11 @@ mod waiting_chat_tests {
     }
 }
 
+/// 3009 slot-update codec.
+///
+/// Exe `FUN_0055e120` (file `0x15e120`, ev_71680f7f): two 1-byte reads
+/// (files `0x15e133`/`0x15e141`), index guard `< 8` (`0x15e153`), action
+/// arms 0/2/3; code 1 drops. Seam: pure codec guards.
 #[cfg(test)]
 mod slot_update_tests {
     use super::*;
@@ -2811,6 +2876,12 @@ mod slot_update_tests {
     }
 }
 
+/// Main-room chat 2012/2013/2014 and whisper 2017/2018/2019 codecs.
+///
+/// Exe shapes: `FUN_0055bfa0` 2013 and `FUN_0055c020` 2014 read two
+/// NUL-terminated strings (ev_7282858e); `FUN_0055c190` 2018 reads an
+/// i32 word then one string on nonzero, two strings on zero;
+/// `FUN_0055c280` 2019 reads two strings. Seam: pure codec guards.
 #[cfg(test)]
 mod main_room_chat_tests {
     use super::*;
@@ -2846,7 +2917,7 @@ mod main_room_chat_tests {
         };
         assert_eq!(
             message.encode_body(),
-            vec![0x61, 0x62, 0x00, 0x61, 0x62, 0x63]
+            vec![0x61, 0x62, 0x00, 0x61, 0x62, 0x63, 0x00]
         );
         let frame = decode_frame(&message.encode()).unwrap();
         assert_eq!(frame.id, 2013);
@@ -2861,7 +2932,7 @@ mod main_room_chat_tests {
             sender: "ab".to_owned(),
             content: vec![0x61],
         };
-        assert_eq!(message.encode_body(), vec![0x61, 0x62, 0x00, 0x61]);
+        assert_eq!(message.encode_body(), vec![0x61, 0x62, 0x00, 0x61, 0x00]);
         let frame = decode_frame(&message.encode()).unwrap();
         assert_eq!(frame.id, 2014);
         assert_eq!(MainRoomAdminMessage::decode_frame(&frame), Ok(message));
@@ -2995,6 +3066,11 @@ mod main_room_chat_tests {
     }
 }
 
+/// Notice 2015/2016, rank 2027-2033 and 3004/3005/3007 codecs.
+///
+/// Exe shapes: `FUN_0055c0a0` 2016 one string (ev_7282858e);
+/// `FUN_0055b4d0` 2029 (ev_f89c8f05); `FUN_0055b230` 2028, `FUN_0055b590`
+/// 2031, `FUN_0055b640` 2033 (ev_f89c8f05). Seam: pure codec guards.
 #[cfg(test)]
 mod notice_tests {
     use super::*;
@@ -3114,17 +3190,19 @@ mod notice_tests {
 
     #[test]
     fn rank_notification_reports_invalid_without_rank() {
-        // The exe drops nonzero-invalid packets before the UI forward.
+        // The exe reads only the nonzero invalid word (`FUN_0055b4d0`).
         let message = RankNotification {
             invalid: true,
             music_id: 757,
             nickname: "ab".to_owned(),
             ranking: 0,
         };
-        assert_eq!(&message.encode_body()[..4], &[0x01, 0x00, 0x00, 0x00]);
-        let back = RankNotification::decode_body(&message.encode_body()).unwrap();
-        assert_eq!(back, message);
+        assert_eq!(message.encode_body(), vec![0x01, 0x00, 0x00, 0x00]);
+        let back = RankNotification::decode_body(&[0x01, 0x00, 0x00, 0x00]).unwrap();
         assert!(back.invalid);
+        assert_eq!(back.music_id, 0);
+        assert!(back.nickname.is_empty());
+        assert_eq!(back.ranking, 0);
     }
 
     #[test]
@@ -3145,7 +3223,7 @@ mod notice_tests {
     fn rank_notification_rejects_short_body() {
         assert_eq!(
             RankNotification::decode_body(&[0x00, 0x00, 0x00]),
-            Err(Error::TruncatedMessage { need: 8, have: 3 })
+            Err(Error::TruncatedMessage { need: 4, have: 3 })
         );
     }
 
@@ -3476,6 +3554,7 @@ mod notice_tests {
         );
     }
 
+    // OPEN: 2032 send carries two globals that the wire transfer does not prove (doc VA 0x4151c); seam: codec encode.
     #[test]
     fn max_score_request_carries_music_and_note_count() {
         let message = GetMusicMaxScore {
@@ -3542,7 +3621,7 @@ mod notice_tests {
     fn max_score_answer_rejects_short_body() {
         assert_eq!(
             MusicMaxScoreAnswer::decode_body(&[0x00, 0x00, 0x00]),
-            Err(Error::TruncatedMessage { need: 8, have: 3 })
+            Err(Error::TruncatedMessage { need: 4, have: 3 })
         );
     }
 
@@ -3564,13 +3643,19 @@ mod notice_tests {
     // `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`)
     // reads one `i32` invalid word at `+0`; only on zero does it read a
     // `u32` score at `+4` into global `0x7797c8`.
+    // Exe `FUN_0055b640` invalid word then score on zero (ev_f89c8f05); seam: codec contract.
     #[test]
     fn max_score_answer_pins_result_and_score_word_widths() {
-        let body = [1, 0, 0, 0, 0x87, 0xD6, 0x12, 0x00];
+        let body = [0, 0, 0, 0, 0x87, 0xD6, 0x12, 0x00];
         let answer = MusicMaxScoreAnswer::decode_body(&body).unwrap();
-        assert!(answer.invalid);
+        assert!(!answer.invalid);
         assert_eq!(answer.max_score, 1_234_567);
         assert_eq!(answer.encode_body(), body.to_vec());
+        // A nonzero invalid word reads no score word.
+        let invalid = MusicMaxScoreAnswer::decode_body(&[1, 0, 0, 0]).unwrap();
+        assert!(invalid.invalid);
+        assert_eq!(invalid.max_score, 0);
+        assert_eq!(invalid.encode_body(), vec![1, 0, 0, 0]);
     }
 
     // Same handler (file `0x15b640`): four bytes cannot supply the
@@ -3590,6 +3675,7 @@ mod notice_tests {
             .collect()
     }
 
+    // Exe `FUN_0055d420` member setter order (ev_71680f7f, ev_9bc86373); body from live capture.
     #[test]
     fn user_joined_waiting_decodes_the_captured_wire_body() {
         // Named decoder #898: `docs/net-protocol.md` §4c 3004 event
@@ -3618,8 +3704,7 @@ mod notice_tests {
     /// are the only count on this frame; headcount is derived from
     /// the member-id seat (guard on the session seam).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
+    // Exe `FUN_0055d420` reads no member count; the 13 music ids are the only count (ev_71680f7f).
     fn user_joined_waiting_has_no_member_count_field_in_the_evidence_room_body() {
         let body = hex_bytes(concat!(
             "017432303770726f62650001000000012c01000001000000000000000000000000000000",
@@ -3640,6 +3725,7 @@ mod notice_tests {
         );
     }
 
+    // Exe `FUN_0055d820` reads u8,u8,u16,i32 prefix (ev_f89c8f05); body from live capture.
     #[test]
     fn user_left_waiting_decodes_the_captured_wire_body() {
         // Named decoder #898: `docs/net-protocol.md` §4c 3007 event
@@ -3657,6 +3743,7 @@ mod notice_tests {
         assert_eq!(event.encode_body(), vec![1, 0, 0, 0, 0, 0, 0, 0]);
     }
 
+    // OPEN: 3005 send body shape is capture-pinned; next step locate the 3005 send builder.
     #[test]
     fn exit_waiting_encodes_the_normal_exit_word() {
         assert_eq!(
@@ -3672,6 +3759,10 @@ mod notice_tests {
 
 /// The eight-entry Waiting seat table: a 3003 answer states seven seats,
 /// a later 3004 join may name the eighth (`FUN_0055d420` file `0x15d420`).
+/// Waiting seat-table helpers on `JoinedRoom` (eight seats).
+///
+/// Exe `FUN_0055d420` (ev_71680f7f) guards `seat < 8`; `FUN_0055cad0`
+/// (ev_9916966e) states 7 seats and the table spans 8. Seam: pure codec.
 #[cfg(test)]
 mod seat_table_tests {
     use super::*;
