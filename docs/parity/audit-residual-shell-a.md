@@ -30,6 +30,9 @@ Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
 | EV_CHAT | `ev_34586bea693362b073e86af7534ca6cf5ac42126321e684c2cf093e66861f47d` | `FUN_00514990`, `FUN_00514ce0`, `FUN_00517dd0`, `FUN_00517f00`, `FUN_0051a4f0` chat edit/IME |
 | EV_JOIN | `ev_38cd70ac729d3aa4671a943fdd6ea527b9824947ef7a46892a6c90a942dfb64d` | `FUN_00475260` channel row join slot `9` |
 | EV_LAMP | `ev_ab5030f146bb0877c9080271d5c2e74e26b0c2f16d4976962e104eca4547c359` | `FUN_004c0690` waiting messenger-lamp controls `0x1650006b/6c` |
+| EV_ROOMLAMP | `ev_ee1f4de856b1a188999bb2fda43d727a6105b0402fa94de780d2491d6b5936a4`, `ev_958129783a5541965b7ef76656f64053ed48f76f11c0063aed82c3729e98ef0c` | Room messenger-lamp dispatcher `FUN_00495c10` (VA `0x495c10`, file `0x95c10`), `FUN_0042f4f0`, `FUN_0042f400(0,0x320,0,0)`, `FUN_0048fd20` case `0x13200048` |
+| EV_NAME_TRIM | `ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f` (EV_RESULT), `ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710`, `ev_0cefec5dc88a42d956cdadd52635afceda1aab60e0ff8e26904432cc959c3942b`, `ev_678b3cad63172cc8084a6e74a19c3414aac76dbbe444f62c409f1f7639ecc174` | `FUN_004c3b40` nickname trim, width measure `FUN_0048c970`, `CMP EAX,0x64` at `0x4c3cc7`/`0x4c3e5c` + JLE |
+| EV_OM_MISS | `ev_7e6fbdadd7362be903601ede9bdcea430f39815054b26735e22be26f96bc4801`, `ev_6b6312975fd5ef9f06ad156623d20fd87d3ae7cef46db5897cfc0282b18f9868` | `FUN_00525240` catalog-miss branch `0x526657`–`0x5266c2`, `CALL FUN_00526cb0` at `0x5266b9` pushing constant 1 |
 
 ## Previously recorded evidence cited in the guards
 
@@ -125,7 +128,7 @@ Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
 | `score_column_paints_the_live_points` | `FUN_004c3b40` `%8d` x=530 (EV_RESULT) | CONFIRMED | Live-chain doc added. |
 | `bonus_column_paints_the_hold_bonus` | `FUN_004c3b40` `+ %d` x=626 (EV_RESULT) | CONFIRMED | Live-chain doc added. |
 | `speed_column_paints_the_shared_speed_label` | `FUN_004c3b40` speed x=685 (EV_RESULT) | CONFIRMED | Live-chain doc added. |
-| `long_nicknames_truncate_past_one_hundred_chars` -> `long_nicknames_trim_to_the_101_pixel_threshold` | `FUN_004c3b40` measures name, trims while width >= `0x65` (EV_RESULT) | FIXED CODE | Root fix: trim by 101 px width, not 100 chars; test rewritten. |
+| `long_nicknames_truncate_past_one_hundred_chars` -> `long_nicknames_trim_to_the_101_pixel_threshold` | `FUN_004c3b40` trims while width > `0x64` (100 px) via `FUN_0048c970` (EV_NAME_TRIM) | FIXED CODE | Root fix: trim by pixel width (> 100 px), not 100 chars; test rewritten; wrong EV_RECT citation replaced by EV_NAME_TRIM. |
 | `peer_rows_paint_names_without_invented_numbers` | record-less peer row is shell-only | OPEN DEVIATION | Next step 4018 per-member record capture. |
 | `rank_rows_stack_at_the_22px_pitch` | `FUN_004c3b40` y=`0x140+0x16r` (EV_RESULT) | CONFIRMED | Doc added. |
 | `rank_rows_wait_for_the_native_canvas` | `FUN_004c3b40` native 800x600 (EV_RESULT) | CONFIRMED | Doc added. |
@@ -148,8 +151,8 @@ Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
 | `live_plate_paints_its_frame_at_the_pinned_anchor` | `FUN_004c56a0` control `0x17500007` at (395,531) (EV_RESULT) | CONFIRMED | Doc added. |
 | `grade_plate_paints_the_selected_frame_at_its_pinned_anchor` | `FUN_004c56a0` frame 3 -> image 2 (EV_RESULT) | CONFIRMED | Doc added. |
 | `sub_threshold_grades_keep_the_plate_off` | grade none/0 paints no plate frame (EV_RESULT) | CONFIRMED | Doc added. |
-| `portrait_slots_use_the_pinned_mode_tables` | `FUN_004c2390` tables 0xf/0x10 (EV_RESULT) | WRONG TEST | Replaced bogus loop with actual table assertions. |
-| `portrait_slots_carry_the_builder_fixed_fields` | `FUN_00421610(word,22)` sets +0x15e=56,+0x160=0.22f (EV_ROOM) | FIXED CODE | Root fix: 0.22 stored as f32, not f64; test pins bits. |
+| `portrait_slots_use_the_pinned_mode_tables` | `FUN_004c2390` tables 0xf/0x10 (EV_RESULT) | CONFIRMED | Body already asserted both tables and is red-capable; doc comment added. |
+| `portrait_slots_carry_the_builder_fixed_fields` | `FUN_00421610(word,22)` sets +0x15e=56,+0x160=0.22f (EV_ROOM) | FIXED CODE | Root fix: 0.22 stored as f32, not f64; removed the bogus empty loop from this test; asserts 8 slots per table and constant bits. |
 | `seat_byte_picks_the_slot_one_based` | `FUN_004c3b40` indexes slots 1-based (EV_RESULT) | CONFIRMED | Doc added. |
 | `seat_byte_zero_skips_the_row_as_the_battle_bucket` | `FUN_004c49a0` skips byte 0 (EV_RESULT) | CONFIRMED | Doc added. |
 | `seat_byte_above_eight_resolves_nothing` | exe index unguarded; shell refuses | OPEN DEVIATION | Next step live capture only if observed. |
@@ -163,9 +166,9 @@ Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
 | `room_state_icon_frame_tracks_the_state_byte` | row fill byte `+4` (EV_STATE) | CONFIRMED | Doc added. |
 | `room_key_icon_frames_follow_the_3_and_7_key_rule` | row fill byte `+0x8d` (EV_KEYFRAME) | CONFIRMED | Doc added. |
 | `room_om_icon_bands_follow_the_level_mapper` | `FUN_00526cb0` bands (EV_LEVEL) | CONFIRMED | Doc added. |
-| `room_om_icon_shows_the_no_song_frame_below_the_music_floor` | catalog miss calls `FUN_00526cb0(1)` (EV_SONGLEVEL) | OPEN DEVIATION | Next step stage catalog and map miss to frame 1. |
+| `room_om_icon_shows_the_no_song_frame_below_the_music_floor` -> `room_om_icon_shows_frame_one_on_a_catalog_miss` | catalog miss `0x526657`–`0x5266c2` calls `FUN_00526cb0(1)` at `0x5266b9` (EV_OM_MISS, EV_LEVEL) | FIXED CODE | Root fix: `room_om_icon_frame` returns `Some(1)` for every `level: None` (not only below floor); test renamed/updated; `room_icons_skip_untouched_frames_and_missing_art` expectation updated. |
 | `room_icons_paint_their_frames_at_the_rect_origins` | row fill frame + clone rect (EV_ROOM) | CONFIRMED | Doc added. |
-| `room_icons_skip_untouched_frames_and_missing_art` | frame 0 hides (EV_RECT) | CONFIRMED | Doc added. |
+| `room_icons_skip_untouched_frames_and_missing_art` | frame 0 hides (EV_RECT); catalog-miss frame 1 (EV_OM_MISS) | CONFIRMED | Doc added; om expectation updated from untouched to catalog-miss frame 1. |
 | `room_scene_layers_icons_under_the_detail_ink` | `FUN_00491af0` panel paint chain (EV_ROOM) | CONFIRMED | Doc added; synthetic layering seam. |
 | `entry_less_mounted_art_paints_at_its_authored_anchor_not_the_canvas` | unbound art is shell adapter | OPEN DEVIATION | Next step pin exe unbound behavior. |
 | `window_cursor_uses_the_staged_sprite_after_first_use` | exe cursor draw path not pinned | OPEN DEVIATION | Next step read exe cursor stage/draw. |
@@ -188,7 +191,7 @@ Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
 | `rank_notice_board_names_nickname_song_and_rank_in_exe_order` | VA `0x647f98` field order and trailing space (EV_RANKFMT) | FIXED CODE | Root fix: append trailing space; test updated. |
 | `rank_notice_board_brackets_song_and_rank_with_exe_separators` | same format brackets/particles (EV_RANKFMT) | FIXED CODE | Same root trailing-space fix; test asserts correct text. |
 | `result_screen_generation_pins_verdict_grade_readouts_rows_and_painted_pixels` | `FUN_004c3120`/`004c3b40`/`004c38a0` (EV_RESULT) | FIXED CODE | Hash rebased to `0xA214_CC24_2E9F_0AA1` after result fixes. |
-| `room_screen_generation_pins_rows_details_icons_and_painted_pixels` | `FUN_00491af0`/`00525240`/`0042f870` (EV_ROOM/EV_RECT) | FIXED CODE | Hash rebased to `4_052_627_317_953_501_599` after room fixes. |
+| `room_screen_generation_pins_rows_details_icons_and_painted_pixels` | `FUN_00491af0`/`00525240`/`0042f870` (EV_ROOM/EV_RECT, EV_OM_MISS) | FIXED CODE | Hash rebased after room fixes; rebased again to `10_486_718_716_544_661_953` when catalog-miss Om maps to frame 1. |
 | `chat_boxes_pin_rows_ink_geometry_and_painted_pixels` | formats/inks pinned above (EV_CHATFMT/EV_DM) | FIXED CODE | Hash rebased to `0x596E_D2A4_603C_2BF7` after chat fixes. |
 | `zero_anchor_children_paint_at_their_bnd_rects` | frame setter/hide (EV_RECT) | CONFIRMED | Doc added; synthetic placement seam. |
 | `dialog_default_choice_paints_one_record_per_control_body` | one frame per image control (EV_RECT) | CONFIRMED | Doc added. |
@@ -208,7 +211,7 @@ Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
 | `inactive_room_chrome_rests_on_the_bound_sheet` | `FUN_004f6a30` 0x6000 arm; rest rects capture-pinned | OPEN DEVIATION | Next step stopped-state draw-word read of inactive controls. |
 | `tier0_room_cell_stages_the_stored_value_and_advances_the_cursor` | `FUN_00495a80` copies stored value + frame; no exe cursor (EV_BASE) | CONFIRMED | Doc pins shell cursor seam. |
 | `tier0_room_caption_modes_clear_or_default_two_controls` -> `tier0_room_grade_and_band_wells_ink_the_exe_placeholder` | `FUN_00491af0` writes `준비중..` to `0x13400040/45`, VA `0x648144` (EV_ROOM) | FIXED CODE | Root fix: always ink placeholder wells; test renamed/rewritten; old caption-mode helper removed. |
-| `room_messenger_lamps_hide_at_rest_and_ink_only_on_an_alert` | `FUN_004c0690` covers waiting `0x1650006b/6c` only (EV_LAMP); Room codes not pinned | OPEN DEVIATION | Doc corrected; next step pin Room `0x13500049/4a` draw path. |
+| `room_messenger_lamps_hide_at_rest_and_ink_only_on_an_alert` | `FUN_00495c10` stores flag `+0xb4`, loops `0x13500049`/`0x1350004a`, clears via `FUN_0042f4f0` on 0, sets `+0x15c=1` via `FUN_0042f400(0,0x320,0,0)` on nonzero; `FUN_0048fd20` case `0x13200048` calls `FUN_00495c10(0)` (EV_ROOMLAMP) | CONFIRMED | Doc cites `FUN_00495c10` and fresh EVs; assertions match. |
 | `room_row_body_layer_pins_the_binder_frame_arms` | `FUN_004925a0`/`00495a80`/`0042f870` (EV_BASE, `ev_b941dbff…`) | CONFIRMED | Doc already pinned frame arms. |
 | `room_panel_bodies_paint_the_binder_layers_on_the_live_painter` | same binder chain (EV_BASE) | CONFIRMED | Live-chain doc already present. |
 
@@ -373,11 +376,9 @@ Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
 | lobby title overlay (`lobby_titles_stay_readable_over_art`) | shell scrim/title colours | pin empty-list exe board art or remove overlay |
 | Room row clone/layout (`room_rows_anchor_*`, `room_rows_split_*`, `room_number_clones_*`, `room_scene_paints_number_*`) | template clone offset/capture-pinned fields | memory read of row template clone per `docs/parity/room.md` |
 | Room fallback/label helpers (`room_*_label`, `room_details_fall_back_*`, `room_details_stay_empty_*`, `room_scene_layers_rows_over_art`) | shell fallback presentation/order | pin exe empty-list/fallback paint or retire fallback |
-| Room messenger lamps | `FUN_004c0690` covers waiting `0x1650006b/6c`, not Room `0x13500049/4a` | read Room lamp draw path |
 | Verdict/`+0x21d2` group (`battle_verdict_*`, `unresolved_battle_*`) | exe winner byte writer OPEN | paired #378 capture plus stopped-state read of `+0x21d2` |
 | Result digits/records (`result_digit_fields_stay_unpainted_*`, `peer_rows_*`, `seat_byte_above_eight_*`, `portrait_chip_*`, `result_scene_paints_staged_art_*`) | staged-value/record-less/excess-seat/draw-path states | pin live globals/4018 record/vtable draw; next capture only if observed |
 | Room character states (`room_user_panel_without_a_character_*`, `room_user_panel_leaves_desc_*`, `room_user_panel_paints_default_body_*`) | no-character/null-web/default-body arms | pin live 2001 character source, null description, default-body selection |
-| Room icon no-song miss (`room_om_icon_shows_no_song_*`) | catalog-miss frame 1 not staged | stage catalog song table and pin miss -> frame 1 |
 | Window cursor (`window_cursor_*`) | shell stage/stand-in cursor contract | read exe cursor stage/draw source |
 | Channel chat layout (`channel_chat_shows_only_newest_*`, `channel_chat_without_rows_*`) | visible-row count/direction and empty-list guard | pin exe control list count/direction |
 | Dialog rest (`dialog_rest_*`) | baked button plate list capture-pinned; unlisted rest draw word | stopped-state draw-word read for controls |
@@ -390,10 +391,10 @@ Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
 
 | verdict | count |
 |---|---|
-| CONFIRMED | 119 |
-| WRONG TEST | 2 |
-| FIXED CODE (WRONG CODE) | 14 |
-| OPEN DEVIATION | 61 |
+| CONFIRMED | 121 |
+| WRONG TEST | 1 |
+| FIXED CODE (WRONG CODE) | 15 |
+| OPEN DEVIATION | 59 |
 | **total assigned** | **196** |
 
 Renamed tests this pass:
@@ -406,4 +407,6 @@ Renamed tests this pass:
 `tab_switch_and_channel_row_join_share_slot_nine` ->
 `option_tab_switch_rides_the_exit_slot_two`;
 `game_tab_default_repaints_every_value_family_in_one_click` ->
-`game_tab_default_repaints_every_reset_value_family_and_leaves_longnote`.
+`game_tab_default_repaints_every_reset_value_family_and_leaves_longnote`;
+`room_om_icon_shows_the_no_song_frame_below_the_music_floor` ->
+`room_om_icon_shows_frame_one_on_a_catalog_miss`.

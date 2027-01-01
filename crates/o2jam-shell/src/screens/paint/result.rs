@@ -455,9 +455,12 @@ pub(crate) const RESULT_ROW_PITCH: i32 = 22;
 /// Seats on the member table: rows never exceed eight.
 pub(crate) const RESULT_RANK_ROWS_MAX: usize = 8;
 /// Nickname display threshold in pixels: `FUN_004c3b40` measures the
-/// name with `FUN_0048c970` and keeps trimming while its width reaches
-/// `0x65` (`101`) pixels (`ev_73fc1d8ee3f97f34d335cd79974ef7f243b836ba52851c0f5ac572ee0f60cb8a`).
-pub(crate) const RESULT_ROW_NAME_MAX_PX: usize = 0x65;
+/// name with `FUN_0048c970` and trims while the width is greater than
+/// `0x64` (`100`) pixels (CMP/JLE sites `0x4c3cc7` and `0x4c3e5c`;
+/// `ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`,
+/// `ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710`,
+/// `ev_0cefec5dc88a42d956cdadd52635afceda1aab60e0ff8e26904432cc959c3942b`).
+pub(crate) const RESULT_ROW_NAME_MAX_PX: usize = 100;
 
 /// One result rank-table row from live data (row painter
 /// `FUN_004c3b40`, file `0xc3b40`): every column is `Option` — rows
@@ -471,7 +474,7 @@ pub(crate) const RESULT_ROW_NAME_MAX_PX: usize = 0x65;
 pub struct ResultRankRow {
     /// Rank number (`%d` at x=91, 2+ players only).
     pub rank: Option<u8>,
-    /// Nickname at x=128 (trimmed until its 8x16 cell width is under 101 px).
+    /// Nickname at x=128 (trimmed while its 8x16 cell width exceeds 100 px).
     pub name: Option<String>,
     /// COOL/GOOD/BAD/MISS at x=230 (record `+0x2142/44/46/48`).
     pub judgements: Option<[u32; 4]>,
@@ -492,14 +495,16 @@ pub struct ResultRankRow {
     pub seat_byte: Option<u8>,
 }
 
-/// Nickname as shown: trimmed from the end until its rendered width
-/// with the exe's 8x16 result cell is under 101 px, matching the
-/// `FUN_004c3b40` loop over `FUN_0048c970` (`ev_73fc1d8ee3f97f34d335cd79974ef7f243b836ba52851c0f5ac572ee0f60cb8a`).
+/// Nickname as shown: trimmed from the end while its rendered width
+/// with the exe's 8x16 result cell exceeds 100 px, matching the
+/// `FUN_004c3b40` loop over `FUN_0048c970` (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`,
+/// `ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710`,
+/// `ev_0cefec5dc88a42d956cdadd52635afceda1aab60e0ff8e26904432cc959c3942b`).
 #[must_use]
 pub(crate) fn truncate_result_name(name: &str) -> String {
     let mut chars: Vec<char> = name.chars().collect();
     let mut shown = name.to_owned();
-    while !shown.is_empty() && o2jam_render::big_text_width(&shown) >= RESULT_ROW_NAME_MAX_PX {
+    while !shown.is_empty() && o2jam_render::big_text_width(&shown) > RESULT_ROW_NAME_MAX_PX {
         chars.pop();
         shown = chars.iter().collect();
     }

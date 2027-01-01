@@ -734,20 +734,19 @@ pub(crate) fn room_key_icon_frame(key_mode: u8) -> Option<u8> {
     }
 }
 
-/// `Room_Om.ojs` frame for one room: below the pinned music floor the
-/// row shows the no-song display state → constant level 1 → frame 1
-/// (mapper call `0x1266b9`); past the floor the song's level word
-/// maps through the band mapper ([`om_icon_frame`], bands 0–4/5–8/
-/// 9–12/13+ → frames 1–4). The shell stages no song table (it lives
-/// server-side), so a song without a known level paints nothing
-/// rather than a wrong pudding count.
+/// `Room_Om.ojs` frame for one room: the catalog-miss branch of
+/// `FUN_00525240` (file `0x125240`, branch `0x526657`–`0x5266c2`, call
+/// at `0x5266b9`) pushes constant level 1 into `FUN_00526cb0`, and the
+/// mapper maps 0–4 to frame 1 (`ev_7e6fbdadd7362be903601ede9bdcea430f39815054b26735e22be26f96bc4801`,
+/// `ev_fc46fc6b5da1b7d57b584e369bcdac19fc9460b7a3b48d3584cb2044a39f893f`,
+/// `ev_6b6312975fd5ef9f06ad156623d20fd87d3ae7cef46db5897cfc0282b18f9868`).
+/// The shell stages no song table (it lives server-side), so every
+/// unknown-level row paints that exe catalog-miss frame 1. A known
+/// level maps through the band mapper ([`om_icon_frame`], bands
+/// 0–4/5–8/9–12/13+ → frames 1–4).
 #[must_use]
-pub(crate) fn room_om_icon_frame(music_id: u16, level: Option<u16>) -> Option<u8> {
-    if music_id < ROOM_MUSIC_FLOOR {
-        Some(1)
-    } else {
-        level.map(om_icon_frame)
-    }
+pub(crate) fn room_om_icon_frame(_music_id: u16, level: Option<u16>) -> Option<u8> {
+    Some(level.map_or(1, om_icon_frame))
 }
 
 /// Image index the exe sprite setter paints for frame value `frame`.
@@ -2118,7 +2117,8 @@ mod room_control_row_statics {
     /// `c1 d8 ba f1 c1 df 2e 2e`, `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`). Live chain: `ScreenGame::paint_room` →
     /// `paint_room_user_panel` → `paint_room_panel_value` → staged cells.
     /// (Old name `tier0_room_caption_modes_clear_or_default_two_controls`
-    /// misread the messenger-lamp dispatcher `FUN_00495c10`.)
+    /// misread the Room messenger-lamp dispatcher `FUN_00495c10`, which
+    /// toggles the two `0x13500049/4a` lamps.)
     #[test]
     fn tier0_room_grade_and_band_wells_ink_the_exe_placeholder() {
         assert_eq!(ROOM_PANEL_PLACEHOLDER, "준비중..");
@@ -2161,15 +2161,15 @@ mod room_control_row_statics {
         }
     }
 
-    /// OPEN DEVIATION: the Room messenger lamps (`0x13500049`/`0x1350004a`)
-    /// hold out of the rest stack and paint record 0 only while the alert
-    /// stands is a shell seam. The Waiting twin `FUN_004c0690` (file
-    /// `0xc0690`) toggles controls `0x1650006b`/`0x1650006c`
-    /// (`ev_ab5030f146bb0877c9080271d5c2e74e26b0c2f16d4976962e104eca4547c359`)
-    /// and does not cover the Room codes. Live path is
-    /// `ScreenGame::paint_room` -> `paint_room_scene_with_selection` with
-    /// `messenger_lamp_lit_at`. Next evidence step (#916): pin the Room lamp
-    /// draw path for `0x13500049`/`0x1350004a`.
+    /// Room messenger-lamp dispatcher: exe `FUN_00495c10` (VA `0x495c10`,
+    /// file `0x95c10`) stores the live flag at `this+0xb4`, loops over
+    /// `0x13500049`/`0x1350004a`, clears `+0x15c` through `FUN_0042f4f0`
+    /// when the flag is 0, and sets `+0x15c=1` through `FUN_0042f400(0,0x320,0,0)`
+    /// when nonzero. `FUN_0048fd20` case `0x13200048` calls
+    /// `FUN_00495c10(0)`. (`ev_ee1f4de856b1a188999bb2fda43d727a6105b0402fa94de780d2491d6b5936a4`,
+    /// `ev_958129783a5541965b7ef76656f64053ed48f76f11c0063aed82c3729e98ef0c`).
+    /// Live path is `ScreenGame::paint_room` ->
+    /// `paint_room_scene_with_selection` with `messenger_lamp_lit_at`.
     #[test]
     fn room_messenger_lamps_hide_at_rest_and_ink_only_on_an_alert() {
         fn solid_layer_figure(word: [u8; 2]) -> AvatarFigure {

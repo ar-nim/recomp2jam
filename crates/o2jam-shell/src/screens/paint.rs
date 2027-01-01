@@ -10848,16 +10848,21 @@ mod paint_tests {
         ));
     }
 
-    /// Seam: exe row painter `FUN_004c3b40` (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`)
-    /// trims names by rendered width; this shell seam uses the 8x16 result
-    /// cell and the 101 px threshold, with no frame/display dependence.
+    /// Seam: exe row painter `FUN_004c3b40` (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`,
+    /// `ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710`)
+    /// measures names through `FUN_0048c970`
+    /// (`ev_0cefec5dc88a42d956cdadd52635afceda1aab60e0ff8e26904432cc959c3942b`)
+    /// and trims while width exceeds `0x64` (100 px); this shell seam uses
+    /// the 8x16 result cell, with no frame/display dependence.
     #[test]
     fn long_nicknames_trim_to_the_101_pixel_threshold() {
         // Exe FUN_004c3b40 (VA `0x4c3b40`,
-        // ev_73fc1d8ee3f97f34d335cd79974ef7f243b836ba52851c0f5ac572ee0f60cb8a)
-        // measures the name with FUN_0048c970 and trims while the width
-        // is at least 0x65 (101) px; the 8x16 result cell width is the
-        // port measure.
+        // ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f,
+        // ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710)
+        // measures the name with FUN_0048c970
+        // (ev_0cefec5dc88a42d956cdadd52635afceda1aab60e0ff8e26904432cc959c3942b)
+        // and trims while width > 0x64 (100) px (0x4c3cc7/0x4c3e5c CMP/JLE);
+        // the 8x16 result cell width is the port measure.
         let long = "HOST".repeat(30);
         let trimmed = truncate_result_name(&long);
         assert!(trimmed.chars().count() < long.chars().count());
@@ -11895,22 +11900,20 @@ mod paint_tests {
         }
     }
 
-    /// OPEN DEVIATION: exe row fill `0x525240` calls `FUN_00526cb0(1)` on a
-    /// catalog miss (VA `0x5266b9`, `ev_6b6312975fd5ef9f06ad156623d20fd87d3ae7cef46db5897cfc0282b18f9868`),
-    /// yielding frame 1; the shell returns None when no level is staged.
-    /// Next evidence step: stage the room catalog song table and map a miss
-    /// to frame 1. The floor path is statically pinned. No parity claim.
+    /// Exe row fill `FUN_00525240` catalog-miss branch (file `0x125240`,
+    /// `0x526657`–`0x5266c2`, call `0x5266b9`) pushes constant level 1 into
+    /// `FUN_00526cb0`; the mapper maps 0–4 to frame 1
+    /// (`ev_7e6fbdadd7362be903601ede9bdcea430f39815054b26735e22be26f96bc4801`,
+    /// `ev_fc46fc6b5da1b7d57b584e369bcdac19fc9460b7a3b48d3584cb2044a39f893f`,
+    /// `ev_6b6312975fd5ef9f06ad156623d20fd87d3ae7cef46db5897cfc0282b18f9868`).
+    /// A catalog miss therefore paints frame 1 at every music id, including
+    /// the floor and `u16::MAX`.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn room_om_icon_shows_the_no_song_frame_below_the_music_floor() {
-        // Floor compare `0x1251da` + constant level 1 (`0x1266b9`):
-        // below the floor the row shows frame 1; past it an unknown
-        // level (no staged song table) paints nothing.
+    fn room_om_icon_shows_frame_one_on_a_catalog_miss() {
         assert_eq!(room_om_icon_frame(0, None), Some(1));
         assert_eq!(room_om_icon_frame(ROOM_MUSIC_FLOOR - 1, None), Some(1));
-        assert_eq!(room_om_icon_frame(ROOM_MUSIC_FLOOR, None), None);
-        assert_eq!(room_om_icon_frame(u16::MAX, None), None);
+        assert_eq!(room_om_icon_frame(ROOM_MUSIC_FLOOR, None), Some(1));
+        assert_eq!(room_om_icon_frame(u16::MAX, None), Some(1));
     }
 
     /// Seam: synthetic icon art; frame mapping is exe `0x525240`/`FUN_00526cb0`
@@ -11942,16 +11945,19 @@ mod paint_tests {
         assert_eq!(buf[0], 0);
     }
 
-    /// Seam: synthetic icon art; untouched key/level frames paint nothing
+    /// Seam: synthetic icon art; untouched key/frame-0 icons paint nothing
     /// and a missing body paints nothing (frame 0 hides, `FUN_0042f040`,
     /// `ev_73fc1d8ee3f97f34d335cd79974ef7f243b836ba52851c0f5ac572ee0f60cb8a`).
+    /// A song with no staged level is a catalog miss, and exe `FUN_00525240`
+    /// maps that miss to level 1 -> frame 1
+    /// (`ev_7e6fbdadd7362be903601ede9bdcea430f39815054b26735e22be26f96bc4801`).
     #[test]
     fn room_icons_skip_untouched_frames_and_missing_art() {
         // Key 1 leaves the mode icon untouched (no icon ink at the
-        // panel-offset rect), a song without a staged level leaves
-        // the om icon untouched, and an unstaged body paints nothing
-        // — while the backdrop still shows its own layers at the
-        // template rects.
+        // panel-offset rect), a song without a staged level paints
+        // the exe catalog-miss frame 1, and an unstaged body paints
+        // nothing — while the backdrop still shows its own layers at
+        // the template rects.
         let mut art = room_icon_art();
         art.figures.remove(ROOM_STATE_SPRITE);
         let rooms = vec![room_with(1, 1, ROOM_MUSIC_FLOOR)];
@@ -11973,8 +11979,8 @@ mod paint_tests {
         );
         assert_eq!(
             buf[362 * 800 + 476],
-            0,
-            "om icon paints nothing without a level"
+            pack_xrgb(0, 255, 0),
+            "om icon paints the catalog-miss frame 1 layer 0"
         );
         assert_eq!(buf[382 * 800 + 526], 0, "missing state body paints nothing");
     }
@@ -18989,9 +18995,10 @@ mod paint_tests {
         // ev_50cbe6c76f66b702c0fec0f80bf5e422bc5fff2e832c78104e49fa26afcbb6d8):
         // level 2 now prints ` 2839`, not `2133`. Both hashes were
         // printed by `scripts/t.sh`: base `3_889_324_520_374_835_157`,
-        // branch `12_212_255_953_336_304_086`.
+        // branch `12_212_255_953_336_304_086`. Catalog-miss Om level now
+        // maps to frame 1 (`0x5266b9`), so the hash is updated again.
         assert_eq!(
-            hash, 4_052_627_317_953_501_599,
+            hash, 10_486_718_716_544_661_953,
             "room synthetic generation drifted"
         );
     }
