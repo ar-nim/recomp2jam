@@ -4357,13 +4357,16 @@ mod tests {
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         assert_eq!(game.screen(), Screen::Channel);
-        // Ticket #56: only the enter face advances — row 0 face
-        // (501,235)-(545,256).
+        // Ticket #56: only the enter face queues the 1004 login — row 0
+        // face (501,235)-(545,256); Room follows the 1005 answer.
         game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
+        assert_eq!(game.screen(), Screen::Channel);
+        assert!(game.queued_channel_login().is_some());
+        assert!(game.complete_channel_login());
         assert_eq!(
             game.screen(),
             Screen::Room,
-            "a row face click advances to the room list"
+            "the 1005 success enters the room list"
         );
         let mut game = seeded_game();
         game.menu_key(MenuKey::Back, true);

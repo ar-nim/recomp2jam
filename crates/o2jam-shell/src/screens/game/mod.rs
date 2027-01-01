@@ -31,7 +31,7 @@ use self::change_title_gate::{
     seven_key_gate_applies, seven_key_refusal, SevenKeyRefusal, ROOM_SEATS, SEVEN_KEY_MIN_LEVEL,
 };
 use self::channel::{ChannelPress, ChannelScene};
-use self::chat::{room_join_refusal_for, ChatState};
+use self::chat::{room_join_refusal_for, ChatState, RoomJoinGateContext};
 pub use self::chat::{
     ChatSendMode, JoinAnswerRefusal, LobbyChat, LobbyChatPanel, RoomJoinRefusal, SlashCommand,
     WebDocumentNotify, WhisperDelivery, BILLING_BUTTONS_URL_SUFFIX, WEB_NOTIFY_DOCUMENT_COMPLETE,
@@ -1669,6 +1669,11 @@ pub struct ScreenGame {
     /// Staged pass/membership state behind the FREEINFO lines. The
     /// wire writer of the exe's `0x768b34` word stays OPEN.
     myroom_pass: MyRoomPassInfo,
+    /// Shell mirror of exe `DAT_0077ee28`, read signed `< 10` by the
+    /// `FUN_00493a50` PT arm. No writer is pinned (OPEN, next step a
+    /// `0x77ee28` writer sweep); default 0 and tests stage it through
+    /// [`Self::set_pt_access_level_word`].
+    pt_access_level_word: i32,
     /// Web-served rank word read by the exe at `0x768b78` for the
     /// STATUS rank cell. No wire writer is pinned (OPEN), so callers
     /// stage it explicitly; `None` inks nothing.
@@ -2443,6 +2448,7 @@ impl ScreenGame {
 
             staged_bag_capacity: MYROOM_BAG_CAPACITY_SLOTS,
             myroom_pass: MyRoomPassInfo::default(),
+            pt_access_level_word: 0,
             myroom_rank_word: None,
 
             last_waiting_seat_press: None,
@@ -3206,6 +3212,9 @@ impl ScreenGame {
         }
         let previous = self.flow.current();
         let entered = self.flow.go(next).is_ok();
+        if entered && previous != next {
+            self.outbox.pending_channel_login = None;
+        }
         if entered {
             eprintln!("ENTER-SCREEN-PROBE {previous:?} -> {next:?}");
         }
@@ -3258,10 +3267,6 @@ impl ScreenGame {
                 if previous == Screen::Waiting {
                     self.disband_waiting_room();
                 }
-            } else {
-                // The fuse owns the Room visit only; leaving Room
-                // drops its node, sheet, and queued dismissal (#348).
-                self.room_no_response.clear();
             }
             if next == Screen::Channel && self.relay_down_notice_pending {
                 self.open_relay_down_dialog();
@@ -3530,11 +3535,13 @@ impl ScreenGame {
         self.room_no_response.relay_down_observed()
     }
 
-    /// `true` when a down relay was observed and the game is in Room.
+    /// `true` when a down relay was observed and the current scene passes
+    /// the watchdog scene gate (`Screen::fuse_watcher_watched`, exe
+    /// `FUN_00478a00() != 7 && != 8`).
     #[must_use]
     pub fn room_no_response_fuse_enabled(&self) -> bool {
         self.room_no_response
-            .enabled(self.flow.current() == Screen::Room)
+            .enabled(self.flow.current().fuse_watcher_watched())
     }
 
     /// `true` between our 07DA send and its processed 07DB answer.
@@ -3543,8 +3550,9 @@ impl ScreenGame {
         self.room_no_response.poll_tracked()
     }
 
-    /// `true` once this Room visit has sent its one 07DA. No exe
-    /// refresh trigger is pinned; the latch clears on leaving Room.
+    /// `true` once this visit has sent its one 07DA. No exe refresh
+    /// trigger is pinned; the latch is a shell stand-in and no longer
+    /// clears on leaving Room (the global watcher node survives scenes).
     #[must_use]
     pub const fn room_user_list_poll_sent(&self) -> bool {
         self.room_no_response.user_list_requested()
@@ -3561,14 +3569,14 @@ impl ScreenGame {
     /// Stamp a tracked 07DA send at `now` on a virtual fuse clock.
     pub fn track_room_user_list_send_at(&mut self, now: Instant) -> bool {
         self.set_room_fuse_clock(FuseClock::virtual_at(now));
-        let in_room = self.flow.current() == Screen::Room;
-        self.room_no_response.track_send(in_room)
+        let scene_watched = self.flow.current().fuse_watcher_watched();
+        self.room_no_response.track_send(scene_watched)
     }
 
     /// Stamp a tracked 07DA send on the installed clock.
     pub fn track_room_user_list_send(&mut self) -> bool {
-        let in_room = self.flow.current() == Screen::Room;
-        self.room_no_response.track_send(in_room)
+        let scene_watched = self.flow.current().fuse_watcher_watched();
+        self.room_no_response.track_send(scene_watched)
     }
 
     /// Process our 07DB answer: erase the node.
@@ -3597,9 +3605,9 @@ impl ScreenGame {
 
     /// Watchdog pass on the installed clock (wall in production).
     pub fn pump_room_user_list_fuse(&mut self) -> bool {
-        let in_room = self.flow.current() == Screen::Room;
+        let scene_watched = self.flow.current().fuse_watcher_watched();
         let covered = self.open_dialog_layers();
-        self.room_no_response.pump(in_room, &covered)
+        self.room_no_response.pump(scene_watched, &covered)
     }
 
     #[must_use]
@@ -3645,6 +3653,13 @@ impl ScreenGame {
     #[must_use]
     pub fn myroom_pass(&self) -> &MyRoomPassInfo {
         &self.myroom_pass
+    }
+
+    /// Stage shell mirror `DAT_0077ee28` for the PT arm (writer OPEN;
+    /// read signed `< 10` by `FUN_00493a50`).
+    pub fn set_pt_access_level_word(&mut self, word: i32) -> &mut Self {
+        self.pt_access_level_word = word;
+        self
     }
 
     /// Stage the web-served rank word for the STATUS rank cell. The
@@ -4929,6 +4944,30 @@ impl ScreenGame {
     pub fn take_waiting_exit(&mut self) -> Option<ExitWaiting> {
         self.outbox.take_waiting_exit()
     }
+    /// Queued channel row-hit login, if any (`ChannelLogin` 1004).
+    /// The exe click arm (`FUN_00475260`) only emits this request;
+    /// no local Room transition exists there.
+    #[must_use]
+    pub fn queued_channel_login(&self) -> Option<ChannelState> {
+        self.outbox.pending_channel_login
+    }
+
+    /// Take the queued channel row-hit login request, if any.
+    pub fn take_channel_login(&mut self) -> Option<ChannelState> {
+        self.outbox.take_channel_login()
+    }
+
+    /// Consume the queued channel entry and enter Room after its 1005
+    /// success answer. Returns `false` off the Channel screen.
+    pub fn complete_channel_login(&mut self) -> bool {
+        if self.flow.current() != Screen::Channel {
+            return false;
+        }
+        self.outbox.pending_channel_login = None;
+        self.enter(Screen::Room);
+        true
+    }
+
     /// Queued channel leave for the session bridge, if any
     /// (`ChannelLogout` 2021, empty — the exe's channel-exit dispatch,
     /// ticket #175 pin). One take sends once; the next leave replaces
@@ -5366,8 +5405,11 @@ impl ScreenGame {
             // files `0x35d16`/`0x35d20`, `0x35d43`/`0x35d4d`) and
             // writes neither `+0x20e` nor `+0x20d`:
             self.post_myroom_notice(MyRoomNotice::LiveBattleRelayDown);
+            // FUN_00433af0 disarms the lit NORMAL sibling through
+            // FUN_004f72b0(0) (control `+0x60` and face record only);
+            // the committed mode byte `+0x20e` stays unchanged.
             if self.create_room_form.live_battle == Some(false) {
-                self.create_room_form.live_battle = None;
+                self.create_room_form.live_battle_lit = false;
             }
             self.create_room_form.key_group_armed = false;
             return;
@@ -5377,8 +5419,10 @@ impl ScreenGame {
             return;
         }
         self.create_room_form.live_battle = Some(live);
+        self.create_room_form.live_battle_lit = true;
         self.create_room_form.key_group_armed = true;
         self.create_room_form.seven_key = None;
+        self.create_room_form.seven_key_lit = false;
     }
 
     /// One 7KEY press on an armed key group (`FUN_00435aa0`, VA
@@ -5408,15 +5452,16 @@ impl ScreenGame {
             return;
         }
         self.create_room_form.seven_key = Some(true);
+        self.create_room_form.seven_key_lit = true;
     }
 
     /// One 7KEY refusal: post the pinned caption and unlight the 7KEY
     /// face only when it is the lit one, as the exe's `+0x60` guard
-    /// does; the key byte and the group gates stay untouched.
+    /// does; the key byte `+0x20d` and the group gates stay untouched.
     fn refuse_create_seven_key(&mut self, notice: MyRoomNotice) {
         self.post_myroom_notice(notice);
-        if self.create_room_form.seven_key == Some(true) {
-            self.create_room_form.seven_key = None;
+        if self.create_room_form.seven_key == Some(true) && self.create_room_form.seven_key_lit {
+            self.create_room_form.seven_key_lit = false;
         }
     }
 
@@ -5481,6 +5526,7 @@ impl ScreenGame {
                     }
                     Some(CreateRoomAction::ThreeKey) if self.create_room_form.key_group_armed => {
                         self.create_room_form.seven_key = Some(false);
+                        self.create_room_form.seven_key_lit = true;
                     }
                     Some(CreateRoomAction::SevenKey) if self.create_room_form.key_group_armed => {
                         self.press_create_sheet_seven_key();
@@ -6574,8 +6620,10 @@ impl ScreenGame {
         self
     }
 
-    /// Arm the server gate that turns a HARD press into the one-OK
-    /// NORMAL-only notice. Boot stages the relay probe through this setter
+    /// Arm the server gate that turns any channel-family press into the
+    /// one-OK NORMAL-only notice (`FUN_004f7a10() == 1` gates all five
+    /// codes `0x8c201011..=0x8c201015`, `FUN_00474630`). Boot stages the
+    /// relay probe through this setter
     /// (`main.rs::stage_channel_list_after_relay_gate`); the default `false`
     /// keeps archive-less boots and seam tests on the plain select arm.
     pub fn set_channel_mode_gate(&mut self, gated: bool) -> &mut Self {
@@ -6587,12 +6635,17 @@ impl ScreenGame {
     /// index and host/port, clears the list words, and reconnects; the
     /// shell stages the same endpoint and drops staged rows, and the session
     /// dials that endpoint, repeats its boot login, and refetches the list.
-    /// HARD is consumed by the NORMAL-only notice when the gate stands.
+    /// When the gate word reads `1` (`FUN_004f7a10`), the exe posts the
+    /// NORMAL-only notice for the whole five-code family range and
+    /// writes no family index, host, or list state
+    /// (`FUN_00474630`, VA `0x474630`, file `0x74630`;
+    /// `docs/parity/channel-live-input-statics.md` § dispatch arm;
+    /// `ev_df13fd9cd450b54c41f61f7b793b84d5a5c3ae2f1517f2715a52f48fe4da6631`).
     fn press_channel_mode(&mut self, code: u32) -> bool {
         let Some(mode) = channel_mode_for_code(code) else {
             return false;
         };
-        if self.channel_mode_gate && mode == ChannelMode::Hard {
+        if self.channel_mode_gate {
             self.open_information_dialog(b"NORMAL mode only");
             return true;
         }
@@ -7532,8 +7585,12 @@ impl ScreenGame {
             // route (`+0x24 = FUN_00474630`); the exe cues id 9 before
             // the join post (VA `0x47530d`).
             ChannelPress::Enter => {
-                self.cue_ui_effect(UiEffectId::ChannelRowJoin);
-                self.enter(Screen::Room);
+                if let Some(channel) = self.channel_scene.highlighted() {
+                    self.cue_ui_effect(UiEffectId::ChannelRowJoin);
+                    // `FUN_00475260` only emits ChannelLogin 1004;
+                    // Room follows the 1005 answer, not this down edge.
+                    self.outbox.pending_channel_login = Some(channel);
+                }
             }
             ChannelPress::ConsumeDraft => {
                 let _ = self.take_channel_slash();
@@ -7585,15 +7642,51 @@ impl ScreenGame {
 
     /// Pinned gate of `FUN_00493a50` for one staged wire row. The
     /// player level comes from the 2001 identity record and a song
-    /// the staged catalog cannot name is unregistered.
+    /// the staged catalog cannot name is unregistered. The PT arm reads
+    /// the row skill scan (`myroom_items` is the Itemdata catalog),
+    /// the catalog song chart bits `+0x15c`, `pt_access_level_word`
+    /// (`0x77ee28`), `myroom_pass.word` (`0x768b34`) and the relay word;
+    /// it never reads the wire row `premium` flag.
     fn room_join_refusal_for(&self, room: &RoomListEntry) -> Option<RoomJoinRefusal> {
+        let song = self
+            .catalog_songs
+            .iter()
+            .find(|song| song.song_id == u32::from(room.music_id));
         let song_known = self.catalog_song_title(room.music_id).is_some();
-        room_join_refusal_for(
-            room,
-            self.staged_player_level(),
+        let ctx = RoomJoinGateContext {
             song_known,
-            self.room_relay_down_observed(),
-        )
+            song_charts: song.map(|song| song.charts.bits()),
+            skill_grants_pt: self.room_skill_scan_grants_pt(room),
+            pt_level_word: self.pt_access_level_word,
+            pass_word: self.myroom_pass.word.unwrap_or(0),
+            relay_down: self.room_relay_down_observed(),
+        };
+        room_join_refusal_for(room, self.staged_player_level(), &ctx)
+    }
+
+    /// Row skill vector scan of `FUN_00493a50` PT arm: each row skill
+    /// word lower 28 bits resolves in the item catalog (`FUN_0052dba0`,
+    /// stride `0x184`); the first record whose byte `+10` is `1` ends
+    /// the scan, and it grants access only when the word's high nibble
+    /// is zero (`ev_ca7447f0d3ddd4ecb19c1494d34e228758175269aa678288be995508beece152`).
+    fn room_skill_scan_grants_pt(&self, room: &RoomListEntry) -> bool {
+        let Some(table) = self.myroom_items.as_ref() else {
+            return false;
+        };
+        for &skill in &room.skills {
+            let raw = skill as u32;
+            let Some(row) = table
+                .rows
+                .iter()
+                .find(|row| row.item_id == raw & 0x0FFF_FFFF)
+            else {
+                continue;
+            };
+            if row.ring_kind() == 1 {
+                return raw & 0xF000_0000 == 0;
+            }
+        }
+        false
     }
 
     /// Whether the row under a pointer can enter Waiting. The session
@@ -15064,8 +15157,10 @@ impl ScreenGame {
                 CreateRoomToggleFace::Rest
             }
         };
-        let normal_selected = self.create_room_form.live_battle == Some(false);
-        let live_selected = self.create_room_form.live_battle == Some(true);
+        let normal_selected = self.create_room_form.live_battle_lit
+            && self.create_room_form.live_battle == Some(false);
+        let live_selected = self.create_room_form.live_battle_lit
+            && self.create_room_form.live_battle == Some(true);
         for (code, selected) in [
             (CREATE_ROOM_NORMAL_MODE_CODE, normal_selected),
             (CREATE_ROOM_LIVE_MODE_CODE, live_selected),
@@ -15077,8 +15172,10 @@ impl ScreenGame {
         if self.create_room_key_modes_inert() {
             return;
         }
-        let three_selected = self.create_room_form.seven_key == Some(false);
-        let seven_selected = self.create_room_form.seven_key == Some(true);
+        let three_selected =
+            self.create_room_form.seven_key_lit && self.create_room_form.seven_key == Some(false);
+        let seven_selected =
+            self.create_room_form.seven_key_lit && self.create_room_form.seven_key == Some(true);
         for (code, selected) in [
             (CREATE_ROOM_3KEY_MODE_CODE, three_selected),
             (CREATE_ROOM_7KEY_MODE_CODE, seven_selected),
@@ -17743,17 +17840,30 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Planet);
     }
 
-    /// OPEN DEVIATION — direct `ScreenGame` enters Room on down while exe row hit sends 1004 (`FUN_00474630`/`FUN_00475260`, `ev_3f99aeb2…`, `ev_38cd70ac…`) and Room follows the 1005 answer; `OnlineSession` defers the live edge. Next evidence step: tier-3 1004/1005/Room leg.
+    /// FIXED CODE — `FUN_00474630` row hit calls `FUN_00475260`, which
+    /// only emits opcode `0x3ec` (1004); no local Room transition in that
+    /// arm (`ev_38cd70ac729d3aa4671a943fdd6ea527b9824947ef7a46892a6c90a942dfb64d`,
+    /// `ev_df13fd9cd450b54c41f61f7b793b84d5a5c3ae2f1517f2715a52f48fe4da6631`).
+    /// Room follows the 1005 answer (`complete_channel_login`). Live chain:
+    /// snapshot click -> `click_channel_row`.
     #[test]
     fn face_click_selects_channel_row_and_enters_rooms() {
-        // Ticket #56: only the face enters — row 0 (active) face
-        // (502,236)-(546,257).
+        // Ticket #56: only the face queues the login — row 0 (active)
+        // face (502,236)-(546,257).
+        let channels = two_channels();
         let mut game = ScreenGame::new();
-        game.set_channels(two_channels());
+        game.set_channels(channels.clone());
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
         assert_eq!(game.channel_scene.highlight, 0);
+        assert_eq!(
+            game.screen(),
+            Screen::Channel,
+            "the click arm queues 1004 and stays in Channel"
+        );
+        assert_eq!(game.queued_channel_login(), Some(channels[0]));
+        assert!(game.complete_channel_login(), "1005 success enters Room");
         assert_eq!(game.screen(), Screen::Room);
     }
 
@@ -17773,35 +17883,45 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Channel);
     }
 
-    /// OPEN DEVIATION — same direct-ScreenGame entry timing as `face_click_selects_channel_row_and_enters_rooms`; next evidence step: tier-3 1004/1005/Room leg (`ev_38cd70ac…`).
+    /// FIXED CODE — `FUN_00474630`/`FUN_00475260` only emits 1004
+    /// (`ev_38cd70ac…`, `ev_df13fd9c…`); the click queues it and Room
+    /// follows the 1005 answer. Live chain: snapshot click ->
+    /// `click_channel_row`.
     #[test]
     fn face_click_enters_the_highlighted_channel() {
-        // Ticket #56: only the Korean-text enter face enters Room —
+        // Ticket #56: only the Korean-text enter face queues the login —
         // row 0 face (502,236)-(546,257).
+        let channels = two_channels();
         let mut game = ScreenGame::new();
-        game.set_channels(two_channels());
+        game.set_channels(channels.clone());
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
         assert_eq!(game.channel_scene.highlight, 0);
+        assert_eq!(game.screen(), Screen::Channel);
+        assert_eq!(game.queued_channel_login(), Some(channels[0]));
+        assert!(game.complete_channel_login());
         assert_eq!(game.screen(), Screen::Room);
     }
 
-    /// OPEN DEVIATION — down arm sends 1004 (`FUN_00474630`/`FUN_00475260`, `ev_3f99aeb2…`, `ev_38cd70ac…`); direct ScreenGame Room transition is shell, live path defers to 1005. Next evidence step: tier-3 row-face 1004/1005/Room leg.
+    /// FIXED CODE — down arm sends 1004 (`FUN_00474630`/`FUN_00475260`,
+    /// `ev_38cd70ac…`, `ev_df13fd9c…`); Room follows the 1005 answer.
+    /// Live chain: main.rs::run_play -> winit window snapshot ->
+    /// OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
+    /// click_dispatch -> click_channel_row -> ChannelScene::press ->
+    /// queued 1004 -> `complete_channel_login`. Exe split:
+    /// CDChannelInfo::vftable (VA `0x647164`) `+0x24 = FUN_00474630`
+    /// (entry, event 1/code 10 down) and `+0x28 = FUN_00474800`
+    /// (exit/back, event 2/code 10 up); `FUN_00433840` routes the pair.
+    /// Evidence:
+    /// ev_25e1766ad83b95d887667b84c3a8e404650d13c2c1021a4a386d5f7ea6400410,
+    /// ev_0fc23cf2a59b383047b37371478d8040ca98a95150d3e35b58c36ca7fc5a1d0f,
+    /// ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9.
     #[test]
-    // Live caller chain: main.rs::run_play -> winit window snapshot ->
-    // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
-    // click_dispatch -> click_channel_row -> ChannelScene::press ->
-    // enter(Screen::Room). Exe split: CDChannelInfo::vftable (VA
-    // `0x647164`) `+0x24 = FUN_00474630` (entry, event 1/code 10 down)
-    // and `+0x28 = FUN_00474800` (exit/back, event 2/code 10 up);
-    // `FUN_00433840` routes the pair. Evidence:
-    // ev_25e1766ad83b95d887667b84c3a8e404650d13c2c1021a4a386d5f7ea6400410,
-    // ev_0fc23cf2a59b383047b37371478d8040ca98a95150d3e35b58c36ca7fc5a1d0f,
-    // ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9.
     fn channel_enter_face_enters_room_on_down_and_release_dispatches_nothing_more() {
+        let channels = two_channels();
         let mut game = ScreenGame::new();
-        game.set_channels(two_channels());
+        game.set_channels(channels.clone());
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         assert_eq!(game.screen(), Screen::Channel);
@@ -17809,32 +17929,41 @@ mod game_tests {
         assert_eq!(game.channel_scene.highlight, 0);
         assert_eq!(
             game.screen(),
-            Screen::Room,
-            "channel entry acts on pointer-down"
+            Screen::Channel,
+            "the down edge queues 1004 and does not enter Room"
         );
+        assert_eq!(game.queued_channel_login(), Some(channels[0]));
         game.ingest_snapshot(&InputSnapshot::release_at(524, 246));
         assert_eq!(
             game.screen(),
-            Screen::Room,
+            Screen::Channel,
             "release does not dispatch a second channel entry"
         );
+        assert_eq!(game.queued_channel_login(), Some(channels[0]));
+        assert!(game.complete_channel_login());
+        assert_eq!(game.screen(), Screen::Room, "1005 success enters Room");
+        assert_eq!(game.queued_channel_login(), None);
         assert_eq!(game.room_dialog(), None);
         assert!(game.take_join().is_none());
     }
 
-    /// OPEN DEVIATION — direct-ScreenGame entry timing; exe down arm sends 1004 (`ev_38cd70ac…`), Room edge follows 1005. Next evidence step: tier-3 row-face leg.
+    /// FIXED CODE — exe down arm sends 1004 (`ev_38cd70ac…`,
+    /// `ev_df13fd9c…`); Room edge follows the 1005 answer.
     #[test]
     fn tt230_face_click_reaches_room_entry() {
         // Ticket #230 seam guard: the enter face on an open channel
-        // dialog must reach the same Room transition as keyboard
-        // Confirm (the board enter path), not die in the dialog
-        // router.
+        // dialog queues the 1004 login, and the 1005 success reaches
+        // Room; it does not die in the dialog router.
+        let channels = two_channels();
         let mut game = ScreenGame::new();
-        game.set_channels(two_channels());
+        game.set_channels(channels.clone());
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         assert_eq!(game.screen(), Screen::Channel);
         game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
+        assert_eq!(game.screen(), Screen::Channel);
+        assert_eq!(game.queued_channel_login(), Some(channels[0]));
+        assert!(game.complete_channel_login());
         assert_eq!(game.screen(), Screen::Room);
     }
 
@@ -31567,10 +31696,13 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(583, 419));
         game.ingest_snapshot(&InputSnapshot::click_at(300, 400));
         assert_eq!(game.channel_scene.highlight, 5);
-        // Ticket #56: the face of visible slot 0 enters; the
-        // viewport maps it back to row 2.
+        // Ticket #56: the face of visible slot 0 queues the login;
+        // the viewport maps it back to row 2, and Room follows 1005.
         game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
         assert_eq!(game.channel_scene.highlight, 2);
+        assert_eq!(game.screen(), Screen::Channel);
+        assert_eq!(game.queued_channel_login(), Some(six_channels()[2]));
+        assert!(game.complete_channel_login());
         assert_eq!(game.screen(), Screen::Room);
     }
 
@@ -35274,7 +35406,9 @@ mod game_tests {
             None,
             "+0x20e keeps its fresh sentinel"
         );
+        assert!(!game.create_room_form().live_battle_lit);
         assert_eq!(game.create_room_form().seven_key, None);
+        assert!(!game.create_room_form().seven_key_lit);
         assert!(
             !game.create_room_form().key_group_armed,
             "LIVE refusal zeroes both key gates"
@@ -35286,18 +35420,37 @@ mod game_tests {
         assert_eq!(game.myroom_notice().unwrap().message().len(), 89);
 
         // NORMAL succeeds and arms the group; a later relay-down LIVE
-        // press disarms the lit NORMAL sibling without changing the byte.
+        // press disarms the lit NORMAL face only: the committed byte
+        // stays NORMAL and 3KEY's committed byte stays 3KEY, so the
+        // validator can still commit that pair.
         game.dismiss_myroom_notice();
+        let three_key = (188 + 10 + 20, 71 + 50 + 15);
         game.ingest_snapshot(&InputSnapshot::click_at(normal.0, normal.1));
         assert_eq!(game.create_room_form().live_battle, Some(false));
+        assert!(game.create_room_form().live_battle_lit);
         assert!(game.create_room_form().key_group_armed);
+        game.ingest_snapshot(&InputSnapshot::click_at(three_key.0, three_key.1));
+        assert_eq!(game.create_room_form().seven_key, Some(false));
+        assert!(game.create_room_form().seven_key_lit);
         game.ingest_snapshot(&InputSnapshot::click_at(live.0, live.1));
         assert_eq!(
             game.create_room_form().live_battle,
-            None,
-            "FUN_00433af0 unlights the lit NORMAL sibling"
+            Some(false),
+            "FUN_00433af0 unlights the face without clearing +0x20e"
+        );
+        assert!(!game.create_room_form().live_battle_lit);
+        assert_eq!(
+            game.create_room_form().seven_key,
+            Some(false),
+            "the refusal writes no key byte"
         );
         assert!(!game.create_room_form().key_group_armed);
+        let committed = game
+            .create_room_form()
+            .commit()
+            .expect("committed NORMAL/3KEY pair still passes the validator");
+        assert_eq!(committed.game_mode.as_u8(), 0);
+        assert_eq!(committed.key_mode.as_u8(), 0);
     }
 
     /// Fresh create 7KEY refuses on family index 4. Live chain:
@@ -35324,12 +35477,15 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(three_key.0, three_key.1));
         assert_eq!(game.create_room_form().seven_key, Some(false));
 
+        assert!(game.create_room_form().seven_key_lit);
         game.ingest_snapshot(&InputSnapshot::click_at(seven_key.0, seven_key.1));
         assert_eq!(
             game.create_room_form().seven_key,
             Some(false),
-            "3KEY stays lit; the refusal does not disarm a sibling"
+            "3KEY stays committed and lit; the refusal does not disarm a sibling"
         );
+        assert!(game.create_room_form().seven_key_lit);
+        assert_eq!(game.create_room_form().key_byte(), 0);
         assert!(
             game.create_room_form().key_group_armed,
             "7KEY refusal leaves the key gates armed"
@@ -35340,11 +35496,24 @@ mod game_tests {
         );
         assert_eq!(game.myroom_notice().unwrap().message().len(), 50);
 
-        // The exe disarms only the pressed 7KEY face when it was lit.
+        // The exe disarms only the pressed 7KEY face when it was lit;
+        // committed byte +0x20d stays 2 and can still commit.
         game.dismiss_myroom_notice();
         game.create_room_form_mut().seven_key = Some(true);
+        game.create_room_form_mut().seven_key_lit = true;
         game.ingest_snapshot(&InputSnapshot::click_at(seven_key.0, seven_key.1));
-        assert_eq!(game.create_room_form().seven_key, None);
+        assert_eq!(
+            game.create_room_form().seven_key,
+            Some(true),
+            "+0x20d stays 2 after the lit-face refusal"
+        );
+        assert!(!game.create_room_form().seven_key_lit);
+        assert_eq!(game.create_room_form().key_byte(), 2);
+        let committed = game
+            .create_room_form()
+            .commit()
+            .expect("committed NORMAL/7KEY pair still passes the validator");
+        assert_eq!(committed.key_mode.as_u8(), 2);
         assert_eq!(
             game.myroom_notice(),
             Some(&MyRoomNotice::SevenKeyFamilyUnavailable)
@@ -35377,6 +35546,7 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(normal.0, normal.1));
         game.ingest_snapshot(&InputSnapshot::click_at(seven_key.0, seven_key.1));
         assert_eq!(game.create_room_form().seven_key, None);
+        assert!(!game.create_room_form().seven_key_lit);
         assert!(game.create_room_form().key_group_armed);
         assert_eq!(
             game.myroom_notice(),
@@ -35391,6 +35561,7 @@ mod game_tests {
         });
         game.ingest_snapshot(&InputSnapshot::click_at(seven_key.0, seven_key.1));
         assert_eq!(game.create_room_form().seven_key, Some(true));
+        assert!(game.create_room_form().seven_key_lit);
     }
 
     /// CONFIRMED — `FUN_004351e0` sets `+0x20e=2`, `+0x20d=3`, zeroes `+0x20`/`+0x24` (`ev_e67a3939…`); paint forwarding gated by `FUN_0050ddf0`/`FUN_0050dea0` (`ev_72b035f2…`). Live chain: CREATE click → open → paint.
@@ -37198,6 +37369,13 @@ mod game_tests {
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
+        assert_eq!(
+            game.screen(),
+            Screen::Channel,
+            "row hit queues 1004 and stays in Channel"
+        );
+        assert!(game.queued_channel_login().is_some());
+        assert!(game.complete_channel_login(), "1005 success enters Room");
         assert_eq!(game.screen(), Screen::Room, "row join advanced");
         let after_row_pick = effects.borrow().clone();
         assert_eq!(after_row_pick, vec![1, 9], "pick then join");
@@ -37398,6 +37576,7 @@ mod game_tests {
         game.ingest_snapshot(&hover);
         game.click_planet(136, 88); // 1
         game.ingest_snapshot(&InputSnapshot::click_at(524, 246)); // 9
+        assert!(game.complete_channel_login());
         game.menu_key(MenuKey::Back, true);
         game.open_channel_refusal_dialog(b"full");
         game.ingest_snapshot(&InputSnapshot::click_at(400, 368)); // silent
@@ -51083,7 +51262,9 @@ mod game_tests {
     /// Refusal arms stop at `ScreenGame::click_room_row` before the
     /// session's join echo; every caption comes from the pinned exe
     /// bytes (REA `ev_92af29…`, file offsets `0x248178`..`0x248330`).
-    /// OPEN DEVIATION — all gates except `premium` are static in `FUN_00493a50` (`ev_e67a3939…`); premium arm uses shell `room.premium` stand-in for exe PT conjunction (0x77ee28/0x768b34/member scan untraced). Next evidence step: writer sweep for 0x77ee28.
+    /// CONFIRMED — all arms are static in `FUN_00493a50`; the PT arm
+    /// uses the exact conjunction (`ev_ca7447f0…`). Live chain: snapshot
+    /// row click -> `click_room_row`.
     #[test]
     fn room_row_press_refuses_each_pinned_gate_without_entering_waiting() {
         use o2jam_net::rooms::RoomListEntry;
@@ -51140,10 +51321,11 @@ mod game_tests {
                 RoomJoinRefusal::Loading,
             ),
             (
-                "premium",
+                "PT shortfall",
                 |mut room| {
                     room.key_mode = 0;
-                    room.premium = true;
+                    room.music_id = 757;
+                    room.premium = false;
                     room
                 },
                 RoomJoinRefusal::Premium,
@@ -51172,6 +51354,9 @@ mod game_tests {
                 level: 2,
                 ..CharacterInfo::default()
             });
+            let mut song = super::super::side::staged_song(757);
+            song.charts = ChartMask::NONE;
+            game.catalog_songs = vec![song];
             game.set_rooms(vec![alter(eligible.clone())]);
             game.ingest_snapshot(&InputSnapshot::click_at(300, 154));
             assert_eq!(game.screen(), Screen::Room, "{label} never joins");
@@ -51181,6 +51366,104 @@ mod game_tests {
                 "{label} stages its pinned refusal"
             );
         }
+    }
+
+    /// CONFIRMED — `FUN_00493a50` PT arm (`ev_ca7447f0d3ddd4ecb19c1494d34e228758175269aa678288be995508beece152`):
+    /// the row skill scan looks each skill word's lower 28 bits up
+    /// in the item catalog (`ring_kind` byte `+10`), and the first
+    /// record with byte `+10 == 1` grants access only when the high
+    /// nibble is zero. Otherwise the arm refuses only when the catalog
+    /// song's chart flags `& 7` are zero, `DAT_0077ee28 < 10` and
+    /// `DAT_00768b34 == 0`. The row `premium` flag is never read.
+    /// `0x77ee28` writer is OPEN; `set_pt_access_level_word` is the
+    /// explicit staging seam.
+    #[test]
+    fn room_row_pt_refusal_follows_the_exe_conjunction_and_ignores_the_premium_flag() {
+        use super::super::side::{staged_song, MyRoomPassInfo};
+        use o2jam_file::AvatarItemRow;
+
+        let base = room_lobby_with_controls(&[]).listed_rooms()[0].clone();
+        let skill_item = |item_id: u32, ring_kind: u8| AvatarItemRow {
+            item_id,
+            item_type: 0,
+            price: 0,
+            params: [u32::from(ring_kind) << 16, 0, 0, 0],
+            flags: (0, 0),
+            name: String::new(),
+            description: String::new(),
+            sprites: Vec::new(),
+        };
+        let press = |charts: u8,
+                     premium: bool,
+                     pt_level: i32,
+                     pass_word: Option<u32>,
+                     skills: &[i32],
+                     items: Vec<AvatarItemRow>|
+         -> (Screen, Option<RoomJoinRefusal>) {
+            let mut game = room_lobby_with_controls(&[]);
+            game.set_myroom_character(CharacterInfo {
+                level: 2,
+                ..CharacterInfo::default()
+            });
+            let mut song = staged_song(757);
+            song.charts = ChartMask::from_bits(charts);
+            game.catalog_songs = vec![song];
+            game.set_pt_access_level_word(pt_level);
+            game.set_myroom_pass(MyRoomPassInfo {
+                word: pass_word,
+                ..MyRoomPassInfo::default()
+            });
+            game.set_myroom_items(o2jam_file::AvatarItemTable { rows: items });
+            let mut room = base.clone();
+            room.key_mode = 0;
+            room.music_id = 757;
+            room.premium = premium;
+            room.skills = skills.to_vec();
+            game.set_rooms(vec![room]);
+            game.ingest_snapshot(&InputSnapshot::click_at(300, 154));
+            (game.screen(), game.room_join_refusal())
+        };
+
+        // Shortfall with premium false refuses: the flag is not the source.
+        assert_eq!(
+            press(0, false, 0, None, &[], Vec::new()),
+            (Screen::Room, Some(RoomJoinRefusal::Premium))
+        );
+        // The same flag true cannot refuse once chart flags are present.
+        assert_eq!(
+            press(0x7, true, 0, None, &[], Vec::new()),
+            (Screen::Waiting, None)
+        );
+        // Or once the pass word is nonzero.
+        assert_eq!(
+            press(0, true, 0, Some(1), &[], Vec::new()),
+            (Screen::Waiting, None)
+        );
+        // Or once 0x77ee28 reads 10.
+        assert_eq!(
+            press(0, true, 10, None, &[], Vec::new()),
+            (Screen::Waiting, None)
+        );
+        // Skill scan hit with high nibble zero bypasses the shortfall.
+        assert_eq!(
+            press(0, false, 0, None, &[42], vec![skill_item(42, 1)]),
+            (Screen::Waiting, None)
+        );
+        // A kind-1 skill word with a nonzero high nibble does not bypass.
+        assert_eq!(
+            press(0, false, 0, None, &[0x1000_002a], vec![skill_item(42, 1)]),
+            (Screen::Room, Some(RoomJoinRefusal::Premium))
+        );
+        // A different catalog kind does not bypass.
+        assert_eq!(
+            press(0, false, 0, None, &[43], vec![skill_item(43, 2)]),
+            (Screen::Room, Some(RoomJoinRefusal::Premium))
+        );
+        // A missing catalog id leaves the scan missed.
+        assert_eq!(
+            press(0, false, 0, None, &[99], vec![skill_item(42, 1)]),
+            (Screen::Room, Some(RoomJoinRefusal::Premium))
+        );
     }
 
     /// Exe arm order inside `FUN_00493a50` (VA `0x493a50` / file
@@ -52555,6 +52838,58 @@ mod game_tests {
             .select_playlist_picks()
             .iter()
             .all(|pick| pick.song_id == 203));
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> OnlineSession::ingest_snapshot ->
+    // ScreenGame::ingest_snapshot -> click_dispatch -> click_channel_row ->
+    // press_channel_mode; EXE FUN_00474630 file 0x74630, FUN_0058c6c0 file 0x18c6c0,
+    // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559.
+    fn relay_gate_refuses_every_channel_family_press_without_writing_the_family() {
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        use crate::screens::lobby_controls::{CHANNEL_MODE_COUNT, CHANNEL_MODE_FIRST_CODE};
+        for offset in 0..CHANNEL_MODE_COUNT {
+            let mut game = ScreenGame::new();
+            game.enter(Screen::Planet);
+            game.enter(Screen::Channel);
+            game.set_channel_mode_gate(true);
+            let code = CHANNEL_MODE_FIRST_CODE + offset;
+            game.load_scene(
+                Screen::Channel,
+                vec![ScenePlacement {
+                    role: PlacementRole::Single,
+                    id: String::new(),
+                    code,
+                    sprite: None,
+                    rect: o2jam_render::Rect {
+                        x: 10,
+                        y: 10,
+                        w: 20,
+                        h: 20,
+                    },
+                }],
+                HashMap::new(),
+            );
+            game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+            assert!(
+                game.information_dialog_open(),
+                "mode {offset} posts the NORMAL-only notice"
+            );
+            assert_eq!(
+                game.channel_mode(),
+                None,
+                "gated mode {offset} selects no family mode"
+            );
+            assert_eq!(
+                game.channel_reconnect(),
+                None,
+                "gated mode {offset} stages no reconnect"
+            );
+            assert_eq!(
+                game.room_family_index, 0,
+                "gated mode {offset} writes no DAT_0076fc38"
+            );
+        }
     }
 
     #[test]

@@ -521,7 +521,8 @@ pub enum RoomJoinRefusal {
     /// Game-info still loading: row state byte `+0x04` reads 3
     /// (caption file `0x248208`).
     Loading,
-    /// Premium-only room without PT (file `0x2481e8`).
+    /// PT shortfall (notice file `0x6481e8`): row skill scan misses,
+    /// song flags `& 7` clear, `0x77ee28 < 10` and `0x768b34 == 0`.
     Premium,
     /// 7Key room below the level in its caption (file `0x248280`).
     SevenKeys,
@@ -604,25 +605,29 @@ const ROOM_LOADING_STATE_BYTE: u8 = 3;
 /// `+0x04` reads 3), the PT arm, the level window (both bound bytes
 /// nonzero), and the password dialog last. A 5Key row skips every
 /// in-gate arm (the relay arm sits outside it). The relay source
-/// is the boot probe the fuse carries (`relay_down`); the PT arm
-/// keeps its `room.premium` stand-in because its full conjunction
-/// (member scan miss, song flags `& 7` clear, level word
-/// `0x77ee28 < 10`, PT word `0x768b34 == 0`) has no complete shell
-/// source yet — the two words' writers are pinned in the room
-/// ledger (`docs/parity/coverage/room.md`). A boot without the
-/// 2001 identity has no local level (`None`): level arms then
-/// cannot refuse, matching the previous shell source rule.
+/// is the boot probe the fuse carries (`relay_down`). The PT arm
+/// reads the exact exe conjunction (`FUN_00493a50`, VA `0x493a50`,
+/// file `0x93a50`, REA
+/// `ev_ca7447f0d3ddd4ecb19c1494d34e228758175269aa678288be995508beece152`):
+/// first the row skill vector scan (row `+0x9c`..`+0xa0`, stride 4;
+/// lower 28-bit id looked up through item catalog `FUN_0052dba0`
+/// stride `0x184`, record byte `+10` (`ring_kind`) equal to `1` and
+/// word high nibble zero); if that scan misses and the catalog song
+/// record's flags `+0x15c & 7` are zero, the refusal needs
+/// `DAT_0077ee28 < 10` **and** `DAT_00768b34 == 0` and posts
+/// `0x6481e8`. It never reads the wire row's `premium` flag. A boot
+/// without the 2001 identity has no local level (`None`): level arms
+/// then cannot refuse, matching the previous shell source rule.
 #[must_use]
 pub(super) fn room_join_refusal_for(
     room: &RoomListEntry,
     player_level: Option<i32>,
-    song_known: bool,
-    relay_down: bool,
+    ctx: &RoomJoinGateContext,
 ) -> Option<RoomJoinRefusal> {
-    if relay_down && room.game_mode == GameMode::Live as u8 {
+    if ctx.relay_down && room.game_mode == GameMode::Live as u8 {
         return Some(RoomJoinRefusal::RelayDown);
     }
-    if room.music_id != 0 && !song_known {
+    if room.music_id != 0 && !ctx.song_known {
         return Some(RoomJoinRefusal::UnregisteredSong);
     }
     if room.key_mode != KeyMode::ThreeKeys as u8 && room.key_mode != KeyMode::SevenKeys as u8 {
@@ -640,8 +645,11 @@ pub(super) fn room_join_refusal_for(
     if room.state_code == ROOM_LOADING_STATE_BYTE {
         return Some(RoomJoinRefusal::Loading);
     }
-    if room.premium {
-        return Some(RoomJoinRefusal::Premium);
+    if let Some(charts) = ctx.song_charts {
+        if !ctx.skill_grants_pt && charts & 0x7 == 0 && ctx.pt_level_word < 10 && ctx.pass_word == 0
+        {
+            return Some(RoomJoinRefusal::Premium);
+        }
     }
     if room.min_level != 0 && room.max_level != 0 {
         let inside = player_level.is_none_or(|level| {
@@ -658,6 +666,26 @@ pub(super) fn room_join_refusal_for(
         return Some(RoomJoinRefusal::Password);
     }
     None
+}
+
+/// Shell inputs to the `FUN_00493a50` PT arm, one word per exe read:
+/// catalog song lookup, the row skill scan result, `0x77ee28`,
+/// `0x768b34` and the relay word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct RoomJoinGateContext {
+    /// Whether the staged catalog holds the row's song id.
+    pub(super) song_known: bool,
+    /// Catalog record `+0x15c` low chart bits; `None` when no song
+    /// record is staged (the shell's id-0 no-song fixture).
+    pub(super) song_charts: Option<u8>,
+    /// Row skill scan granted PT access (item kind 1, high nibble 0).
+    pub(super) skill_grants_pt: bool,
+    /// Exe `DAT_0077ee28` (writer OPEN, default 0).
+    pub(super) pt_level_word: i32,
+    /// Exe `DAT_00768b34` (staged pass word, default 0).
+    pub(super) pass_word: u32,
+    /// Exe relay-down word `[0x768358] + 0x10410`.
+    pub(super) relay_down: bool,
 }
 
 /// Relay-down NORMAL-only notice (file `0x244d98`, 89 bytes; the

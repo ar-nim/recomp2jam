@@ -171,7 +171,10 @@ impl OnlineSession {
     ) -> PressDisposition {
         if self.is_resident_channel(&channel) {
             self.resident_echo = Some(PressEcho::Channel { x, y });
-            self.echo_entry(EntryEcho::Press { x, y });
+            // The resident path skips the 1004 round trip, but the
+            // click arm itself still only queues the request; the
+            // settled local advance follows the resident answer.
+            self.game.complete_channel_login();
             return PressDisposition::Swallow;
         }
         self.begin_channel_login(channel, EntryEcho::Press { x, y });

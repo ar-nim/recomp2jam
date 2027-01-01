@@ -7566,14 +7566,26 @@ pub struct CreateRoomForm {
     /// spinners).
     pub min_level: u8,
     pub max_level: u8,
-    /// Battle mode (Live) versus normal. `None` is the exe's fresh
-    /// open sentinel (`+0x20d = 3`, `+0x20e = 2`, `FUN_004351e0`):
-    /// no toggle is lit until one is pressed (cw-02). `Some(false)`
-    /// is NORMAL, `Some(true)` is LIVE.
+    /// Committed battle-mode byte `+0x20e`: `None` is the fresh-open
+    /// sentinel `2` (`FUN_004351e0`), `Some(false)` is NORMAL byte `0`,
+    /// and `Some(true)` is LIVE byte `1`. This byte is independent of
+    /// the lit face: a refusal can unlight a face without clearing the
+    /// committed byte (`FUN_00433af0`/`FUN_004f72b0(0)` write only the
+    /// control's `+0x60`). The OK validator reads this byte.
     pub live_battle: Option<bool>,
-    /// 7-key arena versus 3-key. `None` is the fresh open sentinel;
-    /// `Some(false)` is 3KEY, `Some(true)` is 7KEY.
+    /// Committed key byte `+0x20d`: `None` is the fresh sentinel `3`,
+    /// `Some(false)` is 3KEY byte `0`, and `Some(true)` is 7KEY byte
+    /// `2`. Independent of the lit key face for the same reason as
+    /// [`Self::live_battle`].
     pub seven_key: Option<bool>,
+    /// Whether the mode face matching the committed byte is lit
+    /// (`+0x60 == 1`). False on fresh open and after a refusal whose
+    /// sibling disarm runs; the committed byte stays untouched.
+    pub live_battle_lit: bool,
+    /// Whether the key face matching the committed byte is lit
+    /// (`+0x60 == 1`). False on fresh open and after a lit 7KEY refusal;
+    /// the committed byte stays untouched.
+    pub seven_key_lit: bool,
     /// Control gate pair `+0x20`/`+0x24` of the key group. Fresh create
     /// open (`FUN_004351e0`, VA `0x4351e0`, file `0x351e0`) zeroes both
     /// gates, so key clicks cannot take a press until the first NORMAL or
@@ -7584,6 +7596,13 @@ pub struct CreateRoomForm {
     /// ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5).
     pub key_group_armed: bool,
 }
+/// The sheet's mode byte `+0x20e` for NORMAL.
+pub const GAME_MODE_BYTE_NORMAL: u8 = 0;
+/// The sheet's mode byte `+0x20e` for LIVE.
+pub const GAME_MODE_BYTE_LIVE: u8 = 1;
+/// The sheet's mode byte `+0x20e` before any mode press: the sentinel
+/// the fresh open seeds and the OK validator refuses.
+pub const GAME_MODE_BYTE_UNSET: u8 = 2;
 /// The sheet's key byte `+0x20d` for three keys (the 3KEY face).
 pub const KEY_BYTE_THREE_KEYS: u8 = 0;
 /// The sheet's key byte `+0x20d` for five keys. The OK validator maps it
@@ -7672,8 +7691,9 @@ impl CreateRoomForm {
         self.password_flagged || !self.password.is_empty()
     }
 
-    /// The sheet's key byte `+0x20d` for the lit face: `0` 3KEY, `2`
-    /// 7KEY, `3` the untouched sentinel.
+    /// The sheet's committed key byte `+0x20d`: `0` 3KEY, `2` 7KEY,
+    /// `3` the untouched sentinel. A face refusal clears only the lit
+    /// state and leaves this byte unchanged.
     #[must_use]
     pub const fn key_byte(&self) -> u8 {
         match self.seven_key {
@@ -7749,8 +7769,8 @@ impl CreateRoomForm {
     }
 
     /// Shared gate of both arms: the title must be real text (the exe
-    /// tests empty and all-space), and both toggle pairs must be off
-    /// their fresh-open sentinels.
+    /// tests empty and all-space), and both committed bytes must be off
+    /// their fresh-open sentinels. The lit faces do not gate commit.
     fn validate(&self) -> Option<()> {
         if self.title.is_empty() || self.title.chars().all(|c| c == ' ') {
             return None;
@@ -7789,6 +7809,16 @@ impl CreateRoomForm {
     /// leaves its pair dark, exactly as the exe's two compares do.
     #[must_use]
     pub fn for_change_title(info: &RoomInfoWords) -> Self {
+        let live_battle = match info.game_mode {
+            GAME_MODE_BYTE_NORMAL => Some(false),
+            GAME_MODE_BYTE_LIVE => Some(true),
+            _ => None,
+        };
+        let seven_key = match info.key_mode {
+            KEY_BYTE_THREE_KEYS => Some(false),
+            KEY_BYTE_SEVEN_KEYS => Some(true),
+            _ => None,
+        };
         Self {
             title: info.title.clone(),
             title_selected: !info.title.is_empty(),
@@ -7796,16 +7826,10 @@ impl CreateRoomForm {
             password_flagged: info.password_flagged,
             min_level: info.min_level,
             max_level: info.max_level,
-            live_battle: match info.game_mode {
-                0 => Some(false),
-                1 => Some(true),
-                _ => None,
-            },
-            seven_key: match info.key_mode {
-                0 => Some(false),
-                2 => Some(true),
-                _ => None,
-            },
+            live_battle,
+            seven_key,
+            live_battle_lit: live_battle.is_some(),
+            seven_key_lit: seven_key.is_some(),
             key_group_armed: true,
         }
     }

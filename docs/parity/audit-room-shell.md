@@ -119,6 +119,19 @@ is the type-4 create-sheet mount covered below), and all `waiting_*`,
   `FUN_0052b9b0`, `FUN_0048f360`, `FUN_00495b10`.
 - `E21` `ev_671ce0e92513cb167d34aff70e8a113cc1421a19bf5053279479404ae91d0ee3`
   — `FUN_00505130` (thread-state branch in room entry).
+- `E22` `ev_ca7447f0d3ddd4ecb19c1494d34e228758175269aa678288be995508beece152`
+  — `FUN_00493a50` pseudocode (row-press gate, exact PT conjunction).
+- `E23` `ev_8a4161ac77f18e0ae9e6a86067cf10a882fda01e1c8299bafdfca1eedad6502f`
+  — `FUN_00558b10` pseudocode (global watchdog, scene gate 7/8).
+- `E24` `ev_df13fd9cd450b54c41f61f7b793b84d5a5c3ae2f1517f2715a52f48fe4da6631`
+  — `FUN_00474630` family-mode gate (all five codes, 1004 row hit).
+- `E25` `ev_38cd70ac729d3aa4671a943fdd6ea527b9824947ef7a46892a6c90a942dfb64d`,
+  `ev_ea36f1c3297d5f0dccf9ad90402ca7cb12d3cd891fa5a404175e8826a1878ccd`
+  — `FUN_00475260` 1004 emit and `FUN_0055a110` 1005 answer.
+- `E26` `ev_f9db15258a5cf288b34199ae2d4ebd8d7c9eb72f8edb6818e4309e6eda53b523`,
+  `ev_77d4c89d81407145bce028712600f63a6a50be991c0e7afe642f655a3c42672f`,
+  `ev_f98fdd92820681fd4066f861ee837c3c77b32bc2b418793f7d28a4f02c9a9517`
+  — `FUN_00435aa0` refusal face unlight without byte writes.
 
 ## #1331 — fresh create LIVE/7KEY refusal gates (implemented)
 
@@ -147,14 +160,35 @@ Rust changes:
   `press_channel_mode` (`ChannelMode::family_index`, 0..4) and planet
   emblem dispatch (`planet_control_code_at` +
   `planet_family_index_for_code`).
-- `press_create_sheet_mode_face` checks `room_relay_down_observed()` before
-  the sheet-word test; posts `MyRoomNotice::LiveBattleRelayDown`; unlights a
-  lit NORMAL sibling; clears `key_group_armed`; leaves both selection bytes
-  unchanged.
-- `press_create_sheet_seven_key` checks family index `4` then
-  `staged_player_level() < 4`; posts `SevenKeyFamilyUnavailable` /
-  `SevenKeyNeedsLevelFour`; `refuse_create_seven_key` unlights 7KEY only when
-  it was lit; leaves gates armed.
+- `CreateRoomForm` separates committed bytes (`live_battle`, `seven_key`;
+  `None` is fresh sentinel) from lit-face words (`live_battle_lit`,
+  `seven_key_lit`). Refusal clears only the lit face; `commit`/`validate`
+  read committed bytes. `press_create_sheet_mode_face` checks
+  `room_relay_down_observed()` before the sheet-word test; posts
+  `MyRoomNotice::LiveBattleRelayDown`; clears `live_battle_lit` for a lit
+  NORMAL sibling; clears `key_group_armed`; leaves both committed bytes
+  unchanged. `press_create_sheet_seven_key` clears only `seven_key_lit` on a
+  lit refusal and leaves committed `seven_key = Some(true)` (byte 2).
+- Rework (QA 5 findings): (1) committed byte/face split above, tests assert
+  NORMAL/3KEY and 7KEY commits survive refusal (`ev_f9db1525…`,
+  `ev_77d4c89d…`, `ev_f98fdd92…`); (2) `press_channel_mode` refuses the whole
+  five-code range under `channel_mode_gate` with no family/host/list write
+  (`ev_df13fd9c…`), new test
+  `relay_gate_refuses_every_channel_family_press_without_writing_the_family`;
+  (3) fuse gate is `Screen::fuse_watcher_watched` (`FUN_00478a00() != 7 &&
+  != 8`, i.e. skips Avi/Planet/Channel only), node survives scene changes,
+  session polls watched scenes, new test
+  `fuse_watcher_skips_only_avi_and_planet_channel_scenes` and renamed
+  `room_fuse.rs` test; (4) PT gate uses row skill scan (`myroom_items`
+  `ring_kind` byte +10 == 1, high nibble 0), song charts `&7`,
+  `pt_access_level_word` (`0x77ee28`, writer OPEN default 0),
+  `myroom_pass.word` (`0x768b34`) and never `room.premium`
+  (`ev_ca7447f0…`), new test
+  `room_row_pt_refusal_follows_the_exe_conjunction_and_ignores_the_premium_flag`;
+  (5) `click_channel_row` queues `ChannelLogin` 1004 on the outbox and stays
+  Channel; `complete_channel_login` enters Room after the 1005 answer
+  (`ev_38cd70ac…`, `ev_ea36f1c3…`), and the click tests assert queue then
+  answer-driven entry.
 - New `MyRoomNotice` literals: `LiveBattleRelayDown` (89 bytes, `E14`
   `0x644d98`) and `SevenKeyFamilyUnavailable` (50 bytes, `E14` `0x644d50`).
 - New tests (all through snapshot click → `click_room_dialog`):
@@ -170,14 +204,20 @@ Counts: assigned 143 tests (111 `mod.rs`, 4 `create_room_gate.rs`, 5
 
 | verdict | assigned rows |
 |---|---:|
-| CONFIRMED | 81 |
+| CONFIRMED | 83 |
 | FIXED TEST | 5 |
-| OPEN DEVIATION | 57 |
+| FIXED CODE | 4 |
+| OPEN DEVIATION | 51 |
 | **assigned total** | **143** |
 
-`FIXED CODE` is 1 production fix outside the assigned-row tally: the #1331
-fresh create LIVE/7KEY refusal gates. Its three new regression tests are
-listed in the #1331 section, not in the assigned 143.
+`FIXED CODE` production fixes outside the assigned-row tally: #1331 fresh
+create LIVE/7KEY refusal gates plus the QA rework code fixes for the byte/face
+model, whole-range channel mode gate, global fuse watcher scene gate, and PT
+conjunction; the click 1004/1005 fix is pinned by the four FIXED CODE rows in
+the assigned table. New regression tests added in the #1331/rework section are
+not counted in the assigned 143: 3 #1331 toggle tests + `relay_gate_refuses_every_channel_family_press_without_writing_the_family`,
+`room_row_pt_refusal_follows_the_exe_conjunction_and_ignores_the_premium_flag`,
+and `fuse_watcher_skips_only_avi_and_planet_channel_scenes`.
 
 ## `crates/o2jam-shell/src/screens/game/create_room_gate.rs` (4)
 
@@ -205,7 +245,7 @@ listed in the #1331 section, not in the assigned 143.
 | `fuse_uses_a_strict_twenty_second_wall_clock_gate` | `FUN_00558b10` `0x558f6b` pushes `0x4e20` (20,000 ms), `FUN_00411ea0` strict `param_2 < now-stamp` (`CMP/JBE`); `E10`, `E11`, `E12` | CONFIRMED | Strict `>` verified; shell wall-clock source is the seam; ev IDs added. |
 | `fuse_waits_for_the_virtual_deadline_before_staging_a_sheet` | same 20,000 ms gate; `E10`, `E11` | CONFIRMED | Seam clock; confirmed. |
 | `one_room_visit_requests_the_user_list_once_until_it_leaves_room` | shell 07DA/07DB latch (#858); no exe static for once-per-visit request | OPEN DEVIATION | Comment moved above `#[test]`; OPEN: static pin/live 07DA/07DB count next (#916/#858). |
-| `fuse_ignores_a_starved_node_outside_room` | `FUN_00558b10` is a global watcher (only skips scene states 7/8 at `0x558c2c`/`0x558c4c`), not a Room-only gate; `E10`, `E11` | OPEN DEVIATION | Marked OPEN: shell `in_room` gate is a stand-in; next step trace scene-state gate and non-Room tracked sends. |
+| `fuse_watcher_fires_on_other_scenes_and_skips_the_two_gated_ones` | `FUN_00558b10` checks only `FUN_00478a00() != 7 && != 8` at `0x558c2c`/`0x558c4c` (`E10`, `E11`); scene 7 is Avi (`FUN_004f5630`), scene 8 is Planet (`FUN_0048db90`) which hosts Channel | CONFIRMED | Reworked from `fuse_ignores_a_starved_node_outside_room`: `scene_watched` bool now carries `Screen::fuse_watcher_watched`; watched scene fires, gated scene skips; ScreenGame and session use the gate globally. |
 | `dismissal_queue_carries_only_type_100` | `FUN_00433f50` posts `(100,0,0,0)` on `0x21200002`; `E13` | CONFIRMED | Type-100 pin confirmed; shell queue seam noted. |
 | `type_100_records_pop_the_fuse_before_its_covered_sheet` | `FUN_00476330` case `100` pops one dialog layer; `E7`; live two-tap in `recomp2jam::session_tests` | CONFIRMED | Seam: stack pop-one matches type-100; comment cites fresh pump. |
 
@@ -256,12 +296,12 @@ per-style records, not one generic 0/1 pair).
 
 | test | exe site + evidence | verdict | change note |
 |---|---|---|---|
-| `channel_confirm_enters_highlighted_channel` | `FUN_00475260` sends 1004 `0x3ec` after row hit (`E17`); 1005 answer owns Room entry; `E6`, `E7` | OPEN DEVIATION | Marked OPEN: `MenuKey` Confirm mapping and immediate Room edge are shell; next step key-map + 1005 state trace. |
-| `face_click_selects_channel_row_and_enters_rooms` | `FUN_00474630` row arm + `FUN_00475260` send 1004 on hit; `E17`, `E3` | OPEN DEVIATION | Marked OPEN: direct `ScreenGame` enters Room on down; live `OnlineSession` defers to 1005; next step tier-3 1004/1005/room leg. |
+| `channel_confirm_enters_highlighted_channel` | `FUN_00475260` sends 1004 `0x3ec` after row hit (`E17`); 1005 answer owns Room entry; `E6`, `E7` | OPEN DEVIATION | Marked OPEN: `MenuKey` Confirm mapping is shell; click arm now queues 1004 and completes on 1005; next step key-map + 1005 state trace. |
+| `face_click_selects_channel_row_and_enters_rooms` | `FUN_00474630` row arm + `FUN_00475260` only emits 1004 on hit; 1005 answer enters Room (`ev_38cd70ac…`, `ev_df13fd9c…`) | FIXED CODE | Click now queues `ChannelLogin` 1004 and stays Channel; test asserts queued login then `complete_channel_login` enters Room. |
 | `ch190_inactive_row_refuses_face_enter` | `FUN_00475260` tests `DAT_00769e80[idx]==0` -> notice, no 1004; `E17` | CONFIRMED | Inactive row stays Channel; fresh site added. |
-| `face_click_enters_the_highlighted_channel` | same as face_click row | OPEN DEVIATION | Marked OPEN (same 1004/1005 timing divergence). |
-| `channel_enter_face_enters_room_on_down_and_release_dispatches_nothing_more` | `CDChannelInfo +0x24 = FUN_00474630` down (`E9`), row hit sends 1004 (`E17`); Room after 1005 | OPEN DEVIATION | Comment text corrected: down arm sends 1004, not direct Room; live deferral noted; next step tier-3 leg. |
-| `tt230_face_click_reaches_room_entry` | same | OPEN DEVIATION | Marked OPEN (same seam). |
+| `face_click_enters_the_highlighted_channel` | same as face_click row | FIXED CODE | Click queues 1004; test asserts queued login then `complete_channel_login` enters Room. |
+| `channel_enter_face_enters_room_on_down_and_release_dispatches_nothing_more` | `CDChannelInfo +0x24 = FUN_00474630` down (`E9`), row hit sends 1004 (`E17`); Room after 1005 | FIXED CODE | Down queues one 1004 and stays Channel; release leaves the queue untouched; `complete_channel_login` enters Room. |
+| `tt230_face_click_reaches_room_entry` | same | FIXED CODE | Click queues `ChannelLogin` 1004; test asserts `complete_channel_login` enters Room. |
 | `body_click_highlights_without_entering` | row face-vs-body split capture #56; exe extend rect hit path `FUN_00474570`/`00475260` | OPEN DEVIATION | Marked OPEN: body-highlight distinction not static; next step read row widget. |
 | `click_with_slash_draft_consumes_without_advancing` | `FUN_0048f3a0` slash branches; draft-vs-enter gate shell | OPEN DEVIATION | Marked OPEN: next step trace draft gate around row send. |
 | `click_selects_room_row_and_enters_waiting` | `FUN_00493a50` gates then 3002; Room->Waiting after 3003 answer | OPEN DEVIATION | Marked OPEN: direct `ScreenGame` local advance; next step 3002/3003 live chain. |
@@ -345,7 +385,7 @@ per-style records, not one generic 0/1 pair).
 | `selecting_seven_key_then_normal_clears_the_key_selection` | 7KEY writes +0x20d=2 (`E2`); NORMAL resets +0x20d=3 and key records (`E1`, `E8`) | FIXED TEST | staged level 4 before 7KEY; behavior matches. |
 | `held_three_record_toggle_paints_the_third_record_while_mode_and_key_act_on_down` | style 7: `FUN_0042f5a0` sets rest 1/held base, `FUN_0042f7c0` sets +0x164=+0x148+1 (record 3), `FUN_00416250` converts record-1; `E8` | FIXED TEST | staged level 4; held/rest record mapping matches. |
 | `create_room_mode_toggles_fire_on_down_and_up_only_clears_the_held_face` | `FUN_00433840` event1 -> vtable +0x24 `0x435aa0`, event2 -> +0x28 `0x436360`; vtable bytes `E16`; `E2` | FIXED TEST | staged level 4; down/up split matches. |
-| `change_title_mode_refusal_keeps_restored_key_selection_and_key_clicks_work` | sheet 8 mode arm at `0x435b40`/`0x435d5d` writes neither byte, unlights face, posts `0x644df4`; `E1`, `E2`, `E14` | CONFIRMED | Bytes/hint/key face behavior confirmed; face-unlight paint remains model-limited (noted). |
+| `change_title_mode_refusal_keeps_restored_key_selection_and_key_clicks_work` | sheet 8 mode arm at `0x435b40`/`0x435d5d` writes neither byte, unlights face, posts `0x644df4`; `E1`, `E2`, `E14` | CONFIRMED | Bytes/hint/key face behavior confirmed; committed bytes and lit faces are now separate fields (`live_battle_lit`/`seven_key_lit`). |
 | `choosing_normal_repaints_live_sibling_base_after_hover_clears` | sibling disarm `FUN_00433af0` -> `FUN_004f72b0(0)` rest face; `E1`, `E8` | CONFIRMED | Sibling base repaint matches. |
 | `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | `FUN_00435aa0` toggle bytes + `E8` record/paint selection | FIXED TEST | staged level 4; selection faces match. |
 | `room_create_click_opens_the_dialog_with_an_exe_default_title` | `FUN_0048fd20` create arm cue1 + post `(4,7)` (`E3`); `FUN_00436a00` picks random of 8 titles + selects all (`E7`) | CONFIRMED | Open prefill matches. |
@@ -362,7 +402,7 @@ per-style records, not one generic 0/1 pair).
 | `create_room_cancel_fires_on_release_inside_not_on_press` | vtable +0x28 `0x436360` (`E16`); router event2 only (`E9`); cancel code `0x24200003` close+focus chat (`E5`) | CONFIRMED | Press holds sheet/arms face; release inside closes; matches. |
 | `create_room_cancel_release_off_every_control_cancels_the_arm` | same release-inside owner arm; release off never dispatches `E9`, `E5` | CONFIRMED | Release-off cancels, no stale commit. |
 | `two_record_dialog_button_holds_its_active_face_until_release_off` | dialog frame two-face active model is stand-in; release-off revert from `FUN_004f6e20`/`E8` | OPEN DEVIATION | Marked OPEN: dialog frame states stand-in (rest/active capture gap); next step per-sheet A/B capture. |
-| `room_row_press_refuses_each_pinned_gate_without_entering_waiting` | `FUN_00493a50` gates: password `0x248178`, level `0x248190`, full `0x248250`, loading `+4==3` `0x248208`, PT `0x2481e8`, 7Key floor `0x248280`, unregistered `0x248330`; `E1` | OPEN DEVIATION | Static gates confirmed except `premium` arm is shell stand-in for exe PT conjunction (0x77ee28/0x768b34/member scan OPEN); next step writer sweep. |
+| `room_row_press_refuses_each_pinned_gate_without_entering_waiting` | `FUN_00493a50` gates: password `0x248178`, level `0x248190`, full `0x248250`, loading `+4==3` `0x248208`, PT `0x6481e8`, 7Key floor `0x248280`, unregistered `0x248330`; `E1`, `ev_ca7447f0…` | CONFIRMED | PT arm now checks the exact exe conjunction (row skill scan, song flags `&7`, `0x77ee28 <10`, `0x768b34==0`) and ignores `room.premium`; `0x77ee28` writer stays OPEN (mirror default 0). |
 | `room_row_press_gate_order_is_unregistered_then_sevenkey_full_level_password` | `FUN_00493a50` order: relay then unregistered, then key-mode 0/2 gate -> 7Key level, full, loading, PT, level window, password; 5Key skips all in-gate; `E1` | CONFIRMED | Order and 5Key/one-bound edge cases match fresh decompile. |
 | `room_row_press_relay_down_refuses_live_rows_before_the_song_search` | `FUN_00493a50` first arm `[0x768358]+0x10410==1 && row+0x8e==1` -> `0x244d98`; `E1`, `E14`; `FUN_004944c0` uses same relay word in quickjoin `E6` | CONFIRMED | Relay word/notice/order with song search match. |
 | `started_room_row_press_has_no_local_refusal_arm` | `FUN_00493a50` has no started-room state gate; only `+0x04==3` loading; `E1` | CONFIRMED | Local refusal absent; matches (also covered in playing-test-audit-screen #63). |
@@ -370,14 +410,12 @@ per-style records, not one generic 0/1 pair).
 
 ## OPEN next evidence steps
 
-1. **Channel face/body and Room transition timing** (`face_click_*`,
-   `channel_enter_face_enters_room…`, `channel_confirm…`, `body_click…`,
-   `channel_enter_at…`, `highlighted_channel…`): exe row hit sends 1004 on
-   down (`FUN_00474630`/`FUN_00474570`/`FUN_00475260`); Room entry follows
-   the 1005 answer. Direct `ScreenGame` tests still enter synchronously;
-   `OnlineSession` defers in live paths (`begin_channel_login` →
-   `resolve_channel_login` echo). Next step: tier-3 row-face 1004/1005 →
-   Room leg and document the direct-seam rule.
+1. **Channel face/body and keyboard Confirm timing** (`channel_confirm…`,
+   `body_click…`, `channel_enter_at…`, `highlighted_channel…`): row-face
+   click now queues 1004 and `complete_channel_login` enters Room on the
+   1005 answer (`FUN_00474630`/`FUN_00475260`), and `OnlineSession::resolve_channel_login`
+   completes the press. Remaining OPEN: `MenuKey` Confirm mapping and the
+   body-highlight split. Next step: key-table/channel-answer static reads.
 2. **Shell key mapping and local screen edges** (`channel_confirm…`,
    `room_highlight_moves_with_bounds`, `room_confirm_with_a_draft…`,
    `room_enter_with_an_open_dialog…`, `click_staged_room_back…`,
@@ -399,25 +437,30 @@ per-style records, not one generic 0/1 pair).
    statics; next step accept ADR or replace with exe-static pins; the trail
    diff test has no assertion and should be retired or given one.
 5. **Wire/model edges** (`room_exit_closes…`, `listed_rooms_keep…`,
-   `upsert_room_*`, `quiet_server_slot_table…`, `click_selects_room_row…`,
-   `room_row_press_refuses…` premium arm): read 2011 sheet URL builder
-   `FUN_00495a30`, 2003/2005 room-table writers, and 2002 filter body.
-6. **Fuse shell stand-ins** (`one_room_visit_requests…`,
-   `fuse_ignores_a_starved_node_outside_room`): exe watcher is global with
-   scene-state 7/8 skip; next step mirror/verify the 5 s walk and scene gate
-   or keep as documented ADR.
+   `upsert_room_*`, `quiet_server_slot_table…`, `click_selects_room_row…`):
+   read 2011 sheet URL builder `FUN_00495a30`, 2003/2005 room-table writers,
+   and 2002 filter body.
+6. **One-07DA-per-visit latch** (`one_room_visit_requests…`): the fuse watcher
+   scene gate is now static (`Screen::fuse_watcher_watched` skips only
+   Avi/Planet/Channel and fires on all other scenes, node survives scene
+   changes); the per-visit request latch remains a shell stand-in with no
+   static refresh trigger (#858/#916).
 7. **Tutorial/Firststep audio and exit** (`firststep_tutorial_entry_cues…`,
    `…exit_click…`, `…exit_press…`, `music_shop_return…`,
    `firststep_press_loses…`): entry selector `FUN_00430130(1)`/record map and
    exit control are admitted OPEN; next step static selectors plus N-AUDIO
    A/B / qualified capture.
-8. **Row detail premium conjunction** in `room_row_press_refuses…`: next step
-   writer sweep for `0x77ee28` and complete shell source for PT arm.
+8. **PT `0x77ee28` writer**: the `FUN_00493a50` PT arm and its shell inputs
+   (skill scan, song chart bits, `0x768b34`) are now static; only the writer
+   of `DAT_0077ee28` stays OPEN (mirror default 0, explicit
+   `set_pt_access_level_word` seam). Next step: writer sweep for `0x77ee28`.
 
 ## Verification status
 
 - Freshly verified from exe statics in this audit: all CONFIRMED rows and
   all FIXED rows above; the #1331 gates; the notice/level/family literals.
-- New #1331 regression tests and the five fixed toggle tests run green in
-  `cargo test -p o2jam-shell --lib` (`2284 passed, 0 failed, 1 ignored`).
+- New #1331/rework regression tests and the five fixed toggle tests run
+  green in `cargo test -p o2jam-shell --lib` (`2287 passed, 0 failed, 1 ignored`).
+- `cargo test -p recomp2jam --bin recomp2jam` after the rework:
+  `1017 passed; 0 failed; 12 ignored`.
 - OPEN rows make no exe-parity claim.
