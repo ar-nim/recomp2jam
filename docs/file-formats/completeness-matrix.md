@@ -242,6 +242,19 @@ Source: `docs/file-formats/ojm.md`, claims C23–C30.
 Source: `docs/file-formats/ojn.md` OJNList section,
 `docs/ojnlist-trailer.md`, `docs/xtd-table.md`, claims C14–C21/C39/C40.
 
+**CORRECTION (fresh REA, `FUN_00479f90` ev_4f54f38f…):** the file is
+`u32` record count + 562 × 300-byte records starting at offset 4
+(each laid out as the `.ojn` header) + nine count-prefixed tables
+(offsets 168604, 171872, 183116, 189632, 191076, 195576, 195604,
+195608, 200108), ending at EOF 215848. The record offsets in the
+table below are the old `+0`-based view: subtract 4 for the exe's
+record-relative offsets (id is at +0, magic +4, version +8, title
++108, `.ojm` filename +236, slice start +284, slice ends
++288/292/296). "Footer", "patch index" and `;HD` rows below are in
+fact tables 6–9; the `FUN_00479f90` tail calls `FUN_0047b370` for
+each table-9 date row (`song_record+0x164/+0x166/+0x168`), so the
+date table is consumed, not dead.
+
 ### 562 × 300-byte records `[0,168600)`
 
 Record bytes are the 300-byte chart header shifted by +4 (row 0 carries the

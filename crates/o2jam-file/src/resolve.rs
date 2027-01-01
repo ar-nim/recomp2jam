@@ -84,18 +84,15 @@ pub enum SpriteResolution<'a> {
     },
 }
 
-/// Find an archive entry by name: exact match first, then one
-/// ASCII-case-insensitive pass (step 6).
+/// Find an archive entry by name in table order, case-insensitively:
+/// the exe walker (`FUN_0040a9c0`, ev_aaf44b46…) compares each table
+/// row with `__stricmp` and returns the first match, so an archive
+/// holding two case variants resolves to the earlier row.
 #[must_use]
 pub fn find_opi_entry<'a>(directory: &'a [OpiEntry], wanted: &str) -> Option<&'a OpiEntry> {
     directory
         .iter()
-        .find(|entry| entry.name == wanted)
-        .or_else(|| {
-            directory
-                .iter()
-                .find(|entry| entry.name.eq_ignore_ascii_case(wanted))
-        })
+        .find(|entry| entry.name.eq_ignore_ascii_case(wanted))
 }
 
 /// Resolve the block's `BOUND "stem.bnd"` line against the same
@@ -378,9 +375,11 @@ STATE_ROOM 0x02\n\
         assert!(resolve_bound_entry(&block, &fixture_directory()).is_none());
     }
 
+    // OPEN: negative lookup result is our API contract (the exe
+    // returns null from FUN_0040a9c0 and the caller skips binding); no
+    // live caller in this slice proves the missing-stem arm.
+    // next evidence step: trace a missing-BOUND block through the scene applier (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn bound_returns_none_when_stem_has_no_entry() {
         let block = fixture_block();
         assert!(resolve_bound_entry(&block, &for_entry(["Other.bnd"])).is_none());
@@ -452,13 +451,16 @@ STATE_ROOM 0x02\n\
     }
 
     #[test]
-    fn lookup_prefers_exact_spelling_over_case_fallback() {
+    fn lookup_matches_case_insensitively_in_archive_order() {
+        // FUN_0040a9c0 (ev_aaf44b46…) walks the 0x98-byte rows in table
+        // order with __stricmp and returns the first match; a later
+        // exact-spelling row does not outrank the earlier row.
         let directory = for_entry(["Main_level.ojs", "main_level.ojs"]);
         assert_eq!(
             find_opi_entry(&directory, "main_level.ojs")
                 .unwrap()
                 .data_offset,
-            10
+            0
         );
         assert_eq!(
             find_opi_entry(&directory, "MAIN_LEVEL.OJS")
@@ -469,9 +471,11 @@ STATE_ROOM 0x02\n\
         assert!(find_opi_entry(&directory, "Absent.ojs").is_none());
     }
 
+    // OPEN: our Classify variant for a sprite-less entry; the exe
+    // skips sprite loading when the control names no file, but no
+    // static arm was read for the negative classification itself.
+    // next evidence step: name the sprite-less control arm (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn entry_without_sprite_draws_no_art() {
         let block = fixture_block();
         let directory = fixture_directory();
@@ -540,6 +544,11 @@ STATE_ROOM 0x02\n\
         );
     }
 
+    // OPEN: the exe applier FUN_004e7850 (ev_7589dcf9…) formats the
+    // stage word it receives without clamping; upstream pickers
+    // range-check 1..36. This clamp is our defensive shell guard.
+    // next evidence step: capture room-stage 0/37 or prove the store at
+    // 0x4aace5 never lets one out (#916).
     #[test]
     fn stage_sprite_clamps_out_of_range_stages_into_the_exe_range() {
         assert_eq!(
@@ -588,6 +597,10 @@ STATE_ROOM 0x02\n\
         );
     }
 
+    // OPEN: FUN_004e7850 (ev_7589dcf9…) formats Note_Click as
+    // %s%d_%d.ojt with a random variant, and the two LongCombo stems
+    // bare .ojt; this resolver cannot pick the variant and defers.
+    // next evidence step: wire the variant source into the resolver (#916).
     #[test]
     fn stage_arm_stems_needing_more_than_the_stage_stay_deferred() {
         let entry = ControlEntry {
@@ -603,9 +616,11 @@ STATE_ROOM 0x02\n\
         );
     }
 
+    // OPEN: a `_` name shorter than `_` + stem + 4-char extension has no
+    // exe formatter arm (FUN_004e7850 copies strlen-5 bytes); our seam
+    // defers it rather than imitating the underflow.
+    // next evidence step: probe the exe with a short `_` name (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn unshaped_underscore_reference_stays_deferred_even_with_a_stage() {
         let entry = ControlEntry {
             id: "IDC_ODD".to_string(),

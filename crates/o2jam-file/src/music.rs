@@ -26,6 +26,16 @@ const VARIANT_SHIFT: u32 = 12;
 /// value is therefore `0x8`").
 pub const INSTALLED_VARIANT_BIT: u8 = 0x8;
 
+/// Song-table id range the 7.55 directory scan accepts
+/// (`FUN_0047c510`, ev_06489cc9…: the scan checks the parsed id
+/// against the min/max ids of the loaded song table and excludes
+/// Tutorial's id `0x22b8`).
+const SONG_TABLE_MIN_ID: u32 = 100;
+/// Highest id in the 7.55 `OJNList.dat` song table.
+const SONG_TABLE_MAX_ID: u32 = 887;
+/// Tutorial's id, explicitly excluded by the exe scan.
+const TUTORIAL_SONG_ID: u32 = 0x22b8;
+
 /// One entry of the local music seat, in the two-slot shape the exe
 /// stores (§1): the id word and the variant/flag nibble.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,12 +134,18 @@ where
     }
 }
 
-/// Music id a file name names (`None` when the name is no chart file).
+/// Music id a file name names (`None` when the name is no chart file,
+/// its id falls outside the loaded song table's id range, or it is the
+/// Tutorial id the exe scan skips: ev_06489cc9…).
 fn chart_id(name: &str) -> Option<u16> {
     let stem = chart_stem(name)?;
     let digits = stem.get(CHART_PREFIX.len()..)?;
     let digits = digits.split('_').next()?;
-    digits.parse().ok()
+    let parsed = digits.parse::<u32>().ok()?;
+    if !(SONG_TABLE_MIN_ID..=SONG_TABLE_MAX_ID).contains(&parsed) || parsed == TUTORIAL_SONG_ID {
+        return None;
+    }
+    u16::try_from(parsed).ok()
 }
 
 /// Stem of a `o2ma###.ojn` name, checked for prefix and extension
@@ -202,6 +218,7 @@ mod tests {
             "o2ma757.ojn",
             "o2ma757.ojm",
             "o2ma758.ojn",
+            "O2MA885.OJN",
             "O2MA999.OJN",
             "BGM.ojm",
         ]
@@ -209,9 +226,11 @@ mod tests {
 
     #[test]
     fn scan_pattern_names_pack_the_installed_seat() {
-        // §1: each `*.ojn` hit packs its id with `or $0x8000`, the low
+        // §1 and FUN_0047c510 (ev_06489cc9…): each `*.ojn` hit in the
+        // song-table id range packs its id with `or $0x8000`, the low
         // 12 bits land in `seat+0x38` and the high nibble in
-        // `seat+0x1038`, so id 757 reads back as variant 8.
+        // `seat+0x1038`, so id 757 reads back as variant 8. Out-of-range
+        // ids (999 > 887) are skipped by the exe's range gate.
         let seat = installed_music(listing());
         assert_eq!(seat.len(), 3);
         assert_eq!(
@@ -226,13 +245,14 @@ mod tests {
                     variant: 8
                 },
                 InstalledSong {
-                    id: 999,
+                    id: 885,
                     variant: 8
                 },
             ]
         );
         assert!(seat.is_installed(757));
-        assert!(seat.is_installed(999), "the pattern match is case-blind");
+        assert!(seat.is_installed(885), "the pattern match is case-blind");
+        assert!(!seat.is_installed(999), "outside the song table range");
         assert!(!seat.is_installed(760));
         assert_eq!(seat.entry(758).map(|song| song.id), Some(758));
     }
@@ -257,25 +277,29 @@ mod tests {
     fn variant_suffix_and_directory_prefix_keep_the_same_id() {
         // §4 names a downloaded chart `o2ma<id>_<variant>.ojn`; the id
         // comes from the digits before the underscore, and a full path
-        // reduces to its file name first.
-        let seat = installed_music(vec![r"Music\o2ma999_2.ojn", "Music/o2ma12_0.ojn"]);
+        // reduces to its file name first. Ids stay in the 7.55 song
+        // table range (100..=887, ev_06489cc9…).
+        let seat = installed_music(vec![r"Music\o2ma885_2.ojn", "Music/o2ma100_0.ojn"]);
         assert_eq!(seat.songs().len(), 2);
-        assert_eq!(seat.songs()[0].id, 999);
-        assert_eq!(seat.songs()[1].id, 12);
+        assert_eq!(seat.songs()[0].id, 885);
+        assert_eq!(seat.songs()[1].id, 100);
         assert!(seat.songs().iter().all(|song| song.is_installed()));
     }
 
     #[test]
     fn seat_holds_one_entry_per_file_and_masks_the_id_to_twelve_bits() {
         // The exe appends one seat entry per directory hit (count at
-        // `seat+0x34`), so duplicates stay; and the id field is 12 bits
-        // wide, so a larger number aliases onto its truncated value:
-        // 4096 & 0x0fff = 0.
+        // `seat+0x34` via FUN_00540130, ev_db70117e…), so duplicates
+        // stay; out-of-range names (4096 > 887) are skipped by the scan
+        // range gate. The seat packer itself masks to twelve bits
+        // (FUN_00540150, ev_96ba577d…): 4096 packs to id 0 / variant 9.
         let seat = installed_music(vec!["o2ma757.ojn", "o2ma757.ojn", "o2ma4096.ojn"]);
-        assert_eq!(seat.len(), 3);
+        assert_eq!(seat.len(), 2);
         assert_eq!(seat.songs()[0], seat.songs()[1]);
-        assert_eq!(seat.songs()[2].id, 0);
-        assert!(seat.is_installed(0));
+        let aliased = InstalledSong::installed(4096);
+        assert_eq!(aliased.id, 0);
+        assert_eq!(aliased.variant, 9);
+        assert!(aliased.is_installed());
     }
 
     #[test]
