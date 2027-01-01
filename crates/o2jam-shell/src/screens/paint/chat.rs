@@ -630,26 +630,27 @@ impl ChannelChatMessage {
 /// Notice-board text of one rank notice (2029) in the exe field order:
 /// nickname, song title, ranking. The five board writers match the staged
 /// music id against the song table, then format nickname plus resolved
-/// title plus ranking through VA `0x647f98` (file `0x247f98`) — brackets
-/// around the title and the rank, Korean particles between. The shell
-/// stages no song table, so callers pass `M{id}` while it names no song.
+/// title plus ranking through VA `0x647f98` (file `0x247f98`,
+/// `ev_133075857d3238c74755d5877b7f0947bf716daf2cf1829fc7dd722ab2074fba`):
+/// trailing space included. The shell stages no song table, so callers
+/// pass `M{id}` while it names no song.
 #[must_use]
 pub fn rank_notice_board_text(nickname: &str, song_title: &str, ranking: i32) -> String {
-    format!("{nickname} 음악전사님께서 [{song_title}] 곡에 새로운 랭킹 [{ranking}]위가 되셨습니다~")
+    format!(
+        "{nickname} 음악전사님께서 [{song_title}] 곡에 새로운 랭킹 [{ranking}]위가 되셨습니다~ "
+    )
 }
 
 /// Display text of one channel row: the waiting `[%12s] %s` bracket
-/// line for channel rows; whisper rows name both ends as
-/// `[sender -> recipient] text` so the addressee stays visible;
+/// line for channel rows; whisper rows use the 2019 receive formatter
+/// `[%12s] >> %s` (VA `0x64d918`, handler `FUN_0055c280`,
+/// `ev_c983075190aa83ad275a9cfd1192f7f0665fd53831d6d6387e37894d24980bbe`);
 /// sender-less rows (announcements and rank notices) paint their text
 /// bare (no bracket without a sender).
 #[must_use]
 pub fn channel_chat_row_text(message: &ChannelChatMessage) -> String {
-    if let Some(recipient) = message.whisper_recipient.as_deref() {
-        return format!(
-            "[{:>12} -> {:>12}] {}",
-            message.sender, recipient, message.text
-        );
+    if message.whisper_recipient.is_some() {
+        return format!("[{:>12}] >> {}", message.sender, message.text);
     }
     if message.sender.is_empty() {
         return message.text.clone();
@@ -858,6 +859,8 @@ pub fn paint_room_chat_from_top(
 mod edit_open_statics {
     use super::*;
 
+    /// CONFIRMED seam guard; fresh evidence
+    /// `ev_34586bea693362b073e86af7534ca6cf5ac42126321e684c2cf093e66861f47d`.
     /// Tier 0 seam: the opener is a pure word-and-bounds calculation;
     /// the window's real font and IME context are outside this pin.
     /// Exe: FUN_00514990 at VA `0x514990` / file `0x114990`,
@@ -895,6 +898,8 @@ mod edit_open_statics {
         );
     }
 
+    /// CONFIRMED seam guard; fresh evidence
+    /// `ev_34586bea693362b073e86af7534ca6cf5ac42126321e684c2cf093e66861f47d`.
     /// Tier 0 seam: the blink phase is the exe paint's own clock
     /// read, pinned at both edges of the 500 ms half-period. Exe:
     /// `FUN_00514ce0` VA `0x514ce0` / file `0x114ce0` draws the
@@ -918,6 +923,8 @@ mod edit_open_statics {
         }
     }
 
+    /// CONFIRMED seam guard; fresh evidence
+    /// `ev_34586bea693362b073e86af7534ca6cf5ac42126321e684c2cf093e66861f47d`.
     /// Tier 0 seam: rectangle expansion and the disable arm are pure
     /// arithmetic on supplied bounds.
     /// Exe: FUN_00517dd0 at VA `0x517dd0` / file `0x117dd0`,
@@ -937,6 +944,8 @@ mod edit_open_statics {
         assert!(!negative, "a negative origin disables");
     }
 
+    /// CONFIRMED seam guard; fresh evidence
+    /// `ev_34586bea693362b073e86af7534ca6cf5ac42126321e684c2cf093e66861f47d`.
     /// Tier 0 seam: the line-count choice is pure integer math.
     /// Exe: FUN_00517f00 at VA `0x517f00` / file `0x117f00`,
     /// ev_2021.efc5.2874.a258.5664.30aa.6b7f.ffa9.d4c8.2788.16a6.
@@ -960,6 +969,8 @@ mod edit_open_statics {
 mod ime_conversion_statics {
     use super::*;
 
+    /// CONFIRMED seam guard; fresh evidence
+    /// `ev_34586bea693362b073e86af7534ca6cf5ac42126321e684c2cf093e66861f47d`.
     /// Guard: the conversion switch writes the flag normalized to `0`/`1`,
     /// keeps the sentence word, and releases the context on both arms.
     ///

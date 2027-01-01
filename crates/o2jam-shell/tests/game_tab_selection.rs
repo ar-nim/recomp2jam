@@ -140,6 +140,13 @@ fn changed_inside(before: &[u32], after: &[u32], rect: (i32, i32, i32, i32)) -> 
         .count()
 }
 
+/// Live chain: `ScreenGame::paint_at` -> staged Game sheet paint ->
+/// `Result`/dialog body record `image = frame - 1` (`FUN_0042f040`).
+/// Exe `FUN_00439f40` toggles the paired NoteType controls
+/// `0x2f209007/8` through `FUN_0043a5f0`; `FUN_0043a7c0` repaints one
+/// frame per control (`ev_2f581ba4ac754afd7b0c8866210effb1cd2d8b814ef6bcce536000bc28b79af4`).
+/// The coordinates come from the real staged sheet bnd; a seam flip
+/// proves the repaint stays inside the two armed cell rects.
 #[test]
 fn flipping_note_type_repaints_its_two_check_cells() {
     let Some(archive) = interface_archive() else {
@@ -167,6 +174,11 @@ fn flipping_note_type_repaints_its_two_check_cells() {
     );
 }
 
+/// Live chain: `ScreenGame::paint_at` -> staged Game sheet paint ->
+/// `image = frame - 1` (`FUN_0042f040`). Exe `FUN_00439f40` writes the
+/// four NoteTail arms `0x2f209009..0c` and `FUN_0043a7c0` lights the
+/// selected one (`ev_2f581ba4ac754afd7b0c8866210effb1cd2d8b814ef6bcce536000bc28b79af4`);
+/// a seam flip must stay inside those four staged cells.
 #[test]
 fn flipping_guide_level_repaints_only_the_guide_cells() {
     let Some(archive) = interface_archive() else {
@@ -190,6 +202,11 @@ fn flipping_guide_level_repaints_only_the_guide_cells() {
     );
 }
 
+/// Live chain: `ScreenGame::paint_at` -> staged Game sheet paint ->
+/// `image = frame - 1` (`FUN_0042f040`). Exe `FUN_00439f40` writes the
+/// BlendHalf arms `0x2f209005/6` and `FUN_0043a7c0` selects one
+/// (`ev_2f581ba4ac754afd7b0c8866210effb1cd2d8b814ef6bcce536000bc28b79af4`);
+/// the seam flip must stay inside their staged cells.
 #[test]
 fn flipping_blend_half_repaints_only_the_eq_cells() {
     let Some(archive) = interface_archive() else {
@@ -208,6 +225,11 @@ fn flipping_blend_half_repaints_only_the_eq_cells() {
     );
 }
 
+/// Live chain: `ScreenGame::paint_at` -> staged Game sheet paint ->
+/// `image = frame - 1` (`FUN_0042f040`). Exe `FUN_00439f40` writes the
+/// Mode arms `0x2f209014/15` and `FUN_0043a7c0` selects one
+/// (`ev_2f581ba4ac754afd7b0c8866210effb1cd2d8b814ef6bcce536000bc28b79af4`);
+/// the seam flip must stay inside their staged cells.
 #[test]
 fn flipping_mode_repaints_only_the_mode_cells() {
     let Some(archive) = interface_archive() else {
@@ -226,6 +248,11 @@ fn flipping_mode_repaints_only_the_mode_cells() {
     );
 }
 
+/// Live chain: `ScreenGame::paint_at` -> staged Game sheet paint ->
+/// `image = frame - 1` (`FUN_0042f040`). Exe `FUN_00439f40` writes the
+/// Longnote arms `0x2f209016/17` and `FUN_0043a7c0` selects one
+/// (`ev_2f581ba4ac754afd7b0c8866210effb1cd2d8b814ef6bcce536000bc28b79af4`);
+/// the seam flip must stay inside their staged cells.
 #[test]
 fn flipping_longnote_mode_repaints_only_the_longnote_cells() {
     let Some(archive) = interface_archive() else {
@@ -246,6 +273,11 @@ fn flipping_longnote_mode_repaints_only_the_longnote_cells() {
     );
 }
 
+/// Live chain: `ScreenGame::paint_at` -> staged Game sheet paint ->
+/// `image = frame - 1` (`FUN_0042f040`). Exe `FUN_00439f40` writes the
+/// effect arms `0x2f209002/3/4` and `FUN_0043a7c0` chooses among them by
+/// `+0x190`/`+0x188` (`ev_2f581ba4ac754afd7b0c8866210effb1cd2d8b814ef6bcce536000bc28b79af4`);
+/// the seam flip must stay inside their staged cells.
 #[test]
 fn flipping_effect_level_repaints_only_the_effect_cells() {
     let Some(archive) = interface_archive() else {
@@ -268,11 +300,19 @@ fn flipping_effect_level_repaints_only_the_effect_cells() {
     );
 }
 
+/// Live chain: `ScreenGame::paint_at` -> staged Game sheet paint ->
+/// `ScreenGame::click_options_dialog` -> `OptionsSettings::reset_game`.
+/// Exe Game DEFAULT `0x2f20000d` calls `FUN_0043ad20` then `FUN_0043ab00`
+/// and `FUN_0043a7c0`: NoteType 0, NoteTail 2, Mode 2, BlendHalf 1;
+/// LongnoteMode (`+0x198`) is never written, and the effect level resets
+/// only when `3D_Mode` is 1 or 3 (`ev_2f581ba4ac754afd7b0c8866210effb1cd2d8b814ef6bcce536000bc28b79af4`).
+/// The test stages 3D_Mode 1 with effect fallback 0 so the effect family
+/// does repaint; longnote keeps Used 1 and must not repaint.
 #[test]
-fn game_tab_default_repaints_every_value_family_in_one_click() {
+fn game_tab_default_repaints_every_reset_value_family_and_leaves_longnote() {
     let Some(archive) = interface_archive() else {
         println!(
-            "SKIP game_tab_default_repaints_every_value_family_in_one_click: install-root absent"
+            "SKIP game_tab_default_repaints_every_reset_value_family_and_leaves_longnote: install-root absent"
         );
         return;
     };
@@ -286,10 +326,9 @@ fn game_tab_default_repaints_every_value_family_in_one_click() {
         settings.set_note_tail(3);
         settings.set_blend_half(0);
         settings.set_mode(1);
-        // Longnote paints from `longnote_used()` (== 1): park it at
-        // Used (1) so DEFAULT (profile default 3, not used) visibly
-        // repaints the family, exactly as 1 -> 0 would.
         settings.set_longnote_mode(1);
+        settings.set_effect_fallback(0);
+        settings.set_effect_mode(1);
         settings.set_effect_level(2);
     }
     let before = painted(&mut game);
@@ -307,11 +346,8 @@ fn game_tab_default_repaints_every_value_family_in_one_click() {
             settings.longnote_mode(),
             settings.effect_level(),
         ),
-        // LongnoteMode 3 is the exe profile-read default
-        // (FUN_0056f900, ev_d9197fff…); the other values are the
-        // load-rewritten effective defaults.
-        (0, 2, 1, 2, 3, 0),
-        "DEFAULT restores every exe-pinned game value"
+        (0, 2, 1, 2, 1, 0),
+        "DEFAULT resets four fields and the 3D effect fallback; longnote stays Used"
     );
     let after = painted(&mut game);
 
@@ -325,7 +361,6 @@ fn game_tab_default_repaints_every_value_family_in_one_click() {
         ][..],
         &[OPTION_GAME_BLEND_YES, OPTION_GAME_BLEND_NO][..],
         &[OPTION_GAME_MODE_FULL, OPTION_GAME_MODE_WIN][..],
-        &[OPTION_GAME_LONGNOTE_USED, OPTION_GAME_LONGNOTE_NONE][..],
         &[
             OPTION_GAME_EFFECT_HIGH,
             OPTION_GAME_EFFECT_NORMAL,
@@ -336,6 +371,14 @@ fn game_tab_default_repaints_every_value_family_in_one_click() {
             .iter()
             .map(|code| changed_inside(&before, &after, check_rect(&art.placements, *code)))
             .sum();
-        assert!(repainted > 0, "DEFAULT left a value family unpainted");
+        assert!(repainted > 0, "DEFAULT left a reset value family unpainted");
     }
+    let longnote_repainted: usize = [OPTION_GAME_LONGNOTE_USED, OPTION_GAME_LONGNOTE_NONE]
+        .iter()
+        .map(|code| changed_inside(&before, &after, check_rect(&art.placements, *code)))
+        .sum();
+    assert_eq!(
+        longnote_repainted, 0,
+        "DEFAULT never writes LongnoteMode +0x198"
+    );
 }

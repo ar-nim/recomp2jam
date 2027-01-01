@@ -171,6 +171,9 @@ mod tests {
         }
     }
 
+    /// CONFIRMED seam guard: `FUN_00459750` OK posts request 3000,
+    /// close event, parent notification 0xf
+    /// (`ev_6994228c4b7ee0e0c51b113e6caf52202b77f538b70a8c1cea828339fbf10e0a`).
     // Guard: OK accepts a new draft and posts request 3000, the close event
     // and the parent notification, in that order (FUN_00459750, file 0x59750,
     // ev_6994228c4b7ee0e0c51b113e6caf52202b77f538b70a8c1cea828339fbf10e0a).
@@ -193,6 +196,9 @@ mod tests {
         assert_eq!(PARENT_EVENT, 0xf);
     }
 
+    /// CONFIRMED seam guard: empty and over-cap drafts share the first
+    /// notice branch at file `0x5983d`
+    /// (`ev_6994228c4b7ee0e0c51b113e6caf52202b77f538b70a8c1cea828339fbf10e0a`).
     // Guard: an empty draft and an over-cap draft share the first notice
     // branch at file 0x5983d, so both report `EmptyOrTooLong`
     // (FUN_00459750, file 0x59750, ev_6994228c4b7ee0e0c51b113e6caf52202b77
@@ -226,6 +232,8 @@ mod tests {
         );
     }
 
+    /// CONFIRMED seam guard: unchanged check at `0x59883`, banned word
+    /// before space scan (`ev_6994228c4b7ee0e0c51b113e6caf52202b77f538b70a8c1cea828339fbf10e0a`).
     // Guard: the unchanged title is refused before the banned-word scan
     // (files 0x59883 and 0x598bf), and a banned word before the space scan
     // (FUN_00459750, file 0x59750, ev_6994228c4b7ee0e0c51b113e6caf52202b
@@ -252,6 +260,8 @@ mod tests {
         );
     }
 
+    /// CONFIRMED seam guard: all-space draft reuses the empty notice at
+    /// file `0x59958` (`ev_6994228c4b7ee0e0c51b113e6caf52202b77f538b70a8c1cea828339fbf10e0a`).
     // Guard: an all-space draft is an OK-only refusal that reuses the
     // empty/over-cap notice (file 0x59958), not the unchanged notice
     // (FUN_00459750, file 0x59750, ev_6994228c4b7ee0e0c51b113e6caf52202b7
@@ -280,6 +290,9 @@ mod tests {
         );
     }
 
+    /// CONFIRMED seam guard: CANCEL arm at file `0x59a26` posts no
+    /// request and emits close plus parent notification
+    /// (`ev_6994228c4b7ee0e0c51b113e6caf52202b77f538b70a8c1cea828339fbf10e0a`).
     // Guard: CANCEL reads no draft, posts no request, and emits the same
     // close event and parent notification as the accepted arm
     // (FUN_00459750, file 0x59750, arm at file 0x59a26,

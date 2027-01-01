@@ -24,14 +24,16 @@ pub(crate) fn room_row_text(room: &RoomListEntry) -> String {
 /// `0x13400021` in the Interaction census).
 pub(crate) const ROOM_TITLE_CELL_CODE: u32 = 0x1340_0021;
 
-/// Stage one room-row cell from its stored value, like the exe's
-/// room-row writer (`FUN_00495a80`, VA `0x495a80` / file `0x95a80`,
-/// ev_27d4.8d7c.cde0.1cc4.0304.15df.d4e6.4e62.bd13.241c.74eb.68c3.
-/// 8572.b8a2.4c78.b73a): it resolves the control id against the staged
-/// codes, needs an open session, reads the stored value, and advances
-/// the shared cursor to one past this row. A missing control, a closed
-/// session, or a missing value stages nothing and leaves the cursor
-/// alone.
+/// Stage one room-row cell from its stored value.
+///
+/// Seam: this pure staging predicate and its row cursor are shell
+/// bookkeeping. The exe's row binder `FUN_00495a80` (VA `0x495a80` /
+/// file `0x95a80`, `ev_75f1cc7c1814bb1f48095882253c30238b7d00165142c6195a024b3fe0855837`)
+/// resolves the control id, requires the control and its `+0x58`
+/// child pointer, copies the stored value through `FUN_0042fc70`, and
+/// sets frame `param + 1`; it has no cursor write. A missing control,
+/// a closed session, or a missing value stages nothing and leaves the
+/// shell cursor alone.
 #[must_use]
 pub(crate) fn room_row_cell_text<'a>(
     control_code: u32,
@@ -47,37 +49,6 @@ pub(crate) fn room_row_cell_text<'a>(
     let text = stored?;
     *cursor = row_index.saturating_add(1);
     Some(text)
-}
-
-/// The two caption controls addressed by the room caption dispatcher
-/// (`0x13500049` and `0x1350004a` in `FUN_00495c10`).
-pub(crate) const ROOM_CAPTION_CODES: [u32; 2] = [0x1350_0049, 0x1350_004a];
-/// Mode that keeps a caption's default value (`FUN_00495c10`, VA
-/// `0x495c10` / file `0x95c10`).
-pub(crate) const ROOM_CAPTION_DEFAULT_MODE: u32 = 1;
-
-/// Choose a caption for one of the two room controls from the exe's
-/// mode word (`FUN_00495c10`, VA `0x495c10` / file `0x95c10`,
-/// ev_7426.1dcb.6773.a582.f2e6.f776.fe4a.f4f7.bcb1.fa69.2089.1e72.
-/// 88f3.bba2.9306.325f): mode zero clears the cell; a nonzero mode
-/// writes the default only while the cell has no stored value. Other
-/// control codes are untouched.
-#[must_use]
-pub(crate) fn room_caption_for_mode(
-    mode: u32,
-    control_code: u32,
-    has_stored_value: bool,
-) -> Option<&'static str> {
-    if !ROOM_CAPTION_CODES.contains(&control_code) {
-        return None;
-    }
-    if mode == 0 {
-        Some("")
-    } else if !has_stored_value {
-        Some(ROOM_PANEL_PLACEHOLDER)
-    } else {
-        None
-    }
 }
 
 /// Room panel buttons in `ControlList_Interface.txt` file order:
@@ -779,17 +750,20 @@ pub(crate) fn room_om_icon_frame(music_id: u16, level: Option<u16>) -> Option<u8
     }
 }
 
-/// Image index the exe sprite setter paints for frame value `frame`
-/// (setter `0x2f870`: store verbatim, clamp against the stored count,
-/// subtract 1 before the image lookup — frame *n* paints image *n−1*):
-/// saturating at image 0 for frame 0, clamped at the last decoded
-/// layer otherwise. `None` for an empty body.
+/// Image index the exe sprite setter paints for frame value `frame`.
+/// The setter `FUN_0042f870` (VA `0x42f870`, `ev_16b868e6c4eb4116d255204ff25e623084e9dc0d050cd67a6e792814dd4732c9`)
+/// stores the frame, clamps it to the stored count at `+0x148`, and
+/// passes `frame - 1` to the image index; the draw guard `FUN_0042f040`
+/// (`ev_ff22d71df6560d8f90eaeb23b9f39fd248f30676f16ca5228a31d8a574705632`)
+/// skips frame 0 (`+0x164 == 0`), so frame 0 paints nothing. Frame
+/// `n >= 1` paints image `n - 1`, clamped to the last layer. `None`
+/// for frame 0 or an empty body.
 #[must_use]
 pub(crate) fn icon_frame_layer(frame: u8, layers: usize) -> Option<usize> {
-    if layers == 0 {
+    if frame == 0 || layers == 0 {
         return None;
     }
-    Some(usize::from(frame.saturating_sub(1)).min(layers - 1))
+    Some(usize::from(frame - 1).min(layers - 1))
 }
 
 /// Paint one frame of a staged row-template icon under one panel
@@ -1512,32 +1486,31 @@ fn paint_room_rank_caption(
 /// Wells come from the parsed `.bnd` rects (owner rule `f38f3`); a well
 /// the staged art does not name stays unpainted. Values ride
 /// `GetCharacterInfo` 2001 (`CharacterInfo`) — the same record the
-/// MyRoom scene reads — and the nickname line prefixes the level, as
-/// the 7.55 room capture shows (`Lv.2 tester`).
+/// MyRoom scene reads — and the nickname line formats `Lv.%d:%s` as
+/// `FUN_00491af0` writes control `0x13400012`
+/// (`ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
 ///
-/// `Next Up Exp.` carries the current experience: the 7.55 room capture
-/// (`/home/arnim/scratch/ac-room.png`, tester Lv 2) shows `2133` there,
-/// equal to the `Exp.` well. Single-capture pin (n=1): OPEN whether it
-/// tracks Exp or a level threshold — next step is a two-account rig
-/// capture at different exp/level, plus identifying the setter among
-/// the twelve `0x50f520` sites in `FUN_00491af0`.
+/// `Next Up Exp.` prints `table[level]` for level < 99 and the
+/// `?? Next EXP ??` literal otherwise; `FUN_00491af0` formats the
+/// 99-entry table at file `0x24776c` with `" %d"` at VA `0x648140`
+/// (`ev_53156d986e1ae7bef22fd77b46e4bb325aebc4f3fe93045b66172375a33ead77`,
+/// `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
 ///
-/// `DESC` is no longer web-only: `FUN_00491af0` writes its caption
-/// from session words (see [`room_desc_caption`]); the shell paints
-/// the staged caption when a caller stages the words' branch.
+/// `DESC` is driven by session words (`FUN_00491af0`, see
+/// [`room_desc_caption`]); the shell paints the staged caption when a
+/// caller stages the words' branch.
 ///
 /// `NOTICE_TEXT` is web-served; the shell paints only what a caller
 /// stages, never a guessed value.
 ///
 /// Rank caption written into the staged `MYRANK` well. The exe's
-/// rank branch of `FUN_00491af0` (file `0x91af0`, ev
-/// `ev_50cbe6c76f66b702c0fec0f80bf5e422bc5fff2e832c78104e49fa26afcbb6d8`)
-/// accepts a word in `1..=300000`, pads its digits to an 11-cell strip
-/// and appends the CP949 suffix at VA `0x64815b` ("%d위", bytes ev
-/// `ev_b86afcdc263ca7985a3d10738c23ea8d3794c57781c7033881e26c262962bbc8`);
-/// any other word prints the literal at VA `0x648150` (`" 순위권외"`,
-/// same bytes read). The word's web writer is OPEN, so callers stage
-/// the value.
+/// rank branch of `FUN_00491af0` (file `0x91af0`,
+/// `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`)
+/// accepts a word in `1..=300000`, renders `"%d등"` (format VA
+/// `0x64815c`, bytes `25 64 b5 ee`, `ev_5b289ba094d4eeccbfa7d79d8a4cfc64fb0c7eb5f65a2b899677c1217367f18d`),
+/// prefixes `(11 - byte_length) / 2` spaces, and prints the literal
+/// `" 순위권외"` at VA `0x648150` for any other word. The word's web
+/// writer is OPEN, so callers stage the value.
 #[must_use]
 pub fn room_rank_caption(rank_word: Option<i32>) -> Option<String> {
     let word = rank_word?;
@@ -1545,8 +1518,17 @@ pub fn room_rank_caption(rank_word: Option<i32>) -> Option<String> {
         return Some(" 순위권외".to_owned());
     }
     let digits = word.to_string();
-    let pad = 11usize.saturating_sub(digits.chars().count()) / 2;
-    Some(format!(" {}{}위", " ".repeat(pad), digits))
+    let pad = 11usize.saturating_sub(digits.len() + 2) / 2;
+    Some(format!("{}{}등", " ".repeat(pad), digits))
+}
+
+/// Nickname caption written into the staged `NICKNAME` well:
+/// `FUN_00491af0` formats `Lv.%d:%s` from the level word
+/// `DAT_0077cd20` and the name at `0x77cd05` (VA `0x13400012`,
+/// `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
+#[must_use]
+pub(crate) fn room_nickname_caption(character: &CharacterInfo) -> String {
+    format!("Lv.{}:{}", character.level, character.nickname)
 }
 
 /// DESC well caption (`IDC_TEXT_SROOM_DESC`, code `0x13400046`) for
@@ -1561,17 +1543,19 @@ pub fn room_rank_caption(rank_word: Option<i32>) -> Option<String> {
 /// shared tail at VA `0x648108` (bytes ev
 /// `ev_2ea1a87882d4ab124ac730e1216c93c852a18747ffc9eefdf13bffda986a84d3`
 /// and `ev_5816a6375252b7cee4465127f4a1772f17b973780689ed2b6a46900ce81c0463`).
-/// The pinned Room frame stands on the type-`1` branch.
+/// The pinned Room frame stands on the type-`1` branch. The `%s` tail
+/// at VA `0x648108` is `"모든 스킬반지를 사용 할 수 있습니다."`
+/// (`ev_751e130aad4f2a466b5c511b8fe19f66365ea64b2eb2b2dcef1fc4b830f540e9`).
 #[must_use]
 pub fn room_desc_caption(pc_type_word: u32, second_word_nonzero: bool) -> Option<&'static str> {
     match pc_type_word {
         0x20 | 0x800 => Some(if second_word_nonzero {
-            "'무한반지'+'전곡무료 이용중'\n오투잼 전곡을 플레이 및 사용 할 수 있습니다."
+            "'무한반지'+'전곡무료 이용중'\n오투잼 전곡을 플레이 및 모든 스킬반지를 사용 할 수 있습니다."
         } else {
             "'전곡 무료 이용중'\n오투잼 전곡을 플레이할 수 있습니다."
         }),
         0 => Some(if second_word_nonzero {
-            "'무한반지 이용중'\n사용 할 수 있습니다."
+            "'무한반지 이용중'\n모든 스킬반지를 사용 할 수 있습니다."
         } else {
             "전곡이용권을 구입하시면 오투잼 전곡을 플레이할 수 있습니다."
         }),
@@ -1741,25 +1725,22 @@ pub fn paint_room_user_panel_with_rank(
     now_ms: u64,
 ) {
     paint_room_user_panel_with_rank_and_caption_mode(
-        frame,
-        placements,
-        character,
-        figure,
-        rank_word,
-        ROOM_CAPTION_DEFAULT_MODE,
-        now_ms,
-    );
+        frame, placements, character, figure, rank_word, 0, now_ms,
+    )
 }
 
-/// Same panel with an explicit caption-mode word; the two caption
-/// wells follow the arms pinned at `0x495c10`.
+/// Same panel with a legacy caption-mode word accepted for API
+/// stability. The grade and band placeholders are written
+/// unconditionally by `FUN_00491af0` (`FUN_0050f520(&DAT_00648144)`
+/// to controls `0x13400040`/`0x13400045`); the old mode gate was the
+/// messenger-lamp dispatcher `FUN_00495c10`, not a caption switch.
 pub fn paint_room_user_panel_with_rank_and_caption_mode(
     frame: &mut Frame<'_>,
     placements: &[ScenePlacement],
     character: Option<&CharacterInfo>,
     figure: Option<&AvatarFigure>,
     rank_word: Option<i32>,
-    caption_mode: u32,
+    _caption_mode: u32,
     now_ms: u64,
 ) {
     if let (Some(figure), Some(slot)) = (figure, staged_field_rect(placements, ROOM_AVATAR_ID)) {
@@ -1773,7 +1754,7 @@ pub fn paint_room_user_panel_with_rank_and_caption_mode(
         if let Some(caption) = room_rank_caption(rank_word) {
             paint_room_rank_caption(frame, placements, &caption, ink);
         }
-        let nickname = format!("Lv.{} {}", character.level, character.nickname);
+        let nickname = room_nickname_caption(character);
         paint_room_panel_value(frame, placements, ROOM_NICKNAME_ID, &nickname, ink);
         paint_room_panel_number(frame, placements, ROOM_PANEL_LEVEL_ID, character.level, ink);
         paint_room_panel_number(
@@ -1812,18 +1793,12 @@ pub fn paint_room_user_panel_with_rank_and_caption_mode(
             ink,
         );
     }
-    // The grade and band wells take the exe's default caption while the
-    // dispatcher is out of its zero (clear) mode.
+    // The grade and band wells take the exe's placeholder literal
+    // (`FUN_00491af0`: `FUN_0050f520(&DAT_00648144)` to controls
+    // `0x13400040` and `0x13400045`, VA `0x648144`).
     let ink = caption_ink(art_title_ink());
-    for (id, code) in [
-        (ROOM_PANEL_GRADE_ID, ROOM_CAPTION_CODES[0]),
-        (ROOM_PANEL_BAND_ID, ROOM_CAPTION_CODES[1]),
-    ] {
-        if let Some(caption) = room_caption_for_mode(caption_mode, code, false) {
-            if !caption.is_empty() {
-                paint_room_panel_value(frame, placements, id, caption, ink);
-            }
-        }
+    for id in [ROOM_PANEL_GRADE_ID, ROOM_PANEL_BAND_ID] {
+        paint_room_panel_value(frame, placements, id, ROOM_PANEL_PLACEHOLDER, ink);
     }
 }
 
@@ -1901,23 +1876,29 @@ mod static_room_panel_pin {
     };
     use o2jam_net::CharacterInfo;
 
-    // Room dispatch allows ids 0x1301201b..0x13012020 (six rows) (file 0x8fd20 -> FUN_0048fd20, ev_fc7dd4fc...).
+    /// Room dispatch allows ids 0x1301201b..0x13012020 (six rows) (FUN_0048fd20
+    /// VA `0x48fd20`, `ev_8d36997dd16b2688159c06e3cedaeb62e2bc6e28ba394bca85b52f5e0833121e`:
+    /// `0x1301201a < param < 0x13012021`).
     #[test]
     fn room_panel_count_is_six() {
         assert_eq!(ROOM_PANEL_IDS.len(), 6);
     }
 
-    /// The rank branch of `FUN_00491af0` (file `0x91af0`, EV
-    /// `ev_50cbe6c76f66b702c0fec0f80bf5e422bc5fff2e832c78104e49fa26afcbb6d8`)
-    /// accepts 1..=300000, pads to eleven cells and appends the CP949
-    /// suffix at VA `0x64815b`; any other word prints the literal at
-    /// VA `0x648150` (`" 순위권외"`, bytes EV
-    /// `ev_b86afcdc263ca7985a3d10738c23ea8d3794c57781c7033881e26c262962bbc8`).
+    /// The rank branch of `FUN_00491af0` (file `0x91af0`,
+    /// `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`)
+    /// accepts 1..=300000, renders `%d등` (format VA `0x64815c`, bytes
+    /// `ev_5b289ba094d4eeccbfa7d79d8a4cfc64fb0c7eb5f65a2b899677c1217367f18d`),
+    /// prefixes `(11 - byte_length) / 2` spaces, and prints `" 순위권외"` at
+    /// VA `0x648150` for any other word. The word's web writer stays OPEN.
     #[test]
     fn room_rank_caption_uses_the_exe_window_and_suffix() {
         assert_eq!(room_rank_caption(None), None);
         assert_eq!(room_rank_caption(Some(0)).as_deref(), Some(" 순위권외"));
-        assert_eq!(room_rank_caption(Some(7)).as_deref(), Some("      7위"));
+        assert_eq!(room_rank_caption(Some(7)).as_deref(), Some("    7등"));
+        assert_eq!(
+            room_rank_caption(Some(300_000)).as_deref(),
+            Some(" 300000등")
+        );
         assert_eq!(
             room_rank_caption(Some(300_001)).as_deref(),
             Some(" 순위권외")
@@ -1927,8 +1908,9 @@ mod static_room_panel_pin {
     /// The DESC branch of `FUN_00491af0` (control `0x13400046`)
     /// selects its caption from the PC-room type word: `0x20`/`0x800`
     /// free-play pair, `0` purchase/infinite-ring, `1` PC-room line,
-    /// anything else empty (literals VA `0x648008`..`0x648108`, ev
-    /// `ev_2ea1a878…` / `ev_5816a637…`).
+    /// anything else empty. Literals VA `0x648008`..`0x648108`, tail at
+    /// `0x648108` (`ev_751e130aad4f2a466b5c511b8fe19f66365ea64b2eb2b2dcef1fc4b830f540e9`),
+    /// `ev_dec446b7a47f2aeae6cc5f09fec8e376684157cd72f53e5035e00bb06e34e671`.
     #[test]
     fn room_desc_caption_uses_the_exe_type_branches() {
         use super::room_desc_caption;
@@ -1942,7 +1924,7 @@ mod static_room_panel_pin {
         );
         assert_eq!(
             room_desc_caption(0x800, true),
-            Some("'무한반지'+'전곡무료 이용중'\n오투잼 전곡을 플레이 및 사용 할 수 있습니다.")
+            Some("'무한반지'+'전곡무료 이용중'\n오투잼 전곡을 플레이 및 모든 스킬반지를 사용 할 수 있습니다.")
         );
         assert_eq!(
             room_desc_caption(0, false),
@@ -1950,20 +1932,27 @@ mod static_room_panel_pin {
         );
         assert_eq!(
             room_desc_caption(0, true),
-            Some("'무한반지 이용중'\n사용 할 수 있습니다.")
+            Some("'무한반지 이용중'\n모든 스킬반지를 사용 할 수 있습니다.")
         );
         assert_eq!(room_desc_caption(2, false), None);
     }
 
+    /// Live caller chain: `ScreenGame::paint_room` → `paint_room_user_panel` →
+    /// `room_next_up_exp_text` → `paint_room_panel_value` → staged
+    /// `0x13400042`. `FUN_00491af0` formats `table[level]` for level < 99
+    /// and the `?? Next EXP ??` literal otherwise; the 99-entry table is at
+    /// file `0x24776c`, format `" %d"` at VA `0x648140`
+    /// (`ev_53156d986e1ae7bef22fd77b46e4bb325aebc4f3fe93045b66172375a33ead77`,
+    /// `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
     #[test]
     fn room_next_up_prints_the_exe_level_threshold_not_the_experience() {
         // Live caller chain: ScreenGame::paint_room -> paint_room_user_panel
         // -> room_next_up_exp_text -> paint_room_panel_value -> staged
         // `0x13400042`. Static oracle: FUN_00491af0 (file `0x91af0`,
-        // ev_50cbe6c76f66b702c0fec0f80bf5e422bc5fff2e832c78104e49fa26afcbb6d8)
+        // ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19)
         // formats `table[level]` for level < 99 and the literal fallback
         // otherwise; the 99-entry table is at file `0x24776c`
-        // (ev_b062b9faf5ba4bc445bcda0356993bae5fb098c8959e8d645ccf84f6367a8f7b).
+        // (ev_53156d986e1ae7bef22fd77b46e4bb325aebc4f3fe93045b66172375a33ead77).
         let level_two = CharacterInfo {
             level: 2,
             experience: 2133,
@@ -1983,12 +1972,13 @@ mod static_room_panel_pin {
         assert_eq!(room_next_up_exp_text(&veteran), "?? Next EXP ??");
     }
 
-    /// Exe evidence: the 7.55 notice bytes at VA `0x648490` (file
-    /// `0x248490`, EV `ev_a24725cea9d23cfba55861229cd14d83c78f4b9b834c339cd4309705e4d86a1d`)
-    /// and the pinned frame's 105 px ink run at the `NOTICE_TEXT`
-    /// right edge (rect `(308,49)-(780,61)`). Our rasterizer's matching
-    /// advance is 111 px for the 21-character head at 10 px/em; a wrong
-    /// em or right-alignment moves the ink off that edge.
+    /// OPEN DEVIATION (capture-pinned): the 7.55 notice bytes at VA
+    /// `0x648490` (file `0x248490`, EV `ev_a24725cea9d23cfba55861229cd14d83c78f4b9b834c339cd4309705e4d86a1d`)
+    /// and the pinned frame's 105 px ink run at the `NOTICE_TEXT` right
+    /// edge (rect `(308,49)-(780,61)`) are measured from a capture, not
+    /// a static text-origin read. Our rasterizer's matching advance is
+    /// 111 px for the 21-character head at 10 px/em. Next evidence step:
+    /// pin the exe web-text renderer or the qualified frame's text metrics.
     #[test]
     fn room_notice_em_matches_the_pinned_frame_head() {
         assert_eq!(ROOM_NOTICE_PX_SCALE, 10.0);
@@ -1998,12 +1988,13 @@ mod static_room_panel_pin {
         );
     }
 
-    /// The `0x6000` arm of the state dispatcher at file `0xf6a30`
-    /// (EV `ev_bae8a9e…`) leaves inactive chrome at rest on the bound
-    /// `State_Room.ojs` sheet; only the selected mode tab and the
-    /// active chat tab mount a body. A row panel is not chrome. The
-    /// waiting-view toggle (`0x1320c04b`) is the named exception: its
-    /// sheet plate is blank and the pinned frame mounts record 0.
+    /// OPEN DEVIATION (capture-pinned): the `0x6000` arm of the state
+    /// dispatcher `FUN_004f6a30` (VA `0x4f6a30`,
+    /// `ev_75f1cc7c1814bb1f48095882253c30238b7d00165142c6195a024b3fe0855837`)
+    /// toggles an animation/body call, not the per-control rest choice.
+    /// The eighteen `0x1320` rest rects matching the sheet are a paired
+    /// capture pin; next evidence step: stopped-state read of the
+    /// inactive control draw words.
     #[test]
     fn inactive_room_chrome_rests_on_the_bound_sheet() {
         let placement = |code: u32| ScenePlacement {
@@ -2076,11 +2067,13 @@ mod static_room_panel_pin {
 mod room_control_row_statics {
     use super::*;
 
-    /// Tier 0 seam: the pure cell writer is the whole behavior under
-    /// this pin; the room-list paint path is a separate live question.
-    /// Exe: FUN_00495a80 at VA `0x495a80` / file `0x95a80`,
-    /// ev_27d4.8d7c.cde0.1cc4.0304.15df.d4e6.4e62.bd13.241c.74eb.
-    /// 68c3.8572.b8a2.4c78.b73a.
+    /// Tier 0 seam: the pure cell staging predicate is the shell side of
+    /// the room title cell; its row cursor is shell bookkeeping.
+    /// Exe: `FUN_00495a80` VA `0x495a80` / file `0x95a80`
+    /// (`ev_75f1cc7c1814bb1f48095882253c30238b7d00165142c6195a024b3fe0855837`)
+    /// resolves the control, requires its `+0x58` child pointer, copies
+    /// the stored value through `FUN_0042fc70`, then sets frame `param + 1`;
+    /// no exe cursor write exists.
     #[test]
     fn tier0_room_cell_stages_the_stored_value_and_advances_the_cursor() {
         let mut cursor = 0u32;
@@ -2119,31 +2112,64 @@ mod room_control_row_statics {
         );
     }
 
-    /// Tier 0 seam: the mode-to-caption table has no runtime caller
-    /// beyond the room caption dispatcher wrapper.
-    /// Exe: FUN_00495c10 at VA `0x495c10` / file `0x95c10`,
-    /// ev_7426.1dcb.6773.a582.f2e6.f776.fe4a.f4f7.bcb1.fa69.2089.
-    /// 1e72.88f3.bba2.9306.325f.
+    /// Tier 0 seam: the grade/band wells paint the exe placeholder literal
+    /// `준비중..` written by `FUN_00491af0` (`FUN_0050f520(&DAT_00648144)` to
+    /// controls `0x13400040`/`0x13400045`, VA `0x648144`, bytes
+    /// `c1 d8 ba f1 c1 df 2e 2e`, `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`). Live chain: `ScreenGame::paint_room` →
+    /// `paint_room_user_panel` → `paint_room_panel_value` → staged cells.
+    /// (Old name `tier0_room_caption_modes_clear_or_default_two_controls`
+    /// misread the messenger-lamp dispatcher `FUN_00495c10`.)
     #[test]
-    fn tier0_room_caption_modes_clear_or_default_two_controls() {
-        assert_eq!(ROOM_CAPTION_CODES, [0x1350_0049, 0x1350_004a]);
-        for code in ROOM_CAPTION_CODES {
-            assert_eq!(room_caption_for_mode(0, code, true), Some(""));
-            assert_eq!(room_caption_for_mode(0, code, false), Some(""));
-            assert_eq!(
-                room_caption_for_mode(1, code, false),
-                Some(ROOM_PANEL_PLACEHOLDER)
-            );
-            assert_eq!(room_caption_for_mode(1, code, true), None);
+    fn tier0_room_grade_and_band_wells_ink_the_exe_placeholder() {
+        assert_eq!(ROOM_PANEL_PLACEHOLDER, "준비중..");
+        let placement = |id: &str, code: u32, x: i32| ScenePlacement {
+            id: id.to_owned(),
+            code,
+            sprite: None,
+            rect: Rect {
+                x,
+                y: 10,
+                w: 60,
+                h: 16,
+            },
+            role: PlacementRole::Single,
+        };
+        let placements = [
+            placement(ROOM_PANEL_GRADE_ID, 0x1340_0040, 10),
+            placement(ROOM_PANEL_BAND_ID, 0x1340_0045, 100),
+        ];
+        let mut buf = vec![0u32; 800 * 600];
+        paint_room_user_panel(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            &placements,
+            None,
+            None,
+            0,
+        );
+        for placed in &placements {
+            let x0 = placed.rect.x;
+            let x1 = x0 + i32::try_from(placed.rect.w).unwrap();
+            let ink = (10..26)
+                .flat_map(|y| (x0..x1).map(move |x| (x, y)))
+                .filter(|&(x, y)| buf[y as usize * 800 + x as usize] != 0)
+                .count();
+            assert!(ink > 0, "{} must ink the placeholder", placed.id);
         }
-        assert_eq!(room_caption_for_mode(1, 0x1350_0099, false), None);
     }
 
-    /// Seam: the Room messenger lamps (`0x13500049`/`0x1350004a`) hold
-    /// out of the rest stack and paint record 0 only while the alert
-    /// stands, like their Waiting twins (`FUN_004c0690`, file
-    /// `0xc0690`). The shipped path is `ScreenGame::paint_room` ->
-    /// `paint_room_scene_with_selection` with `messenger_lamp_lit_at`.
+    /// OPEN DEVIATION: the Room messenger lamps (`0x13500049`/`0x1350004a`)
+    /// hold out of the rest stack and paint record 0 only while the alert
+    /// stands is a shell seam. The Waiting twin `FUN_004c0690` (file
+    /// `0xc0690`) toggles controls `0x1650006b`/`0x1650006c`
+    /// (`ev_ab5030f146bb0877c9080271d5c2e74e26b0c2f16d4976962e104eca4547c359`)
+    /// and does not cover the Room codes. Live path is
+    /// `ScreenGame::paint_room` -> `paint_room_scene_with_selection` with
+    /// `messenger_lamp_lit_at`. Next evidence step (#916): pin the Room lamp
+    /// draw path for `0x13500049`/`0x1350004a`.
     #[test]
     fn room_messenger_lamps_hide_at_rest_and_ink_only_on_an_alert() {
         fn solid_layer_figure(word: [u8; 2]) -> AvatarFigure {
@@ -2244,9 +2270,9 @@ mod room_control_row_statics {
     /// painter guard below names the live chain). Exe:
     /// `FUN_004925a0` VA `0x4925a0` / file `0x925a0` with the mount
     /// `FUN_00495a80` VA `0x495a80` / file `0x95a80` and the setter
-    /// `FUN_0042f870` VA `0x42f870` / file `0x2f870` (REA
-    /// `ev_da620e3b75744c06f377a96ad9a9894cd80f8844421f746881d112330592351e`,
-    /// `ev_0a3ca53cf23df10cc9a2c6c1dadde5525246e364cf217788ff9920223fbe3ef1`).
+    /// `FUN_0042f870` VA `0x42f870` / file `0x2f870`
+    /// (`ev_75f1cc7c1814bb1f48095882253c30238b7d00165142c6195a024b3fe0855837`,
+    /// `ev_b941dbffe002f5ec12715b476e89bf26ff5de9a78b7c67288a7f13c773c472d5`).
     #[test]
     fn room_row_body_layer_pins_the_binder_frame_arms() {
         assert_eq!(
@@ -2278,7 +2304,8 @@ mod room_control_row_statics {
     /// three-layer panel bodies: row 0 (type 1) must ink layer 1
     /// alone, row 1 (type 0, catalog song) layer 0 alone, and row 2
     /// (type 0, unknown song) keeps its rest frame (record 0) — the
-    /// no-call arm stays untouched.
+    /// no-call arm stays untouched. Exe `FUN_004925a0`/
+    /// `FUN_00495a80` (`ev_75f1cc7c1814bb1f48095882253c30238b7d00165142c6195a024b3fe0855837`).
     #[test]
     fn room_panel_bodies_paint_the_binder_layers_on_the_live_painter() {
         fn layer_figure(word: [u8; 2]) -> AvatarFigure {

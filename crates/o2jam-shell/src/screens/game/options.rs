@@ -353,8 +353,9 @@ impl OptionsDialog {
     /// beside the install root and stays open; EXIT closes; a failed
     /// write warns and stays open (never fails the scene). The exits
     /// of all three sheets (`0x25200017`/`0x26200012`/`0x2f20000f`)
-    /// call `FUN_00551870(2,0)` and cue id 2; tab switches cue id 9;
-    /// DEFAULT and SAVE stay silent.
+    /// call `FUN_00551870(2,0)` and cue id 2; tab switches re-enter
+    /// the sheet's exit arm and cue the same slot 2; DEFAULT and SAVE
+    /// stay silent.
     pub(super) fn click(&mut self, x: i32, y: i32) -> OptionsClick {
         let tab = self.tab;
         if self.hit(tab.exit_code(), x, y) {

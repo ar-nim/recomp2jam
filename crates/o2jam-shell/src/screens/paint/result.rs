@@ -454,8 +454,10 @@ pub(crate) const RESULT_ROW_NAME_Y: i32 = 318;
 pub(crate) const RESULT_ROW_PITCH: i32 = 22;
 /// Seats on the member table: rows never exceed eight.
 pub(crate) const RESULT_RANK_ROWS_MAX: usize = 8;
-/// Nickname display limit (the exe truncates over 100 chars).
-pub(crate) const RESULT_ROW_NAME_LIMIT: usize = 100;
+/// Nickname display threshold in pixels: `FUN_004c3b40` measures the
+/// name with `FUN_0048c970` and keeps trimming while its width reaches
+/// `0x65` (`101`) pixels (`ev_73fc1d8ee3f97f34d335cd79974ef7f243b836ba52851c0f5ac572ee0f60cb8a`).
+pub(crate) const RESULT_ROW_NAME_MAX_PX: usize = 0x65;
 
 /// One result rank-table row from live data (row painter
 /// `FUN_004c3b40`, file `0xc3b40`): every column is `Option` — rows
@@ -469,7 +471,7 @@ pub(crate) const RESULT_ROW_NAME_LIMIT: usize = 100;
 pub struct ResultRankRow {
     /// Rank number (`%d` at x=91, 2+ players only).
     pub rank: Option<u8>,
-    /// Nickname at x=128 (truncated past 100 display chars).
+    /// Nickname at x=128 (trimmed until its 8x16 cell width is under 101 px).
     pub name: Option<String>,
     /// COOL/GOOD/BAD/MISS at x=230 (record `+0x2142/44/46/48`).
     pub judgements: Option<[u32; 4]>,
@@ -490,15 +492,18 @@ pub struct ResultRankRow {
     pub seat_byte: Option<u8>,
 }
 
-/// Nickname as shown: first 100 display chars (the exe truncates
-/// over 100 chars of CP949; the shell counts chars).
+/// Nickname as shown: trimmed from the end until its rendered width
+/// with the exe's 8x16 result cell is under 101 px, matching the
+/// `FUN_004c3b40` loop over `FUN_0048c970` (`ev_73fc1d8ee3f97f34d335cd79974ef7f243b836ba52851c0f5ac572ee0f60cb8a`).
 #[must_use]
 pub(crate) fn truncate_result_name(name: &str) -> String {
-    if name.chars().count() > RESULT_ROW_NAME_LIMIT {
-        name.chars().take(RESULT_ROW_NAME_LIMIT).collect()
-    } else {
-        name.to_owned()
+    let mut chars: Vec<char> = name.chars().collect();
+    let mut shown = name.to_owned();
+    while !shown.is_empty() && o2jam_render::big_text_width(&shown) >= RESULT_ROW_NAME_MAX_PX {
+        chars.pop();
+        shown = chars.iter().collect();
     }
+    shown
 }
 
 /// Combined judgement text (`%5d /%5d /%3d /%3d`).
@@ -642,12 +647,12 @@ pub(crate) fn paint_result_rank_rows(frame: &mut Frame<'_>, rows: &[ResultRankRo
 }
 
 /// Paint one selected frame of a result body (the verdict banner or
-/// the grade plate): frame *n* paints image *n−1* through the
-/// saturating [`icon_frame_layer`], blitted 1:1 at the layer's
-/// record anchor scaled into the frame — both pinned bodies anchor
-/// every frame themselves (banner images at y=190 with their own x;
-/// plate frames at (395,531)), so the anchor alone positions them
-/// exactly where the exe draws (`docs/cresult-anchors.md`). A
+/// the grade plate): frame *n* paints image *n−1* through
+/// [`icon_frame_layer`] (frame 0 paints nothing), blitted 1:1 at the
+/// layer's record anchor scaled into the frame — both pinned bodies
+/// anchor every frame themselves (banner images at y=190 with their
+/// own x; plate frames at (395,531)), so the anchor alone positions
+/// them exactly where the exe draws (`docs/cresult-anchors.md`). A
 /// missing body, frame, or layer paints nothing.
 pub(crate) fn paint_result_body_frame(
     frame: &mut Frame<'_>,
@@ -854,8 +859,8 @@ pub const RESULT_DISPLAY_MODE_TABLE_10: u32 = 0x10;
 /// `obj+0x15e` of every slot: `trunc(22/100·256)` (f64 constants
 /// 100.0 at `0x644548`, 256.0 at `0x644540`).
 pub(crate) const RESULT_PORTRAIT_NUMERATOR: u8 = 56;
-/// `obj+0x160` of every slot: `22/100` as f64.
-pub(crate) const RESULT_PORTRAIT_RATIO: f64 = 0.22;
+/// `obj+0x160` of every slot: `22/100` stored as a 32-bit float.
+pub(crate) const RESULT_PORTRAIT_RATIO: f32 = 0.22;
 
 /// One constant portrait slot object of the eight at result
 /// `this+0x5c`: an image-less sprite subclass (vtable `0x6444d8`,
@@ -875,8 +880,8 @@ impl ResultPortraitSlot {
     /// `obj+0x15e` of every slot: `trunc(22/100·256)` — the
     /// builder's second argument through `0x421610`.
     pub const NUMERATOR: u8 = RESULT_PORTRAIT_NUMERATOR;
-    /// `obj+0x160` of every slot: `22/100` as f64.
-    pub const RATIO: f64 = RESULT_PORTRAIT_RATIO;
+    /// `obj+0x160` of every slot: `22/100` stored as a 32-bit float.
+    pub const RATIO: f32 = RESULT_PORTRAIT_RATIO;
 }
 
 /// Build the eight constant portrait slots for a display-mode word.

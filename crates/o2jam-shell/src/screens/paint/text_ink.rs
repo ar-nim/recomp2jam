@@ -111,6 +111,10 @@ fn channel_difference(left: [u32; 3], right: [u32; 3]) -> u32 {
 mod ink_measurement_tests {
     use super::*;
 
+    /// OPEN DEVIATION: pure shell ink-mask helper used by pixel guards;
+    /// the exe draws text through GDI and has no matching bbox helper.
+    /// The mask rule is a test instrument only, not an exe behaviour claim.
+    /// Next evidence step: none for parity; keep as harness measurement.
     #[test]
     fn ink_block_ignores_window_background_and_measures_ink_extent() {
         let background = 0x0000_0000;

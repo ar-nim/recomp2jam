@@ -27,6 +27,10 @@ fn reachable_roots(roots: &[&Path]) -> Vec<PathBuf> {
         .collect()
 }
 
+/// OPEN DEVIATION: test-harness guard for the hidden gate arm
+/// (`scripts/gate-check.sh`); no exe behaviour counterpart. The exe
+/// resolves data relative to its own directory, not `O2JAM_INSTALL_ROOT`.
+/// Next evidence step: none; keep as harness isolation fence.
 #[test]
 fn explicit_data_root_probe_fails_when_a_hidden_arm_can_reach_archives() {
     let has_override = std::env::var_os(INSTALL_ROOT_ENV).is_some_and(|value| !value.is_empty());
@@ -50,6 +54,8 @@ fn explicit_data_root_probe_fails_when_a_hidden_arm_can_reach_archives() {
     );
 }
 
+/// OPEN DEVIATION: synthetic fixture for the harness reachability
+/// probe; no exe behaviour claim. Next evidence step: none.
 #[test]
 fn reachable_root_probe_names_an_archive_bearing_explicit_root() {
     let explicit = fixture_root("explicit-root-with-data", true);
@@ -57,6 +63,8 @@ fn reachable_root_probe_names_an_archive_bearing_explicit_root() {
     assert_eq!(reachable_roots(&[&explicit, &fallback]), vec![explicit]);
 }
 
+/// OPEN DEVIATION: synthetic fixture for the harness reachability
+/// probe; no exe behaviour claim. Next evidence step: none.
 #[test]
 fn reachable_root_probe_names_an_archive_bearing_fallback() {
     let explicit = fixture_root("explicit-root-without-data", false);
