@@ -15,8 +15,12 @@ use super::reader::Reader;
 use super::strings::{decode_null_terminated, encode_null_terminated, MAX_STRING_LEN};
 use crate::macros::wire_enum;
 
-/// Title cap (`StringMessageField(maxLength: 21)`).
-pub const ROOM_TITLE_LEN: usize = 21;
+/// Title slot width of a 2003 room row: the exe reads the title through
+/// `FUN_00555ea0` (strlen + 1) into row `+5`, and the next field is at
+/// `+0x85`, so the slot is `0x80` bytes (127 characters plus terminator).
+/// Evidence: `FUN_0055b780` (file `0x15b780`), `ev_e15b03e9`. There is no
+/// 21-byte cap in the exe.
+pub const ROOM_TITLE_LEN: usize = 0x80;
 
 /// Room lifecycle state (`Encore.Metadata.RoomState`: 0 defaults to
 /// unavailable).
@@ -158,7 +162,7 @@ pub struct RoomListEntry {
     pub number: i32,
     /// Lifecycle code; see [`RoomState::from_code`].
     pub state_code: u8,
-    /// Room title (capped at 21 chars on the wire).
+    /// Room title (bounded by the 0x80-byte exe row slot).
     pub title: String,
     /// Password required.
     pub has_password: bool,
@@ -2484,11 +2488,21 @@ mod room_list_tests {
         }
     }
 
-    // OPEN: cap 21 is Memoryer `StringMessageField` metadata; exe `FUN_0055b780` (ev_e15b03e9) reads an unbounded string into a 0x80-byte slot. Next: live long-title frame.
+    // Exe `FUN_0055b780` title slot is 0x80 bytes (ev_e15b03e9), not 21.
     #[test]
     fn title_truncates_to_cap() {
+        let mut short = lobby();
+        short.title = "x".repeat(40);
+        let back = RoomList::decode_body(
+            &RoomList {
+                rooms: vec![short.clone()],
+            }
+            .encode_body(),
+        )
+        .unwrap();
+        assert_eq!(back.rooms[0].title, short.title);
         let mut room = lobby();
-        room.title = "x".repeat(40);
+        room.title = "x".repeat(200);
         let back = RoomList::decode_body(&RoomList { rooms: vec![room] }.encode_body()).unwrap();
         assert_eq!(back.rooms[0].title.len(), ROOM_TITLE_LEN - 1);
     }

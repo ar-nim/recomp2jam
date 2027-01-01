@@ -768,18 +768,20 @@ impl super::message::WireMessage for SyncMusicPurchaseResponse {
     const COMMAND: u16 = 5011;
     fn encode_body(&self) -> Vec<u8> {
         let mut body = Vec::new();
+        // Exe `FUN_00560d70` (ev_80702b13): five wallet words, 4-byte
+        // music-list count, cash point word 0x768b58, then the rows.
         for w in [
             self.gem,
             self.point,
             self.o2_cash,
             self.music_cash,
             self.item_cash,
-            self.cash_point,
         ] {
             body.extend_from_slice(&w.to_le_bytes());
         }
-        let n = self.music_list.len() as i16;
+        let n = i32::try_from(self.music_list.len()).unwrap_or(i32::MAX);
         body.extend_from_slice(&n.to_le_bytes());
+        body.extend_from_slice(&self.cash_point.to_le_bytes());
         for m in &self.music_list {
             body.extend_from_slice(&m.music_id.to_le_bytes());
             body.extend_from_slice(&[m.day, m.month, m.year, m.hour, m.minute]);
@@ -790,9 +792,9 @@ impl super::message::WireMessage for SyncMusicPurchaseResponse {
     }
     fn decode_body(body: &[u8]) -> Result<Self, super::error::Error> {
         use super::error::Error;
-        if body.len() < 24 + 2 + 4 {
+        if body.len() < 20 + 4 + 4 + 4 {
             return Err(Error::TruncatedMessage {
-                need: 30,
+                need: 32,
                 have: body.len(),
             });
         }
@@ -807,10 +809,10 @@ impl super::message::WireMessage for SyncMusicPurchaseResponse {
         let o2_cash = rd(body, &mut o);
         let music_cash = rd(body, &mut o);
         let item_cash = rd(body, &mut o);
+        // Music-list count i32, then the cash-point word.
+        let raw_count = rd(body, &mut o);
         let cash_point = rd(body, &mut o);
-        // music list count i16
-        let cnt = i16::from_le_bytes([body[o], body[o + 1]]) as usize;
-        o += 2;
+        let cnt = usize::try_from(raw_count).unwrap_or(0);
         let mut music_list = Vec::with_capacity(cnt);
         for _ in 0..cnt {
             if o + 7 > body.len() {
@@ -1774,6 +1776,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_0049d560` event 0x1398 calls `FUN_0053d320(0,3)` for shop word 1 and `(2,3)` for 2 (ev_09431adf, ev_b3c36e84).
     #[test]
     fn approved_checkout_words_map_to_the_exe_billing_globals_tier0() {
         // tier 0 seam: `FUN_0049d560` writes `0` for shop word `1` and `2`
@@ -2039,6 +2042,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_004a4df0` case 0x138c writes slot then item, two 4-byte args (ev_688c0107).
     #[test]
     fn equip_item_encodes_slot_then_item() {
         let request = EquipItem {
@@ -2434,7 +2438,7 @@ mod tests {
         );
     }
 
-    // OPEN: 5007 send site not pinned statically; live tap carries the frame.
+    // Exe `FUN_004a4df0` case 0x138f sends a bare header (ev_688c0107).
     #[test]
     fn exit_shop_encodes_bare_frame() {
         // Tapped BACK wire `94b2ea8f…a2508`: C2S 5007 has an empty
@@ -2446,6 +2450,7 @@ mod tests {
         assert_eq!(ExitShop::decode_frame(&frame), Ok(ExitShop));
     }
 
+    // Exe `FUN_004a4df0` case 0x13ae sends a bare header (ev_688c0107).
     #[test]
     fn bagsort_refresh_bag_encodes_the_static_empty_frame() {
         // Static BAGSORT arm `0x142000b7` pushes `0x13ae` (file
@@ -2489,6 +2494,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_004f3f00` sends a bare header for 5000 (ev_95f40b1c).
     #[test]
     fn sync_item_purchase_encodes_bare_frame() {
         assert_eq!(SyncItemPurchase.encode(), vec![0x04, 0x00, 0x88, 0x13]);
@@ -2519,6 +2525,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_004f3f00` sends a bare header for 5010 (ev_95f40b1c).
     #[test]
     fn sync_music_purchase_encodes_bare_frame() {
         assert_eq!(SyncMusicPurchase.encode(), vec![0x04, 0x00, 0x92, 0x13]);
@@ -2552,6 +2559,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_004a4df0` case 0x138a writes selection word then entry word (ev_688c0107).
     #[test]
     fn sell_item_encodes_two_words() {
         let request = SellItem {
@@ -2654,6 +2662,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_004a4df0` case 0x13a6 writes string + two 4-byte words (ev_688c0107).
     #[test]
     fn change_name_encodes_string_plus_two_words() {
         let request = ChangeName {
@@ -2816,6 +2825,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_0045c330` case 0x13a8 writes header + NUL-terminated string (ev_d4985c46).
     #[test]
     fn check_name_encodes_terminated_name() {
         let request = CheckName {
@@ -2896,7 +2906,7 @@ mod tests {
         }
     }
 
-    // OPEN: 5011 list count: fresh `FUN_00560d70` reads seven words before the row loop and uses the 4-byte word at local_40 as the count; our i16 count matches the pinned server family only. Next: disasm the read order at 0x560d70.
+    // Exe `FUN_00560d70` five words, 4-byte count, 0x768b58 word, rows (ev_80702b13); seam: codec round-trip.
     #[test]
     fn sync_music_purchase_5011_response_round_trips_two_entries_and_gifts() {
         let response = purchased_two_songs();
@@ -2929,7 +2939,7 @@ mod tests {
         );
     }
 
-    // OPEN: same 5011 count-width question as the round-trip guard (fresh `FUN_00560d70`).
+    // Exe `FUN_00560d70` wire order pinned (ev_80702b13; QA ev_dc6859d2): five words, i32 count, cash-point word, rows.
     #[test]
     fn sync_music_purchase_5011_response_decodes_pinned_wire_bytes() {
         let body = vec![
@@ -2938,8 +2948,8 @@ mod tests {
             0x88, 0x13, 0x00, 0x00, // o2_cash 5000
             0x78, 0x00, 0x00, 0x00, // music_cash 120
             0x54, 0x01, 0x00, 0x00, // item_cash 340
-            0x38, 0x00, 0x00, 0x00, // cash_point 56
-            0x02, 0x00, // music count 2
+            0x02, 0x00, 0x00, 0x00, // music count 2 (4 bytes)
+            0x38, 0x00, 0x00, 0x00, // cash_point 56 (0x768b58)
             0x65, 0x00, 0x0E, 0x03, 0x19, 0x12, 0x2D, // id 101 + expiry
             0xCA, 0x00, 0x01, 0x0C, 0x1A, 0x09, 0x05, // id 202 + expiry
             0x01, 0x00, 0x09, 0x07, 0x00, 0x00, // gift boxes raw

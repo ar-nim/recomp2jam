@@ -51,7 +51,21 @@ fresh REA decompiles of this binary, not on older docs or comments.
 - `EV_CHAR` = `ev_ce4630fe5c6cd055e52af53770bd9ff35e9cd0a5c7470ec6983c254c78946fc4`
   — `FUN_0055a350` (2001).
 - `EV_GIFT` = `ev_7bef309dcd7c6e12b785c367e6241bf1a416a4bdd15e3d6e6f3ce29b488669bb`
-  — `FUN_00562eb0` (5018), `FUN_005563010` (5024), `FUN_00564390` (row insert).
+  — `FUN_00562eb0` (5018), `FUN_00563010` (5024), `FUN_00564390` (row insert).
+- `EV_5011` = `ev_80702b1302be765ed040fac29dd217c05ce44f8e2b2f6c7f10d558e614332300`
+  — `FUN_00560d70` (5011): five words, 4-byte count, `0x768b58`, rows.
+- `EV_SEND` = `ev_688c010732981ee475d400eaa05624b75f2ce2690f6233415ff74c2f1d69e2a3`
+  — `FUN_004a4df0` send switch: 5002 (0x138a), 5004 (0x138c),
+  5007 (0x138f), 5010 (0x1392), 5023 (0x139f), 5030 (0x13a6), 5038 (0x13ae).
+- `EV_SEND2` = `ev_981d370961995dab1f5799eeab526b9665aedb1d630fcba495eecba5e22a9591`
+  — `FUN_00491190`: 5019 (0x139b) one 4-byte word.
+- `EV_SEND3` = `ev_d4985c46c8d2adf1b0fc55996a601d8a95e15f8ce9e2dab009cf2660bf928e49`
+  — `FUN_0045c330`: 5032 (0x13a8) header + string.
+- `EV_SEND4` = `ev_95f40b1ce7685a82bb1ff59c48cfd65d991e7118f687acf9dd5c68b3c302ed9c`
+  — `FUN_004f3f00`: 5000, 5010, 5025 bare header.
+- `EV_SEND5` = `ev_09431adf6a0188dd59f0d262c2b4e0452beb52beb2ca868694016ca6a76c36f9`
+  — `FUN_0049d560` event 0x1398 -> `FUN_0053d320(0|2, 3)`;
+  `ev_b3c36e8432414f6742aea2bfa07f10e55728e2972e52e4e267dfb32081c16462` = `FUN_0053d320`.
 - `EV_SHOP` = `ev_c1c1bf4a1a3ed45ea16b5eaae5e8eacf87b684db25d888c9e3ae007e523312cc`
   — `FUN_00560a40` (5001), `FUN_00560c80` (5003), `FUN_00560cf0` (5005),
   `FUN_00563950` (5031), `FUN_005639a0` (5033).
@@ -97,10 +111,10 @@ strictness or a round-trip are marked `seam` in the code comment.
 
 | verdict | count |
 |---|---:|
-| CONFIRMED | 255 |
-| WRONG CODE (fixed, pinned) | 13 |
+| CONFIRMED | 265 |
+| WRONG CODE (fixed, pinned) | 18 |
 | WRONG TEST (rewritten to exe) | 5 |
-| OPEN DEVIATION | 23 |
+| OPEN DEVIATION | 8 |
 | NOT COMPILED (dead copy, no verdict) | 65 |
 | **total** | **361** |
 
@@ -126,7 +140,7 @@ strictness or a round-trip are marked `seam` in the code comment.
 6. `gift.rs` 5018 `GetGiftMessageListResponse`: a nonzero flag reads no
    count/rows (`FUN_00562eb0`, `EV_GIFT`); encode/decode fixed.
 7. `gift.rs` 5024 `ClaimGiftResponse`: the verdict byte is read only on
-   a zero validity word (`FUN_005563010`, `EV_GIFT`); a nonzero word
+   a zero validity word (`FUN_00563010`, `EV_GIFT`); a nonzero word
    leaves `result_code = 0`. Tests updated.
 8. `wallet.rs` 5026 `SyncFreePassResponse`: result 0 reads the seven
    words, duration string and expiry word; a nonzero result reads no
@@ -138,14 +152,21 @@ strictness or a round-trip are marked `seam` in the code comment.
    NUL-terminated string after the word (`FUN_00563950` calls
    `FUN_00540bf0`, `EV_SHOP`); added `name: Option<String>` and updated
    the four tests.
+10. `rooms/mod.rs` and `rooms/list.rs` 2003 title: `ROOM_TITLE_LEN` was
+    21 (Memoryer metadata). Exe `FUN_0055b780` reads the title through
+    `FUN_00555ea0` into row `+5`; the next field is at `+0x85`, so the
+    slot is `0x80` bytes (`EV_ROOM`). Constant, docs and tests now use
+    `0x80`; a 40-char title survives and a 200-char title truncates to 127.
+11. `shop.rs` 5011 `SyncMusicPurchaseResponse`: exe `FUN_00560d70`
+    (`EV_5011`) reads five wallet words, a 4-byte music-list count, then
+    the cash-point word `0x768b58`, then the rows. Encoder, decoder and
+    the pinned-bytes test follow that order; count is `i32`.
+12. `gift.rs` 5018 count: exe `FUN_00562eb0` reads a 2-byte unsigned
+    count and loops unsigned (`EV_GIFT`); encoder/decoder use `u16` and
+    the negative-count guard test is replaced by an unsigned-count test.
 
 ## OPEN DEVIATIONS (next evidence step)
 
-- `title_truncates_to_cap` (rooms/mod.rs, rooms/list.rs): cap 21 is
-  Memoryer `StringMessageField(maxLength: 21)`; exe `FUN_0055b780`
-  (`EV_ROOM`) reads an unbounded NUL-terminated string into the
-  0x80-byte row title slot. Next: capture one long-title 2003/2006
-  frame from the Live server to pick the wire cap.
 - `matched_join_sends_the_exe_empty_password_padding` (rooms/mod.rs) and
   `join_request_round_trips` (rooms/list.rs): the 4-zero-byte pad is
   capture-pinned (2026-11-18 A/B). The 3002 send builder behind the
@@ -157,31 +178,8 @@ strictness or a round-trip are marked `seam` in the code comment.
 - `max_score_request_carries_music_and_note_count` (rooms/mod.rs): 2032
   send pushes only the opcode at the cited site; the two globals' wire
   transfer is unobserved. Next: trace the `+0x64` send slot body.
-- `read_gift_message_encodes_single_word`, `claim_gift_encodes_ten_byte_body`
-  (gift.rs): 5019/5023 send builders (doc VAs `0x4919c2`, `0x4a4f98`)
-  were not re-read this pass. Next: REA on those send cases.
 - `check_gift_free_pass_*` (4 tests, gift.rs): 5040/5041 are absent from
   the 7.55 dispatch; Memoryer interop shape only.
-- shop send builders (6 tests: `equip_item_encodes_slot_then_item`,
-  `sell_item_encodes_two_words`, `change_name_encodes_string_plus_two_words`,
-  `check_name_encodes_terminated_name`, `sync_item_purchase_encodes_bare_frame`,
-  `sync_music_purchase_encodes_bare_frame`): body shapes come from cited
-  send-case docs, not re-decompiled here. Next: batch-decompile the send
-  cases (`0x4a4ec8`, `0x4a510c`, `0x4a520f`, `0x45c3af`, `0x4f3fa8`).
-- `exit_shop_encodes_bare_frame`, `bagsort_refresh_bag_encodes_the_static_empty_frame`
-  (shop.rs): 5007 has no pinned send site; 5038's virtual send is cited
-  only. Next: tap one press wire for each.
-- `approved_checkout_words_map_to_the_exe_billing_globals_tier0`
-  (shop.rs): `FUN_0049d560` (doc VA `0x9d560`) was not re-decompiled.
-  Next: fresh REA on `0x49d560`.
-- 5011 tests (`sync_music_purchase_5011_response_round_trips_two_entries_and_gifts`,
-  `sync_music_purchase_5011_response_decodes_pinned_wire_bytes`,
-  shop.rs): fresh `FUN_00560d70` (`EV_SHOP4`) reads six wallet words, a
-  4-byte word at `local_40`, then `0x768b58`, and uses `local_40[0]` as
-  the row-loop count; our codec reads an `i16` count right after six
-  words. The pinned server family agrees with our codec, so the count
-  position is unresolved. Next: disassembly of the read order at
-  `0x560d70`.
 
 ## Unverified claims (reported, not changed)
 
@@ -216,7 +214,7 @@ Exe sites: `EV_ROOM` (2003/2023/2028-2033), `EV_JOIN` (3004/3009),
 | om_icon_frame_two_starts_at_level_5 | `FUN_00526cb0`, EV_OM | CONFIRMED | seam mapper |
 | om_icon_frame_three_starts_at_level_9 | `FUN_00526cb0`, EV_OM | CONFIRMED | seam mapper |
 | om_icon_frame_four_starts_at_level_13 | `FUN_00526cb0`, EV_OM | CONFIRMED | seam mapper |
-| title_truncates_to_cap | `FUN_0055b780`, EV_ROOM | OPEN DEVIATION | comment: cap 21 Memoryer, exe unbounded |
+| title_truncates_to_cap | `FUN_0055b780`, EV_ROOM | WRONG CODE | cap changed 21 -> 0x80 (row title slot); test pins 40-char round trip and 127-char cap |
 | empty_list_decodes | `FUN_0055b710`, EV_ROOM | CONFIRMED | seam codec |
 | rejects_negative_room_count | `FUN_0055b710`, EV_ROOM | CONFIRMED | seam count guard |
 | join_request_round_trips | seam | CONFIRMED | seam codec |
@@ -324,7 +322,7 @@ run only from this file.
 | om_icon_frame_two_starts_at_level_5 | `FUN_00526cb0`, EV_OM | CONFIRMED | mapper |
 | om_icon_frame_three_starts_at_level_9 | `FUN_00526cb0`, EV_OM | CONFIRMED | mapper |
 | om_icon_frame_four_starts_at_level_13 | `FUN_00526cb0`, EV_OM | CONFIRMED | mapper |
-| title_truncates_to_cap | `FUN_0055b780`, EV_ROOM | OPEN DEVIATION | comment: cap 21 Memoryer |
+| title_truncates_to_cap | `FUN_0055b780`, EV_ROOM | WRONG CODE | cap changed 21 -> 0x80 (row title slot); test pins 40-char round trip and 127-char cap |
 | empty_list_decodes | `FUN_0055b710`, EV_ROOM | CONFIRMED | codec |
 | rejects_negative_room_count | `FUN_0055b710`, EV_ROOM | CONFIRMED | count guard |
 | join_request_round_trips | seam | OPEN DEVIATION | comment: 3002 pad capture-pinned |
@@ -493,13 +491,13 @@ the `rooms/mod.rs` rows above; 8 bodies differ (`user_message_matches_encore_vec
 |---|---|---|---|
 | gift_type_names_wire_values | `FUN_00562eb0`, EV_GIFT | CONFIRMED | row type byte; Memoryer labels |
 | gift_requests_encode_bare_frames | `FUN_00562e90`, EV_MY | CONFIRMED | empty sends |
-| read_gift_message_encodes_single_word | seam | OPEN DEVIATION | comment: 5019 send builder not re-read |
+| read_gift_message_encodes_single_word | `FUN_00491190` case 0x139b, `ev_981d3709` | CONFIRMED | 5019 send case: one 4-byte word |
 | read_gift_message_round_trips_through_frame | seam | CONFIRMED | round-trip |
 | read_gift_message_rejects_short_body | seam | CONFIRMED | strictness |
 | read_gift_message_rejects_trailing_bytes | seam | CONFIRMED | strictness |
 | read_gift_message_rejects_wrong_command | seam | CONFIRMED | command check |
 | live_gift_claim_bodies_pin_success_and_unknown_error | `FUN_00563010`, EV_GIFT | CONFIRMED | live bodies + verdict |
-| claim_gift_encodes_ten_byte_body | seam | OPEN DEVIATION | comment: 5023 send builder not re-read |
+| claim_gift_encodes_ten_byte_body | `FUN_004a4df0` case 0x139f, `ev_688c0107` | CONFIRMED | 5023 send case: byte, i32, i32, byte |
 | claim_gift_round_trips_attributive_item | seam | CONFIRMED | round-trip |
 | claim_gift_rejects_bad_gift_type | seam | CONFIRMED | guard |
 | claim_gift_rejects_bad_flag_byte | seam | CONFIRMED | guard |
@@ -511,7 +509,7 @@ the `rooms/mod.rs` rows above; 8 bodies differ (`user_message_matches_encore_vec
 | gift_list_response_encodes_empty_frame | EV_GIFT | CONFIRMED | encode shape |
 | gift_list_response_round_trips_one_entry | `FUN_00562eb0`, EV_GIFT | CONFIRMED | entry reads |
 | gift_list_response_marks_invalid | `FUN_00562eb0`, EV_GIFT | WRONG CODE | nonzero flag reads no count; encode 4 bytes |
-| gift_list_response_rejects_negative_count | EV_GIFT | CONFIRMED | count guard |
+| gift_list_response_reads_an_unsigned_count | `FUN_00562eb0`, EV_GIFT | WRONG CODE | count is u16; negative-count guard removed, test rewritten |
 | gift_list_response_rejects_bad_entry_type | EV_GIFT | CONFIRMED | type guard |
 | gift_list_response_rejects_short_body | EV_GIFT | CONFIRMED | strictness |
 | claim_gift_result_names_all_codes | `FUN_00563010`, EV_GIFT | CONFIRMED | verdict switch |
@@ -547,7 +545,7 @@ page literals), EV_SHOP4 (5011 head).
 | cash_charge_host_selector_without_a_switch_case_has_no_url_tier0 | `FUN_0045e010`, EV_WEB | CONFIRMED | no default arm |
 | item_purchase_navigation_names_the_exe_payment_page_tier0 | `FUN_004f38b0`, EV_WEB | CONFIRMED | literal |
 | mode_two_navigation_uses_the_gift_literal_tier0 | `FUN_004f38b0`, EV_WEB | CONFIRMED | gift literal |
-| approved_checkout_words_map_to_the_exe_billing_globals_tier0 | doc `0x49d560` | OPEN DEVIATION | comment: not re-read this pass |
+| approved_checkout_words_map_to_the_exe_billing_globals_tier0 | `FUN_0049d560` -> `FUN_0053d320`, EV_SEND5 | CONFIRMED | shop word 1 -> mode 0, 2 -> mode 2 |
 | payment_exit_message_follows_the_exe_mode_and_classification_tier0 | `FUN_004f3d60`, EV_SHOP2 | CONFIRMED | mode/result switch |
 | item_purchase_request_posts_the_pinned_form_content_type_tier0 | EV_WEB | CONFIRMED | content type |
 | item_purchase_form_body_starts_with_the_user_index_key_tier0 | `FUN_004f38b0`, EV_WEB | CONFIRMED | key first |
@@ -560,7 +558,7 @@ page literals), EV_SHOP4 (5011 head).
 | low_gem_reply_has_only_the_wallet_prefix_change | `FUN_00560a40`, EV_SHOP | CONFIRMED | live body |
 | purchase_reply_rejects_a_fabricated_failure_word | `FUN_00560a40`, EV_SHOP | CONFIRMED | no verdict word |
 | purchase_reply_rejects_wrong_lengths_and_nonempty_lists | EV_SHOP | CONFIRMED | strictness |
-| equip_item_encodes_slot_then_item | seam | OPEN DEVIATION | comment: 5004 send builder not re-read |
+| equip_item_encodes_slot_then_item | `FUN_004a4df0` case 0x138c, EV_SEND | CONFIRMED | two 4-byte words |
 | equip_item_round_trips_through_frame | seam | CONFIRMED | round-trip |
 | equip_item_rejects_short_body | seam | CONFIRMED | strictness |
 | equip_item_rejects_trailing_bytes | seam | CONFIRMED | strictness |
@@ -586,18 +584,18 @@ page literals), EV_SHOP4 (5011 head).
 | shop_restock_pair_round_trips_pair_list | EV_SHOP | CONFIRMED | round-trip |
 | shop_restock_pair_rejects_short_body | EV_SHOP | CONFIRMED | strictness |
 | scripted_gateway_purchase_arms_round_trip_the_pinned_bodies | EV_SHOP | CONFIRMED | render seam |
-| exit_shop_encodes_bare_frame | seam | OPEN DEVIATION | comment: 5007 send site unpinned |
-| bagsort_refresh_bag_encodes_the_static_empty_frame | seam | OPEN DEVIATION | comment: 5038 virtual send cited only |
+| exit_shop_encodes_bare_frame | `FUN_004a4df0` case 0x138f, EV_SEND | CONFIRMED | bare header |
+| bagsort_refresh_bag_encodes_the_static_empty_frame | `FUN_004a4df0` case 0x13ae, EV_SEND | CONFIRMED | bare header |
 | live_sell_pair_pins_request_refund_and_failure | `FUN_00560c80`, EV_SHOP | CONFIRMED | handler + live bodies |
-| sync_item_purchase_encodes_bare_frame | seam | OPEN DEVIATION | comment: 5000 send case not re-read |
+| sync_item_purchase_encodes_bare_frame | `FUN_004f3f00`, EV_SEND4 | CONFIRMED | bare header for 5000 |
 | sync_item_purchase_round_trips_through_frame | seam | CONFIRMED | round-trip |
 | sync_item_purchase_rejects_trailing_bytes | seam | CONFIRMED | strictness |
 | sync_item_purchase_rejects_wrong_command | seam | CONFIRMED | command check |
-| sync_music_purchase_encodes_bare_frame | seam | OPEN DEVIATION | comment: 5010 send case cited only |
+| sync_music_purchase_encodes_bare_frame | `FUN_004f3f00`, EV_SEND4 | CONFIRMED | bare header for 5010 |
 | sync_music_purchase_round_trips_through_frame | seam | CONFIRMED | round-trip |
 | sync_music_purchase_rejects_trailing_bytes | seam | CONFIRMED | strictness |
 | sync_music_purchase_rejects_wrong_command | seam | CONFIRMED | command check |
-| sell_item_encodes_two_words | seam | OPEN DEVIATION | comment: 5002 send builder not re-read |
+| sell_item_encodes_two_words | `FUN_004a4df0` case 0x138a, EV_SEND | CONFIRMED | selection word then entry word |
 | sell_item_round_trips_through_frame | seam | CONFIRMED | round-trip |
 | sell_item_rejects_short_body | seam | CONFIRMED | strictness |
 | sell_item_rejects_trailing_bytes | seam | CONFIRMED | strictness |
@@ -606,7 +604,7 @@ page literals), EV_SHOP4 (5011 head).
 | sell_item_response_success_carries_gem_word | `FUN_00560c80`, EV_SHOP | CONFIRMED | zero reads gem word |
 | sell_item_response_rejects_gem_word_on_error | `FUN_00560c80`, EV_SHOP | CONFIRMED | strictness |
 | sell_item_response_rejects_short_success | `FUN_00560c80`, EV_SHOP | CONFIRMED | strictness |
-| change_name_encodes_string_plus_two_words | seam | OPEN DEVIATION | comment: 5030 send builder not re-read |
+| change_name_encodes_string_plus_two_words | `FUN_004a4df0` case 0x13a6, EV_SEND | CONFIRMED | string + two 4-byte words |
 | change_name_round_trips_through_frame | seam | CONFIRMED | round-trip |
 | change_name_rejects_short_tail | seam | CONFIRMED | strictness |
 | change_name_rejects_trailing_bytes | seam | CONFIRMED | strictness |
@@ -619,11 +617,11 @@ page literals), EV_SHOP4 (5011 head).
 | check_name_response_round_trips_through_frame | `FUN_005639a0`, EV_SHOP | CONFIRMED | round-trip |
 | check_name_response_rejects_short_body | EV_SHOP | CONFIRMED | strictness |
 | check_name_response_rejects_trailing_bytes | EV_SHOP | CONFIRMED | strictness |
-| check_name_encodes_terminated_name | seam | OPEN DEVIATION | comment: 5032 send builder not re-read |
+| check_name_encodes_terminated_name | `FUN_0045c330` case 0x13a8, EV_SEND3 | CONFIRMED | header + NUL-terminated string |
 | check_name_round_trips_through_frame | seam | CONFIRMED | round-trip |
 | check_name_rejects_trailing_bytes | seam | CONFIRMED | strictness |
 | check_name_rejects_wrong_command | seam | CONFIRMED | command check |
-| sync_music_purchase_5011_response_round_trips_two_entries_and_gifts | `FUN_00560d70`, EV_SHOP4 | OPEN DEVIATION | comment: count width/position unresolved |
+| sync_music_purchase_5011_response_round_trips_two_entries_and_gifts | `FUN_00560d70`, EV_5011 | WRONG CODE | wire order now five words, i32 count, cash-point word, rows |
 | scripted_failure_body_classifies_as_music_purchase_failure | seam | CONFIRMED | 4-byte classifier |
 | pinned_success_body_family_classifies_as_completed_music_purchase | seam | CONFIRMED | classifier |
-| sync_music_purchase_5011_response_decodes_pinned_wire_bytes | `FUN_00560d70`, EV_SHOP4 | OPEN DEVIATION | comment: count width/position unresolved |
+| sync_music_purchase_5011_response_decodes_pinned_wire_bytes | `FUN_00560d70`, EV_5011 | WRONG CODE | pinned bytes and decoder reordered; count is 4 bytes |

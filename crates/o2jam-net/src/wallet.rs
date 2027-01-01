@@ -43,9 +43,10 @@ const COUPON_ROW: usize = 8;
 // per-string claim.
 const CASH_BILL_URL_RANGE: &str = "0x2466d0-0x2467b8";
 
-/// Publisher named by one pinned cash-bill URL literal. The exe's
-/// condition for choosing a publisher at `0x45e010` is not recovered,
-/// so the caller supplies the variant; no host selection is invented.
+/// Publisher named by one pinned cash-bill URL literal. `FUN_0045e010`
+/// switches on `DAT_00768b7c` cases 0..4 with no default arm (`ev_5033f05d`,
+/// QA `ev_1b9fe2e8`); the runtime value of that global stays OPEN, so the
+/// caller supplies the variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BillingPublisher {
     /// `o2jam.monawa.com`.
@@ -122,10 +123,9 @@ pub struct BillingPageRow {
 }
 
 /// One page-name-to-host table for the billing request-line builder.
-/// Cash-bill hosts are pinned strings, but which one the exe chooses
-/// stays OPEN: next evidence step is one local web-stub capture of
-/// the host-selection call at `0x45e010` (`docs/web-url-archive-audit.md`
-/// lines 48-53).
+/// `FUN_0045e010` (`ev_5033f05d`) switches on `DAT_00768b7c` cases 0..4:
+/// 0 nopp, 1 pdbox, 2 gameon.nate, 3 gameangel, 4 monawa; another word
+/// adds no host. The runtime value of the global stays OPEN.
 pub const BILLING_PAGE_TABLE: [BillingPageRow; 9] = [
     // `game1.o2jam.com` / `np/billing/payment/payment_input.aspx`, file `0x24b670`.
     BillingPageRow {
@@ -141,7 +141,8 @@ pub const BILLING_PAGE_TABLE: [BillingPageRow; 9] = [
         path: "np/billing/gift/gift_input.aspx",
         file_offset: "0x24b638",
     },
-    // Five cash-bill hosts, files `0x2466d0`–`0x2467b8`; the exe's choice is OPEN.
+    // Five cash-bill hosts, files `0x2466d0`–`0x2467b8`; `FUN_0045e010` switches
+    // on `DAT_00768b7c` cases 0..4 (`ev_5033f05d`).
     BillingPageRow {
         page: "cash_bill",
         host: "o2jam.monawa.com",

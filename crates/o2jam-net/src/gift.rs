@@ -256,9 +256,10 @@ impl GiftMessage {
     }
 }
 
-/// Saturating `i16` collection prefix (Encore `Int16` counts).
-fn count_prefix(len: usize) -> i16 {
-    i16::try_from(len).unwrap_or(i16::MAX)
+/// Saturating `u16` collection prefix: exe `FUN_00562eb0` reads a 2-byte
+/// unsigned count at file `0x162ecf` (`ev_7bef309d`) and loops unsigned.
+fn count_prefix(len: usize) -> u16 {
+    u16::try_from(len).unwrap_or(u16::MAX)
 }
 
 /// `GetGiftMessageList` 5018 response: validity word plus an
@@ -315,11 +316,7 @@ impl WireMessage for GetGiftMessageListResponse {
                 have: body.len(),
             });
         }
-        let raw_count = i16::from_le_bytes([body[4], body[5]]);
-        let count = usize::try_from(i32::from(raw_count)).map_err(|_| Error::InvalidField {
-            field: "gift message count",
-            reason: "negative count",
-        })?;
+        let count = usize::from(u16::from_le_bytes([body[4], body[5]]));
         let mut messages = Vec::with_capacity(count);
         let mut tail = &body[GIFT_LIST_EMPTY_BODY_LEN..];
         for _ in 0..count {
@@ -434,14 +431,15 @@ impl WireMessage for ClaimGiftResponse {
 
 /// One 5024 answer classified by the exe's validity gate (#468).
 ///
-/// The exe takes its success path when the first body word is zero
-/// (file `0xa6135`) and never reads the verdict byte (file `0xa6156`).
-/// The scripted-gateway failure body is `0100000004` (validity 1,
-/// verdict 4) from the Memoryer invalid-sell capture; its verdict
-/// byte stays opaque. The 7.55 presentation of a failed gift
-/// confirmation is OPEN (`E-PAYMENT2-5024`): the next evidence step is
-/// a scripted-gateway tapped capture through the gift wizard, whose
-/// four `gift_step_01..04` pages are archived labels only.
+/// Exe handler `FUN_00563010` (file `0x163010`, `ev_7bef309d`, QA
+/// `ev_3933cc08`): a zero validity word reads one verdict byte and picks
+/// a caption for codes 1/2 (`Not defined`), 3 and 4; a nonzero word reads
+/// no verdict byte and posts the error event. The scripted-gateway
+/// failure body is `0100000004` (validity 1, verdict 4) from the
+/// Memoryer invalid-sell capture; the exe ignores its last byte. The
+/// 7.55 presentation of a failed gift confirmation stays OPEN
+/// (`E-PAYMENT2-5024`): next evidence step is a scripted-gateway tapped
+/// capture through the gift wizard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GiftClaimReply {
     /// Valid 5024: the gift claim proceeds (any verdict byte).
@@ -536,7 +534,7 @@ mod tests {
         assert_eq!(StartPaymentResponse.encode(), vec![0x04, 0x00, 0x98, 0x13]);
     }
 
-    // OPEN: 5019 send builder (doc VA 0x4919c2) not re-read this pass; next step REA on the 5019 send case.
+    // Exe `FUN_00491190` case 0x139b writes one 4-byte arg (ev_981d3709); seam: codec encode.
     #[test]
     fn read_gift_message_encodes_single_word() {
         let request = ReadGiftMessage { gift_message_id: 7 };
@@ -619,7 +617,7 @@ mod tests {
         assert_eq!(failure.encode_body(), vec![0x00, 0x00, 0x00, 0x00, 0x04]);
     }
 
-    // OPEN: 5023 send builder (doc VA 0x4a4f98) not re-read this pass; next step REA on the 5023 send case.
+    // Exe `FUN_004a4df0` case 0x139f writes byte, i32, i32, byte (ev_688c0107); seam: codec encode.
     #[test]
     fn claim_gift_encodes_ten_byte_body() {
         let request = ClaimGift {
@@ -797,14 +795,13 @@ mod tests {
 
     // Seam: codec count guard (exe `FUN_00562eb0` u16 count, ev_7bef309d).
     #[test]
-    fn gift_list_response_rejects_negative_count() {
+    fn gift_list_response_reads_an_unsigned_count() {
+        // Exe `FUN_00562eb0` reads a 2-byte unsigned count and loops
+        // unsigned (ev_7bef309d): 0xFFFF is 65535, not -1.
         let body = vec![0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF];
         assert_eq!(
             GetGiftMessageListResponse::decode_body(&body),
-            Err(Error::InvalidField {
-                field: "gift message count",
-                reason: "negative count"
-            })
+            Err(Error::TruncatedMessage { need: 5, have: 0 })
         );
     }
 
@@ -926,7 +923,7 @@ mod tests {
         );
     }
 
-    // Exe `FUN_00563010` zero flag opens the claim arm, ev_7bef309d; seam: pure codec.
+    // Exe `FUN_00563010` zero validity word reads one verdict byte (ev_7bef309d, ev_3933cc08); seam: pure codec.
     #[test]
     fn scripted_gift_completion_body_classifies_as_completed_claim() {
         // seam: pure codec. The 5-byte body is the pinned Memoryer

@@ -99,7 +99,8 @@ impl<'body> Reader<'body> {
         self.read_capped_string(MAX_STRING_LEN)
     }
 
-    /// Null-terminated room title under its `maxLength: 21` cap.
+    /// Null-terminated room title bounded by the exe row title slot
+    /// (`ROOM_TITLE_LEN` = `0x80` bytes, row `+5` to `+0x85`).
     pub(crate) fn read_title(&mut self) -> Result<String, Error> {
         self.read_capped_string(ROOM_TITLE_LEN)
     }
