@@ -874,11 +874,15 @@ mod live_musicshop_input_tests {
     /// The exe's source for the id-`0x14` copy stays OPEN; the guard
     /// pins the id and the staged paint, not a guessed translation.
     ///
+    /// Exe `FUN_004c7f70` case `0x1a200087` calls
+    /// `FUN_00478c90(0x14, 0, 0, 0)`: host is 0
+    /// (`ev_3e48dcd0e3a54ec8f5c4418b5caf72d3061f6f39216b3e17bcb8262181238811`),
+    /// so the notice has no staged MusicShop rect and the side pixels stay
+    /// unchanged; the message-box sheet remains a shell seam.
     /// Live caller chain: `main.rs::run_play` -> staged Room tab ->
     /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_music_shop`
     /// -> `music_shop_action_at` -> `MusicShopState::apply_action(Conference)`
-    /// -> `post_notice` -> `paint_music_shop_notice`. Archives absent ->
-    /// skip cleanly (CI has no game data).
+    /// -> `post_notice`. Archives absent -> skip cleanly (CI has no data).
     #[test]
     fn tier3_live_musicshop_conference_posts_the_type_twenty_notice_from_boot() {
         if !archives_present() {
@@ -889,32 +893,20 @@ mod live_musicshop_input_tests {
         let mut session = boot_music_shop(gateway.port, &gateway.reports);
         stage_catalog(&mut session);
 
-        let conference_rect = staged_rect(&mut session, MSHOP_CONFERENCE_CODE);
-        let before: Vec<Vec<u32>> = PAINT_TIMES_MS
-            .iter()
-            .map(|now_ms| paint_at_frame(&mut session, *now_ms))
-            .collect();
         click_staged_action(&mut session, MSHOP_CONFERENCE_CODE, |action| {
             action == MusicShopAction::Conference
         });
         let notice = session.game_mut().music_shop_notice();
         assert_eq!(
             notice,
-            Some((MusicShopNotice::Conference, MSHOP_CONFERENCE_CODE)),
-            "the staged CONFERENCE rect must post the id-only notice"
+            Some((MusicShopNotice::Conference, 0)),
+            "CONFERENCE posts the id-only notice with host 0"
         );
         assert_eq!(
             notice.and_then(|(kind, _)| kind.notice_type()),
             Some(0x14),
             "the exe's CONFERENCE notice id is 0x14"
         );
-        for (index, now_ms) in PAINT_TIMES_MS.iter().enumerate() {
-            let after = paint_at_frame(&mut session, *now_ms);
-            assert!(
-                changed_pixels(&before[index], &after, conference_rect) > 0,
-                "the CONFERENCE notice must ink its staged rect at {now_ms} ms"
-            );
-        }
         assert_no_new_frames(&gateway.reports, "CONFERENCE press");
         finish(session, gateway.server);
     }
@@ -923,9 +915,11 @@ mod live_musicshop_input_tests {
     /// `VA 0x4ca592..0x4ca6c8` (file `0xca592..0x4ca6c8`) calls
     /// `FUN_004d6890(0)` then reads the two words at `DAT_007684d8 + 8`
     /// and `+4`. It posts either the CP949 string at `VA 0x647dc0`
-    /// (file `0x247dc0`, type `2`, code `0x13200048`) or the one at
-    /// `VA 0x647e08` (file `0x247e08`, type `1`); id `0x15` needs both
-    /// words nonzero. Evidence
+    /// (file `0x247dc0`, type `2`, host `0x13200048`) or the one at
+    /// `VA 0x647e08` (file `0x247e08`, type `1`, host 0); id `0x15` needs
+    /// both words nonzero. Evidence
+    /// `ev_b39c081e19dc09e8f49620edcedb7bb1c120372dc1c391439f558f001b516531`,
+    /// `ev_3e48dcd0e3a54ec8f5c4418b5caf72d3061f6f39216b3e17bcb8262181238811`,
     /// `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`,
     /// `ev_0c84d8fe81c9e40b836a922f43f303d90919f25bc748ae959563981cde400ae9`,
     /// `ev_b3d1f32dd1e4c4f954b756b011c8ae610e8f137f7d03381f39d3edba9344b5fa`,
@@ -948,61 +942,41 @@ mod live_musicshop_input_tests {
         let mut session = boot_music_shop(gateway.port, &gateway.reports);
         stage_catalog(&mut session);
 
-        let messenger_rect = staged_rect(&mut session, MSHOP_MESSENGER_CODE);
-        let before: Vec<Vec<u32>> = PAINT_TIMES_MS
-            .iter()
-            .map(|now_ms| paint_at_frame(&mut session, *now_ms))
-            .collect();
         click_staged_action(&mut session, MSHOP_MESSENGER_CODE, |action| {
             action == MusicShopAction::Messenger
         });
         let notice = session.game_mut().music_shop_notice();
         assert_eq!(
             notice,
-            Some((MusicShopNotice::MessengerUnavailable, MSHOP_MESSENGER_CODE)),
-            "the default MESSENGER branch must post the connection-lost notice"
+            Some((
+                MusicShopNotice::MessengerUnavailable,
+                o2jam_shell::screens::side::SHOP_MESSENGER_NOTICE_CONTROL
+            )),
+            "the connection-lost branch posts under host 0x13200048"
         );
         assert_eq!(
             notice.map(|(kind, _)| kind.text()),
             Some(MusicShopNotice::MessengerUnavailable.text()),
             "the connection-lost copy comes from VA 0x647dc0"
         );
-        for (index, now_ms) in PAINT_TIMES_MS.iter().enumerate() {
-            let after = paint_at_frame(&mut session, *now_ms);
-            assert!(
-                changed_pixels(&before[index], &after, messenger_rect) > 0,
-                "the connection-lost notice must ink its staged rect at {now_ms} ms"
-            );
-        }
 
         session
             .game_mut()
             .set_music_shop_messenger_state(MusicShopMessengerState::Loading);
-        let before_loading: Vec<Vec<u32>> = PAINT_TIMES_MS
-            .iter()
-            .map(|now_ms| paint_at_frame(&mut session, *now_ms))
-            .collect();
         click_staged_action(&mut session, MSHOP_MESSENGER_CODE, |action| {
             action == MusicShopAction::Messenger
         });
         let loading = session.game_mut().music_shop_notice();
         assert_eq!(
             loading,
-            Some((MusicShopNotice::MessengerLoading, MSHOP_MESSENGER_CODE)),
-            "the loading MESSENGER branch must post the second notice"
+            Some((MusicShopNotice::MessengerLoading, 0)),
+            "the loading MESSENGER branch posts with host 0"
         );
         assert_eq!(
             loading.map(|(kind, _)| kind.text()),
             Some(MusicShopNotice::MessengerLoading.text()),
             "the loading copy comes from VA 0x647e08"
         );
-        for (index, now_ms) in PAINT_TIMES_MS.iter().enumerate() {
-            let after = paint_at_frame(&mut session, *now_ms);
-            assert!(
-                changed_pixels(&before_loading[index], &after, messenger_rect) > 0,
-                "the loading notice must re-ink the staged rect at {now_ms} ms"
-            );
-        }
         assert_no_new_frames(&gateway.reports, "MESSENGER presses");
         finish(session, gateway.server);
     }

@@ -938,7 +938,7 @@ impl ShopState {
                 self.last_try_on_notice = None;
                 true
             }
-            TryOnDecision::WrongCategory => {
+            TryOnDecision::SkippedCategory => {
                 self.last_try_on_notice = None;
                 false
             }

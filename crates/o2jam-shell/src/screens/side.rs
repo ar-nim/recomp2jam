@@ -769,12 +769,14 @@ pub const SHOP_BAG_PAGE_CUR_ONES_CODE: u32 = 0x1450_004F;
 pub const SHOP_BAG_PAGE_TOT_TENS_CODE: u32 = 0x1450_0050;
 pub const SHOP_BAG_PAGE_TOT_ONES_CODE: u32 = 0x1450_0051;
 /// First per-row preview button (`IDC_BUTTON_SSHOP_ITEMPRE1`); eight
-/// run contiguously through `+7` (block walk + staged dump). The exe
-/// gate reads category `0x18..0x1b` (byte `+4`) and worn slot
-/// `(word +6 >> 7) & 0xf`; slot 2 is always try-on-able, another slot
-/// only when it equals the active slot at global `0x77cd28`. An
-/// occupied slot (`+0x8ad`) outside categories `0x0b`/`0x16` posts
-/// the string at VA `0x648878` (`ev_f3ad15be…`).
+/// run contiguously through `+7` (block walk + staged dump). Exe
+/// `FUN_00499760` case `0x14200064..0x6b` enters the try-on block only
+/// when category byte `+4` is `< 0x18` or `> 0x1b`; the inclusive
+/// `0x18..=0x1b` range falls to the epilogue. In the try-on block worn
+/// slot `(word +6 >> 7) & 0xf` must be 2 or global `0x77cd28`; slot 2
+/// is always try-on-able. An occupied slot (`+0x8ad`) outside
+/// categories `0x0b`/`0x16` posts the string at VA `0x648878`
+/// (`ev_c1e063a2e2a5eb5c72ae39f8553b514cb447193f39b54670bab76d7e707ed4a3`).
 pub const SHOP_ITEMPRE_FIRST_CODE: u32 = 0x1420_0064;
 /// Preview clear (`IDC_BUTTON_SSHOP_ITEMBACK`).
 pub const SHOP_ITEMBACK_CODE: u32 = 0x1420_006C;
@@ -1925,8 +1927,10 @@ impl TryOnNotice {
 pub enum TryOnDecision {
     /// Stage the row good and repaint the figure.
     Stage,
-    /// Category outside `0x18..0x1b`: the exe falls through silently.
-    WrongCategory,
+    /// Category inside `0x18..0x1b`: the exe skips the try-on block
+    /// silently (`FUN_00499760` case `0x14200064..0x6b`, VA `0x49ae91`;
+    /// `ev_c1e063a2e2a5eb5c72ae39f8553b514cb447193f39b54670bab76d7e707ed4a3`).
+    SkippedCategory,
     /// Worn slot mismatch (`0x77cd28` or 2) posts a notice.
     Notice(TryOnNotice),
 }
@@ -1939,10 +1943,13 @@ pub fn shop_try_on_decision(
     occupied: bool,
 ) -> TryOnDecision {
     let Some(gate) = gate else {
-        return TryOnDecision::WrongCategory;
+        return TryOnDecision::SkippedCategory;
     };
-    if !(0x18..=0x1B).contains(&gate.category) {
-        return TryOnDecision::WrongCategory;
+    // Exe `FUN_00499760` case `0x14200064..0x6b`: the try-on block is
+    // entered only when record byte `+4` is `< 0x18` or `> 0x1b`; the
+    // inclusive `0x18..=0x1b` range falls to the function epilogue.
+    if (0x18..=0x1B).contains(&gate.category) {
+        return TryOnDecision::SkippedCategory;
     }
     if gate.worn_slot != 2 && Some(gate.worn_slot) != active_slot {
         return TryOnDecision::Notice(TryOnNotice::WrongWornSlot);
@@ -4761,6 +4768,12 @@ pub const SELECT_NOT_DOWNLOADED_NOTICE: &str =
 
 /// Whether one catalog song's chart file is installed.
 ///
+/// Exe statics: `FUN_0047c510` scans `\music\*.ojn` and stores ids
+/// through `FUN_00540150` with bit `0x8000` (`FUN_00540130` count);
+/// `FUN_0047ce40` compares the catalog list with `DAT_0077cd38` and
+/// writes the installed result into record `+0x12c`/`+0x130`
+/// (`ev_87b21e7a071de2db46e9a992c94d0643fcd9fcf47e4b7b960d18ba89023497f6`,
+/// `ev_600fbae7c2abdf151739de6a2d878db358f920a900a3093e7547dcd3726634a9`).
 /// `installed` is the pure scan (§1). `None` means no scan ran — the
 /// install carries no `Music` folder, as on a machine without game
 /// data — so the client has no local knowledge and the song keeps the

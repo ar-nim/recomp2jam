@@ -39535,10 +39535,12 @@ mod game_tests {
         let table = shop_preview_table();
         game.set_shop_catalog(&table);
         // The exe gate's category/slot words are staged explicitly:
-        // no parsed file→record join is pinned. Slot 2 is always
-        // try-on-able, so both synthetic goods can stack.
-        game.stage_shop_try_on_gate(1, 0x18, 2);
-        game.stage_shop_try_on_gate(2, 0x18, 2);
+        // no parsed file→record join is pinned. Category 0x17 is outside
+        // the skipped `0x18..=0x1b` range, and slot 2 is always
+        // try-on-able (`ev_c1e063a2e2a5eb5c72ae39f8553b514cb447193f39b54670bab76d7e707ed4a3`),
+        // so both synthetic goods can stack.
+        game.stage_shop_try_on_gate(1, 0x17, 2);
+        game.stage_shop_try_on_gate(2, 0x17, 2);
         game.set_myroom_character(shop_preview_hero());
         game.set_avatar_source(shop_preview_archive(), table);
         let mut placements = shop_side_placements();
@@ -39813,20 +39815,18 @@ mod game_tests {
         assert_eq!(game.shop_checkout_notice(), None);
     }
 
+    /// Live caller chain: main.rs::run_play -> stage_online_identity ->
+    /// visit_side(Shop) -> click_shop(ITEMPRE2) -> ShopState::preview_slot
+    /// -> shop_try_on_notice (no figure). Exe `FUN_00499760` case
+    /// `0x14200064..0x6b` enters the try-on block only when record `+4`
+    /// is outside `0x18..=0x1b`, checks worn slot `+6 >> 7 & 0xf`
+    /// against `0x77cd28` or 2, then blocks on `+0x8ad` with `0x648878`
+    /// (`ev_c1e063a2e2a5eb5c72ae39f8553b514cb447193f39b54670bab76d7e707ed4a3`).
+    /// The visible notice sheet stays OPEN: one qualified press frame.
     #[test]
     fn occupied_worn_slot_posts_the_exe_notice_and_blocks_the_try_on() {
-        // Live caller chain:
-        //   main.rs::run_play -> stage_online_identity ->
-        //   visit_side(Shop) -> click_shop(ITEMPRE2) ->
-        //   ShopState::preview_slot -> shop_try_on_notice (no figure).
-        // Static pin: arm `0x14200065` checks category `+4` inside
-        // `0x18..0x1b`, worn slot `+6 >> 7 & 0xf` equal to global
-        // `0x77cd28` or 2, then blocks on object `+0x8ad` and posts
-        // the string at VA `0x648878` (`ev_f3ad15be…`). The visible
-        // notice dialog stays OPEN: one qualified ITEMPRE press frame
-        // on an occupied slot must name the mounted sheet.
         let mut game = open_shop_preview_board();
-        game.stage_shop_try_on_gate(2, 0x18, 2);
+        game.stage_shop_try_on_gate(2, 0x17, 2);
         game.stage_occupied_worn_slot(true);
 
         game.click_shop(362, 208);
@@ -39843,29 +39843,32 @@ mod game_tests {
         );
     }
 
+    /// Live caller chain: same as the occupied-slot guard. Exe
+    /// `FUN_00499760` case `0x14200064..0x6b` skips the try-on block
+    /// for every category byte in `0x18..=0x1b`; those presses stage
+    /// nothing and post no notice
+    /// (`ev_c1e063a2e2a5eb5c72ae39f8553b514cb447193f39b54670bab76d7e707ed4a3`).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn a_wrong_category_preview_press_stages_nothing_and_posts_no_notice() {
-        // Same live chain as the occupied-slot guard. Category `0x17`
-        // is outside the exe's `0x18..0x1b` range, where the arm falls
-        // through without a notice (`ev_f3ad15be…`).
-        let mut game = open_shop_preview_board();
-        game.stage_shop_try_on_gate(2, 0x17, 2);
+    fn category_in_the_skip_range_stages_nothing_and_posts_no_notice() {
+        for category in 0x18..=0x1b {
+            let mut game = open_shop_preview_board();
+            game.stage_shop_try_on_gate(2, category, 2);
 
-        game.click_shop(362, 208);
+            game.click_shop(362, 208);
 
-        assert_eq!(game.shop_try_on(), None);
-        assert_eq!(game.shop_try_on_notice(), None);
+            assert_eq!(game.shop_try_on(), None, "category {category:#x}");
+            assert_eq!(game.shop_try_on_notice(), None, "category {category:#x}");
+        }
     }
 
+    /// Live caller chain: same as the occupied-slot guard. Exe
+    /// `FUN_00499760` case `0x14200064..0x6b` enters for category 0x17
+    /// and posts `VA 0x6488e4` when the worn slot differs from
+    /// `0x77cd28`/2 (`ev_c1e063a2e2a5eb5c72ae39f8553b514cb447193f39b54670bab76d7e707ed4a3`).
     #[test]
     fn a_mismatched_worn_slot_posts_the_exe_gender_notice() {
-        // Same live chain. Slot 1 differs from global `0x77cd28`
-        // (unset here) and from the always-allowed slot 2, so the
-        // notice string at VA `0x6488e4` is the only outcome.
         let mut game = open_shop_preview_board();
-        game.stage_shop_try_on_gate(2, 0x18, 1);
+        game.stage_shop_try_on_gate(2, 0x17, 1);
 
         game.click_shop(362, 208);
 
@@ -43516,9 +43519,11 @@ mod game_tests {
         // click_music_shop -> music_shop_action_at ->
         // MusicShopState::apply_action(Conference | Messenger) ->
         // paint_at -> paint_music_shop_notice. Exe FUN_004c7f70 case
-        // 0x1A200087 posts notice id 0x14; case 0x1A200088 calls
-        // FUN_004d6890 (ev_f55061f4...) and posts one of two strings at
-        // VA 0x647dc0 / 0x647e08 (state fixture and id-0x14 copy OPEN).
+        // 0x1A200087 calls FUN_00478c90(0x14, 0, 0, 0), host 0
+        // (`ev_3e48dcd0e3a54ec8f5c4418b5caf72d3061f6f39216b3e17bcb8262181238811`);
+        // case 0x1A200088 calls FUN_004d6890 and posts VA 0x647dc0 with
+        // host 0x13200048 or VA 0x647e08 with host 0
+        // (`ev_b39c081e19dc09e8f49620edcedb7bb1c120372dc1c391439f558f001b516531`).
         let mut game = open_music_shop_board(1);
         for (code, x, y) in [
             (MSHOP_CONFERENCE_CODE, 600, 20),
@@ -43536,7 +43541,8 @@ mod game_tests {
         game.click_music_shop(620, 30);
         assert_eq!(
             game.music_shop_notice(),
-            Some((MusicShopNotice::Conference, MSHOP_CONFERENCE_CODE))
+            Some((MusicShopNotice::Conference, 0)),
+            "CONFERENCE posts with host 0"
         );
         assert_eq!(
             game.music_shop_notice()
@@ -43549,8 +43555,11 @@ mod game_tests {
         game.click_music_shop(670, 30);
         assert_eq!(
             game.music_shop_notice(),
-            Some((MusicShopNotice::MessengerUnavailable, MSHOP_MESSENGER_CODE)),
-            "default branch is the pinned connection-lost string"
+            Some((
+                MusicShopNotice::MessengerUnavailable,
+                super::super::side::SHOP_MESSENGER_NOTICE_CONTROL
+            )),
+            "the connection-lost branch posts under host 0x13200048"
         );
         assert_eq!(
             game.music_shop_notice().map(|(notice, _)| notice.text()),
@@ -43560,6 +43569,11 @@ mod game_tests {
 
         game.set_music_shop_messenger_state(MusicShopMessengerState::Loading);
         game.click_music_shop(670, 30);
+        assert_eq!(
+            game.music_shop_notice(),
+            Some((MusicShopNotice::MessengerLoading, 0)),
+            "the loading branch posts with host 0"
+        );
         assert_eq!(
             game.music_shop_notice().map(|(notice, _)| notice.text()),
             Some(MSHOP_MESSENGER_LOADING_NOTICE),
@@ -43628,16 +43642,18 @@ mod game_tests {
         assert!(game.take_music_buy().is_none(), "headers queue no 5010");
     }
 
+    /// Entry `FUN_004c6d70` finds control `0x1a20007d` and calls
+    /// `FUN_00409bd0(0)`, clearing its press property
+    /// (`ev_7c45ae99f24b0e47ba8174ade1d2c2644094a398ab486c825be411f47509ae5a`).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn music_shop_entry_clears_the_top100_press_and_stages_no_ranking_board() {
         // Live caller chain: main.rs::run_play -> stage_live_art ->
-        // ScreenGame::visit_side(MusicShop) -> (entry FUN_004c6d70 writes
-        // 0 into the TOP100 control property at +0x20) ->
+        // ScreenGame::visit_side(MusicShop) -> (entry FUN_004c6d70 finds
+        // control 0x1a20007d and calls FUN_00409bd0(0), clearing its press
+        // property; `ev_7c45ae99f24b0e47ba8174ade1d2c2644094a398ab486c825be411f47509ae5a`) ->
         // paint_at -> paint_music_shop_top100_chrome. The qualified press
         // frame 5ddfd9d3 shows a pointer and web-banner caption only, so
-        // no ranking content is asserted on entry (#827).
+        // no ranking board ink is staged on entry (#827).
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
         let mut placements: Vec<ScenePlacement> = (0..8u32)
@@ -44413,7 +44429,8 @@ mod game_tests {
         );
         assert_eq!(
             game.music_shop_notice(),
-            Some((MusicShopNotice::FiveSongCap, MSHOP_OWNED_FIRST_CODE + 5))
+            Some((MusicShopNotice::FiveSongCap, 0)),
+            "FUN_004cdca0 posts the cap notice with host 0"
         );
 
         let mut buf = vec![0_u32; 800 * 600];
@@ -44425,7 +44442,11 @@ mod game_tests {
             },
             0,
         );
-        assert_eq!(buf[188 * 800 + 11], pack_xrgb(0x30, 0x30, 0x90));
+        assert_eq!(
+            buf[188 * 800 + 11],
+            0,
+            "host 0 is not a staged row rect, so the cap notice does not ink row 6"
+        );
     }
 
     /// OPEN DEVIATION: the two mark meanings stay open; next evidence step is
@@ -44522,8 +44543,11 @@ mod game_tests {
         assert_ne!(first_status, second_status, "installed status is per row");
     }
 
-    /// OPEN DEVIATION: local chart-scan annotation has no exe static pin;
-    /// next evidence step is the exe install-scan source.
+    /// Local chart scan pinned to `FUN_0047c510` -> `FUN_00540150`
+    /// (bit `0x8000`, count `FUN_00540130`) -> `FUN_0047ce40` catalog
+    /// compare writing record `+0x12c`/`+0x130`
+    /// (`ev_87b21e7a071de2db46e9a992c94d0643fcd9fcf47e4b7b960d18ba89023497f6`,
+    /// `ev_600fbae7c2abdf151739de6a2d878db358f920a900a3093e7547dcd3726634a9`).
     #[test]
     fn music_shop_installed_mark_comes_from_the_local_chart_scan() {
         // Live caller chain: main.rs::run_play -> assemble_online_session ->
@@ -44532,6 +44556,13 @@ mod game_tests {
         // paint_music_shop_rows. The 4031 board only annotates ownership;
         // the local `o2ma<id>.ojn` scan names the installed mark (§1).
         // No install-root read: a synthetic chart name feeds the pure seat.
+        // Exe statics: FUN_0047c510 scans `\music\*.ojn`, parses song
+        // ids, and stores them through FUN_00540150 with bit 0x8000
+        // (FUN_00540130 stores the count); FUN_0047ce40 compares the
+        // catalog list with DAT_0077cd38 and writes the installed result
+        // into record +0x12c and +0x130
+        // (`ev_87b21e7a071de2db46e9a992c94d0643fcd9fcf47e4b7b960d18ba89023497f6`,
+        // `ev_600fbae7c2abdf151739de6a2d878db358f920a900a3093e7547dcd3726634a9`).
         let mut game = open_music_shop_board(2);
         game.set_installed_music(Some(o2jam_file::installed_music(["o2ma757.ojn"])));
         game.click_music_shop(720, 30);

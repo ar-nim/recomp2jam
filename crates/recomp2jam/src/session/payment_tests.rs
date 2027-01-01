@@ -1531,8 +1531,10 @@ fn cash_charge_arm(publisher: CashBillPublisher) -> (Vec<BillingWebEvent>, Vec<u
     (steps, sent)
 }
 
-/// OPEN DEVIATION: the exe host-selection gate at VA `0x45e010` is open;
-/// next evidence step is its stopped-state read.
+/// OPEN DEVIATION: `0x45e010` is the entry of `FUN_0045e010`, which
+/// switches on `DAT_00768b7c` cases `0..4` to select the five hosts.
+/// The unresolved input is the writer/value of `DAT_00768b7c`
+/// (`ev_1b9fe2e8509aae71cea62249ba368f88c455fcd92fa6791b462e5e301835bbf8`).
 #[test]
 fn tier_2_all_five_publisher_cash_bill_charges_share_one_native_flow() {
     // Live caller chain:
@@ -1571,11 +1573,13 @@ fn tier_2_all_five_publisher_cash_bill_charges_share_one_native_flow() {
     }
 }
 
-/// OPEN DEVIATION: the cash-charge selector labels the exe gate open; next
-/// evidence step is the stopped-state read of its condition.
+/// OPEN DEVIATION: the cash-charge selector labels the unresolved
+/// `DAT_00768b7c` writer/value open (`FUN_0045e010` switches on it;
+/// `ev_1b9fe2e8509aae71cea62249ba368f88c455fcd92fa6791b462e5e301835bbf8`).
 #[test]
 fn tier_2_native_cash_charge_selector_is_explicit_and_labels_the_exe_gate_open() {
-    // seam: the exe host-selection condition is OPEN (#1143), so the
+    // seam: `FUN_0045e010` switches on `DAT_00768b7c` cases 0..4, but
+    // the writer/value of `DAT_00768b7c` is OPEN (#1143), so the
     // selector contract is the whole claim. The window arm may only
     // pass through a publisher supplied by our flow; no exe gate is
     // inferred from a UI-event code or a host table.

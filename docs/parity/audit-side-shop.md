@@ -75,6 +75,29 @@ Verdicts:
   `FUN_004cd310`, `FUN_004fbd10`, `FUN_0053be50`, `FUN_0053c1d0`,
   `FUN_0053c410`, `FUN_0053c010`, `FUN_0053c030`, `FUN_0053acd0`,
   `FUN_0053bbb0`.
+- `EV_TRYON` = `ev_c1e063a2e2a5eb5c72ae39f8553b514cb447193f39b54670bab76d7e707ed4a3`
+  — `FUN_00499760` case `0x14200064..0x6b` (VA `0x49ae91..0x49aea2`:
+  try-on only when record `+4` is `< 0x18` or `> 0x1b`; `0x18..=0x1b`
+  jumps to epilogue; passing good calls `FUN_0049fba0` then
+  `FUN_0052b480`).
+- `EV_MS_HOSTS` = `ev_7d7568596d22eee7572a60b59480f6afc839a8704996fd49e8d90c439cbe545a`
+  (`FUN_004cdca0` cap branch `FUN_00478c90(1, 0, &DAT_0064a7d8, 0)`,
+  host `0`), `ev_3e48dcd0e3a54ec8f5c4418b5caf72d3061f6f39216b3e17bcb8262181238811`
+  (case `0x1a200087` -> `FUN_00478c90(0x14, 0, 0, 0)`, host `0`),
+  `ev_b39c081e19dc09e8f49620edcedb7bb1c120372dc1c391439f558f001b516531`
+  (case `0x1a200088`: `0x647e08` branch host `0`, `0x647dc0`
+  branch host `0x13200048`).
+- `EV_INSTALL` = `ev_87b21e7a071de2db46e9a992c94d0643fcd9fcf47e4b7b960d18ba89023497f6`,
+  `ev_600fbae7c2abdf151739de6a2d878db358f920a900a3093e7547dcd3726634a9`
+  — `FUN_0047c510` scans `\music\*.ojn`, `FUN_00540150` marks
+  `0x8000` (`FUN_00540130` count), `FUN_0047ce40` compares catalog
+  list with `DAT_0077cd38` and writes `+0x12c`/`+0x130`.
+- `EV_TOP100` = `ev_7c45ae99f24b0e47ba8174ade1d2c2644094a398ab486c825be411f47509ae5a`
+  — `FUN_004c6d70` finds control `0x1a20007d`, calls `FUN_00409bd0(0)`.
+- `EV_CASH_SELECT` = `ev_1b9fe2e8509aae71cea62249ba368f88c455fcd92fa6791b462e5e301835bbf8`
+  — `VA 0x45e010` is entry of `FUN_0045e010`, switching on
+  `DAT_00768b7c` cases `0..4`; unresolved input is the writer/value of
+  `DAT_00768b7c`.
 - `EV_PAY` = `ev_3e032b729b8bc256b01c7cbd76053dbf6d11e6dda77ba8dc1bf70abd557f360d`
   — `FUN_004f38b0`, `FUN_004f3b30`, `FUN_004f3d60`, `FUN_004f4330`,
   `FUN_004f4ac0`, `FUN_004f4bd0`, `FUN_004f5150`, `FUN_0053d340`,
@@ -233,18 +256,18 @@ Verdicts:
 | `shop_item_cards_paint_slot_zero_portraits_at_staged_itemshow_rects` | `FUN_0049ee90` portrait `FUN_0052e730(id,1)` (`EV_IT_DISP`) | CONFIRMED | Portrait paint seam. |
 | `music_shop_board_stages_songs_from_catalog` | catalog parse + `MusicShopState::set_catalog` seam (`EV_MS_CORE`) | CONFIRMED | Pure staging. |
 | `shop_unstaged_clicks_land_nowhere` | no staged placements; dispatch requires resolved controls (`EV_IT_DISP`) | OPEN DEVIATION | Comment marks negative OPEN; next step staged-absence proof. |
-| `shop_try_on_previews_visible_row_without_touching_equipped` | `FUN_00499760` ITEMPRE arm, `FUN_0052b480` restage (`EV_IT_DISP`) | CONFIRMED | Preview leaves equipped block. |
+| `shop_try_on_previews_visible_row_without_touching_equipped` | `FUN_00499760` ITEMPRE arm: category `+4` outside `0x18..=0x1b` enters; `FUN_0049fba0` + `FUN_0052b480` restage (`EV_IT_DISP`, `EV_TRYON`) | WRONG CODE | Inverted category gate fixed; helper stages category `0x17`. |
 | `a_valid_cart_sets_the_buy_mode_and_queues_the_5015_send` | `FUN_00499760` `0x14200070` mode `+0x969=1`, virtual `0x1397` (`EV_IT_DISP`) | CONFIRMED | Assertion matches exe; accounting root fix pinned by added test. |
 | `giftitem_with_a_valid_cart_writes_mode_two_and_sends_the_5015` | `FUN_00499760` `0x14200071` mode 2, `0x1397` (`EV_IT_DISP`) | CONFIRMED | Gift ladder matches. |
 | `an_empty_cart_buy_click_is_silent_without_a_notice_or_send` | `FUN_00499760` case `0x14200070` empty cart silent (`EV_IT_DISP`) | CONFIRMED | No sheet/send. |
 | `a_gem_shortfall_blocks_the_static_payment_leg` | `FUN_00499760` gem total `+0x18` vs `0x768b44`, `0x648b14` (`EV_IT_DISP`) | WRONG CODE | Fixture now uses gem-only class row with price 500; accounting uses cart records. |
 | `checkout_totals_follow_the_cart_record_currency_words` | `FUN_0053c050` sums by record currency; `FUN_0053c010/30` compare (`EV_CART`, `EV_MS_AUX`, `EV_IT_DISP`) | WRONG CODE | Added red-capable root regression: board price 9500/250 vs record won 100/gem 250 approves only with cart-record sums. |
-| `occupied_worn_slot_posts_the_exe_notice_and_blocks_the_try_on` | `FUN_00499760` ITEMPRE category/slot gate, `0x648878` notice (`EV_IT_DISP`) | CONFIRMED | Occupied slot blocks preview. |
-| `a_wrong_category_preview_press_stages_nothing_and_posts_no_notice` | `FUN_00499760` ITEMPRE category outside `0x18..0x1b` falls through (`EV_IT_DISP`) | OPEN DEVIATION | Negative comment OPEN; next step press frame. |
-| `a_mismatched_worn_slot_posts_the_exe_gender_notice` | `FUN_00499760` ITEMPRE worn-slot compare, `0x6488e4` (`EV_IT_DISP`) | CONFIRMED | Notice branch matches. |
+| `occupied_worn_slot_posts_the_exe_notice_and_blocks_the_try_on` | `FUN_00499760` ITEMPRE gate: category `0x17` enters, slot 2 passes, `+0x8ad` posts `0x648878` (`EV_IT_DISP`, `EV_TRYON`) | WRONG CODE | Inverted category gate fixed; test stages category `0x17`. |
+| `category_in_the_skip_range_stages_nothing_and_posts_no_notice` | `FUN_00499760` ITEMPRE: category `0x18..=0x1b` jumps to epilogue (`VA 0x49ae91..0x49aea2`; `EV_IT_DISP`, `EV_TRYON`) | WRONG CODE | Test renamed from `a_wrong_category_preview_press_...`; checks all four skip-range categories and stages nothing. |
+| `a_mismatched_worn_slot_posts_the_exe_gender_notice` | `FUN_00499760` ITEMPRE: category `0x17` enters, worn-slot mismatch posts `0x6488e4` (`EV_IT_DISP`, `EV_TRYON`) | WRONG CODE | Inverted category gate fixed; test stages category `0x17`. |
 | `itemback_restores_the_full_equipped_block_not_one_slot` | `FUN_00499760` case `0x1420006c` copies `0x2190` bytes (`EV_IT_DISP`) | CONFIRMED | Full block restore. |
-| `shop_preview_overrides_equipped_slot_for_render` | equip-slot rule seam (`FUN_0049fba0`, `EV_IT_DISP`) | CONFIRMED | Render override seam. |
-| `shop_revert_restores_equipped_avatar` | ITEMBACK/leave clears try-on (`EV_IT_DISP`) | CONFIRMED | Revert seam. |
+| `shop_preview_overrides_equipped_slot_for_render` | equip-slot rule seam (`FUN_0049fba0`, `EV_IT_DISP`, `EV_TRYON`) | WRONG CODE | Inverted category gate in preview path fixed; helper stages `0x17`. |
+| `shop_revert_restores_equipped_avatar` | ITEMBACK/leave clears try-on (`EV_IT_DISP`, `EV_TRYON`) | WRONG CODE | Inverted category gate in preview path fixed; helper stages `0x17`. |
 | `item_shop_back_button_returns_and_queues_empty_5007` | BACK `0x14200002`, virtual `0x138f` (`EV_IT_DISP`) | CONFIRMED | One empty 5007. |
 | `item_shop_go_myroom_enters_myroom_without_an_exit_send` | `FUN_00499760` case `0x14200003` `FUN_00478c50(4)` (`EV_IT_DISP`) | CONFIRMED | Enters MyRoom state, no 5007. |
 | `shop_extmenu_toggle_cycles_twelve_filters_and_group_visibility` | `FUN_00499760` case `0x14200099` flips `+0x5b`, clears `+0x5f`, reseeds (`EV_IT_DISP`) | CONFIRMED | State cycle matches. |
@@ -326,9 +349,9 @@ Verdicts:
 | `a_music_shop_gem_shortfall_posts_its_notice_and_queues_nothing` | case `0x1a20005d` gem total > global → `0x64a66c`, no mode/send (`EV_MS_DISP`) | CONFIRMED | Fresh static; old OPEN marker stale. |
 | `a_music_shop_cash_shortfall_posts_its_notice_and_queues_nothing` | case `0x1a20005d` cash pairs → `0x648b38` host `0x1a200009` (`EV_MS_DISP`) | CONFIRMED | Fresh static; old OPEN marker stale. |
 | `a_busy_web_gate_makes_the_music_shop_payment_silent` | `FUN_00556680(0)` nonzero ends both arms (`EV_MS_DISP`) | CONFIRMED | Silent busy gate. |
-| `music_shop_conference_and_messenger_post_their_pinned_notices` | cases `0x1a200087/88` (`EV_MS_DISP`) | CONFIRMED | Notice ids/branches match. |
+| `music_shop_conference_and_messenger_post_their_pinned_notices` | case `0x1a200087`: `FUN_00478c90(0x14,0,0,0)` host `0`; case `0x1a200088`: `0x647dc0` host `0x13200048`, `0x647e08` host `0` (`EV_MS_DISP`, `EV_MS_HOSTS`) | WRONG CODE | Conference and messenger hosts fixed; tests assert host `0`, `0x13200048`, `0`. |
 | `music_shop_rank_headers_select_their_table_and_clear_the_search` | cases `0x7e..83`: 3KEY→6, 7KEY→7, TITLE/DIFF/BPM/PRICE keep selector (`EV_MS_CORE`, `EV_MS_DISP`) | WRONG CODE | Shell `rank_key` now selector 6/7 only; test expectations rewritten. |
-| `music_shop_entry_clears_the_top100_press_and_stages_no_ranking_board` | `FUN_004c6d70` property zero (`EV_MS_CORE`); ranking content OPEN | OPEN DEVIATION | Comment marks OPEN negative; next step qualified press frame. |
+| `music_shop_entry_clears_the_top100_press_and_stages_no_ranking_board` | `FUN_004c6d70` finds `0x1a20007d`, calls `FUN_00409bd0(0)` (`EV_MS_CORE`, `EV_TOP100`) | CONFIRMED | Static pin now cited; stale OPEN comment removed; ranking content is a separate OPEN row. |
 | `music_shop_top100_press_reaches_staged_chrome_without_a_wire` | TOP100 press marker over staged rect; no standings source (`EV_MS_DISP` range) | OPEN DEVIATION | Ours-by-design chrome; next step 5011 rank source. |
 | `download_progress_advances_the_row_readout_and_styles_the_bars` | `FUN_004cef60`/`FUN_004f7a10` style/index; numeric/notify OPEN (`EV_MS_DISP`) | OPEN DEVIATION | Comment marks numeric/notify OPEN; next step two mid-download frames. |
 | `idle_music_shop_progress_keeps_the_panel_groove_border` | `FUN_004ce800` clips progress to value-scaled width (`EV_IT_INPUT`) | CONFIRMED | Idle width zero paints nothing. |
@@ -337,9 +360,9 @@ Verdicts:
 | `cart_rows_remove_a_pick_and_the_cart_pager_holds_at_the_first_page` | cart row range + case `0x1a20005e/5f` LEFT only page!=0 (`EV_MS_DISP`) | WRONG CODE | Test rewritten hold at first page; renamed. |
 | `music_delete_asks_before_clearing_the_marked_rows_from_boot` | case `0x1a20007a` asks once (`EV_MS_DISP`); confirmed clear OPEN | OPEN DEVIATION | Comment marks OPEN; next step type-2 confirm handler. |
 | `select_all_marks_then_clears_every_owned_row_from_boot` | case `0x1a200084`: `+0x450` zero marks ≤5, nonzero clears (`EV_MS_DISP`, `EV_MS_AUX`) | WRONG CODE | Shell now clears when any row is marked and caps mark path at 5; test has 3 rows so passes. |
-| `a_sixth_owned_row_click_posts_the_five_song_notice_and_keeps_five_marks` | `FUN_004cdca0` `+0x450<5` cap, literal `0x64a7d8` (`EV_MS_AUX`) | CONFIRMED | Cap and notice control match. |
+| `a_sixth_owned_row_click_posts_the_five_song_notice_and_keeps_five_marks` | `FUN_004cdca0` cap branch `FUN_00478c90(1,0,&DAT_0064a7d8,0)`, host `0` (`EV_MS_AUX`, `EV_MS_HOSTS`) | WRONG CODE | Cap notice host changed to `0`; test asserts host `0`. |
 | `owned_rows_show_their_own_check_and_download_marks_from_boot` | row mark offsets `-2/-4` (`EV_MS_AUX`); mark meanings OPEN | OPEN DEVIATION | Comment marks mark meanings OPEN; next step 4031/install semantics. |
-| `music_shop_installed_mark_comes_from_the_local_chart_scan` | local `o2ma<id>.ojn` scan shell rule; no exe static | OPEN DEVIATION | Next step exe install-scan source. |
+| `music_shop_installed_mark_comes_from_the_local_chart_scan` | `FUN_0047c510` scans `\music\*.ojn`; `FUN_00540150` marks `0x8000` (`FUN_00540130` count); `FUN_0047ce40` compares catalog with `DAT_0077cd38`, writes `+0x12c`/`+0x130` (`EV_INSTALL`) | CONFIRMED | Pinned local scan; stale OPEN removed; test exercises local chart mark. |
 | `musicshop_entry_panel_reads_the_exe_twelve_song_order` | v3 capture order; hidden selector OPEN (`EV_MS_CORE` catalog seam) | OPEN DEVIATION | Comment marks selector OPEN; next step hidden server selector. |
 | `musicshop_entry_rows_carry_their_staged_label_tiers` | `stage_tier_labels` buckets; `OJNList.dat` table 5 (`EV_MS_DISP` tier arm) | CONFIRMED | Synthetic label plumbing. |
 | `musicshop_painted_color_tags_match_the_exe_label_faces` | `MShop_MMY_Color.ojs` frames 0/2/4 capture | OPEN DEVIATION | Pixel comparison capture-pinned; next step rendered manifest. |
@@ -456,8 +479,8 @@ Verdicts:
 | `tier3_live_musicshop_gift_item_sends_one_5015_as_mode_two_from_boot` | case `0x1a200073` mode 2 + `0x1397` (`EV_MS_DISP`) | CONFIRMED | Empty 5015, mode 2. |
 | `tier3_live_musicshop_select_all_marks_then_clears_owned_rows_from_boot` | case `0x1a200084` `+0x450` zero marks ≤5, nonzero clears (`EV_MS_DISP`, `EV_MS_AUX`) | WRONG CODE | Removed pre-mark so first press is the mark arm; shell caps at 5 and clears when any marked. |
 | `tier3_live_musicshop_music_delete_asks_then_clears_owned_marks_from_boot` | case `0x1a20007a` asks (`EV_MS_DISP`); confirm clear untraced | OPEN DEVIATION | Comment marks confirmed arm OPEN; next step type-2 confirm handler. |
-| `tier3_live_musicshop_conference_posts_the_type_twenty_notice_from_boot` | case `0x1a200087` id `0x14` (`EV_MS_DISP`) | CONFIRMED | Id-only notice. |
-| `tier3_live_musicshop_messenger_posts_both_pinned_branch_notices_from_boot` | case `0x1a200088` branch strings/ids (`EV_MS_DISP`) | CONFIRMED | Branches re-ink; globals source stays OPEN. |
+| `tier3_live_musicshop_conference_posts_the_type_twenty_notice_from_boot` | case `0x1a200087` -> `FUN_00478c90(0x14,0,0,0)`, host `0` (`EV_MS_DISP`, `EV_MS_HOSTS`) | WRONG CODE | Test asserts host `0`; removed staged-rect ink claim; globals source stays OPEN. |
+| `tier3_live_musicshop_messenger_posts_both_pinned_branch_notices_from_boot` | case `0x1a200088`: `0x647dc0` host `0x13200048`, `0x647e08` host `0` (`EV_MS_DISP`, `EV_MS_HOSTS`) | WRONG CODE | Test asserts both hosts; removed staged-rect ink claim; globals source stays OPEN. |
 | `tier3_live_musicshop_remaining_cart_rows_remove_their_songs_from_boot` | cart row range slots 1-4 (`EV_MS_DISP`, `EV_CART`) | CONFIRMED | All four remove. |
 | `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` | case `0x1a20007c` `FUN_00517fb0` edit, lowercased containment (`EV_MS_DISP`) | CONFIRMED | Typed query filters and re-inks. |
 | `tier3_live_musicshop_exit_sends_one_empty_5007_from_boot` | case `0x1a200008` host `0x138f` (`EV_MS_DISP`) | CONFIRMED | Empty 5007. |
@@ -470,7 +493,7 @@ Verdicts:
 |---|---|---|---|
 | `live_payment_web_rebuild_closes_the_old_window_before_the_new_page` | state word 12 billing rebuild; host recreate order (`EV_PAY`, `FUN_004f3b30`) | CONFIRMED | Seam: close-before-mount is the whole observable. |
 | `live_gift_web_rebuild_keeps_both_pinned_urls_on_the_session_id` | `FUN_004f4ac0`/`FUN_004f4bd0` jamcard/coupon URLs (`EV_PAY`) | CONFIRMED | Both URLs + session id match. |
-| `live_native_cash_charge_covers_all_five_publisher_hosts_from_boot` | five host literals + `USER_INDEX_ID=`; host-selection gate VA `0x45e010` OPEN (`EV_PAY`) | OPEN DEVIATION | Test comment marks gate OPEN; next step stopped-state read of `0x45e010`. |
+| `live_native_cash_charge_covers_all_five_publisher_hosts_from_boot` | five host literals + `USER_INDEX_ID=`; `FUN_0045e010` switches on `DAT_00768b7c` cases `0..4`, writer/value of `DAT_00768b7c` OPEN (`EV_PAY`, `EV_CASH_SELECT`) | OPEN DEVIATION | Comment corrected: `0x45e010` is the function entry, not a data gate; next step writer/value of `DAT_00768b7c`. |
 | `live_gift_pager_wraps_clamps_and_clears_the_picked_row_from_boot` | MyRoom gift pager; owned by MyRoom/Lanking/Messenger audit | OPEN DEVIATION | Out of shop scope; next step MyRoom audit's exe pager read. |
 | `live_select_music_row_filter_narrows_the_dialog_from_boot` | Waiting select-music dialog; triage attribution conflict OPEN | OPEN DEVIATION | Comment marks conflict OPEN; next step settle class pin. |
 
@@ -519,8 +542,8 @@ Verdicts:
 | `web_cart_payload_packs_the_low_mid_and_first_mflag_byte` | `WebCartAdd` 3-byte payload seam (`EV_PAY` `0x1bbe` row) | CONFIRMED | Low16 mid + first flag byte. |
 | `web_cart_report_back_stages_only_the_two_pinned_flag_slots` | C/G flag slots only (`EV_CART` currencies) | CONFIRMED | Other bytes stage nothing. |
 | `web_document_complete_payload_carries_only_the_billing_url` | billing URL payload only (`EV_PAY`) | CONFIRMED | URL-only complete. |
-| `tier_2_all_five_publisher_cash_bill_charges_share_one_native_flow` | five host flow; selection gate VA `0x45e010` OPEN | OPEN DEVIATION | Next step stopped-state read of `0x45e010`. |
-| `tier_2_native_cash_charge_selector_is_explicit_and_labels_the_exe_gate_open` | selector labelled explicit; exe gate OPEN | OPEN DEVIATION | Comment labels gate OPEN; next step read selection condition. |
+| `tier_2_all_five_publisher_cash_bill_charges_share_one_native_flow` | five host flow; `FUN_0045e010` switches on `DAT_00768b7c` cases `0..4`; writer/value of `DAT_00768b7c` OPEN (`EV_CASH_SELECT`) | OPEN DEVIATION | Comment corrected; next step writer/value of `DAT_00768b7c`. |
+| `tier_2_native_cash_charge_selector_is_explicit_and_labels_the_exe_gate_open` | selector labelled explicit; `FUN_0045e010` switches on `DAT_00768b7c`, writer/value OPEN (`EV_CASH_SELECT`) | OPEN DEVIATION | Comment/provenance wording corrected; next step writer/value of `DAT_00768b7c`. |
 | `tier_2_jamcard_page_arm_keeps_the_exe_parameter_shape_and_is_wire_quiet` | `FUN_004f4bd0` jamcard page + `USER_INDEX_ID=` (`EV_PAY`) | CONFIRMED | Parameter shape/wire-quiet. |
 | `tier_2_a_purchased_song_promotes_once_and_sends_one_5012_with_its_id` | 5011 promoted song → one 5012 (`EV_PAY`) | CONFIRMED | One 5012 with id. |
 
@@ -540,7 +563,6 @@ Verdicts:
   `shop_girl_press_hides_the_last_two_submenu_captions`): next step rendered
   oracle manifest or qualified press frame.
 - Item shop negative/unstaged/fallback/gift/chrome tests (`shop_unstaged_clicks_land_nowhere`,
-  `a_wrong_category_preview_press_stages_nothing_and_posts_no_notice`,
   `shop_locked_bag_cell_selects_nothing_and_posts_no_notice`,
   `shop_gift_buttons_record_noop_and_queue_nothing`): next step qualified press
   or wire capture; no exe static absence claim.
@@ -554,19 +576,19 @@ Verdicts:
   read the config source of `FUN_004d6930(0)`; first-press descending is staged.
 - Music Shop downloaded progress/notices/copy (`download_progress_advances_the_row_readout_and_styles_the_bars`,
   `music_shop_cashfillup_inks_its_client_side_notice_caption`,
-  `music_shop_entry_clears_the_top100_press_and_stages_no_ranking_board`,
   `music_shop_top100_press_reaches_staged_chrome_without_a_wire`,
   `owned_rows_show_their_own_check_and_download_marks_from_boot`,
-  `music_shop_installed_mark_comes_from_the_local_chart_scan`,
   `musicshop_entry_panel_reads_the_exe_twelve_song_order`): next step
-  mid-download frames, 5011 rank rows, 4031 install-scan/selector source.
+  mid-download frames, 5011 rank rows, 4031 mark meanings/selector source.
 - Music Shop metadata capture tests (entry face/colour tags/row chrome/refused
   purchase notice/payment2 failure band/lightboard hover/search edit paint):
   next step rendered oracle manifest and qualified frame pair.
 - Payment cash-bill host selection (`live_native_cash_charge_covers_all_five_publisher_hosts_from_boot`,
   `tier_2_all_five_publisher_cash_bill_charges_share_one_native_flow`,
   `tier_2_native_cash_charge_selector_is_explicit_and_labels_the_exe_gate_open`):
-  stopped-state read of VA `0x45e010` gate.
+  `0x45e010` is the entry of `FUN_0045e010`, which switches on
+  `DAT_00768b7c` cases `0..4`; the unresolved input is the writer/value of
+  `DAT_00768b7c` (`ev_1b9fe2e8509aae71cea62249ba368f88c455fcd92fa6791b462e5e301835bbf8`).
 - Out-of-file-space live legs (`live_gift_pager_wraps_clamps_and_clears_the_picked_row_from_boot`,
   `live_select_music_row_filter_narrows_the_dialog_from_boot`): owned by
   MyRoom/Lanking/Messenger and Waiting audits; no shop claim here.
@@ -585,9 +607,9 @@ Ledger rows: **390**.
 | slice | assigned | rows | CONFIRMED | WRONG TEST | WRONG CODE | OPEN DEVIATION |
 |---|---:|---:|---:|---:|---:|---:|
 | `shop.rs` | 22 | 22 | 18 | 0 | 3 | 1 |
-| `game/mod.rs` | 146 + 1 added | 147 | 105 | 0 | 15 | 27 |
+| `game/mod.rs` | 146 + 1 added | 147 | 100 | 0 | 23 | 24 |
 | `side.rs` | 82 | 82 | 71 | 0 | 0 | 11 |
 | `paint.rs` | 39 | 39 | 27 | 0 | 0 | 12 |
 | other shell files | 16 | 16 | 10 | 0 | 0 | 6 |
-| `recomp2jam` lives/shots/payment | 84 | 84 | 69 | 0 | 4 | 11 |
-| **total** | **389 + 1** | **390** | **300** | **0** | **22** | **68** |
+| `recomp2jam` lives/shots/payment | 84 | 84 | 67 | 0 | 6 | 11 |
+| **total** | **389 + 1** | **390** | **293** | **0** | **32** | **65** |

@@ -14,11 +14,11 @@ use super::super::side::{
     MusicShopCheckoutGate, MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState,
     MusicShopNotice, MusicShopPrice, MusicShopRow, OwnedSort, WalletState, MSHOP_BAG_GEM_CODE,
     MSHOP_BAG_WON_CODE, MSHOP_BPM_SORT_CODE, MSHOP_BUYITEM_INVOKE_CODE, MSHOP_CART_BUY_CODE,
-    MSHOP_CART_ROWS, MSHOP_CASHFILLUP_NOTICE_ID, MSHOP_CASH_FILLUP_CODE, MSHOP_CONFERENCE_CODE,
-    MSHOP_DIFF_SORT_CODE, MSHOP_DOWN_CANCEL_CODE, MSHOP_ENTRY_BOARD_SONG_IDS, MSHOP_EX_FIRST_CODE,
-    MSHOP_GIFT_CODE, MSHOP_MESSENGER_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_FIRST_CODE,
-    MSHOP_OWNED_ROWS, MSHOP_RANK_HEADER_COUNT, MSHOP_RANK_HEADER_FIRST_CODE, MSHOP_SEARCH_CODE,
-    MSHOP_SONG_ROWS, MSHOP_TIER_COUNT, MSHOP_TITLE_SORT_CODE,
+    MSHOP_CART_ROWS, MSHOP_CASHFILLUP_NOTICE_ID, MSHOP_CASH_FILLUP_CODE, MSHOP_DIFF_SORT_CODE,
+    MSHOP_DOWN_CANCEL_CODE, MSHOP_ENTRY_BOARD_SONG_IDS, MSHOP_EX_FIRST_CODE, MSHOP_GIFT_CODE,
+    MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_ROWS, MSHOP_RANK_HEADER_COUNT,
+    MSHOP_RANK_HEADER_FIRST_CODE, MSHOP_SEARCH_CODE, MSHOP_SONG_ROWS, MSHOP_TIER_COUNT,
+    MSHOP_TITLE_SORT_CODE, SHOP_MESSENGER_NOTICE_CONTROL,
 };
 
 /// Five-row cap on the marked owned board (`FUN_004cd310`, state
@@ -1008,10 +1008,10 @@ impl MusicShopState {
                         .filter(|cell| **cell)
                         .count();
                     if !already_marked && mark_count >= MAX_SELECTED_SONGS {
-                        self.post_notice(
-                            MusicShopNotice::FiveSongCap,
-                            MSHOP_OWNED_FIRST_CODE + u32::try_from(slot).unwrap_or(0),
-                        );
+                        // Exe `FUN_004cdca0` cap branch:
+                        // `FUN_00478c90(1, 0, &DAT_0064a7d8, 0)`; host is 0
+                        // (`ev_7d7568596d22eee7572a60b59480f6afc839a8704996fd49e8d90c439cbe545a`).
+                        self.post_notice(MusicShopNotice::FiveSongCap, 0);
                     } else {
                         self.music_shop_owned_marks[slot] = !already_marked;
                     }
@@ -1019,15 +1019,25 @@ impl MusicShopState {
                 MusicShopEffect::None
             }
             MusicShopAction::Conference => {
-                self.post_notice(MusicShopNotice::Conference, MSHOP_CONFERENCE_CODE);
+                // Exe `FUN_004c7f70` case `0x1a200087`:
+                // `FUN_00478c90(0x14, 0, 0, 0)`; host is 0
+                // (`ev_3e48dcd0e3a54ec8f5c4418b5caf72d3061f6f39216b3e17bcb8262181238811`).
+                self.post_notice(MusicShopNotice::Conference, 0);
                 MusicShopEffect::None
             }
             MusicShopAction::Messenger => {
-                let notice = match self.music_shop_messenger_state {
-                    MusicShopMessengerState::Disconnected => MusicShopNotice::MessengerUnavailable,
-                    MusicShopMessengerState::Loading => MusicShopNotice::MessengerLoading,
+                // Exe `FUN_004c7f70` case `0x1a200088`: the `0x647e08`
+                // branch posts with host 0; the `0x647dc0` branch posts
+                // with host `0x13200048`
+                // (`ev_b39c081e19dc09e8f49620edcedb7bb1c120372dc1c391439f558f001b516531`).
+                let (notice, host) = match self.music_shop_messenger_state {
+                    MusicShopMessengerState::Disconnected => (
+                        MusicShopNotice::MessengerUnavailable,
+                        SHOP_MESSENGER_NOTICE_CONTROL,
+                    ),
+                    MusicShopMessengerState::Loading => (MusicShopNotice::MessengerLoading, 0),
                 };
-                self.post_notice(notice, MSHOP_MESSENGER_CODE);
+                self.post_notice(notice, host);
                 MusicShopEffect::None
             }
             MusicShopAction::CashFillup => {

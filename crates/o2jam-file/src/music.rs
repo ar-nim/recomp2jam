@@ -2,9 +2,15 @@
 //!
 //! A song is available when its `o2ma<id>.ojn` file exists under the
 //! install's `Music\` folder. The 7.55 client learns this from one
-//! directory scan while it loads `OJNList.dat` (`FindFirstFileA`
-//! `\music\*.ojn`, VA `0x47c8ce`), never from a server flag: the
-//! server can only annotate a song the client already knows.
+//! directory scan while it loads `OJNList.dat` (`FUN_0047c510`,
+//! `FindFirstFileA` `\music\*.ojn`, VA `0x47c8ce`), stores ids through
+//! `FUN_00540150` with bit `0x8000` (`FUN_00540130` stores the count),
+//! and compares the catalog list with `DAT_0077cd38` in `FUN_0047ce40`
+//! to write record `+0x12c`/`+0x130`
+//! (`ev_87b21e7a071de2db46e9a992c94d0643fcd9fcf47e4b7b960d18ba89023497f6`,
+//! `ev_600fbae7c2abdf151739de6a2d878db358f920a900a3093e7547dcd3726634a9`).
+//! It never learns this from a server flag: the server can only
+//! annotate a song the client already knows.
 //!
 //! [`installed_music`] is the pure half of that scan — a list of file
 //! names in, the packed seat entries out. The `read_dir` adapter lives

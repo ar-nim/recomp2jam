@@ -140,14 +140,16 @@ Guards: `music_shop_top100_arm_stages_eight_rects_and_answer_each_press`
 
 ### TOP100 entry state (#827)
 
-Entry `FUN_004c6d70` looks up `0x1A20007D` and writes 0 into the
-control property at `+0x20` (setter `FUN_00409bd0`). `visit_side`
-records that entry through `MusicShopState::enter_music_shop`, so a
-fresh shop carries no press and no ranking-board ink. The guard
+Entry `FUN_004c6d70` finds control `0x1A20007D` and calls
+`FUN_00409bd0(0)`, clearing its press property
+(`ev_7c45ae99f24b0e47ba8174ade1d2c2644094a398ab486c825be411f47509ae5a`).
+`visit_side` records that entry through
+`MusicShopState::enter_music_shop`, so a fresh shop carries no press and
+no ranking-board ink. The guard
 `music_shop_entry_clears_the_top100_press_and_stages_no_ranking_board`
 compares the eight staged header rects before and after a leave/re-entry
-and asserts no 5010. OPEN: the `+0x20` property name, any nonzero
-writer, and a 5011 rank-wire source.
+and asserts no 5010. OPEN: ranking-board content and a 5011 rank-wire
+source.
 
 ### TOP100 header rank keys (#828)
 
@@ -162,12 +164,16 @@ visible (#408 covers chrome only).
 
 ### CONFERENCE and MESSENGER notices (#829)
 
-CONFERENCE (`0x1A200087`) posts notice id `0x14` with no decoded copy.
+CONFERENCE (`0x1A200087`) calls `FUN_00478c90(0x14, 0, 0, 0)` and posts
+notice id `0x14` with host `0`, no decoded copy
+(`ev_3e48dcd0e3a54ec8f5c4418b5caf72d3061f6f39216b3e17bcb8262181238811`).
 MESSENGER (`0x1A200088`) calls `FUN_004d6890` and posts either the
-connection-lost string (VA `0x647dc0`) or the loading string (VA
-`0x647e08`). The branch comes from globals at `0x7684d8` and is staged
-at the seam; a tapped press frame and messenger-state fixture stay OPEN.
-Guard: `music_shop_conference_and_messenger_post_their_pinned_notices`.
+connection-lost string (VA `0x647dc0`) under host `0x13200048` or the
+loading string (VA `0x647e08`) under host `0`
+(`ev_b39c081e19dc09e8f49620edcedb7bb1c120372dc1c391439f558f001b516531`).
+The branch comes from globals at `0x7684d8` and is staged at the seam; a
+tapped press frame and messenger-state fixture stay OPEN. Guard:
+`music_shop_conference_and_messenger_post_their_pinned_notices`.
 
 ### Row buy-rect → shopping bag (#833)
 
