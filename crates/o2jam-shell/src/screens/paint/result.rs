@@ -522,6 +522,33 @@ pub(crate) fn result_bonus_text(bonus: u64) -> String {
     format!("+ {bonus}")
 }
 
+/// Result row speed text from the exe's fixed table (`FUN_004c3b40`,
+/// file `0xc3b40`): record byte `+0x2168` maps to `"X 0.5"`, `"X 1"`,
+/// `"X 1.5"`, `"X 2"`, `"X 2.5"`, `"X 3"`, `"X 3.5"`, `"X 4"`,
+/// `"X 4.5"`, `"X 5"`, `"X 6"`, `"X R"` — with a space after `X` —
+/// and an unknown byte leaves the zeroed buffer empty.
+/// Evidence: `ev_3c35f13ffeb81f7f872196d3fd81a146a05c861c12f98bae3d985f28bf5eb9c3`,
+/// string `"X 0.5"` at `0x64a4a4` (`ev_53ebb26c26ad6daa5d31046ac86d9e922bb0f4314c5f8d4558c4c6845e9d423a`).
+#[must_use]
+pub(crate) fn result_speed_label(speed: u8) -> String {
+    match speed {
+        0 => "X 0.5",
+        1 => "X 1",
+        2 => "X 1.5",
+        3 => "X 2",
+        4 => "X 2.5",
+        5 => "X 3",
+        6 => "X 3.5",
+        7 => "X 4",
+        8 => "X 4.5",
+        9 => "X 5",
+        10 => "X 6",
+        11 => "X R",
+        _ => "",
+    }
+    .to_owned()
+}
+
 /// Text-line y of display row `row` (`None` on overflow).
 #[must_use]
 pub(crate) fn result_rank_text_y(row: usize) -> Option<i32> {
@@ -585,7 +612,13 @@ pub(crate) fn paint_result_rank_row(
         draw_text(frame, RESULT_ROW_BONUS_X, y, &result_bonus_text(bonus), ink);
     }
     if let Some(speed) = entry.speed {
-        draw_text(frame, RESULT_ROW_SPEED_X, y, &room_speed_label(speed), ink);
+        draw_text(
+            frame,
+            RESULT_ROW_SPEED_X,
+            y,
+            &result_speed_label(speed),
+            ink,
+        );
     }
 }
 
@@ -1277,14 +1310,14 @@ mod result_banner_tests {
 
 #[cfg(test)]
 mod result_page_and_band_tests {
-    use o2jam_render::{expand_rgb555, near_xrgb, pack_xrgb, Frame, Rect, Rgb555Image};
+    use o2jam_render::{draw_text, expand_rgb555, near_xrgb, pack_xrgb, Frame, Rect, Rgb555Image};
 
     use super::{
         grade_band_records, paint_album_cover, paint_information_message, paint_result_body_frame,
         paint_result_rank_row, paint_result_scene, quit_fallback_rects, result_number_ink,
-        result_placement_visible, result_rank_text_y, result_scroll_step, result_viewport_rect,
-        BattleVerdict, ResultGradeBandRecord, ResultPaint, ResultRankRow, ResultVerdict,
-        RESULT_RANK_SPRITE, RESULT_RANK_X, RESULT_ROW_SPEED_X,
+        result_placement_visible, result_rank_text_y, result_scroll_step, result_speed_label,
+        result_viewport_rect, BattleVerdict, ResultGradeBandRecord, ResultPaint, ResultRankRow,
+        ResultVerdict, RESULT_RANK_SPRITE, RESULT_RANK_X, RESULT_ROW_SPEED_X,
     };
     use crate::avatar::{AvatarFigure, FigureLayer, PlacementRole, ScenePlacement};
     use crate::screens::paint::SceneArt;
@@ -1583,8 +1616,50 @@ mod result_page_and_band_tests {
         // count is small for thin antialiased strokes at 8 px.
         assert!(
             inked >= 3,
-            "speed code 6 must paint the X3.5 caption at x={RESULT_ROW_SPEED_X} ({inked} ink pixels)"
+            "speed code 6 must paint the X 3.5 caption at x={RESULT_ROW_SPEED_X} ({inked} ink pixels)"
         );
+        assert_eq!(
+            result_speed_label(6),
+            "X 3.5",
+            "exe label has a space after X"
+        );
+        let mut expected = vec![0u32; 800 * 600];
+        draw_text(
+            &mut Frame {
+                buf: &mut expected,
+                w: 800,
+                h: 600,
+            },
+            RESULT_ROW_SPEED_X,
+            text_y,
+            "X 3.5",
+            result_number_ink(),
+        );
+        assert_eq!(
+            buf, expected,
+            "the speed cell must draw the exact exe string 'X 3.5'"
+        );
+    }
+
+    /// The result speed table is the exe's fixed space-after-X ladder,
+    /// not the room label table (`FUN_004c3b40`, file `0xc3b40`;
+    /// ev_3c35f13ffeb81f7f872196d3fd81a146a05c861c12f98bae3d985f28bf5eb9c3,
+    /// `"X 0.5"` at `0x64a4a4`, ev_53ebb26c26ad6daa5d31046ac86d9e922bb0f4314c5f8d4558c4c6845e9d423a).
+    /// Live chain: main.rs::run_play -> paint_result -> paint_result_rank_rows -> paint_result_rank_row.
+    #[test]
+    fn result_speed_labels_match_the_exe_table() {
+        let labels = [
+            "X 0.5", "X 1", "X 1.5", "X 2", "X 2.5", "X 3", "X 3.5", "X 4", "X 4.5", "X 5", "X 6",
+            "X R",
+        ];
+        for (code, label) in labels.into_iter().enumerate() {
+            assert_eq!(
+                result_speed_label(u8::try_from(code).expect("code fits u8")),
+                label,
+                "speed code {code}"
+            );
+        }
+        assert_eq!(result_speed_label(12), "");
     }
 
     /// The rank byte the team pass computes is painted as `%d` at

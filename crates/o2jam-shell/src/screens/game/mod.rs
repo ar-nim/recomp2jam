@@ -45190,8 +45190,9 @@ mod game_tests {
     #[test]
     fn result_rows_carry_local_score_solo_without_rank_with_local_speed() {
         // Solo offline: one local row. The rank hides (2+ players only),
-        // speed prints the staged pick code (default 0 = X 0.5), and the
-        // numbers ride the live score and live hold accumulator.
+        // speed prints the staged pick code (default 0 = `X 0.5` per the
+        // exe result table `FUN_004c3b40`), and the numbers ride the live
+        // score and live hold accumulator.
         let mut game = ScreenGame::new();
         game.load_chart(vec![(2, 5000, 7)]);
         walk_to_playing(&mut game);
@@ -45201,6 +45202,11 @@ mod game_tests {
         assert_eq!(rows[0].name, Some("YOU".to_owned()));
         assert_eq!(rows[0].rank, None);
         assert_eq!(rows[0].speed, Some(0));
+        assert_eq!(
+            crate::screens::paint::result_speed_label(0),
+            "X 0.5",
+            "result row speed carries the exe space after X"
+        );
         assert_eq!(rows[0].judgements, Some([1, 0, 0, 0]));
         assert_eq!(rows[0].combos, Some((1, 0)));
         assert_eq!(rows[0].score, Some(200));

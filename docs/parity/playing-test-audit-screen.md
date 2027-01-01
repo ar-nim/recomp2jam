@@ -95,8 +95,8 @@ used as the oracle. Fresh evidence batches used here:
 | 39 | `staged_backdrop_replaces_the_loop_placeholder_fill` | same backdrop-first order (`ev_322134d2…`, `ev_42b5c469…`) | CONFIRMED | Comment added |
 | 40 | `scene_art_backs_result_without_small_frame_digits` | `FUN_004c2390`/`FUN_004c3120` (`ev_a73f86e8…`, `ev_e3717901…`) | CONFIRMED | Comment added; non-native digit gate is presentational seam |
 | 41 | `scene_art_backs_loading_without_the_open_bar` | Loading state id `FUN_00477990` (`ev_25bb6557…`); staged painter seam | CONFIRMED | Comment added with seam reason |
-| 42 | `result_rows_carry_local_score_solo_without_rank_with_local_speed` | `FUN_004c3b40` rank guard/speed byte (`ev_d850d55b…`, `ev_a3b9d789be44d42cff84606a6ac05732a3795eec5f266f3d44b3e00cd408dff6`) | FIXED CODE | Local speed now comes from the staged song pick when no room stands; row prints it and the test asserts `Some(0)` + speed-column ink |
-| 43 | `grade_runs_the_pinned_table_on_the_chart` | `FUN_004c22c0` subtracts 26, wraps below 26 (`ev_c0f09e3dc4108654cf3ff28681e408f6497e593c1e08d22de7141ab22a481d3d`) | FIXED CODE | Removed the `<27` None floor; reference wraps at 1..25 and is 5 200 at 26; one-note Cool now expects frame 2 |
+| 42 | `result_rows_carry_local_score_solo_without_rank_with_local_speed` | `FUN_004c3b40` rank guard/speed byte and fixed `X <n>` table (`ev_d850d55b…`, `ev_a3b9d789be44d42cff84606a6ac05732a3795eec5f266f3d44b3e00cd408dff6`, `ev_3c35f13ffeb81f7f872196d3fd81a146a05c861c12f98bae3d985f28bf5eb9c3`, `ev_53ebb26c26ad6daa5d31046ac86d9e922bb0f4314c5f8d4558c4c6845e9d423a`) | FIXED CODE | Local speed comes from the staged song pick when no room stands; Result-specific label prints the exe `X 0.5`…`X R` with a space; test asserts exact label and speed-column pixels |
+| 43 | `grade_runs_the_pinned_table_on_the_chart` | `FUN_004c22c0` subtracts 26, wraps below 26 (`ev_c0f09e3dc4108654cf3ff28681e408f6497e593c1e08d22de7141ab22a481d3d`) | FIXED CODE | Removed the `<27` None floor; reference wraps at 0..=25 and is 5 200 at 26; one-note Cool now expects frame 2 |
 | 44 | `result_retry_resets_every_play_stat_not_just_the_life_bar` | `FUN_004c2cf0` + `FUN_0053fd30(1)` (`ev_d850d55b…`, `ev_81556726…`) | CONFIRMED | Comment added with reset fields |
 | 45 | `solo_retry_with_a_present_sibling_still_sends_the_start` | `FUN_004c2cf0` team-mode gate (`ev_d850d55b…`) | CONFIRMED | Fresh ev id and live chain added |
 | 46 | `result_backspace_and_tab_take_the_settled_back_arm_and_confirm_is_idle` | `FUN_004c2b20` codes 8/9, no Enter arm (`ev_d850d55b…`) | CONFIRMED | Comment added with live chain |
@@ -152,6 +152,9 @@ Counts: 79 assigned tests — 48 CONFIRMED, 24 OPEN DEVIATION, 6 FIXED CODE,
   speed code when no joined room stands, so the local row supplies the exe
   speed byte (`FUN_004c3b40` always prints `param_1 + 0x2168`,
   `ev_a3b9d789be44d42cff84606a6ac05732a3795eec5f266f3d44b3e00cd408dff6`).
+  `result_speed_label` carries the exe's fixed strings with the space after
+  `X` (`"X 0.5"`…`"X R"`; `ev_3c35f13ffeb81f7f872196d3fd81a146a05c861c12f98bae3d985f28bf5eb9c3`,
+  `ev_53ebb26c26ad6daa5d31046ac86d9e922bb0f4314c5f8d4558c4c6845e9d423a`).
 - Grade reference below 26: `grade_max_reference` now mirrors `FUN_004c22c0`
   in 32-bit wrapping arithmetic — at 26 it returns 5 200, below 26 it wraps
   unsigned (`ev_c0f09e3dc4108654cf3ff28681e408f6497e593c1e08d22de7141ab22a481d3d`).
