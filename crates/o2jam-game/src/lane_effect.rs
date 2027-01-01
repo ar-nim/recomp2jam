@@ -2,11 +2,11 @@
 //!
 //! How the 7.55 client applies them (behavior paraphrased from the
 //! executable; never original code):
-//! - The session modifier byte lives at VA `0x7789e4` (file `0x3789e4`).
+//! - The room key-mode byte lives at VA `0x7789e4` (file `0x3789e4`).
 //!   It mirrors room field `+0x20d`, which the room message `0x24200002`
 //!   handler syncs over the network (`FUN_00436360`, file `0x36360`,
-//!   dossier `ev_6838819a…`). Session defaults (byte = 2) are written by
-//!   `FUN_00495110` (file `0x95110`, dossier `ev_5b520d70…`).
+//!   dossier `ev_6838819a…`). Session defaults (byte = 2, 7KEY) are
+//!   written by `FUN_00495110` (file `0x95110`, dossier `ev_5b520d70…`).
 //! - Lane-map setup `FUN_00571c30` (file `0x171c30`, dossier
 //!   `ev_41695a9b…`) seeds the CRT generator (`_srand` at VA `0x5f7229`,
 //!   file `0x1f7229`) and builds the source→destination lane table:
@@ -15,13 +15,19 @@
 //!   The shuffle width (`+0x82c`) is initialized to 7 at file `0x1717e3`.
 //! - The gameplay planner `FUN_00574330` (file `0x174330`, dossier
 //!   `ev_d880e00e…`) rebuilds the table at every plain measure and once
-//!   per hold-note span, then spawns notes through it.
+//!   per hold-note span, then spawns notes through it. It returns
+//!   immediately unless its stack argument is 3 (`0x574374` CMP/JNZ,
+//!   `ev_16ed5f7fe3cacacee1a92b0c71368147bc0f211ffa73c4021301bca2f1f13459`);
+//!   the loader passes the type-2 mode from `FUN_0056ffa0`, so only
+//!   Panic (kind 4 -> mode 3) enters the planner. Random (kind 3 ->
+//!   mode 2) shuffles once at chart load.
 //!
-//! Which ring item selects which byte value is decided room-side and
-//! stays OPEN; only the byte semantics above are verified in-exe. The
-//! CRT generator itself is not reproduced here — builders take any
-//! `next_random` word source, so tests pin the swap algorithm with a
-//! stub instead of depending on CRT internals.
+//! Ring items select these modes through shipped `Itemdata_Korea.dat`
+//! row byte `+10` (`ring_kind`), copied into the equipped vector's byte
+//! `+6`: mirror=2, random=3, panic=4, hidden=5, sudden=6, dark=7,
+//! reverse-dark=9. The CRT generator itself is not reproduced here —
+//! builders take any `next_random` word source, so tests pin the swap
+//! algorithm with a stub instead of depending on CRT internals.
 
 use super::Lane;
 use crate::chart::LevelChart;
@@ -192,8 +198,8 @@ pub const MODIFIER_BYTE_NARROW_SHUFFLE: u8 = 0;
 pub enum SkillRing {
     /// Left-right flip, no randomness.
     Mirror,
-    /// Shuffles the full lane table; the exe planner rebuilds it every
-    /// plain measure (item text says once per chart — not corroborated).
+    /// Shuffles the full lane table once at chart load (type-2 mode 2;
+    /// the planner gate rejects mode 2).
     Random,
     /// Bottom fifth covered (lanes untouched).
     Hidden,
@@ -203,8 +209,8 @@ pub enum SkillRing {
     Dark,
     /// Middle fifth covered (lanes untouched).
     ReverseDark,
-    /// Fresh full shuffle every plain measure (same planner arm as
-    /// random).
+    /// Fresh full shuffle every plain measure (type-2 mode 3; the only
+    /// mode that enters `FUN_00574330`).
     Panic,
 }
 
@@ -271,12 +277,15 @@ impl SkillRing {
     /// Lane table for this ring: mirror reversal, the verified N-lane
     /// swap builder for random/panic, identity for the curtain rings.
     ///
-    /// `FUN_00574330` (file `0x174330`,
-    /// ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce)
-    /// rebuilds the table every plain measure for both shuffle bytes
-    /// (0 and 2), so random and panic share both the builder and the
-    /// per-measure rebuild; the item text's "whole chart" split is not
-    /// corroborated.
+    /// Random (catalog kind 3 -> type-2 mode 2) runs the setup builder
+    /// `FUN_00571c30` once at chart load; the planner `FUN_00574330`
+    /// returns immediately unless its stack argument is 3 (`0x574374`
+    /// CMP/JNZ, `ev_16ed5f7f…`). Panic (kind 4 -> mode 3) also builds
+    /// at setup and is the only ring that enters the planner to rebuild
+    /// every plain measure and once per hold-note span
+    /// (`ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce`, `ev_a31fcadb…`,
+    /// `ev_632dc2e0…`, `ev_73068d57…`). The item text's split (random
+    /// once per chart, super-random every measure) is corroborated.
     #[must_use]
     pub fn build_lane_map(self, width: usize, next_random: &mut impl FnMut() -> u32) -> LaneMap {
         match self {
@@ -288,12 +297,12 @@ impl SkillRing {
         }
     }
 
-    /// Both shuffle rings (random and panic) rebuild the table every
-    /// plain measure and once per hold-note span (`FUN_00574330`,
-    /// ev_4f0fbcb0…).
+    /// Only Panic (type-2 mode 3) rebuilds the table every plain measure
+    /// and once per hold-note span (`FUN_00574330`, `ev_4f0fbcb0…`,
+    /// gate `ev_16ed5f7f…`). Random builds once at chart load.
     #[must_use]
     pub fn reshuffles_each_measure(self) -> bool {
-        matches!(self, Self::Random | Self::Panic)
+        matches!(self, Self::Panic)
     }
 }
 
@@ -545,9 +554,9 @@ mod tests {
 
     /// Catalog row `+10` kind 3 (random) -> `FUN_0056ffa0` type-2 mode
     /// 2; `FUN_00571c30` mode 2 with 7KEY builds the full shuffle
-    /// (`FUN_00573940`), and `FUN_00574330` (file `0x174330`,
-    /// ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce)
-    /// rebuilds the lane table every plain measure.
+    /// (`FUN_00573940`) once at chart load. `FUN_00574330` returns
+    /// immediately unless its stack argument is 3 (`0x574374` CMP/JNZ,
+    /// `ev_16ed5f7f…`), so Random never rebuilds per measure.
     #[test]
     fn random_ring_shuffles_once_for_the_chart() {
         let mut random = stub_random(vec![3, 1, 4, 8, 5, 9, 6]);
@@ -558,7 +567,7 @@ mod tests {
         assert_eq!(destinations, vec![3, 0, 2, 1, 5, 4, 6]);
         assert_eq!(SkillRing::Random.catalog_ring_kind(), 3);
         assert_eq!(SkillRing::Random.type2_mode(), Some(2));
-        assert!(SkillRing::Random.reshuffles_each_measure());
+        assert!(!SkillRing::Random.reshuffles_each_measure());
     }
 
     /// Catalog row `+10` kind 5 (hidden) reaches `FUN_0056f900` mode 1

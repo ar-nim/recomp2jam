@@ -433,8 +433,8 @@ impl JamGauge {
         self.state.bar_progress()
     }
 
-    /// Bar fill in permille (`0..=1000`): the exe's `(progress % 50) / 50`
-    /// fraction (see [`JamGauge::bar_progress`]).
+    /// Bar fill in permille (`0..=980`, from `bar_progress` `0..50`): the
+    /// exe's `(progress % 50) / 50` fraction (see [`JamGauge::bar_progress`]).
     #[must_use]
     pub fn fill_milli(&self) -> u32 {
         let scaled = self.bar_progress() * 1000;

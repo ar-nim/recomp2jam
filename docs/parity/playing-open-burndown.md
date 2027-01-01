@@ -61,6 +61,17 @@ CONFIRMED 418, FIXED TEST 15, FIXED CODE 71, OPEN 104 (608 rows).
 - `EV_RING_MODE` = `ev_dda9185d01dfe9d9ce24d72d53bb1f39069dd860ab223e8a897ca943b46f173f`
   — `FUN_0056ffa0`: type-2 scan (catalog `+0xb == 2`), kind 2/3/4 ->
   type-2 mode 1/2/3.
+- `EV_KIND_MODE` = `ev_73068d5746a1fa776b73c87051b69149c333635399bc5b5fd4bcd325037104de`
+  — fresh `FUN_0056ffa0`: kind 2->1, kind 3->2, kind 4->3.
+- `EV_PLANNER_GATE` = `ev_16ed5f7fe3cacacee1a92b0c71368147bc0f211ffa73c4021301bca2f1f13459`
+  — `FUN_00574330` `0x574374 CMP [EBP+8], 3 / JNZ 0x5758c0`; returns
+  immediately unless stack argument is 3.
+- `EV_PLANNER_CALL` = `ev_a31fcadbf71263ef8852c87010f428a92911e720b9ce54a3e4c9514b3fdc94a8`
+  and `ev_632dc2e0110bbb191bcba8ddd8347bb7bb0636f81d007e70bf7cd6a009f0021f`
+  — `FUN_00571d60` pushes `[EBP+0x14]` at `0x572c33` as the planner gate argument.
+- `EV_TYPE2_PUSH` = `ev_d7bfec3f3520c72c872ce88fe2945fb4e83b21076a3a889d5b62da18fe84ed65`
+  — `FUN_0056ffa0` pushes the type-2 mode local at `0x570222`-`0x570227`;
+  argument 4 is type-2 mode 0-3, not the difficulty index.
 - `EV_LANE_MAP` = `ev_35b5ddd9df413af484645fbb9ae252a0bac98c3069f1df86b75772b8b366b8ac`
   — `FUN_00571c30` assembly.
 - `EV_LANE_CALLER` = `ev_cfa24f55cc1b4aa7e7d9544f2f5c9d14aea38c087b5d75cb49ccafe0eba31b97`
@@ -94,12 +105,12 @@ CONFIRMED 418, FIXED TEST 15, FIXED CODE 71, OPEN 104 (608 rows).
 | game | `jam_gauge_bar_wraps_at_the_exact_threshold` (was `jam_gauge_full_bar_grants_only_past_the_threshold`) | FIXED CODE | Same reads. Production `fill_milli` used `progress - level*50` and reported 1000 at exact 50; exe `% 50` gives 0 at exact 50, then 2/50 after the grant. Fixed `JamState::bar_progress`/`JamGauge::fill_milli`; test rewritten (50 -> 0; 52 -> 40). |
 | game | `miss_sounds_only_under_the_battle_arm` | CONFIRMED | `EV_B54_SEARCH`, `EV_B54_STORE_SWEEP`, `EV_MODE_READS`; `docs/audio-cue-inventory.md` §OPEN-6 stopped read `+0xb54 = 0`. The `+0xb54 == 1` arm is dead (sole store is the Vorbis codebook cleaner on another object); model needs no `+0xb54` input. |
 | game | `mirror_ring_reverses_without_randomness` | CONFIRMED | Row 1495 kind 2 -> `FUN_0056ffa0` mode 1 -> `FUN_00571c30` 7KEY reversal (`EV_RING_MODE`, `EV_LANE_MAP`). |
-| game | `random_ring_shuffles_once_for_the_chart` | CONFIRMED | Row 1499 kind 3 -> mode 2 -> full shuffle `FUN_00573940` + per-measure rebuild. |
+| game | `random_ring_shuffles_once_for_the_chart` | CONFIRMED | Row 1499 kind 3 -> mode 2 -> full shuffle `FUN_00573940` once at chart load. `FUN_00574330` returns unless stack arg == 3 (`EV_PLANNER_GATE`, `EV_PLANNER_CALL`, `EV_TYPE2_PUSH`, `EV_KIND_MODE`); test now asserts `!reshuffles_each_measure()`. Only Panic mode 3 rebuilds per measure. |
 | game | `hidden_ring_leaves_lanes_straight_through` | CONFIRMED | Row 1503 kind 5 -> mode 1; lanes identity (`EV_LANE_MAP`). |
 | game | `sudden_ring_leaves_lanes_straight_through` | CONFIRMED | Row 1507 kind 6 -> mode 2; lanes identity. |
 | game | `dark_ring_leaves_lanes_straight_through` | CONFIRMED | Row 1511 kind 7 -> mode 3; lanes identity. |
 | game | `reverse_dark_ring_leaves_lanes_straight_through` | CONFIRMED | Row 1519 kind 9 -> mode 4; lanes identity (mode 4 paint stays OPEN in live-1 #74). |
-| game | `panic_ring_rebuilds_a_fresh_shuffle_each_measure` | CONFIRMED | Row 1515 kind 4 -> type-2 mode 3 -> full shuffle per measure. |
+| game | `panic_ring_rebuilds_a_fresh_shuffle_each_measure` | CONFIRMED | Row 1515 kind 4 -> type-2 mode 3 -> planner gate passes (`EV_PLANNER_GATE`) -> full shuffle per measure. |
 | game | `every_ring_lists_exactly_once_in_catalog_order` | FIXED TEST | Enum order was `... ReverseDark, Panic`; shipped consumable rows order is 1495 mirror, 1499 random, 1503 hidden, 1507 sudden, 1511 dark, 1515 panic, 1519 reverse-dark. Fixed `SkillRing::all()` and added a data-gated catalog read asserting each row id/kind. |
 | legs #63 | `shots::playing_shot_paints_the_staged_volume_readout` | CONFIRMED | `EV_4E9B70_ASM`, `EV_4EF920_ASM`, `EV_PAINTERS`: volume `+0xeac` / double 2.55 at `0x644890`, trunc, `%d％` at `0x64b308`, control `+0x7b0`; 148 -> `58％`. |
 | legs #66 | `shots::playing_time_fill_stays_inside_the_staged_bar_rect` | CONFIRMED | `EV_4EF920_ASM`, `EV_4E9B70_ASM`, `EV_PAINTERS`: TIME fill width = `trunc((right-left)*percent/100.0)` on the control's own rect (`FUN_0050dc60` copy); no separate y=560 fill row. |
@@ -280,8 +291,10 @@ tick-length measure tick-space guard; `+0xb54`/`0x77ee84` writer note
   horizontally (left `fill/max` width) instead of bottom-up rows.
 - `crates/o2jam-game/src/lane_effect.rs`: added `SkillRing::catalog_ring_kind`,
   `type2_mode`, `type3_mode`; fixed `all()` to shipped catalog row order
-  (`Mirror, Random, Hidden, Sudden, Dark, Panic, ReverseDark`); ring test
-  comments/assertions and data-gated catalog row check.
+  (`Mirror, Random, Hidden, Sudden, Dark, Panic, ReverseDark`);
+  `reshuffles_each_measure()` now true only for `Panic` (Random mode 2
+  never enters `FUN_00574330`; only mode 3 does); module/enum docs and
+  tests corrected; data-gated catalog row check added.
 - `crates/o2jam-game/src/rating_sink.rs`: Miss sound docs/comments record
   the dead `+0xb54` arm; no model input added.
 - `crates/recomp2jam/src/shots.rs`: VOL and TIME test comments cite the

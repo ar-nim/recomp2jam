@@ -503,15 +503,25 @@ through `FUN_0056f900` (`+0xb == 3`) and map to `+300` modes 1/2/3/4/6/5.
   mode plays identity. Shuffle width (`+0x82c`) starts at 7 (file
   `0x1717e3`).
 - Gameplay planner `FUN_00574330` (file `0x174330`, dossier
-  `ev_d880e00e…`, `param_1 == 3` path) rebuilds the table at every
-  plain measure and once per hold-note span (hold payload bits
-  `0x2000000`/`0x1000000` mark span measures — corroborating the
-  `0x172a4f`/`0x173061` hold survey in `file-formats/ojn.md`), then
-  spawns notes through the map into the lane objects (`+0x42c`,
-  stride `0xC`). Both shuffle bytes rebuild per measure in-exe, so
-  the item text's "whole chart" (random) vs "every measure"
-  (super-random) distinction is NOT corroborated — the planner
-  re-randomises in both cases.
+  `ev_d880e00e…`) returns immediately unless its stack argument is 3:
+  `0x574374 CMP dword ptr [EBP+8], 0x3 / JNZ 0x5758c0`
+  (`ev_16ed5f7fe3cacacee1a92b0c71368147bc0f211ffa73c4021301bca2f1f13459`).
+  Its only caller `FUN_00571d60` pushes `[EBP+0x14]` at `0x572c33`
+  (`ev_a31fcadbf71263ef8852c87010f428a92911e720b9ce54a3e4c9514b3fdc94a8`;
+  call site `ev_632dc2e0110bbb191bcba8ddd8347bb7bb0636f81d007e70bf7cd6a009f0021f`),
+  argument 4 from `FUN_0056ffa0`, the type-2 mode local (`0x570222`-
+  `0x570227`, `ev_d7bfec3f3520c72c872ce88fe2945fb4e83b21076a3a889d5b62da18fe84ed65`).
+  `FUN_0056ffa0` maps catalog kind 2 -> mode 1 (mirror), kind 3 ->
+  mode 2 (random), kind 4 -> mode 3 (panic/super-random)
+  (`ev_73068d5746a1fa776b73c87051b69149c333635399bc5b5fd4bcd325037104de`).
+  So **Random (kind 3, mode 2) shuffles once at chart load** and never
+  enters the planner; **Panic (kind 4, mode 3)** enters it and rebuilds
+  the table at every plain measure and once per hold-note span (hold
+  payload bits `0x2000000`/`0x1000000` mark span measures — corroborating
+  the `0x172a4f`/`0x173061` hold survey in `file-formats/ojn.md`), then
+  spawns notes through the map into the lane objects (`+0x42c`, stride
+  `0xC`). The item text's split (random once per chart, super-random
+  every measure) is therefore corroborated by the exe.
 - `o2jam-game` implements this as `LaneMap` (identity/mirror/both
   shuffle builders over an injected word source, chart remap) plus
   `MeasureReshuffle` (rebuild every plain measure, once per hold
@@ -828,20 +838,25 @@ hold-bonus scan `FUN_00578110` (file `0x178110`, dossier
    note loop reads it at file `0x172866` for its callsite `0x1728c3`
    (dossier `ev_4b4ccad8…`; insert xrefs `ev_44c16d41…`), the measure
    planner at files `0x174d4c`/`0x174fe2`/`0x1752e2`/`0x1755b9`/
-   `0x17581a` — and that planner (`FUN_00574330`) is dead code: its
-   whole body gates on `param == 3` (files `0x174374`–`0x174378`,
-   `ev_1601e127…`) while its only caller, the loader tail at file
-   `0x172c3d`, passes the difficulty index 0–2 (xrefs `ev_995dd46c…`);
-   its splice helper `FUN_00579970` (file `0x179970`, `ev_63631c18…`)
-   is reached only from that dead tail through `FUN_005782e0` (xrefs
-   `ev_422d2542…`), and the load-end pairing sweep `FUN_00573b30`
-   (`ev_edc4cc84…`) only reads. The loader — walking the OJN event
-   stream in ascending measure order — is therefore the only lane-list
-   writer: every insert lands immediately before the current
-   `*(header+4)`, so the first insert (the lane's earliest note) takes
-   the tail slot, stays there forever, and iteration from the header
-   runs ascending in time, ending at that pinned earliest note — the
-   walks' own end marker is a real note. Both walk consumers stop before reading that node:
+   `0x17581a`. **Contradiction documented (2026-12-11):** the earlier
+   text called that planner (`FUN_00574330`) dead code because its
+   only caller at file `0x172c3d` supposedly passed the difficulty
+   index 0–2. Fresh exe reads show the caller pushes `[EBP+0x14]` at
+   `0x572c33` = argument 4 = the type-2 mode from `FUN_0056ffa0`
+   (`0..3`; `ev_a31fcadb…`, `ev_632dc2e0…`, `ev_d7bfec3f…`), and the
+   gate `0x574374 CMP [EBP+8], 3 / JNZ 0x5758c0` (`ev_16ed5f7f…`)
+   passes for Panic (kind 4 -> mode 3). The exe oracle therefore wins:
+   the planner does run for Panic and is a second lane-list writer,
+   through its splice helper `FUN_00579970` (file `0x179970`,
+   `ev_63631c18…`) and `FUN_005782e0` (xrefs `ev_422d2542…`); the
+   load-end pairing sweep `FUN_00573b30` (`ev_edc4cc84…`) only reads.
+   Both the loader and the planner insert through the same discipline
+   (immediately before `*(header+4)`), so the structural end-marker
+   conclusion below still stands — it does not depend on the planner
+   being dead: the first insert (the lane's earliest note) takes the
+   tail slot, stays there forever, and iteration from the header runs
+   ascending in time, ending at that pinned earliest note — the walks'
+   own end marker is a real note. Both walk consumers stop before reading that node:
    the judge candidate walks and the expiry scan test
    `current == *(header+4)` ahead of their first dereference (judge
    seed files `0x17674e`–`0x176762`, bound `0x1767e5` before deref
