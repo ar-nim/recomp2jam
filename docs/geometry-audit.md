@@ -297,7 +297,7 @@ stay hidden. No painted constant was reintroduced.
 | playing.rs:295 `NATIVE_LONG_COMBO_PLATE` | (91,282,74,9) | none (sprite frame) | photo bright-ink scan = slot 432 frame at 1:1 | DONE | None |
 | playing.rs:2476/2478 `SCENE_NATIVE_W/H` | 800 / 600 | none | canvas | RUNTIME | Keep |
 | playing.rs:2483 `AVATAR_SEAT_NATIVE` | (307,161,300,300) | `Map_Avatar.bnd` r0 (307,161)-(607,461), exact | no ControlList block binds it — exe loads by name (`docs/bnd-semantics.md`) | DONE | None |
-| playing.rs `AVATAR_LEVEL_OFFSET` | (86,37) | `Avatar_Info.bnd` record 0 (86,37)-(118,52) | `FUN_004e01d0` places record 0 + seat origin (393,198) at seat 0; `ev_fac0781d4aeef08aaf641dbc7de37aac66c5a21527da94e9910c0b68b91b2480` | DONE | static exe record replaces photo offset |
+| playing.rs `AVATAR_LEVEL_OFFSET` | (86,37) | `Avatar_Info.bnd` record 0 (86,37)-(118,52) | `FUN_004e01d0` places record 0 + seat origin (393,198) at seat 0; `ev_beee87579149e695551b5098b4dd455c09ea4ca03b92c3ff121a994822882dae` | DONE | static exe record replaces photo offset |
 | playing.rs `AVATAR_LIFE_OFFSET` | (85,55) | `Avatar_Info.bnd` record 4 (85,55)-(131,63) | `FUN_004e07b0` places record 4 + seat origin (392,216) 46x8; `ev_21387039a4ac83d46b39927b7fe48719a1c6d1de43df5e1ad761bbdf79265289`, `ev_fac0781d4aeef08aaf641dbc7de37aac66c5a21527da94e9910c0b68b91b2480` | DONE | static exe record replaces photo offset |
 | playing.rs:2499 `AVATAR_LIFE_SIZE` | (46,8) | none (sprite) | `Avatar_Info_LifeGauge.ojs` 46x8 (slot 6) | DONE | None |
 | playing.rs:2526 `TALLY_TIME_NATIVE` | (489,556,254,10) | `State_Playing.bnd` r2 (489,556)-(743,566), exact | `IDC_IMAGE_SPLAY_TIMEBAR 0x1b500003`, entry 215 | DONE | None |
@@ -314,22 +314,24 @@ verified bound run (entries 213–229 = ordinals 1–17,
 ## Counts per verdict
 
 Summed over the class cells of the tables above (`python3` row scan:
-`DONE` 64, `RUNTIME` 18, `OPEN` 9 — 91 rows). The `RETIRED` rows of #272 left
+`DONE` 67, `RUNTIME` 17, `OPEN` 7 — 91 rows). The `RETIRED` rows of #272 left
 the tables and stay counted by name, not by row.
 
-- DONE: 64 (verified archive/exe source; incl. the 2026-11-09 rig
+- DONE: 67 (verified archive/exe source; incl. the 2026-11-09 rig
   pins: room inset +12/+12, waiting chat pitch/caret/row-count;
   2026-11-11 room splits: number/title/count origins + digit pitch
-  + TEXT cap fraction; #1228 chat strip rects)
+  + TEXT cap fraction; #1228 chat strip rects; static playing anchors)
 - RETIRED: 22 (the select-music caption anchors — the OPI button
   bodies carry those pixels; see "Select-music dialog" below)
 - FILE: 0 rows left (the three named FILE candidates were superseded by
   the 2026-11-10 channel row read; kept by name below)
-- RUNTIME: 18 (exe-computed / server / scaled-frame / fallback)
+- RUNTIME: 17 (exe-computed / server / scaled-frame / fallback)
 - CANDIDATE: 0
-- OPEN: 9 (channel chrome, playing anchors)
+- OPEN: 7 (4 channel chrome rows plus 3 waiting-chat rows:
+  `WAITING_CHAT_ROW_H`, `WAITING_CHAT_CARET_INSET`,
+  `WAITING_CHAT_CARET_SIZE`; the playing anchors are now DONE)
 
-Total audited rows: 91 (64 DONE + 18 RUNTIME + 9 OPEN), plus 22 retired and
+Total audited rows: 91 (67 DONE + 17 RUNTIME + 7 OPEN), plus 22 retired and
 3 superseded candidates named outside the tables.
 
 ## Highest-value FILE replacements (ranked)

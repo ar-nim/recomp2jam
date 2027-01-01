@@ -3053,7 +3053,7 @@ mod tests {
         );
         assert_ne!(
             plain_box, staged_box,
-            "staged volume must paint VOL ink into the strip box"
+            "staged volume must paint the formatted readout ink into the strip box"
         );
     }
 

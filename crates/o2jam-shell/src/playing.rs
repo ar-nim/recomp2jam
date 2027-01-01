@@ -12545,7 +12545,7 @@ mod avatar_scene_tests {
     /// ev_4e1525de631de6cdeb563f3b67eefc176bc9e26940401731dc80873e894c8a8c);
     /// the level origin is `Avatar_Info.bnd` record 0 (86,37)-(118,52) plus
     /// the seat origin -> (393,198) (`FUN_004e01d0`,
-    /// ev_fac0781d4aeef08aaf641dbc7de37aac66c5a21527da94e9910c0b68b91b2480);
+    /// ev_beee87579149e695551b5098b4dd455c09ea4ca03b92c3ff121a994822882dae);
     /// the life-bar rect is record 4 (85,55)-(131,63) plus the seat origin
     /// -> (392,216,46,8) (`FUN_004e07b0` offset `+0x40`,
     /// ev_21387039a4ac83d46b39927b7fe48719a1c6d1de43df5e1ad761bbdf79265289).
@@ -12607,7 +12607,7 @@ mod avatar_scene_tests {
 
     /// Exe statics: level control record 0 (86,37)-(118,52) +
     /// Map_Avatar rect 0 origin (307,161) = (393,198) (`FUN_004e01d0`,
-    /// ev_fac0781d4aeef08aaf641dbc7de37aac66c5a21527da94e9910c0b68b91b2480);
+    /// ev_beee87579149e695551b5098b4dd455c09ea4ca03b92c3ff121a994822882dae);
     /// life gauge record 4 (85,55)-(131,63) + same origin = (392,216)
     /// 46x8 (`FUN_004e07b0`,
     /// ev_21387039a4ac83d46b39927b7fe48719a1c6d1de43df5e1ad761bbdf79265289),
@@ -12914,7 +12914,7 @@ mod avatar_scene_tests {
 
     /// The level text origin is static Avatar_Info record 0 (86,37) +
     /// seat origin (307,161) = (393,198) (`FUN_004e01d0`,
-    /// ev_fac0781d4aeef08aaf641dbc7de37aac66c5a21527da94e9910c0b68b91b2480).
+    /// ev_beee87579149e695551b5098b4dd455c09ea4ca03b92c3ff121a994822882dae).
     /// OPEN: the dark scrim box is a shell presentation stand-in; the
     /// exe text-control background mode is not traced. next evidence
     /// step: trace the text-control draw/background (if any) and pin it.
@@ -13190,7 +13190,7 @@ mod avatar_scene_tests {
     /// ev_0d5a9fa93ed83862b65e9d6e1f0afd283b7a65475ce2b86dee14f52564b5cdbb),
     /// and the level-caption origin asserted here is the
     /// static Avatar_Info record 0 + seat origin -> (393,198)
-    /// (`FUN_004e01d0`, ev_fac0781d4aeef08aaf641dbc7de37aac66c5a21527da94e9910c0b68b91b2480).
+    /// (`FUN_004e01d0`, ev_beee87579149e695551b5098b4dd455c09ea4ca03b92c3ff121a994822882dae).
     #[test]
     fn missing_figure_paints_art_without_avatar() {
         let layout = AvatarLayout::for_frame(800, 600);
