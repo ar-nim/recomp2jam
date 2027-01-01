@@ -44,6 +44,14 @@ Fresh evidence legend:
   — autoplay backing scan `FUN_005763d0`.
 - `E_BLIT` = `ev_65b4047ba26c9ad86fc7506ce2cef815dc2932644c1bb6c7323d21ba055b8173`
   — note blit `FUN_0056b730`.
+- `E_RINGMAP` = `ev_621327cbe6245c04b614ffb1b63c06a80984454fbb5d94f7e000d44fb35c731c`
+  — `FUN_0056f900` code-byte switch: 5->mode 1, 6->mode 2, 7->mode 3,
+  9->4, 10->6, 11->5 at play `+0x12c`.
+- `E_BANDS` = `ev_0ceb10dc23a977fc6bd2fcf6a839bca53295c611d80aacfe1fa8f1989b81b23e`
+  — `FUN_0056eca0` mode bands: mode 1 `y<=240`, mode 2 `y>=240`, mode 3
+  `204..275`.
+- `E_0XE` = `ev_14ac3e61185fab21bd045d66dac4d7af0e3680d18c03e811311083b74c94f084`
+  — sink case `0xe` zeroes only long-note counter `+0x3972`.
 
 ## Rows
 
@@ -96,7 +104,7 @@ Fresh evidence legend:
 | 45 | `hold_missing_head_kills_the_tail` | expiry tail kill `0x180`; sink `0x180` scorer Miss; `E_HELP`, `E_SINK`; outro OPEN | OPEN DEVIATION | counts confirmed; 1.5 s finish window OPEN in comment. |
 | 46 | `bad_head_strike_kills_the_paired_tail` | judge Bad hold arm `0x180` + sink scorer Miss (`E_JUDGE`, `E_SINK`); outro OPEN | OPEN DEVIATION | core confirmed; 1.5 s finish window OPEN in comment. |
 | 47 | `bad_hold_head_rates_the_tail_kill_miss_through_the_scorer` | sink `0x180` scorer Miss tier 1; `E_SINK`, `E_HELP`, `E_SCORER_ASM` | CONFIRMED | comment with fresh evidence. |
-| 48 | `pill_saved_bad_hold_head_still_breaks_combo_and_kills_tail` | sink Bad pill arm scorer tier 4 counts Cool + plain combo (`E_SINK`, `E_SCORER_ASM`), then tail-kill Miss | FIXED CODE | `Score::apply_rated_inner` pill branch now counts Cool and bumps plain combo; counts [1,0,1,1] -> [2,0,0,1]. |
+| 48 | `pill_saved_bad_hold_head_still_breaks_combo_and_kills_tail` | sink Bad pill arm scorer tier 4 counts Cool + plain combo (`E_SINK`, `E_SCORER_ASM`); sink `0xe` zeroes only `+0x3972` (`E_0XE`); tail-kill `0x180` scorer Miss resets plain combo | FIXED CODE | removed the code comment/code claiming `0xe` zeroes plain combo; combo 0 comes from the tail-kill Miss; counts [1,0,1,1] -> [2,0,0,1]. |
 | 49 | `exe_bp_fill_top_pins_the_exe_rect_top_formula` | `FUN_004ef920` bytes + double 5.0 at 0x64b310; `E_BP` | CONFIRMED | comment with fresh evidence. |
 | 50 | `fifteen_cools_mint_the_pill_that_fills_the_bp_gauge` | sink Cool/Bad pill arms; `E_SINK`; scorer tier 4 `E_SCORER_ASM` | CONFIRMED | comment with fresh evidence. |
 | 51 | `miss_resets_the_cool_streak_before_the_pill_mint` | scorer Miss streak setter `0x540890`; `E_HELP`, `E_SCORER_ASM` | CONFIRMED | comment with fresh evidence. |
@@ -112,17 +120,17 @@ Fresh evidence legend:
 | 61 | `empty_tail_degrades_to_tap` | tap degradation seam; head/tail payload bits `E_JUDGE`; outro OPEN | OPEN DEVIATION | 1.5 s finish window OPEN in comment. |
 | 62 | `lane_remap_moves_pending_and_view` | `FUN_00571c30` mirror row 6-i; `E_LANE` | CONFIRMED | comment with fresh evidence; seam. |
 | 63 | `lane_remap_keeps_time_order` | `FUN_00571c30`; `E_LANE` | CONFIRMED | comment with fresh evidence; seam. |
-| 64 | `sudden_curtain_hides_notes_above_the_bottom_fifth` | `FUN_0056eca0` screen-y bands y<=240 / y>=240 / 204..275; `E_LANE` | OPEN DEVIATION | fifth bands contradict exe; ring→mode mapping OPEN; comment says so. |
-| 65 | `hidden_curtain_keeps_notes_at_the_top` | `FUN_0056eca0` y bands; `E_LANE` | OPEN DEVIATION | comment marked OPEN (same port pending). |
-| 66 | `hidden_curtain_culls_wide_note_head_overhang_past_its_lane_column` | `FUN_0056b730` blits lane sprite extent; no lane-column clip found; `E_BLIT`, `E_LANE` | OPEN DEVIATION | comment marked OPEN; next stopped-state clip trace. |
-| 67 | `hidden_curtain_culls_overhang_while_the_neighbour_lanes_note_survives` | `FUN_0056b730`, `E_BLIT`, `E_LANE` | OPEN DEVIATION | comment marked OPEN (same). |
+| 64 | `sudden_curtain_shows_only_the_lower_half_from_the_240_line` (was `sudden_curtain_hides_notes_above_the_bottom_fifth`) | `FUN_0056eca0` mode 2 cull y>=240; `FUN_0056f900` 6->2; `E_BANDS`, `E_RINGMAP` | FIXED TEST | ported exe mode bands; test now checks y=360 row kept and y=20 row culled; renamed. |
+| 65 | `hidden_curtain_keeps_notes_at_the_top` | `FUN_0056eca0` mode 1 cull y<=240; `FUN_0056f900` 5->1; `E_BANDS`, `E_RINGMAP` | FIXED TEST | ported exe mode bands; test checks top note kept and y=360 note culled; comment updated. |
+| 66 | `sudden_curtain_culls_wide_note_head_overhang_past_its_lane_column` (was `hidden_curtain_...`) | `FUN_0056b730` blits lane sprite extent; no lane-column clip found; `E_BLIT`, `E_BANDS` | OPEN DEVIATION | shell lane-column clip deviation; comment corrected (no exe lane-column clip; mode 2 admits y=366). |
+| 67 | `sudden_curtain_culls_overhang_while_the_neighbour_lanes_note_survives` (was `hidden_curtain_...`) | same; `E_BLIT`, `E_BANDS` | OPEN DEVIATION | shell lane-column clip deviation; comment corrected. |
 | 68 | `reshuffle_rebuilds_every_plain_measure` | planner `FUN_00574330` per-measure flag array; `E_MAPS` | CONFIRMED | comment with fresh evidence. |
 | 69 | `mirror_ring_flips_lanes_with_no_curtain` | `FUN_00571c30` 6-i row; ring→selector mapping OPEN; `E_LANE` | CONFIRMED | comment with fresh evidence and OPEN mapping note. |
 | 70 | `random_ring_shuffles_lanes_with_no_curtain` | `FUN_00573940` per-lane swap; ring→byte mapping OPEN; `E_MAPS` | CONFIRMED | comment with fresh evidence and OPEN mapping note. |
-| 71 | `hidden_ring_keeps_lanes_and_covers_the_bottom` | ring item→mode mapping OPEN; exe modes 1/2/3 `E_LANE` | OPEN DEVIATION | comment marked OPEN. |
-| 72 | `sudden_ring_keeps_lanes_and_shows_only_the_bottom` | same; `E_LANE` | OPEN DEVIATION | comment marked OPEN. |
-| 73 | `dark_ring_keeps_lanes_and_shows_only_the_middle` | same; `E_LANE` | OPEN DEVIATION | comment marked OPEN. |
-| 74 | `reverse_dark_ring_keeps_lanes_and_covers_the_middle` | codes 9/10/11 effect sub-object untraced; `E_LANE` (B25/B26) | OPEN DEVIATION | comment marked OPEN. |
+| 71 | `hidden_ring_keeps_lanes_and_covers_the_bottom` | `FUN_0056f900` code 5->mode 1; mode 1 culls y<=240 (`E_RINGMAP`, `E_BANDS`) | CONFIRMED | comment updated to pinned mode mapping/bands; lanes stay unmapped. |
+| 72 | `sudden_ring_keeps_lanes_and_shows_only_the_bottom` | code 6->mode 2, y>=240 (`E_RINGMAP`, `E_BANDS`) | CONFIRMED | comment updated; lanes stay unmapped. |
+| 73 | `dark_ring_keeps_lanes_and_shows_only_the_middle` | code 7->mode 3, 204..275 (`E_RINGMAP`, `E_BANDS`) | CONFIRMED | comment updated; lanes stay unmapped. |
+| 74 | `reverse_dark_ring_keeps_lanes_and_covers_the_middle` | code bytes 9/10/11 -> modes 4/6/5, effect sub-object untraced (`E_RINGMAP`) | OPEN DEVIATION | comment corrected to code-byte/mode mapping; effect paint next. |
 | 75 | `panic_ring_shuffles_and_rebuilds_each_plain_measure` | planner `FUN_00574330`; `E_MAPS`; item mapping OPEN | CONFIRMED | comment with fresh evidence. |
 | 76 | `modifier_byte_two_shuffles_without_curtain` | `FUN_00571c30` byte 2 -> `FUN_00573940`; `E_LANE`, `E_MAPS` | CONFIRMED | comment with fresh evidence. |
 | 77 | `modifier_byte_zero_builds_the_narrow_table_without_curtain` | `FUN_00571c30` byte 0 -> `FUN_00573a10`; `E_LANE`, `E_MAPS` | CONFIRMED | comment with fresh evidence. |
@@ -153,15 +161,14 @@ Fresh evidence legend:
    uses a shell 1500 ms constant; exe song-end scan `FUN_00577630` walks the
    chart event list and emits event 10. Next step: parse the end-event list
    (`+0x4f0`) timing and port it.
-6. **Curtain geometry and ring→mode mapping (tests 64–67, 71–74)**: exe
-   `FUN_0056eca0` culls notes by screen y (mode 1 `y <= 240`, mode 2
-   `y >= 240`, mode 3 `204..275`) under ring item codes 5/6/7; the shell's
-   fifth bands are item-text geometry and contradict the exe. The ring-item
-   to mode mapping is room-side (B25). Next step: map item codes 5/6/7 to
-   modes, port the screen-y culls (and stop the shell fifth clip), and trace
-   the mode-4/5/6 effect sub-object. `FUN_0056b730` blits the lane sprite
-   extent; the shell lane-column clip has no exe precedent yet (stopped-state
-   clip trace next).
+6. **Curtain bands ported; reverse-dark and lane clip still OPEN (tests 66–67, 74)**:
+   exe `FUN_0056f900` maps code bytes 5/6/7 -> modes 1/2/3 and `FUN_0056eca0`
+   culls screen y (mode 1 `y <= 240`, mode 2 `y >= 240`, mode 3 `204..275`);
+   the shell now uses those bands for Hidden/Sudden/Dark. Remaining OPEN:
+   `ReverseDark` (codes 9/10/11 -> modes 4/6/5 feed the untraced effect
+   sub-object; next trace that paint) and the shell lane-column clip
+   (`FUN_0056b730` blits the lane sprite extent with no exe lane-column clip;
+   next stopped-state clip trace or drop the shell clip).
 
 ## Code and test notes
 
@@ -177,6 +184,9 @@ Fresh evidence legend:
   Cool/Good hold-head combo-helper tick (`0x576d86`, +10 bonus); `rate_tail`
   uses the scorer's normal combo rules and only adds the Cool/Good helper
   tick. Updated ticks in tests 43, 52, 57, 58; counts/combo in 36, 48, 53.
+- Removed the plain-combo zero from the Bad hold-head path: exe sink case 0xe zeroes only long-note counter +0x3972; the 0x180 tail-kill Miss resets plain combo +0x396a. Updated test 48 and code comments.
+- Ported exe curtain bands (FUN_0056f900 code bytes 5/6/7 -> modes 1/2/3; FUN_0056eca0 y<=240 / y>=240 / 204..275) for Hidden/Sudden/Dark; renamed tests 64/66/67 and updated 65/71-74. ReverseDark stays OPEN (effect sub-object). The shell lane-column clip is marked a deviation in comments.
+- Updated out-of-slice pin highway_tests::ln_tick_cursor_gates_bonus_ticks_through_advance for the judge hold-head helper tick (1/1/2 -> 1/2/2/3).
 - Renamed test 53 from `bad_tail_with_pill_spends_the_pill_but_breaks_combo`
   to `bad_tail_with_pill_spends_the_pill_and_scores_cool_path` (its old name
   asserted the refuted combo-break rule).

@@ -2753,6 +2753,25 @@ fn digit_font(archive: &[u8], entry_name: &str) -> Option<DigitFont> {
     DigitFont::from_frames(digits)
 }
 
+/// Exe per-note curtain admission (`FUN_0056eca0`, ev_0ceb10dc…):
+/// the note's top row must sit in the mode's screen-y band. Modes
+/// 1/2/3 are the code-byte 5/6/7 arms from `FUN_0056f900`
+/// (ev_621327cb…); `Hidden`/`Sudden`/`Dark` map to them in that
+/// order. `ReverseDark` modes 4/5/6 feed the untraced effect
+/// sub-object and keep the provisional spans.
+fn exe_curtain_admits(geom: &HighwayGeometry, curtain: LaneCurtain, y: i32) -> bool {
+    let frame_h = usize::try_from(geom.h.max(0)).unwrap_or(0);
+    match curtain {
+        LaneCurtain::Full => true,
+        LaneCurtain::Hidden => y <= scale_row(240, frame_h),
+        LaneCurtain::Sudden => y >= scale_row(240, frame_h),
+        LaneCurtain::Dark => y >= scale_row(204, frame_h) && y <= scale_row(275, frame_h),
+        LaneCurtain::ReverseDark => visible_spans(curtain, &geom.highway_rect())
+            .iter()
+            .any(|span| y >= span.y && y < span.y + span.h as i32),
+    }
+}
+
 /// Scale one native row into the frame (identity on 600).
 fn scale_row(native_y: i32, frame_h: usize) -> i32 {
     let scaled = i64::from(native_y) * frame_h as i64 / i64::from(NATIVE_HEIGHT);
@@ -2811,17 +2830,25 @@ impl HighwayGeometry {
         }
     }
 
-    /// Per-lane curtain clip: the staged lane column cut by the
-    /// curtain's y-band spans. The exe's note draw consumes the
-    /// lane-indexed geometry table (`0x680038`, claim A34), so every
-    /// note clips to its own column rect — the x0 offsets and any
-    /// inter-lane gaps survive clipping, never a frame-derived box.
+    /// Per-lane clip rects. Exe `FUN_0056eca0` -> `FUN_0056b730` blits
+    /// the lane sprite at the lane x offset with the sprite extent
+    /// clamped to the 480 row; no lane-column clip was found in the exe
+    /// (ev_0ceb10dc23a977fc6bd2fcf6a839bca53295c611d80aacfe1fa8f1989b81b23e,
+    /// ev_65b4047ba26c9ad86fc7506ce2cef815dc2932644c1bb6c7323d21ba055b8173).
+    /// The lane-column cut is therefore a shell deviation, kept for the
+    /// procedural fallback's lane boxes; `ReverseDark` keeps the
+    /// untraced effect sub-object's provisional spans.
     #[must_use]
     pub fn lane_clip_rects(&self, lane: u8, curtain: LaneCurtain) -> Vec<Rect> {
         let column = self.lane_rect(lane);
-        visible_spans(curtain, &self.highway_rect())
+        if curtain == LaneCurtain::ReverseDark {
+            return visible_spans(curtain, &self.highway_rect())
+                .into_iter()
+                .filter_map(|span| intersect_rect(&column, &span))
+                .collect();
+        }
+        intersect_rect(&column, &self.highway_rect())
             .into_iter()
-            .filter_map(|span| intersect_rect(&column, &span))
             .collect()
     }
 
@@ -3358,12 +3385,12 @@ impl PlayingView {
         );
     }
 
-    /// Paint the highway through a skill-ring curtain: notes outside the
-    /// item-text spans (hidden keeps the top 80%, sudden the bottom
-    /// 20%, dark the middle 20%, reverse-dark the outer 40% pair —
-    /// rounded bands of the staged highway box via
-    /// `o2jam-render::visible_spans`) are not drawn.
-    /// `Full` paints everything, like [`PlayingView::paint`].
+    /// Paint the highway through a skill-ring curtain. Exe modes from
+    /// `FUN_0056f900` (code byte 5/6/7 -> mode 1/2/3, ev_621327cbe6245c04b614ffb1b63c06a80984454fbb5d94f7e000d44fb35c731c)
+    /// cull each note by its top row in `FUN_0056eca0` (mode 1 y<=240,
+    /// mode 2 y>=240, mode 3 204..275; ev_0ceb10dc23a977fc6bd2fcf6a839bca53295c611d80aacfe1fa8f1989b81b23e).
+    /// `ReverseDark` (modes 4/5/6, effect sub-object) keeps the
+    /// provisional spans pending a trace. `Full` paints everything.
     pub fn paint_curtained(
         &self,
         frame: &mut Frame<'_>,
@@ -3440,8 +3467,10 @@ impl PlayingView {
         curtain: LaneCurtain,
     ) {
         for (lane, y) in self.visible(geom) {
-            // Per-lane column clip (A34): a note survives only inside
-            // its own staged column and the curtain's y-band spans.
+            if !exe_curtain_admits(geom, curtain, y) {
+                continue;
+            }
+            // Shell lane-column clip (deviation; no exe clip found).
             let clips = geom.lane_clip_rects(lane, curtain);
             self.paint_note(frame, geom, lane, y, &clips);
         }
@@ -4708,11 +4737,13 @@ impl LivePlay {
             self.bonus.hold_tick();
         }
         if judgement == Judgement::Bad && is_hold {
-            // Code-`0xe` bookkeeping on a hold-bit Bad resets the
-            // combo word (dispatcher case `0xe`, tier `0x40`) even
-            // when a pill saved the head rating; then the paired
-            // tail rates through the `0x180` tail-kill arm.
-            self.score.combo = 0;
+            // Exe code `0xe` (sink case 0xe, tier 0x40) zeroes only the
+            // long-note counter `+0x3972`; it never touches the plain
+            // combo `+0x396a` (ev_14ac3e61185fab21bd045d66dac4d7af0e3680d18c03e811311083b74c94f084).
+            // A pill-saved Bad already ran scorer tier 4 and kept the
+            // plain combo; the paired tail then rates through the
+            // `0x180` tail-kill arm, whose scorer Miss resets the plain
+            // combo for both pill and no-pill heads.
             self.rate_tail_kill();
         }
         judgement
@@ -5103,14 +5134,10 @@ impl LivePlay {
     }
 
     /// Whether a tail row survives the worn sight-ring curtain (same
-    /// span rule as falling notes).
+    /// exe per-note y-band rule as falling notes, `FUN_0056eca0`,
+    /// ev_0ceb10dc23a977fc6bd2fcf6a839bca53295c611d80aacfe1fa8f1989b81b23e).
     fn tail_shown(&self, _frame: &Frame<'_>, geom: &HighwayGeometry, y: i32) -> bool {
-        if self.curtain == LaneCurtain::Full {
-            return true;
-        }
-        visible_spans(self.curtain, &geom.highway_rect())
-            .iter()
-            .any(|span| y >= span.y && y < span.y + span.h as i32)
+        exe_curtain_admits(geom, self.curtain, y)
     }
 
     /// Lit receptor pads plus burst art on flashed lanes (staged
@@ -7916,11 +7943,10 @@ mod live_play_tests {
         assert_eq!(live.score().life.life(), LIFE_MAX - 60);
     }
 
-    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> sink Bad pill arm spends one pill and calls scorer tier 4 (ev_1b3807e0...) -> Cool count/combo/score/life (ev_9b04a523...); 0xe long-note reset (ev_1b3807e0...) then tail-kill 0x180 scorer Miss (ev_1b3807e0...).
-    /// Judge-audit guard: a pill saved Bad hold head still breaks the
-    /// combo — the code-`0xe` bookkeeping (tier `0x40`, hold bit set)
-    /// resets the combo word after the pill-saved head rating, and
-    /// the `0x180` tail-kill then rates Miss.
+    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> sink Bad pill arm spends one pill and calls scorer tier 4 (ev_1b3807e0...) -> Cool count/combo/score/life (ev_9b04a523...); sink case 0xe only zeroes the long-note counter `+0x3972` (ev_14ac3e61185fab21bd045d66dac4d7af0e3680d18c03e811311083b74c94f084), never the plain combo `+0x396a`; the tail-kill 0x180 scorer Miss resets the plain combo (ev_1b3807e0...).
+    /// Judge-audit guard: a pill-saved Bad hold head still ends at combo
+    /// 0 — not through code `0xe`, which touches only `+0x3972`, but
+    /// through the paired `0x180` tail-kill Miss scorer arm.
     #[test]
     fn pill_saved_bad_hold_head_still_breaks_combo_and_kills_tail() {
         let mut live = LivePlay::new_holds(&[(0, 1000, 1000, 7), (2, 2000, 3000, 7)]);
@@ -8238,46 +8264,46 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(6, 1100), Some(Judgement::Cool));
     }
 
-    /// OPEN: exe ring visibility modes cull per note by screen y (mode 1 y<=240, mode 2 y>=240, mode 3 204..275; FUN_0056eca0 ev_933dfb1d...) and the ring-item to mode mapping is room-side. Next evidence step: map ring item codes 5/6/7 to modes and port the y bands; the shell's fifth bands are not exe parity.
+    /// Live chain: ScreenGame::paint_playing -> PlayingView::paint_curtained -> exe mode 2 cull y>=240 (FUN_0056eca0, ev_0ceb10dc23a977fc6bd2fcf6a839bca53295c611d80aacfe1fa8f1989b81b23e); mode map FUN_0056f900 6->2 (ev_621327cbe6245c04b614ffb1b63c06a80984454fbb5d94f7e000d44fb35c731c). Seam: paint pass.
     #[test]
-    fn sudden_curtain_hides_notes_above_the_bottom_fifth() {
+    fn sudden_curtain_shows_only_the_lower_half_from_the_240_line() {
         let geom = HighwayGeometry::centered(70, 60);
-        let mut view = PlayingView::new(vec![(0, 1500), (0, 2900)]);
-        view.advance_to(1000);
-        assert_eq!(view.visible(&geom).len(), 2);
-        let mut full = vec![0u32; 70 * 60];
-        view.paint_curtained(
+        let mut low = PlayingView::new(vec![(0, 1500)]);
+        low.advance_to(1000);
+        let mut low_buf = vec![0u32; 70 * 60];
+        low.paint_curtained(
             &mut Frame {
-                buf: &mut full,
-                w: 70,
-                h: 60,
-            },
-            &geom,
-            LaneCurtain::Full,
-        );
-        let mut sudden = vec![0u32; 70 * 60];
-        view.paint_curtained(
-            &mut Frame {
-                buf: &mut sudden,
+                buf: &mut low_buf,
                 w: 70,
                 h: 60,
             },
             &geom,
             LaneCurtain::Sudden,
         );
-        let note = lane_note_ink(0).core;
-        assert!(full.contains(&note));
-        assert!(!sudden.contains(&note));
+        assert!(low_buf.contains(&lane_note_ink(0).core));
+        let mut high = PlayingView::new(vec![(0, 2900)]);
+        high.advance_to(1000);
+        let mut high_buf = vec![0u32; 70 * 60];
+        high.paint_curtained(
+            &mut Frame {
+                buf: &mut high_buf,
+                w: 70,
+                h: 60,
+            },
+            &geom,
+            LaneCurtain::Sudden,
+        );
+        assert!(!high_buf.contains(&lane_note_ink(0).core));
     }
 
-    /// OPEN: same ring-mode mapping and screen-y band port pending (FUN_0056eca0 ev_933dfb1d...); shell fifth bands are not exe parity. Next evidence step: map item codes to modes.
+    /// Live chain: ScreenGame::paint_playing -> PlayingView::paint_curtained -> exe mode 1 cull y<=240 (FUN_0056eca0, ev_0ceb10dc...); mode map FUN_0056f900 5->1 (ev_621327cb...). Seam: paint pass.
     #[test]
     fn hidden_curtain_keeps_notes_at_the_top() {
         let geom = HighwayGeometry::centered(70, 60);
-        let mut view = PlayingView::new(vec![(0, 2900)]);
-        view.advance_to(1000);
+        let mut high = PlayingView::new(vec![(0, 2900)]);
+        high.advance_to(1000);
         let mut hidden = vec![0u32; 70 * 60];
-        view.paint_curtained(
+        high.paint_curtained(
             &mut Frame {
                 buf: &mut hidden,
                 w: 70,
@@ -8287,16 +8313,27 @@ mod live_play_tests {
             LaneCurtain::Hidden,
         );
         assert!(hidden.contains(&lane_note_ink(0).core));
+        let mut low = PlayingView::new(vec![(0, 1500)]);
+        low.advance_to(1000);
+        let mut clipped = vec![0u32; 70 * 60];
+        low.paint_curtained(
+            &mut Frame {
+                buf: &mut clipped,
+                w: 70,
+                h: 60,
+            },
+            &geom,
+            LaneCurtain::Hidden,
+        );
+        assert!(!clipped.contains(&lane_note_ink(0).core));
     }
 
-    /// OPEN: exe note draw blits the lane sprite extent (FUN_0056b730, ev_65b4047ba26c9ad86fc7506ce2cef815dc2932644c1bb6c7323d21ba055b8173) with no lane-column clip found, and ring modes use screen-y bands (ev_933dfb1d...). Next evidence step: stopped-state clip trace. Seam: shell lane-column clip only.
+    /// OPEN: shell lane-column clip deviation; exe FUN_0056eca0 -> FUN_0056b730 blits the lane sprite at the lane x offset with the sprite extent clamped to the 480 row and no lane-column clip was found (ev_0ceb10dc..., ev_65b4047b...). Next evidence step: stopped-state clip trace. Seam: shell clip only; mode 2 admits the y=366 head.
     #[test]
-    fn hidden_curtain_culls_wide_note_head_overhang_past_its_lane_column() {
-        // Native lane columns span x 3..206 (exe table `0x680038`
-        // row 1, #1315); lane 0 spans 3..31. A staged
-        // head wider than its lane overhangs lane 1's column when the
-        // clip is the lane-span box — the exe clips each note to its
-        // own lane column (claim A34/B26, #103).
+    fn sudden_curtain_culls_wide_note_head_overhang_past_its_lane_column() {
+        // Shell deviation: lane columns span x 3..206 (table 0x680038
+        // row 1); lane 0 spans 3..31. The shell cuts a wide head at its
+        // lane column; the exe has no lane-column clip.
         let geom = HighwayGeometry::centered(800, 600);
         let overhang_head = solid_sprite(40, 7, 0x7C1F);
         let mut view = PlayingView::new(vec![(0, 1500)]);
@@ -8310,24 +8347,23 @@ mod live_play_tests {
                 h: 600,
             },
             &geom,
-            LaneCurtain::Hidden,
+            LaneCurtain::Sudden,
         );
         // Head row: 487 - (500 * 487 / 2000) = 366; probe mid-head.
         let row = 369;
         let px = |x: usize| buf[row * 800 + x];
-        // The curtain admits the probe pixel at the lane head…
+        // Mode 2 admits the lane head...
         assert_eq!(px(10), solid_ink(0x7C1F));
-        // …and rejects the off-lane pixel inside lane 1's column
-        // (odd lanes carry the shell tint there, never the overhang).
+        // ...and the shell clip rejects the off-lane pixel inside lane 1.
         assert_ne!(px(36), solid_ink(0x7C1F));
         assert_eq!(px(36), pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
-    /// OPEN: same as the wide-overhang guard: no exe lane-column clip found (FUN_0056b730 ev_65b4047b..., FUN_0056eca0 ev_933dfb1d...). Next evidence step: stopped-state clip trace. Seam: shell lane-column clip only.
+    /// OPEN: shell lane-column clip deviation; no exe lane-column clip found (FUN_0056b730 ev_65b4047b..., FUN_0056eca0 ev_0ceb10dc...). Next evidence step: stopped-state clip trace. Seam: shell clip only.
     #[test]
-    fn hidden_curtain_culls_overhang_while_the_neighbour_lanes_note_survives() {
-        // Same row, both lanes: lane 0's overhang dies at its column
-        // edge while lane 1's own head paints inside its column.
+    fn sudden_curtain_culls_overhang_while_the_neighbour_lanes_note_survives() {
+        // Shell deviation: same row, both lanes: lane 0's overhang dies
+        // at its column edge while lane 1's own head paints inside it.
         let geom = HighwayGeometry::centered(800, 600);
         let wide_head = solid_sprite(40, 7, 0x7C1F);
         let lane_one_head = solid_sprite(22, 7, 0x03E0);
@@ -8345,7 +8381,7 @@ mod live_play_tests {
                 h: 600,
             },
             &geom,
-            LaneCurtain::Hidden,
+            LaneCurtain::Sudden,
         );
         let row = 369;
         let px = |x: usize| buf[row * 800 + x];
@@ -8398,7 +8434,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(0, 1000), None);
     }
 
-    /// OPEN: exe item codes 5/6/7 set visibility modes 1/2/3 at play +0x12c and FUN_0056eca0 culls screen-y bands (ev_933dfb1d...); the ring-item to mode mapping is room-side. Next evidence step: map the item codes and port the y bands; lanes stay unmapped.
+    /// Seam: ring setup selects the Hidden curtain = exe mode 1 (code byte 5 -> mode 1 at play +0x12c, FUN_0056f900 ev_621327cb...); mode 1 culls y<=240 (FUN_0056eca0 ev_0ceb10dc...). Lanes stay unmapped.
     #[test]
     fn hidden_ring_keeps_lanes_and_covers_the_bottom() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -8407,7 +8443,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
-    /// OPEN: same ring-item to mode mapping and exe screen-y band port pending (FUN_0056eca0 ev_933dfb1d...).
+    /// Seam: ring setup selects the Sudden curtain = exe mode 2 (code byte 6 -> mode 2 at play +0x12c, FUN_0056f900 ev_621327cb...); mode 2 culls y>=240 (FUN_0056eca0 ev_0ceb10dc...). Lanes stay unmapped.
     #[test]
     fn sudden_ring_keeps_lanes_and_shows_only_the_bottom() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -8416,7 +8452,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
-    /// OPEN: same ring-item to mode mapping and exe screen-y band port pending (FUN_0056eca0 ev_933dfb1d...).
+    /// Seam: ring setup selects the Dark curtain = exe mode 3 (code byte 7 -> mode 3 at play +0x12c, FUN_0056f900 ev_621327cb...); mode 3 culls to 204..275 (FUN_0056eca0 ev_0ceb10dc...). Lanes stay unmapped.
     #[test]
     fn dark_ring_keeps_lanes_and_shows_only_the_middle() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -8425,7 +8461,7 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
-    /// OPEN: reverse-dark geometry is untraced (item codes 9/10/11 feed the effect sub-object, B25/B26). Next evidence step: trace the effect sub-object paint. Lanes stay unmapped.
+    /// OPEN: reverse-dark geometry is untraced (FUN_0056f900 code bytes 9/10/11 map to modes 4/6/5, which feed the effect sub-object; ev_621327cb...). Next evidence step: trace the effect sub-object paint. Lanes stay unmapped.
     #[test]
     fn reverse_dark_ring_keeps_lanes_and_covers_the_middle() {
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
@@ -11529,16 +11565,18 @@ mod highway_tests {
         let mut live = LivePlay::new_holds(&[(2, 1000, 3000, 7)]);
         live.set_scroll(6, bpm120_tempo());
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
+        // Judge hold-head helper tick at the strike (`0x576d86`).
+        assert_eq!(live.bonus().ticks(), 1, "head helper tick");
         live.advance_to(1010);
-        assert_eq!(live.bonus().ticks(), 1, "due tick fires once");
+        assert_eq!(live.bonus().ticks(), 2, "due tick fires once");
         live.advance_to(1050);
         assert_eq!(
             live.bonus().ticks(),
-            1,
+            2,
             "cursor 102 not yet due at tick 100"
         );
         live.advance_to(1100);
-        assert_eq!(live.bonus().ticks(), 2, "due again past tick 102");
+        assert_eq!(live.bonus().ticks(), 3, "due again past tick 102");
     }
 
     #[test]

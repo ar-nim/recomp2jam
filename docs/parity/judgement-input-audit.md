@@ -32,7 +32,7 @@ Fresh reads this lane:
 | (c) key-up, nothing armed | The key-up branch reads only `+0x864[lane]` (file `0x1765e4`). If the cursor is null, or its record's judged flags are already set, it does nothing: no rating, no sound, no walk — and the cursor clear (`0x176709`) sits inside the rated path only, so a stale cursor is retained. | Returned `None` with no rating (parity on reachable paths), but one release rated **every** armed tail in the lane through a per-note loop, where the exe cursor is one record per lane set by the latest Cool/Good head arm (file `0x176e60`). | **NON-PARITY (degenerate) → PORTED**: per-lane single cursor, latest arm wins, stale cursor retained. Unreachable through the live key path (the press-edge detector forces a release between same-lane presses); guarded at the API seam. |
 | (d) score-before-feed | Scorer `FUN_00570510` per tier: count adder, life adder (delta fields `+0xe88`/`+0xe8c`/`+0xe90`/`+0xe94`), score adder reading the current jam word `+0x396e` (`200+10X` / `100+5X` / `+4` / `−10` floored), jam feed (`+2`/`+1`), then the strict-greater grant check against the `+0xb66` threshold table. The granting note scores at the old level. | `Score::apply` / `apply_rated_inner`: life, `add_tier_points` (pre-feed level), `jam.note`, grant inside `jam.note`; the pill branch also scores before `note_pill_saved`. | **PARITY** |
 | (e) pass Miss timing | Expiry scan `FUN_005772f0`: per record, while `now > record_time + 0x19` (strict; grace add file `0x1773bf`) and the record is unjudged, OR `0x80` into its judged word and emit rating event 1; a bit-25 head additionally marks its paired bit-24 tail `0x180` and emits event 1 for it (files `0x17740f`–`0x1774e2`). The pass scan (`FUN_00577920`) and song-end scan (`FUN_00577630`) emit visual/end events only — no judgement. Landed cursor traces (`docs/gameplay.md` hold machine item 5) hold the scan unreachable on shipped cursors; that reachability question stays **OPEN** (next step: writer sweep for `+0x480`/`+0x484` beyond chart-load init and the scan's own save-back). | `advance_to` rated Miss when `at_ms + bad < now_ms` — the scan's rule and edge — for heads/taps, marked tails of missed heads judged **without** rating them, and never expired held tails. | **PARITY** on timing/rule; the tail-kill rating half is item (f). Reachability OPEN as above; no behaviour change beyond (f). |
-| (f) combo break per tier | Dispatcher `FUN_0056e170` case 1 + case `0xe`: Cool/Good continue combo; Bad/Miss break. Taps: the break/freeze rides the scorer arms (pill-saved Bad tap freezes). Hold bits: Bad/Miss on a head or tail recurses into case `0xe`, which zeroes the combo word `+0x3972` — after any pill spend, so a pill-saved Bad **hold head or tail** still breaks. Cool/Good tails take the combo helper (`FUN_00541620`, files `0x16e5c1`/`0x16e73e`): `+1` combo and one `+10` bonus tick, scorer combo-silent. The `0x180` tail-kill arm calls the scorer with tier 1 (Miss): counts, life, score and jam all rate. | Heads/taps matched. Three divergences: (1) the `0x180` kill was a silent mark (no Miss rating) on both the Bad-head and missed-head paths; (2) a pill-saved Bad hold head froze the combo; (3) tails rated through the head path — combo net matched except pill-saved Bad tails froze instead of breaking, and Cool/Good tails earned no helper `+10` tick. | **NON-PARITY → PORTED** (below). |
+| (f) combo break per tier | Two separate counters. Plain combo `+0x396a`: the scorer `FUN_00570510` bumps it on Cool/Good tiers 4/3 (including the pill-saved Bad tier-4 Cool path) and resets it on Bad tier 2 / Miss tier 1. Long-note counter `+0x3972`: the combo helper `FUN_00541620` adds `+1` to `+0x3972` and `+10` to `+0x3978` (ev_3dfd06babaf30f74fcd7af1221d2a74c02219ef4a6baebfa00cc12c37f933992); the judge hold-head Cool/Good arm posts it at VA `0x576d86` (ev_2fff63da2c800ed83181064147ce5ba9aaf28567d05e6b6718dbbef3711c3eca), and the sink Cool/Good tail arms post it too. Dispatcher `FUN_0056e170` case `0xe` zeroes ONLY `+0x3972` for tiers `0x40`/`0x80` (ev_14ac3e61185fab21bd045d66dac4d7af0e3680d18c03e811311083b74c94f084); it never touches plain combo `+0x396a`. The `0x180` tail-kill arm calls the scorer with tier 1 (Miss): counts, life, score, jam and the plain-combo reset all rate. | Heads/taps matched after the fix below. Earlier gaps: (1) the `0x180` kill was a silent mark on both the Bad-head and missed-head paths; (2) a pill-saved Bad froze instead of taking the scorer tier-4 Cool branch (Cool count + plain-combo `+1`); (3) tails used a combo-silent scorer variant and missed the Cool/Good helper `+10`/`+1`; (4) code `0xe` was treated as a plain-combo reset. | **NON-PARITY → PORTED** (below). |
 
 ## Ports (this lane)
 
@@ -44,13 +44,18 @@ same settled arms the landed `o2jam-game::RatingSink` model encodes
    `apply_rated` (counts/life/score/jam, no streak note). Called after a
    Bad hold-head strike and after a missed-hold-head pass Miss in
    `advance_to`, in head-then-tail order.
-2. **Bad hold-head bookkeeping** — after the head rating, combo is zeroed
-   (case `0xe`) before the tail-kill rating, so a pill-saved Bad head
-   spends the pill but still breaks.
-3. **Tail routing** — `rate_tail()`: `apply_rated_without_combo`, then the
-   helper equivalent on Cool/Good (`+1` combo saturating, max update, one
-   `bonus.hold_tick()`), combo reset on Bad/Miss. Streak/word/jam-flash
-   arms shared via `finish_rating`.
+2. **Bad hold-head bookkeeping** — after the head rating, the paired
+   tail-kill `0x180` scorer Miss runs and resets the plain combo `+0x396a`.
+   Code `0xe` touches only the long-note counter `+0x3972`, so no plain
+   combo zero is issued for it; a pill-saved Bad head keeps its tier-4
+   Cool count/combo until the tail-kill Miss resets the plain combo.
+3. **Tail routing** — `rate_tail()`: `apply_rated` (the scorer's normal
+   tier counts, life, score, jam and plain-combo bump/reset), then the
+   helper equivalent on Cool/Good (`bonus.hold_tick()` = the `+10`
+   `+0x3978` tick; the helper's `+1` `+0x3972` long-note counter is the
+   separate counter). Streak/word/jam-flash arms shared via
+   `finish_rating`. The judge hold-head Cool/Good arm also posts the
+   helper tick at `0x576d86`.
 4. **Single tail cursor** — `tail_cursor[lane]` armed latest-wins on
    Cool/Good hold heads, consumed one-shot on release, retained when
    stale; overwritten/cleared-by-remap tails are finish-gate orphans
@@ -82,10 +87,11 @@ tail-kill Miss count.
   (exe sounds the just-missed candidate via event 9; ours sounds the next
   nearest unjudged). Left as-is: per-frame `advance_to` on the paint path
   makes the window unreachable in live play.
-- The judge's Cool/Good hold-head arm block calls the combo helper at
-  strike time (fresh judge read). The landed `RatingSink` model attributes
-  hold-head combo to the scorer arm only; followed it (no double count)
-  pending a sink-side trace of that call's receiver. OPEN.
+- The judge's Cool/Good hold-head arm calls the combo helper at strike
+  time (`0x576d86`, ev_2fff63da... and ev_11194058...): one `+10` tick on
+  `+0x3978` and `+1` on the long-note counter `+0x3972` (receiver is the
+  score sub-object `game+0x1820`). `LivePlay::strike_record` now fires
+  that tick; the plain combo still comes from the scorer tier-4/3 arm.
 - Mode byte `6` pill exemption (dispatcher Bad arm neither spends nor
   scores when set) remains unmodeled, as before — landed TODO, not this
   lane.
