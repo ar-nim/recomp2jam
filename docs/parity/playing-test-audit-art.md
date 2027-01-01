@@ -62,7 +62,7 @@ from `MAP[0]`.
 | `playing_chat_bubble_inks_only_the_speaking_seats_rects` | `FUN_004e11d0`/`FUN_004e12a0` records 5..8 (+0x50/+0x60/+0x70/+0x80, shifts `-0x5a`, `(+10,+4)`) offset by Map origin from `FUN_004da630`, `EV_CHROME`, `EV_BUILDER` | FIXED CODE | Bubbles take `map_avatar` now; test passes `MAP` and uses `MAP[0]`. |
 | `avatar_chrome_uses_the_occupied_seats_map_rect` | `FUN_004da630` first loop stores packed Map rect left/top at +0x1e4/+0x1e8, `EV_BUILDER` | CONFIRMED | Comment refreshed. |
 | `avatar_paints_at_stored_origin_plus_one_plus_anchor` | `FUN_0052b9b0` blits at `+0x1e4+1`/`+0x1e8`, `FUN_0041df80` adds anchor shorts, `EV_BUILDER` | CONFIRMED | Comment refreshed; (318,181) claim holds. |
-| `shadow_art_paints_at_map_plus_template_for_the_occupied_seat` | `FUN_004e00d0` mode 2/layer 3, `FUN_00421690` `((src&0xf7de)>>1)+((dst&0xf7de)>>1)`, `EV_CHROME`, `EV_BUILDER` | CONFIRMED | Comment refreshed with kernel and offsets. |
+| `shadow_art_paints_at_map_plus_template_for_the_occupied_seat` | `FUN_004e00d0` mode 2/layer 3, `FUN_00421690` `((src&mask)>>1)+((dst&mask)>>1)` with mask `0x7bde` when `FUN_00415cc0() == 0xf` else `0xf7de`, `EV_CHROME`, `EV_BUILDER` | CONFIRMED | Comment refreshed with kernel and conditional mask. |
 
 ## `playing_controls.rs` (3)
 
@@ -125,12 +125,12 @@ not exe statics; the exe statics pin the literal file names only.
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
 | `playing_members_select_by_room_mode` | builders: `FUN_004ed650` slot 2 `BpPoint_Left_bar.ojs`, `FUN_004e5d90` slots 2/3 Left/Right (`EV_PAINT`); team applier `FUN_004e7850` 0xd/0xe life/jam Left/Right (`EV_APP`); note-background names not exe literals (`EV_SWEEP_004`) | OPEN DEVIATION | Marked OPEN for the ControlList/capture-pinned family table; next step: read `ControlList_Playing.txt` + loader/room-mode arms. |
-| `note_bg_frame_cut_selects_image_zero` | image-control ctor `FUN_0042ee70` current frame 0; `FUN_0042f040` draws only when `+0x164 != 0`; setter `FUN_0042f870`, `EV_CLOCK`; no BACK2 writer (sweep in docs/notebg-cover.md) | CONFIRMED | Comment refreshed; seam: pure table function. |
+| `note_bg_frame_cut_selects_image_zero` | image-control ctor `FUN_0042ee70` current frame 0; `FUN_0042f040` draws only when `+0x164 != 0`; setter `FUN_0042f870`, `EV_CLOCK`; no BACK2 writer (sweep in docs/notebg-cover.md) | OPEN DEVIATION | Statics pin only the default frame 0 and zero-frame skip; `Some(0)` (image 0 selected) is capture/negative-sweep backed. Comment marked OPEN with next step. |
 | `room_mode_loads_leave_unselected_slots_empty` | slot stores loader result incl. 0 on miss (`FUN_004e7850`/`FUN_004ee600`, `EV_APP`); selection table OPEN | OPEN DEVIATION | Marked OPEN for its dependency on the member-selection rule; slot-empty half confirmed static. |
-| `note_bg_room_load_keeps_only_the_left_strip` | `FUN_0042ee70` default frame 0; `FUN_0042f040` zero-frame skip; `FUN_0042f870` setter, `EV_CLOCK` | CONFIRMED | Comment refreshed; image-0 visibility rests on capture (noted). |
-| `playing_rects_map_the_bound_run_by_ordinal` | `FUN_00548640` file `0x548640` `(code & 0xfff) - 1`, `EV_APP`; slot creation ascending `EV_PAINT`/`EV_APP` | CONFIRMED | Comment refreshed; seam: pure pairing function. |
+| `note_bg_room_load_keeps_only_the_left_strip` | `FUN_0042ee70` default frame 0; `FUN_0042f040` zero-frame skip; `FUN_0042f870` setter, `EV_CLOCK` | OPEN DEVIATION | Only the 1-layer cut is statically derived; image-0 paint rests on capture. Comment marked OPEN with next step. |
+| `playing_rects_map_the_bound_run_by_ordinal` | `FUN_00548640` (VA `0x548640`, file `0x148640`) `(code & 0xfff) - 1`, `EV_APP`; slot creation ascending `EV_PAINT`/`EV_APP` | CONFIRMED | Comment refreshed; seam: pure pairing function. |
 | `playing_backdrops_stage_ahead_of_bound_rects` | file-order walk `FUN_0050ddf0` (`EV_BUILDER`); BACK3 `0x1B500073` no immediate (`EV_SWEEP_073`); panel set archive/capture | OPEN DEVIATION | Marked OPEN for BACK3/panel-set capture pinning; ordering part static. |
-| `scene_rect_misses_stage_the_all_zero_rect` | `FUN_00548640` out-of-range/underflow writes zero rect, `EV_APP` | CONFIRMED | Comment refreshed with fresh ev. |
+| `scene_rect_misses_stage_the_all_zero_rect` | `FUN_00548640` (VA `0x548640`, file `0x148640`) out-of-range/underflow writes zero rect, `EV_APP` | CONFIRMED | Comment refreshed with fresh ev. |
 | `arena_stage_loads_the_numbered_backdrop_sibling` | `FUN_004e7850`/`FUN_004ee600` `_`-name `%s%d.ojs` with stage, miss stores 0, `EV_APP` | CONFIRMED | Comment refreshed. |
 | `scene_figures_resolve_stage_numbered_names` | same applier rule, `EV_APP` | CONFIRMED | Comment refreshed. |
 
@@ -138,9 +138,9 @@ not exe statics; the exe statics pin the literal file names only.
 
 | verdict | count |
 |---|---:|
-| CONFIRMED | 31 |
+| CONFIRMED | 29 |
 | FIXED CODE | 5 |
-| OPEN DEVIATION | 11 |
+| OPEN DEVIATION | 13 |
 | total | 47 |
 
 ## OPEN
@@ -152,7 +152,7 @@ not exe statics; the exe statics pin the literal file names only.
 | `avatar::playing_member_selected` family table and its dependent tests (`room_mode_loads_leave_unselected_slots_empty`) | read `ControlList_Playing.txt` entries and trace the control-list loader + room-mode selection arms; the note-background names are data, not exe literals. |
 | `avatar::playing_backdrops_stage_ahead_of_bound_rects` | stopped-state watch on BACK3 `0x1B500073` visible/frame word at rest; archive panel list. |
 | `scenes.rs` Playing→Result auto-advance, `ScreenFlow` table, splash key release | trace the exe Playing end-of-song transition call site, each state transition call site, and the `CStateAvi` input handler. |
-| `note_bg_room_load_keeps_only_the_left_strip` image-0 visibility in play | capture/stopped-state confirmation that BACK2 paints frame 1 (image 0); statics only pin default frame 0 and the absence of a writer. |
+| `note_bg_frame_cut_selects_image_zero` and `note_bg_room_load_keeps_only_the_left_strip` image-0 paint/cut | stopped-state read of the BACK2 frame word at rest, or a matched capture showing image-0 strip ink; statics only pin default frame 0, the zero-frame skip and the absence of a writer. |
 | `nickname` chrome colour | exe uses `FUN_004e3750(rank-1)` for rank colour; shell paints white. Not asserted by any assigned test; next step: port the rank colour table. |
 
 ## Notes / unverified claims

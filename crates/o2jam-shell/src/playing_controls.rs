@@ -184,7 +184,7 @@ mod tests {
         );
     }
 
-    // Evidence: the control walker `FUN_0050ddf0` (file `0x50ddf0`)
+    // Evidence: the control walker `FUN_0050ddf0` (file `0x10ddf0`)
     // calls vtable+0x24 for every non-null record without a
     // visibility test, and the sprite-player chain
     // (`FUN_0042f040` draws only when the current frame word is

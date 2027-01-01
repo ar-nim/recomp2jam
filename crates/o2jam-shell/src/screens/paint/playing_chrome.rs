@@ -593,7 +593,7 @@ mod tests {
         assert_only_seat_changes(family, other_box(family));
     }
 
-    // Evidence: `FUN_0040490` (file `0xe0490`) copies Avatar_Info
+    // Evidence: `FUN_004e0490` (VA `0x4e0490`, file `0xe0490`) copies Avatar_Info
     // record 2 (+0x20) and offsets by the Map_Avatar origin;
     // ev_3d1499d8c4ceb95eeb89ecddf416551caf14590320d2e9cd0983ef9ece74d698,
     // ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8.
@@ -807,7 +807,8 @@ mod tests {
     /// uncovered pixel alone. Evidence: `FUN_004e00d0` sets mode 2 /
     /// layer 3 (`FUN_00430130(3)`) and offsets Avatar_Info record 3
     /// by the Map origin; `FUN_00421690` writes
-    /// `((src & 0xf7de) >> 1) + ((dst & 0xf7de) >> 1)` per word
+    /// `((src & mask) >> 1) + ((dst & mask) >> 1)` per word, mask
+    /// `0x7bde` when `FUN_00415cc0() == 0xf` else `0xf7de`
     /// (ev_3d1499d8c4ceb95eeb89ecddf416551caf14590320d2e9cd0983ef9ece74d698,
     /// ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8).
     /// Mutation: an opaque colour-key blit leaves the venue whole at

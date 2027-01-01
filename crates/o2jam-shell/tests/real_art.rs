@@ -890,8 +890,9 @@ fn loading_layers_real_art_without_the_open_bar() {
     );
 }
 
-// Evidence: the Playing state loads `Playing1.opi` (exe string
-// `0x643864`, ev_543bd6190c6f6f68931e82834bbcd91f59a656e3f33bc347ad8e856ec55c84bc);
+// Evidence: exe string `0x643864` `Playing1.opi` is referenced from the
+// archive open path (`FUN_0040a5e0`/`FUN_00410f40`), not a Playing-state
+// call site (ev_543bd6190c6f6f68931e82834bbcd91f59a656e3f33bc347ad8e856ec55c84bc);
 // `FUN_004ed650` (file `0xed650`) creates the bound Playing controls
 // including `BpPoint_Left_bar.ojs` and `Normal_TimeBar.ojs`
 // (ev_da4f4cc21bc03c7e034696d90764709700c880856d2364163c1ab37ba6230b5e).

@@ -4426,14 +4426,16 @@ mod avatar_figure_tests {
         assert!(!playing_member_selected("Note_BG.ojs", &solo3));
     }
 
-    /// The frame cut rides the family table: `Note_BG.ojs` loads its
-    /// exe-selected image 0 only; every other sprite loads whole (the
-    /// other family members are single-frame bodies). Evidence: the
-    /// image-control ctor `FUN_0042ee70` writes current frame `+0x164`
-    /// = 0 and `FUN_0042f040` paints only when `+0x164 != 0`
+    /// OPEN DEVIATION: the frame cut rides the family table, but the
+    /// `Some(0)` arm (image 0 selected for `Note_BG.ojs`) is
+    /// capture-backed, not statically pinned. Statics pin only the
+    /// image-control ctor `FUN_0042ee70` writing current frame
+    /// `+0x164 = 0` and `FUN_0042f040` skipping a zero current frame
     /// (ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a);
     /// no exe writer sets BACK2's control (`docs/notebg-cover.md`
-    /// sweep, not re-run); other members' single-frame bodies are
+    /// sweep, not re-run). Next evidence step: pin the BACK2 frame
+    /// word at rest with a stopped-state read, or a matched capture
+    /// showing image 0 ink. Other members' single-frame bodies are
     /// archive data. Seam: pure table function.
     #[test]
     fn note_bg_frame_cut_selects_image_zero() {
@@ -4508,12 +4510,15 @@ mod avatar_figure_tests {
     /// image 1 (whole-image dword sweep: zero `0x1B500072` hits; the
     /// view draws one frame, `docs/ui-draw.md` steps 3–6), and the
     /// reference photo pins venue over that band. The room-mode load
-    /// must cut the figure to the selected frame. Evidence: the
-    /// image-control ctor leaves current frame 0 (`FUN_0042ee70`) and
-    /// `FUN_0042f040` skips a zero current frame; the frame setter is
-    /// `FUN_0042f870` (ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a).
-    /// Image 0's visibility in play rests on the capture, not a fresh
-    /// static read. Seam: pure archive loader + painter seam.
+    /// must cut the figure to the selected frame. OPEN DEVIATION:
+    /// statics pin only the image-control ctor leaving current frame
+    /// 0 (`FUN_0042ee70`) and `FUN_0042f040` skipping a zero current
+    /// frame; the frame setter is `FUN_0042f870`
+    /// (ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a).
+    /// Image 0's paint in play is not statically pinned. Next
+    /// evidence step: a stopped-state read of the BACK2 frame word at
+    /// rest (or a matched capture of the image-0 strip). Seam: pure
+    /// archive loader + painter seam.
     #[test]
     fn note_bg_room_load_keeps_only_the_left_strip() {
         let archive = opa_blob(&[("Note_BG.ojs", &two_strip_note_bg())]);
@@ -4637,7 +4642,7 @@ mod avatar_figure_tests {
         assert_eq!(placed[1].rect.x, 400);
     }
 
-    // Evidence: the exe rect pairing `FUN_00548640` (file `0x548640`)
+    // Evidence: the exe rect pairing `FUN_00548640` (file `0x148640`)
     // computes `(code & 0xfff) - 1`; an ordinal at or past the sheet
     // count (or the zero low-word underflow) writes the all-zero
     // rect (ev_fb117f88015988db940fe699f47ea40ee453df6c21e4ae6c830ce3ffcd6b1f17).
@@ -4718,7 +4723,7 @@ mod avatar_figure_tests {
         }
     }
 
-    // Evidence: the exe rect pairing `FUN_00548640` (file `0x548640`)
+    // Evidence: the exe rect pairing `FUN_00548640` (file `0x148640`)
     // picks sheet rect `(code & 0xfff) - 1` (EXIT ordinal 1 -> rect
     // 0, VOLUME ordinal 17 -> rect 16); the appliers create slots in
     // ascending order (`FUN_004e7850`/`FUN_004ee600`),

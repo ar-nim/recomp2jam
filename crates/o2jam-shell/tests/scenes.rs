@@ -278,7 +278,7 @@ fn loading_hides_the_unpinned_progress_bar() {
 
 // Evidence: the exe note draw selects the lane's own sprite from the
 // note bank `+0x40 + mode*0x38 + lane*8` (`FUN_0056eca0` file
-// `0x56eca0`, blit `FUN_0056b730` file `0x56b730`) and places it at
+// `0x16eca0`, blit `FUN_0056b730` file `0x16b730`) and places it at
 // y = 0x1e0 - (onset - now)*rate[lane] + height[lane] (`FUN_0056e170`
 // case 5/6, ev_9c00f0a8c386813a28300b4a959af54e611f5cb1f1a3d4035ffb1a5f5355207b).
 // Seam: ScreenGame painter seam with a synthetic chart; the lane ink
@@ -618,7 +618,7 @@ fn loading_layers_staged_art_without_the_open_bar() {
 }
 
 // Evidence: lane note ink comes from the note bank per lane
-// (`FUN_0056eca0`/`FUN_0056b730`, file `0x56eca0`/`0x56b730`),
+// (`FUN_0056eca0`/`FUN_0056b730`, file `0x16eca0`/`0x16b730`),
 // ev_9c00f0a8c386813a28300b4a959af54e611f5cb1f1a3d4035ffb1a5f5355207b.
 // Seam: synthetic staged-figure composition test over the painter;
 // the staged figure is a test-owned stand-in, not archive art.
