@@ -469,6 +469,12 @@ mod tests {
 
     #[test]
     fn room_row_golden_press_sequence_echoes_once_after_join() {
+        if !crate::live_leg_support::archives_present() {
+            println!(
+                "SKIP room_row_golden_press_sequence_echoes_once_after_join: install-root absent"
+            );
+            return;
+        }
         // Live chain: window snapshot -> OnlineSession::ingest_snapshot
         // -> room press dispatch -> poll -> ScreenGame::ingest_snapshot.
         use o2jam_net::{JoinRoom, JoinRoomResponse};
@@ -507,6 +513,10 @@ mod tests {
 
     #[test]
     fn resident_room_row_golden_press_sequence_echoes_once_without_wire() {
+        if !crate::live_leg_support::archives_present() {
+            println!("SKIP resident_room_row_golden_press_sequence_echoes_once_without_wire: install-root absent");
+            return;
+        }
         // Live chain: window snapshot -> OnlineSession::ingest_snapshot
         // -> resident room press dispatch -> ScreenGame::ingest_snapshot.
         // The title match stays a heuristic (no wire room id in state).
@@ -646,6 +656,10 @@ mod tests {
 
     #[test]
     fn tt231_resident_room_press_replays_without_wire() {
+        if !crate::live_leg_support::archives_present() {
+            println!("SKIP tt231_resident_room_press_replays_without_wire: install-root absent");
+            return;
+        }
         // Ticket #231: a row press naming the resident room replays
         // locally with no join on the wire. The resident row press at
         // the fallback band (400, 154) must reach Waiting while the

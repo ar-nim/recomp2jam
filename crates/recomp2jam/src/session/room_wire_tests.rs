@@ -959,6 +959,10 @@ fn absent_2028_answer_leaves_the_native_top100_rows_unstaged() {
 /// sheet (`0x24d988`).
 #[test]
 fn scripted_started_room_press_posts_3002_and_the_minus_five_answer_posts_the_in_progress_sheet() {
+    if !crate::live_leg_support::archives_present() {
+        println!("SKIP scripted_started_room_press_posts_3002_and_the_minus_five_answer_posts_the_in_progress_sheet: install-root absent");
+        return;
+    }
     // Live caller chain: main.rs::run_play -> session pointer edge ->
     // ScreenGame::press_kind_at -> OnlineSession::dispatch_room_press ->
     // begin_room_join -> poll_room_join -> drain_room_join -> C2S 3002 ->

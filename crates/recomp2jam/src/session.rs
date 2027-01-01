@@ -9948,6 +9948,10 @@ pub(super) mod session_tests {
 
     #[test]
     fn room_click_joins_numbered_room_and_enters_waiting() {
+        if !crate::live_leg_support::archives_present() {
+            println!("SKIP room_click_joins_numbered_room_and_enters_waiting: install-root absent");
+            return;
+        }
         // Clicks mirror Confirm: the clicked row's number joins first,
         // and the screen advances only on a staged snapshot.
         use o2jam_net::{JoinRoom, JoinRoomResponse, RoomListEntry};
@@ -10871,6 +10875,10 @@ pub(super) mod session_tests {
 
     #[test]
     fn download_5012_gate_and_catalog_side_effects_follow_47d030() {
+        if !crate::live_leg_support::archives_present() {
+            println!("SKIP download_5012_gate_and_catalog_side_effects_follow_47d030: install-root absent");
+            return;
+        }
         // Exe FUN_0047d030 (ev_b1f7c796d689ba01eb9a7c277a4e38ca84c0cf5a0f8eea4ffde0abd94b02fb1f):
         // mode byte 0x7789e6 in {0,1} + catalog row -> set +0x12c=1, +0x15c|=8,
         // then send 5012 only when state 5 (Waiting) and [scene+0x4fc]==0.
@@ -10912,6 +10920,10 @@ pub(super) mod session_tests {
 
     #[test]
     fn a_promoted_song_download_reports_progress_completion_and_becomes_ready() {
+        if !crate::live_leg_support::archives_present() {
+            println!("SKIP a_promoted_song_download_reports_progress_completion_and_becomes_ready: install-root absent");
+            return;
+        }
         // docs/music-availability.md §4, live chain: `main.rs::run_play`
         // -> `assemble_online_session` -> `OnlineSession::paint` (Waiting)
         // -> `poll_music_downloads` -> `ScreenGame::pump_music_downloads`
@@ -14833,6 +14845,10 @@ pub(super) mod session_tests {
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn rejoin_after_a_disbanded_pick_posts_no_stale_music_select() {
+        if !crate::live_leg_support::archives_present() {
+            println!("SKIP rejoin_after_a_disbanded_pick_posts_no_stale_music_select: install-root absent");
+            return;
+        }
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
             assert_eq!(read_frame(&mut stream).id, 3005);
             assert_eq!(read_frame(&mut stream).id, 3002);
