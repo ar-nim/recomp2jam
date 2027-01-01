@@ -3053,6 +3053,15 @@ mod member_slot_tests {
         assert_eq!(MEMBER_OFF_MUSIC_STATE, 0x217c);
     }
 
+    /// Exe member-slot offsets: `music_state` at `+0x217c` and the wire-order
+    /// match index at `+0x217d`, one byte apart, with `0xFF` as the unset
+    /// sentinel. The slot ctor `FUN_0053fad0` stores `+0x217c = 0` and
+    /// `+0x217d = 0xFF` at files `0x13fcc1`/`0x13fcc8` (fresh REA
+    /// `ev_bf5c29da312cd52e9f1bcbaa7f4187e7038264b710d67c055c379458908af315`);
+    /// the direct match-index setter is file `0x1414a0`
+    /// (`ev_ef517890c33d30e9f73e4d968f15c740`). Seam: pure offset table;
+    /// the 4043/4040 wire handlers read it. Both absolutes are pinned beside
+    /// the `+1` relation, so editing either constant fails this guard.
     #[test]
     fn match_index_follows_music_state_with_unset_sentinel() {
         assert_eq!(MEMBER_OFF_MATCH_INDEX, 0x217d);

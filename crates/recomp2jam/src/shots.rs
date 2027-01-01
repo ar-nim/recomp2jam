@@ -659,7 +659,8 @@ const PAIRED_ROOM_CHAT: [&str; 2] = [
 ];
 
 /// Waiting master shown on the left cover of the `waiting-master`
-/// frame: `Lv.1:t207probe`, creator star, PC badge and READY plate.
+/// frame: `Lv: 1 t207probe` (exe `Lv:%2d %s`), creator star, PC badge
+/// and READY plate.
 /// The exe's seat refresh reads one master bit per seat and a
 /// nonzero free-pass word for the PC body (`FUN_004b2e30`, files
 /// `0xb2f4c`/`0xb3158`; `FUN_0052a2b0`, file `0x12a2b0`, slot 8 reads
@@ -6543,7 +6544,9 @@ mod tests {
     }
 
     /// The notice bytes are read from the 7.55 literal at VA `0x648490`
-    /// (file `0x248490`, EV `ev_a24725ce…`), not from a web response.
+    /// (file `0x248490`, EV `ev_a24725ce…`; fresh 72-byte read
+    /// `ev_ce6c3dfb86bd897b1fa08fee058584363441dd552f9c2afd7750ade87f97177c`),
+    /// not from a web response.
     #[test]
     fn room_notice_stages_the_exe_literal_head() {
         let notice = o2jam_file::decode_control_text(PAIRED_ROOM_NOTICE_CP949)
