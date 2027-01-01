@@ -954,13 +954,16 @@ mod live_web_native_leg_tests {
     /// Both mode branches OR bit 15 into the song id (`OR EAX, 0x8000`
     /// at VA `0x47d22a` and `OR ECX, 0x8000` at `0x47d4e8`) and append
     /// two bytes, so song 757 (`0x02F5`) must send body `[0xF5, 0x82]`
-    /// (`757 | 0x8000 = 0x82F5`), not `[0xF5, 0x02]`. Production
-    /// `OnlineSession::poll_music_downloads` sends bare
-    /// `SyncMusicDownload::encode_body` (`song_id` LE without `0x8000`)
-    /// at `crates/recomp2jam/src/session.rs:4230`. Exe also gates the
-    /// send on `FUN_00478a00() == 5` and channel `+0x4fc == 0` and sets
-    /// catalog row `+0x12c = 1` and flags `+0x15c |= 8` (not gated).
+    /// (`757 | 0x8000 = 0x82F5`). Production now sends that exact body
+    /// and obeys the full `0x47d030` gate: mode byte `0x7789e6` in `{0,1}`,
+    /// catalog row present (`+0x12c = 1` and `+0x15c |= 8` written BEFORE
+    /// the gate), active state `FUN_00478a00() == 5` (Waiting) with scene
+    /// pointer non-null, and scene `+0x4fc == 0` (`!music_download.is_running()`).
+    /// Outside state 5 the test verifies catalog flags are set and 5012 is
+    /// withheld; inside state 5 it verifies one 5012 `[0xF5, 0x82]`.
     /// Evidence: ev_d3c9f625ee6382785d28a667da357ccc83c56a64c57a646e00201963d0f2d0cd,
+    /// ev_b1f7c796d689ba01eb9a7c277a4e38ca84c0cf5a0f8eea4ffde0abd94b02fb1f,
+    /// ev_1afcbff55f3e714f9fa253ec91ec2f30601af52e7b1687dd33fc897602b89edf,
     /// ev_ccacd9f96e9d363359a5449c33bfb1d99f28d4f85fd1a8c16baad36a63df34be,
     /// ev_8b1aa6989e8e89cb9acacdaf9226e0faa2ae1a7482d1d0f675cf9f69a19cbb30,
     /// ev_0e4632a0f25e0bd38dcacd5f2bded3225d42f45cf913cacf2c2681fa8ce4e9e5.
@@ -975,11 +978,12 @@ mod live_web_native_leg_tests {
         assert_purchased_song_completion("recomp2jam-tier3-purchase-complete", false);
     }
 
-    /// WRONG CODE: same 5012 body assertion in
+    /// WRONG CODE: same 5012 body and `0x47d030` gate assertions in
     /// `assert_purchased_song_completion`, with a transient gateway read
     /// timeout injected after 5011. Exe `FUN_0047d030` writes two bytes
-    /// `u16(song_id) | 0x8000` for opcode `0x1394` (5012) — `[0xF5, 0x82]`
-    /// for song 757 — whereas `poll_music_downloads` sends `[0xF5, 0x02]`.
+    /// `u16(song_id) | 0x8000` (`[0xF5, 0x82]` for 757) only in state 5
+    /// with `+0x4fc == 0`, setting `+0x12c = 1` and `+0x15c |= 8` first.
+    /// Evidence adds ev_b1f7c796d689ba01eb9a7c277a4e38ca84c0cf5a0f8eea4ffde0abd94b02fb1f.
     /// The transient socket timeout retry is harness transport behavior,
     /// not an exe 5012 format claim.
     /// Evidence: ev_d3c9f625ee6382785d28a667da357ccc83c56a64c57a646e00201963d0f2d0cd,
@@ -1029,24 +1033,15 @@ mod live_web_native_leg_tests {
             .set_music_download_dirs(music.clone(), Some(source));
         for _ in 0..12 {
             paint(&mut session);
-            if session
-                .game_mut()
-                .select_songs()
-                .iter()
-                .any(|song| song.song_id == 757 && song.installed)
+            if session.game_mut().catalog_download_mark(757).is_some()
+                && !session.game_mut().music_download().is_running()
             {
                 break;
             }
         }
+        std::thread::sleep(std::time::Duration::from_millis(50));
         let after = staged_rect_pixels(&mut session, row_rect);
-        let body_5012 = wait_for_opcode(&gateway.reports, 5012);
-        let mut sent = observed(&gateway.reports);
-        sent.push((5012, body_5012));
-        let ids: Vec<u16> = sent.iter().map(|(id, _)| *id).collect();
-        let bodies: Vec<&Vec<u8>> = sent
-            .iter()
-            .filter_map(|(id, body)| (*id == 5012).then_some(body))
-            .collect();
+        let sent_a = observed(&gateway.reports);
         let installed = session
             .game_mut()
             .select_songs()
@@ -1062,28 +1057,49 @@ mod live_web_native_leg_tests {
             .iter()
             .map(|request| request.song_id)
             .collect();
-        finish(session, gateway.server);
-        let promoted = music.join("o2ma757.ojn").exists();
-        let staged = music.join("Temp").join("o2ma757.ojn").exists();
 
         assert_eq!(queued_before, vec![757], "the 5011 must queue one song");
         assert_eq!(queued_after, Vec::<u16>::new(), "the transfer must finish");
-        assert_eq!(
-            ids.iter().filter(|id| **id == 5012).count(),
-            1,
-            "one announce: {ids:?}"
-        );
-        assert_eq!(
-            bodies,
-            vec![&vec![0xF5, 0x82]],
-            "5012 carries u16 (song_id | 0x8000): 757 -> 0x82F5",
+        let mark = session
+            .game_mut()
+            .catalog_download_mark(757)
+            .expect("catalog row 757 marked on completion");
+        assert_eq!(mark.0, 1, "+0x12c set to 1");
+        assert_ne!(mark.1 & 8, 0, "+0x15c bit 8 set");
+        assert!(
+            sent_a.iter().all(|(id, _)| *id != 5012),
+            "5012 withheld outside state 5"
         );
         assert!(
-            promoted && !staged,
+            music.join("o2ma757.ojn").exists() && !music.join("Temp").join("o2ma757.ojn").exists(),
             "the chart must land in Music, not Temp"
         );
         assert!(installed && startable, "the bought song must be selectable");
         assert_ne!(before, after, "the installed marker must re-ink the row");
+
+        // Now enter Waiting (state 5) and complete one fresh fetch with
+        // no remaining queue (`+0x4fc == 0`) -> exactly one 5012 body.
+        assert!(session.game_mut().enter_screen(Screen::Waiting));
+        assert!(session.game_mut().begin_music_download(757));
+        let mut bodies_5012: Vec<Vec<u8>> = Vec::new();
+        for _ in 0..40 {
+            paint(&mut session);
+            for (id, body) in observed(&gateway.reports) {
+                if id == 5012 {
+                    bodies_5012.push(body);
+                }
+            }
+            if !bodies_5012.is_empty() && !session.game_mut().music_download().is_running() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        finish(session, gateway.server);
+        assert_eq!(
+            bodies_5012,
+            vec![vec![0xF5, 0x82]],
+            "state 5 with empty queue sends exactly one 5012 (song_id | 0x8000)"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

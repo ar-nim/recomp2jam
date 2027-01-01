@@ -915,9 +915,18 @@ fn live_room_3004_broadcast_repaints_the_added_roster_row() {
 /// `apply_user_left` also calls `clear_room_roster_member` and stages
 /// `room_roster_master` on the native DESC well (web `CWebFriendCtrl` per
 /// `0x495710` ev `ev_63374b969942716ef0c5c63d784d42685e4ff6d235ee2f8faf6781222760778b`).
+/// Exe `0x55d820` in UI state 5 also formats `0x64da20` with the member
+/// nickname and calls `FUN_00479010` chat append; shell now appends that
+/// raw caption in Waiting and this guard pins its rendered text. In Live
+/// mode (`0x7789e6 == 1`) `0x55d820` also reads an optional Live tail
+/// (`u8` flag, then when 0 a `u32` count and 8×(`u8` occupancy + roster
+/// block when occupied)) which `UserLeftWaiting` leaves as unparsed
+/// remainder (`ev_212c36635989eb748b392aca1721deb0b341cf5e6f1598e82ba732abb503ba76`,
+/// `ev_89ac65138b73c5abafe3b2b1cee89ba7a432b0c83ff668fe2433be517afb9c76`).
 /// next evidence step: pin the `0xbbf` UI message consumer in the Room
-/// dialog and capture the exe's Room member web page update on leave
-/// before claiming DESC rows as exe behavior (#916). Archives absent -> skip.
+/// dialog, decode the Live 3007 tail roster block per field width from
+/// `0x540bd0..0x541690`, and capture the exe's Room member web page update
+/// on leave before claiming DESC rows as exe behavior (#916). Archives absent -> skip.
 #[test]
 fn live_room_3007_broadcast_repaints_the_leave_and_promotes_the_master() {
     if !archives_present() {
@@ -931,6 +940,11 @@ fn live_room_3007_broadcast_repaints_the_leave_and_promotes_the_master() {
     let rest = roster_pixels(&mut session);
 
     join_waiting_by_click(&mut session, &gateway.join_answer_written);
+    let leaver_nick = session
+        .game_mut()
+        .staged_waiting_member(1)
+        .map(|member| member.nickname.clone())
+        .expect("seat 1 occupied before leave");
     gateway
         .incoming
         .send(roster_join_frame(2, "NewPeer"))
@@ -939,6 +953,16 @@ fn live_room_3007_broadcast_repaints_the_leave_and_promotes_the_master() {
     paint_until_room(&mut session, |session| {
         session.game_mut().room_roster_master() == Some(2)
     });
+    let expected_leave_line = format!("[정보] {leaver_nick}님이 나갔습니다.");
+    assert!(
+        session
+            .game_mut()
+            .waiting_chat()
+            .iter()
+            .map(o2jam_shell::screens::paint::waiting_chat_row_text)
+            .any(|line| line == expected_leave_line),
+        "state-5 3007 appends exact 0x64da20 leave caption to Waiting chat"
+    );
     return_to_room(&mut session);
     let inked = roster_pixels(&mut session);
     let roster = session.game_mut().room_user_sheet().to_vec();

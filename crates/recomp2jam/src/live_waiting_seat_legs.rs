@@ -750,10 +750,17 @@ fn live_waiting_ready_answer_clears_the_4039_progress_and_opens_start() {
 /// (caption CP949 bytes), `ev_a9df9d906043d5f29253922e0b34bd66b29e7fd58957072aa54b45b477d2fb4b`
 /// (`0x10` -> `0x478c90` drain and state-2 ctor), `ev_0ad10e31635e9b4c5bcf2a591f95487a3a546d9be5b369d61318158e8daeeed9`,
 /// and `ev_504ab2b1155dd6131ba5f164a09aae618072decf655d8507ff85abcc19ca7b91`
-/// (`CDInformation`). Production patch for this leg keeps the shell's
-/// own-seat `music_state` proxy for the `+0x8c` state getter (own `music_state`
-/// 0 vs 4 selects cause 0 vs nonzero) and pins the state-2 transition,
-/// seat release, modal sheet ownership, and exact captions.
+/// `CDInformation`). Shell now enters `Screen::Room` with modal sheet.
+/// QA fix: removed the shell `music_state` proxy (`+0x217c` is never
+/// read by `0x55e2f0`); `room_closed_removal_cause` reads the seat panel
+/// `+0x8c` mirror under exact mode `0x7789e6` in `{0,1}` and Waiting-state
+/// (`[+0xf6c] != 0`) gate (`ev_b1f7c796d689ba01eb9a7c277a4e38ca84c0cf5a0f8eea4ffde0abd94b02fb1f`,
+/// `ev_90c58a3318f5346b0d760e4c8c836b527ad84aa9b77d54757a5981d8cefe1987`).
+/// Every direct caller of `+0x8c` setter `FUN_0052ac00` pushes `0`
+/// (19/19 sites in `0x4ac610`/`0x4b2e30`, `ev_b8f8df8ce5a3982842d07d9ff85fdaee1bbbe7b793582be90af967ec7920f69f`),
+/// so live play has `+0x8c == 0` and both `music_state` 0 and 4 must
+/// yield the same plain `0x64da88` caption and identical modal frames.
+/// Test fn name kept historical; asserted behavior is exe-pinned equality.
 /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
 /// -> `OnlineSession::paint` -> `poll_wire_at` -> `poll_waiting_chat`
 /// -> `drain_waiting_chat` -> `apply_waiting_frame` -> `apply_room_closed_notice`
@@ -792,11 +799,7 @@ fn live_waiting_removal_cause_captures_different_notice_pixels() {
             }
             paint(&mut session);
         }
-        let expected_caption = if own_music_state == 0 {
-            "당신은 퇴장 당하셨습니다."
-        } else {
-            "곡을 가지고 있지 않아 퇴장되었습니다."
-        };
+        let expected_caption = "당신은 퇴장 당하셨습니다.";
         assert_eq!(
             session.screen(),
             Screen::Room,
@@ -818,16 +821,16 @@ fn live_waiting_removal_cause_captures_different_notice_pixels() {
         assert_eq!(
             session.game_mut().waiting_wire_caption_text().as_deref(),
             Some(expected_caption),
-            "pinned 3010 cause caption"
+            "music_state is not read by 3010: plain 0x64da88 caption"
         );
-        caption_texts.push(expected_caption);
+        caption_texts.push(session.game_mut().waiting_wire_caption_text());
         caption_frames.push(paint_frame(&mut session));
         finish(session, gateway.server);
     }
-    assert_ne!(caption_texts[0], caption_texts[1]);
-    assert_ne!(
+    assert_eq!(caption_texts[0], caption_texts[1]);
+    assert_eq!(
         caption_frames[0], caption_frames[1],
-        "the two pinned removal captions paint different modal frames over Room"
+        "3010 ignores music_state: identical modal frames for music_state 0 and 4"
     );
 }
 

@@ -1768,11 +1768,13 @@ fn tier_2_a_purchased_song_promotes_once_and_sends_one_5012_with_its_id() {
     //   OnlineSession::poll_music_downloads ->
     //   ScreenGame::pump_music_downloads -> MusicDownload::pump ->
     //   ScreenGame::set_installed_music -> C2S 5012.
-    // The exe send site is OPEN; this pins OUR explicit completion only.
+    // Exe `FUN_0047d030` (ev_b1f7c796d689ba01eb9a7c277a4e38ca84c0cf5a0f8eea4ffde0abd94b02fb1f)
+    // sets catalog row `+0x12c = 1` and `+0x15c |= 8` on completion in mode
+    // 0/1, and sends 5012 only in state 5 (Waiting) with `+0x4fc == 0`.
     let (root, music, source) = purchased_chart_dirs("recomp2jam-purchase-complete");
     let (port, wire, server) = native_purchase_gateway(false);
     let mut game = room_purchase_game();
-    game.set_music_download_dirs(music.clone(), Some(source));
+    game.set_music_download_dirs(music.clone(), Some(source.clone()));
     let mut session = payment_session(game, port);
     session.ingest_snapshot(&InputSnapshot::click_at(350, 160));
     session.ingest_snapshot(&InputSnapshot::click_at(424, 529));
@@ -1797,11 +1799,54 @@ fn tier_2_a_purchased_song_promotes_once_and_sends_one_5012_with_its_id() {
     let startable = session.game.start_gate_verdict() == StartGateVerdict::Startable;
     let waiting_notice = session.game.waiting_notice();
     let queued = session.game.music_download().requests().len();
+    let mark = session
+        .game
+        .catalog_download_mark(757)
+        .expect("catalog row 757 marked on completion");
+    assert_eq!(mark.0, 1);
+    assert_ne!(mark.1 & 8, 0);
+    let sent_a: Vec<(u16, Vec<u8>)> = wire.try_iter().collect();
     drop(session);
     server.join().unwrap();
-    let sent: Vec<(u16, Vec<u8>)> = wire.try_iter().collect();
-    let ids: Vec<u16> = sent.iter().map(|(id, _)| *id).collect();
-    let completions: Vec<&Vec<u8>> = sent
+    let ids_a: Vec<u16> = sent_a.iter().map(|(id, _)| *id).collect();
+    assert_eq!(
+        ids_a,
+        vec![5015, 5010],
+        "no 5012 outside state 5: {ids_a:?}"
+    );
+
+    // Fresh phase-B session in Waiting (state 5) with open-blocking server
+    // reader (`native_purchase_gateway` closes after 20 ms quiet).
+    let (b_tx, b_rx) = mpsc::channel();
+    let (b_port, b_server) = o2jam_net::testing::fake_gateway(move |mut stream: TcpStream| {
+        while let Some(frame) = read_purchase_frame(&mut stream) {
+            let _ = b_tx.send((frame.id, frame.payload));
+        }
+    });
+    let mut game_b = room_purchase_game();
+    game_b.set_music_download_dirs(music.clone(), Some(source));
+    let mut session_b = payment_session(game_b, b_port);
+    assert!(session_b.game.enter_screen(o2jam_shell::Screen::Waiting));
+    session_b
+        .game
+        .set_song_catalog(&o2jam_file::parse_ojn_list(&native_purchase_catalog_blob()).unwrap());
+    assert!(session_b.game.begin_music_download(757));
+    let mut sent_b: Vec<(u16, Vec<u8>)> = Vec::new();
+    for _ in 0..40 {
+        paint_payment_frame(&mut session_b);
+        for item in b_rx.try_iter() {
+            sent_b.push(item);
+        }
+        if sent_b.iter().any(|(id, _)| *id == 5012) && !session_b.game.music_download().is_running()
+        {
+            break;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    drop(session_b);
+    b_server.join().unwrap();
+    let ids: Vec<u16> = sent_b.iter().map(|(id, _)| *id).collect();
+    let completions: Vec<&Vec<u8>> = sent_b
         .iter()
         .filter_map(|(id, body)| (*id == 5012).then_some(body))
         .collect();
@@ -1810,8 +1855,8 @@ fn tier_2_a_purchased_song_promotes_once_and_sends_one_5012_with_its_id() {
 
     assert_eq!(
         ids,
-        vec![5015, 5010, 5012],
-        "one completion announce: {ids:?}"
+        vec![4038, 5012],
+        "Waiting state 5 sends 4038 progress then one 5012 announce: {ids:?}"
     );
     // Exe FUN_0047d030 sends u16(song_id | 0x8000) in 5012.
     assert_eq!(

@@ -1487,6 +1487,12 @@ pub struct ScreenGame {
     /// Staged select-music catalog (`OJNList.dat` order, owned copies;
     /// see [`Self::set_song_catalog`]).
     catalog_songs: Vec<SelectMusicSong>,
+    /// Mirror of catalog record dwords `+0x12c` and `+0x15c` written by
+    /// exe `FUN_0047d030` on download completion (`1` and `| 8`).
+    catalog_download_marks: HashMap<u32, (u32, u32)>,
+    /// Per-seat Waiting panel control (`0x16015022 + seat`) dword `+0x8c`
+    /// mirror read by `FUN_004bb700` on 3010 (zeroed on seat clear).
+    waiting_seat_control_8c: [i32; 8],
     /// Staged catalog tempos in `OJNList.dat` order (`+20` BPM column,
     /// the waiting `BPM` caption source; the title table above drops
     /// the column). The exe's lookup stops at the first row whose id
@@ -2405,6 +2411,8 @@ impl ScreenGame {
             member_download_progress: [None; 8],
             local_download_badge_armed: false,
             catalog_songs: Vec::new(),
+            catalog_download_marks: HashMap::new(),
+            waiting_seat_control_8c: [0; 8],
             catalog_bpm: Vec::new(),
             catalog_chart_files: HashMap::new(),
             song_cover: None,
@@ -4739,6 +4747,9 @@ impl ScreenGame {
     /// local seat is never the subject of a leave broadcast (Memoryer
     /// excludes the sender), so only wire peers reach this path.
     pub fn clear_waiting_member_seat(&mut self, member_id: u8) -> &mut Self {
+        if let Some(word) = self.waiting_seat_control_8c.get_mut(usize::from(member_id)) {
+            *word = 0;
+        }
         let Some(room) = self.waiting.as_mut() else {
             return self;
         };
@@ -7212,6 +7223,52 @@ impl ScreenGame {
     #[must_use]
     pub fn music_download(&self) -> &MusicDownload {
         &self.music_download
+    }
+
+    /// Read seat panel control dword `+0x8c` mirror for `member`.
+    #[must_use]
+    pub fn waiting_seat_control_8c(&self, member: u8) -> i32 {
+        self.waiting_seat_control_8c
+            .get(usize::from(member))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Set seat panel control dword `+0x8c` mirror (`FUN_0052ac00` setter
+    /// seam; exe seat refreshes call `FUN_0052ac00(0)` on every seat).
+    pub fn set_waiting_seat_control_8c(&mut self, member: u8, value: i32) -> &mut Self {
+        if let Some(word) = self.waiting_seat_control_8c.get_mut(usize::from(member)) {
+            *word = value;
+        }
+        self
+    }
+
+    /// Apply `FUN_0047d030` catalog side effects on download completion:
+    /// find `song_id` in catalog vector (`0x779528..30`) and write `+0x12c = 1`
+    /// and `+0x15c |= 8`. Returns `false` without writing when the song is
+    /// absent from the staged catalog.
+    pub fn mark_catalog_download_complete(&mut self, song_id: u32) -> bool {
+        let Some(song) = self
+            .catalog_songs
+            .iter()
+            .find(|song| song.song_id == song_id)
+        else {
+            return false;
+        };
+        let base_mask = u32::from(song.charts.bits());
+        let merged = self
+            .catalog_download_marks
+            .get(&song_id)
+            .map_or(base_mask, |(_, prior)| *prior | base_mask)
+            | 8;
+        self.catalog_download_marks.insert(song_id, (1, merged));
+        true
+    }
+
+    /// Read the mirrored `(+0x12c, +0x15c)` catalog pair for `song_id`.
+    #[must_use]
+    pub fn catalog_download_mark(&self, song_id: u32) -> Option<(u32, u32)> {
+        self.catalog_download_marks.get(&song_id).copied()
     }
 
     /// Kick the room song's download (the exe's `StartMusicDownload`,

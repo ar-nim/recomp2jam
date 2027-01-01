@@ -1010,8 +1010,16 @@ impl WireMessage for UserLeftWaiting {
             premium: reader.read_short_flag("leave premium flag")?,
             has_super_manager: reader.read_int_flag("leave super-manager flag")?,
         };
-        // A Live room appends an eight-seat snapshot; the seat removal
-        // needs none of it, so consume rather than reject the event.
+        // Exe `FUN_0055d820` reads base 8 bytes (`u8` seat, `u8` master,
+        // `u16`, `u32` via `0x555d20`). When mode `0x7789e6 == 1` it then
+        // reads an optional Live tail: `u8` flag (`local_119`); if flag
+        // == 0, `u32` count (`0x7789ec`) then 8 seats of (`u8` occupancy
+        // + if occupancy == 1 a full member roster block read by
+        // `0x540bd0..0x541690` and trailing `u32` `local_120`). We do not
+        // decode that tail's per-seat fields yet; consume remaining bytes
+        // without rejecting (pinned decoder deviation). Evidence:
+        // `ev_212c36635989eb748b392aca1721deb0b341cf5e6f1598e82ba732abb503ba76`,
+        // `ev_89ac65138b73c5abafe3b2b1cee89ba7a432b0c83ff668fe2433be517afb9c76`.
         let _ = reader.take(reader.remaining())?;
         Ok(event)
     }

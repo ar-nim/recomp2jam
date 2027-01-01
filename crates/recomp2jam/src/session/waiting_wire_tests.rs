@@ -4,9 +4,9 @@
 
 use super::session_tests::{joined_snapshot, joined_waiting_session, member_on_team, paint_until};
 
-/// #994: the 3010 room-removal event picks one of the two pinned
-/// captions from LOCAL seat state (`0x4bb700`; CP949 strings at
-/// `0x64da60`/`0x64da88`). The handler reads no wire body.
+/// 3010 room-removal caption choice (`0x55e2f0` -> `0x4bb700` -> `0x52adf0`):
+/// own-seat control `+0x8c` dword, gated on `0x7789e6` in {0,1} and active
+/// scene object (`Screen::Waiting`), never `music_state` `+0x217c`.
 mod removal_notice {
     use std::io::Write;
 
@@ -14,18 +14,32 @@ mod removal_notice {
 
     use super::*;
 
-    /// One scripted 3010 through the real session drain with the
-    /// staged own-seat state word set to `state`. The caption is read
-    /// from the same shell accessor the painter uses.
-    fn caption_for_own_seat_state(state: u8) -> Option<String> {
+    /// One scripted 3010 through the real session drain with staged
+    /// `music_state`, seat-control `+0x8c` mirror, and mode byte `game_mode`.
+    fn caption_for_own_seat_state(
+        music_state: u8,
+        control_8c: i32,
+        game_mode: u8,
+    ) -> Option<String> {
         let mut room = joined_snapshot();
+        room.game_mode = game_mode;
+        let local_id = room.member_id;
+        let slot_index = room
+            .slots
+            .iter()
+            .position(|slot| slot.index == local_id)
+            .unwrap_or(0);
+        let slot = &mut room.slots[slot_index];
         let mut member = member_on_team("HOST", true, 0);
-        member.music_state = state;
-        room.slots[0].state_code = 1;
-        room.slots[0].member = Some(member);
+        member.music_state = music_state;
+        slot.state_code = 1;
+        slot.member = Some(member);
         let (mut session, server) = joined_waiting_session(room, move |mut stream| {
             stream.write_all(&encode_frame(3010, &[])).unwrap();
         });
+        session
+            .game
+            .set_waiting_seat_control_8c(local_id, control_8c);
         paint_until(&mut session, |session| {
             session.game.waiting_wire_caption_text().is_some()
         });
@@ -34,21 +48,33 @@ mod removal_notice {
         caption
     }
 
-    /// Tier 2 scripted-gateway guard. Live caller chain:
-    /// `main.rs::run_play` -> `OnlineSession::paint` ->
-    /// `poll_waiting_chat` -> `drain_waiting_chat` ->
-    /// `apply_waiting_frame` -> `apply_room_closed_notice` ->
-    /// `ScreenGame::stage_waiting_wire_caption` ->
-    /// `ScreenGame::waiting_notice`. The exe reads no 3010 body bytes;
-    /// the staged own seat's state word selects the caption.
+    /// Tier 2 scripted-gateway guard. Live chain: `main.rs::run_play` ->
+    /// `OnlineSession::paint` -> `poll_waiting_chat` -> `drain_waiting_chat`
+    /// -> `apply_waiting_frame` -> `apply_room_closed_notice` ->
+    /// `room_closed_removal_cause` (`0x55e2f0`/`0x4bb700`/`0x52adf0`) ->
+    /// modal Information sheet.
+    /// Evidence: `ev_b1f7c796d689ba01eb9a7c277a4e38ca84c0cf5a0f8eea4ffde0abd94b02fb1f`.
     #[test]
     fn removal_cause_selects_a_distinct_caption_from_the_gateway() {
-        let plain_caption = caption_for_own_seat_state(0);
-        let no_song_caption = caption_for_own_seat_state(2);
-        assert_ne!(
-            no_song_caption, plain_caption,
-            "the two 3010 causes must reach different removal captions"
+        let plain_caption = caption_for_own_seat_state(0, 0, 0);
+        let music_changed = caption_for_own_seat_state(4, 0, 0);
+        let control_nonzero = caption_for_own_seat_state(0, 2, 1);
+        let mode_gated = caption_for_own_seat_state(0, 2, 2);
+        assert_eq!(plain_caption.as_deref(), Some("당신은 퇴장 당하셨습니다."));
+        assert_eq!(
+            music_changed, plain_caption,
+            "music_state never feeds 3010 cause"
         );
+        assert_eq!(
+            control_nonzero.as_deref(),
+            Some("곡을 가지고 있지 않아 퇴장되었습니다."),
+            "nonzero +0x8c selects 0x64da60"
+        );
+        assert_eq!(
+            mode_gated, plain_caption,
+            "mode byte 0x7789e6 outside {{0,1}} skips 0x4bb700 and keeps cause 0"
+        );
+        assert_ne!(control_nonzero, plain_caption);
     }
 }
 /// Tier-2 scripted-gateway guards for the 2035/3006/3010/3014/4011
