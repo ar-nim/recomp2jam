@@ -95,8 +95,13 @@ buttons, starts result BGM (event `0x13`), computes team ranks
 (`FUN_004c49a0`: bucket by team byte `this+0x9d+member·0x2190`, sum
 score fields `+0x21c4`+`+0x21cc`, rank bytes into `this+0x10d2c`),
 shows the grade plate at frame 0, then runs the fill `FUN_004c3120`
-(only caller, file `0xc1cd4`). Outside battle mode it fires the
-event-ticket web call. (`ev_9957ce54…`)
+(only caller, file `0xc1cd4`). When the mode word `0x77ee84` is not
+2, the web arm reads selector `0x77ee50`: zero opens `hot_time.php`
+and nonzero builds `ticket_add.php?USER_INDEX_ID=`. Fresh decompile
+`ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780`
+(VA `0x4c1b90`); string pins `ev_c976a11b1b7228b6697d89a5af813fc12f42afd42be26c6105ac4170b0327b46`
+(`0x64a284`) and `ev_73cc8e03ee53f8347c2a05563c87648ea18fb9fc7448f7db33402c6ee07b78be`
+(`0x64a2d0`). (`ev_9957ce54…`)
 
 ## Verdict draw site — `FUN_004c3120`
 
@@ -450,12 +455,14 @@ pinned.
 ## OPEN: the player-count branch of the verdict banner
 
 `FUN_004c3120` (file `0xc3120`) selects the solo banner (frame 4) when the
-player-count global `0x77ee84` reads at most 1 (the enter `FUN_004c1b90`
-branches on `DAT_0077ee84 != 2`). Our `ScreenGame::result_verdict`
-selects it by game mode (`room_team_play`) instead, which agrees for a VS room
-and a one-player room but is not the same predicate.
-
-Next evidence step: read what writes `0x77ee84` (its writer decides whether the
-count is the room's players or the finish-broadcast members), then port the
-branch and pin the count. Until then our mode-based rule stays, and this is not
-labelled pinned.
+mode byte `0x7789e6` is zero and the player-count global `0x778a50` reads
+below 2 (fresh decompile
+`ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780`).
+Our `ScreenGame::result_verdict` now feeds `winlose_frame_for` the
+joined-room game mode, the unfed role word, the occupied waiting-seat
+count and a derived standing. The mode byte mapping (Live -> 1), the
+player-count writer `0x778a50`, the role feed and the win-flag byte
+`+0x21d2` writer remain OPEN; the win-flag is still the team-total
+stand-in. Next evidence step: paired #378 Result frames plus a
+stopped-state read of `0x778a50`, `0x7789e6`, `0x77ee86` and each
+seat's member byte `+0x21d2` at Result.

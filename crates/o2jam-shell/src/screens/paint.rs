@@ -10274,16 +10274,22 @@ mod paint_tests {
         );
     }
 
+    /// Exe `%8d` reads the 32-bit score word and the 32-bit adder wraps
+    /// (`FUN_00540a50` VA `0x540a50` /
+    /// ev_a687d4d042ebb83a40fb23b1e1fb8f066f35881020b84af130e12b804db77f8f; row add
+    /// `0x4c3ca9` ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710).
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_result ->
+    /// paint_result_numbers -> result_score_field.
     #[test]
     fn result_numbers_clamp_at_the_32_bit_field() {
-        // The `%8d` read is the exe's 32-bit field: an oversized u64
-        // accumulator saturates instead of wrapping.
+        // Exe statics win: the 32-bit word wraps (0xFFFF_FFFF + 5 -> 4),
+        // not saturates.
         let score = o2jam_game::Score {
             points: u64::from(u32::MAX) + 5,
             ..o2jam_game::Score::default()
         };
         let expected = flat_native_result(&o2jam_game::Score {
-            points: u64::from(u32::MAX),
+            points: 4,
             ..o2jam_game::Score::default()
         });
         let actual = flat_native_result(&score);

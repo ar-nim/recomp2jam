@@ -236,7 +236,10 @@ mod live_result_input_leg_tests {
         }
     }
 
-    /// #1079 Tier-3 boot leg. Live chain:
+    /// #1079 Tier-3 boot leg. Exe key pump maps class-2 codes 8/9
+    /// (Backspace/Tab) only when settled to BACK `0x17200005` and Enter
+    /// has no arm (`FUN_004c2b20`, VA `0x4c2b20`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780). Live chain:
     /// `main.rs::run_play` → `connect::connect_and_login_with_transport`
     /// → `assemble_online_session` → `window::route_key` →
     /// `route_key_event` → `ScreenGame::capture_raw_key` →
@@ -280,7 +283,10 @@ mod live_result_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #1032 Tier-3 boot leg. Live chain:
+    /// #1032 Tier-3 boot leg. Exe row painter reads record `+0x2168`
+    /// and prints the fixed speed label at x=685 (`FUN_004c3b40`,
+    /// ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0);
+    /// the 4050 wire two-write speed shape is pinned in `docs/net-protocol.md`. Live chain:
     /// `main.rs::run_play` → `connect::connect_and_login_with_transport`
     /// → `assemble_online_session` → `OnlineSession::poll_wire_at` →
     /// `poll_stats` → `drain_peer_echoes` (4050 two writes) →
@@ -471,6 +477,12 @@ mod live_result_input_leg_tests {
     }
 
     /// #1316 Tier-3 boot leg for the room -> play -> finish ->
+    /// (Exe Result entry/fill: `FUN_004c1b90`/`FUN_004c3120`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780;
+    /// Result BACK 4021 -> 4022 -> state 5 Waiting statics in docs/parity.)
+    /// OPEN DEVIATION: the fail-by-life arm has no exe life-zero state
+    /// transition (scorer freezes at zero); next evidence step: stopped-state
+    /// watch on game `+0x3970`/`+0x3c` through an unattended drain.
     /// Waiting -> Tutorial owner flow. Live chain:
     /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
     /// -> `assemble_online_session` -> `OnlineSession::ingest_snapshot`

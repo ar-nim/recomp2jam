@@ -11332,6 +11332,8 @@ pub(super) mod session_tests {
     /// -> `poll_start_at` -> `stage_guest_room_song` ->
     /// `ScreenGame::set_selected_music` -> `resolve_song_cover` ->
     /// `stage_loading_cover` -> `paint_loading_cover`.
+    /// Exe RETRY emits empty `0xfaa` (4010) and resets play state
+    /// (`FUN_004c2cf0`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780).
     /// Install-guarded: skips cleanly when the OJN is absent.
     #[test]
     fn result_retry_restages_the_walked_loading_cover_from_the_second_4011() {
@@ -12087,6 +12089,8 @@ pub(super) mod session_tests {
     /// `Screen::Loading` -> `advance_loading_gate_at` -> `Screen::Playing`.
     /// The all-miss first song empties the life bar; the restarted
     /// chart must get a fresh one before its first Playing paint.
+    /// Exe RETRY resets the play record and sets life word 1000
+    /// (`FUN_0053fd30(1)`, ev_a687d4d042ebb83a40fb23b1e1fb8f066f35881020b84af130e12b804db77f8f).
     // Evidence: 7.55 life initialisation at file 0x4dae7c; the retry capture is named in the body.
     #[test]
     fn result_retry_restarts_with_a_full_life_bar_and_stays_in_playing() {
@@ -12166,6 +12170,15 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Exe 4016 body builder `FUN_004dd460` (VA `0x4dd460` / file `0xdd460`,
+    /// ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01)
+    /// sends cool/good/bad/miss, combo words, score `+0x2160`, life byte
+    /// (trunc of `(word*100-0.5)/1000`, full 1000 -> 99 via floor
+    /// `FUN_005f7b40`, ev_68e06c2096cfdeb43644a9646aee6100d1e783e1f5e22025b1b2d1d8e22069d8),
+    /// speed byte and `DAT_0077ee58`; max word is combo-1 (`FUN_00570510`,
+    /// same 4016 batch). 4041 `0xfc9` and 4021 `0xfb5` are empty in the
+    /// same builder switch (`FUN_004dd460`). Live chain: main.rs::run_play ->
+    /// OnlineSession::paint -> poll_wire -> flush_result_wire.
     #[test]
     fn result_entry_submits_live_tally_then_finalizes_and_exits() {
         use o2jam_net::{ConfirmMusicLoaded, Request, SubmitScore};
@@ -12343,6 +12356,11 @@ pub(super) mod session_tests {
             SubmitScore::decode_body(&frame.payload).expect("4016 body")
         }
 
+        /// Exe 4016/4041/4021 bodies from `FUN_004dd460`
+        /// (ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01);
+        /// Result entry sends the empty 4021/4041 frames.
+        /// Live chain: joined Waiting Confirm -> 4010/4011 -> Loading Confirm
+        /// -> 4012 -> Playing -> GameLoop::paint -> Result -> flush_result_wire.
         #[test]
         fn chart_end_walk_reaches_result_and_posts_4016_without_a_fixed_clock() {
             // Live caller chain: joined Waiting Confirm → 4010/4011 →
@@ -12388,6 +12406,15 @@ pub(super) mod session_tests {
             assert_eq!(frames.iter().filter(|f| f.id == 4016).count(), 1);
         }
 
+        /// Exe 4016 body layout (`FUN_004dd460`, VA `0x4dd460`,
+        /// ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01);
+        /// the 24-byte body below matches the builder's 7x u16 + u32 +
+        /// u8 life + u8 speed + u32 long-note order. OPEN: the empty-life
+        /// Result trigger is capture-pinned (`result-probe-findings` w7)
+        /// because no exe life-zero state transition was found; next step
+        /// stopped-state watch on game `+0x3970`/`+0x3c`.
+        /// Live chain: joined Waiting Confirm -> GameLoop::paint ->
+        /// ScreenGame::should_leave_playing_for_result -> flush_result_wire.
         #[test]
         fn empty_life_arm_posts_the_pinned_game_over_tally_body() {
             // The exe master's empty-life leg (`result-probe-findings`
@@ -12487,6 +12514,13 @@ pub(super) mod session_tests {
             session
         }
 
+        /// Exe 4016 body builder `FUN_004dd460`
+        /// (ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01):
+        /// each client submits its own tally once at Result. OPEN: the
+        /// chart-end/Result transition leg is capture-pinned; next evidence
+        /// step: qualified paired-client chart-end capture. Live chain:
+        /// main.rs::run_play -> OnlineSession::paint -> poll_wire ->
+        /// flush_result_wire for both sessions.
         #[test]
         fn two_scripted_clients_reach_chart_end_and_both_submit_4016() {
             // One scripted gateway, two joined clients, each with its
@@ -12669,6 +12703,10 @@ pub(super) mod session_tests {
         assert_eq!(rows[1].rank, Some(1));
     }
 
+    /// Exe 4017 handler `FUN_0055fba0` reads one member byte and forwards
+    /// only values `< 8` into the UI queue (ev_a687d4d042ebb83a40fb23b1e1fb8f066f35881020b84af130e12b804db77f8f);
+    /// Result has no submitter-marker consumer. Live chain: main.rs::run_play ->
+    /// OnlineSession::paint -> poll_wire -> UI queue / result_record.
     #[test]
     fn score_submission_traces_a_valid_submitter_and_drops_slot_eight_or_more() {
         // #667: the exe's 4017 handler (file `0x15fba0`) reads one
@@ -12734,6 +12772,14 @@ pub(super) mod session_tests {
         assert_eq!(session.last_submitter_slot(), Some(2));
     }
 
+    /// Exe 4040 handler `FUN_00559a60` reads eight member bytes and calls
+    /// `FUN_005414a0`, which stores the place at record `+0x217d`
+    /// (ev_a687d4d042ebb83a40fb23b1e1fb8f066f35881020b84af130e12b804db77f8f;
+    /// writer insn ev_763692f4637e041c565dbe93557506bb4d1fc4cc2495b3f6f59886adb43df610).
+    /// The Result rank column reads `+0x10d2c` instead
+    /// (ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5).
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_wire ->
+    /// apply_rank_update -> last_rank_places.
     #[test]
     fn rank_update_traces_the_eight_place_bytes_from_the_gateway() {
         // #665: the exe's 4040 handler stores one place byte per seat
@@ -12802,6 +12848,14 @@ pub(super) mod session_tests {
         assert_eq!(session.last_rank_places(), Some(places));
     }
 
+    /// Exe 4040 place bytes land at slot `+0x217d` (`FUN_00559a60` ->
+    /// `FUN_005414a0`, ev_a687d4d042ebb83a40fb23b1e1fb8f066f35881020b84af130e12b804db77f8f,
+    /// ev_763692f4637e041c565dbe93557506bb4d1fc4cc2495b3f6f59886adb43df610);
+    /// the row painter reads the team-rank byte at `this+0x10d2c`
+    /// (`FUN_004c49a0` writes, `FUN_004c3b40` reads, ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5).
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_tally ->
+    /// apply_score_completed -> result_rank_rows. OPEN: two-member replay
+    /// on the exe stays OPEN; next step paired #378 capture.
     #[test]
     fn result_rank_column_ignores_the_4040_place_bytes() {
         // #680: the 4040 place bytes land at slot `+0x217d`, while the
@@ -12910,6 +12964,13 @@ pub(super) mod session_tests {
         assert_eq!(rows[1].score, Some(50_060));
     }
 
+    /// Exe Result verdict reads local member `+0x21d2` in battle mode
+    /// (`FUN_004c3120`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780);
+    /// the +0x21d2 writer is OPEN, and the shell folds server 4018 totals
+    /// into the team-total stand-in. OPEN DEVIATION; next evidence step:
+    /// paired #378 Result frames plus stopped-state reads of `+0x21d2`.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_tally ->
+    /// apply_score_completed -> ScreenGame::battle_verdict.
     #[test]
     fn result_drain_folds_server_totals_into_battle_verdict() {
         use o2jam_net::{GameRankUpdate, MatchResult, ScoreCompleted, ScoreEntry, ScoreSubmission};
@@ -13010,8 +13071,10 @@ pub(super) mod session_tests {
     /// `run_windowed_session` → `OnlineSession::paint` → `poll_tally` →
     /// `drain_tally_answers` → `apply_score_completed` →
     /// `ResultMemberRecord::from_score_entry` → this test's read-back.
-    /// A scripted gateway sends one active and one inactive 4018 row;
-    /// the exe admits only `active == 1` (file `0x15fd8e`).
+    /// Exe 4018 head `FUN_0055fbe0` (VA `0x55fbe0`) admits rows with the
+    /// active byte and the row reader `FUN_005411a0` maps the record
+    /// fields in wire order (ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01).
+    /// A scripted gateway sends one active and one inactive 4018 row.
     #[test]
     fn result_drain_stages_4018_rows_into_exe_record_fields() {
         use o2jam_net::{MatchResult, ScoreCompleted, ScoreEntry};
@@ -13120,7 +13183,9 @@ pub(super) mod session_tests {
     /// -> `drain_tally_answers` -> `apply_score_completed` ->
     /// `stage_result_records` -> `ScreenGame::stage_result_member_record`
     /// -> `ScreenGame::result_rank_rows` -> `paint_result_rank_rows`
-    /// -> `paint_result_rank_row`.
+    /// -> `paint_result_rank_row`. Exe row painter columns and local
+    /// long-note add (`FUN_004c3b40`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0;
+    /// 4018 fields ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01).
     #[test]
     fn result_rows_read_the_two_staged_4018_member_records() {
         use o2jam_net::{MatchResult, ScoreCompleted, ScoreEntry};
@@ -13239,7 +13304,11 @@ pub(super) mod session_tests {
     }
 
     /// Wire-shape replay for the result input arms (#87, wired in
-    /// #88): the scripted gateway drives the real session bridge to
+    /// #88). Exe RETRY/BACK/battle entry push `0xfaa`/`0xfb5`/`0xfca`
+    /// as empty bodies (`FUN_004c2cf0` ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780;
+    /// `FUN_004c2f00` ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780 —
+    /// route body table). Live chain: main.rs::run_play -> OnlineSession::paint
+    /// -> flush_result_wire -> SessionBridge sends. The scripted gateway drives the real session bridge to
     /// the Result boundary and captures every frame the entry drain
     /// emits, then the retry press lands inside the gateway's read
     /// window so the replay records the pinned send shape: retry
@@ -13314,6 +13383,12 @@ pub(super) mod session_tests {
         }
     }
 
+    /// Exe BACK `0x17200005` pushes empty `0xfb5` (4021) through the
+    /// state's send relay (`FUN_004c2cf0`/`FUN_004c2f00`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780);
+    /// Result entry also emits the drain 4021. Live chain: main.rs::run_play
+    /// -> OnlineSession::ingest_snapshot -> click_result_button ->
+    /// flush_result_wire.
     #[test]
     fn result_back_press_sends_the_pinned_exit_playing_body() {
         // The BACK press queues the same pinned empty `ExitPlaying`
@@ -13360,8 +13435,10 @@ pub(super) mod session_tests {
     /// `ScreenGame::click_result_button` (rect 5 at (752,581)) ->
     /// `pending_result_back` -> `OnlineSession::flush_result_wire` ->
     /// `C2S 4021` -> `OnlineSession::settle_unanswered_result_back` ->
-    /// `Screen::Waiting`. The gateway writes no second 4022: the tap
-    /// captured the entry 4022 but no answer to the click.
+    /// `Screen::Waiting`. Exe BACK pushes empty `0xfb5` (4021)
+    /// (`FUN_004c2cf0` ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780);
+    /// the no-answer settle timeout is shell-side (OPEN capture leg).
+    /// The gateway writes no second 4022: the tap captured the entry 4022.
     #[test]
     fn result_back_settles_in_waiting_without_a_second_4022() {
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
@@ -13418,7 +13495,10 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
-    /// #1316 owner-flow crash repro. Live chain: boot staging
+    /// #1316 owner-flow crash repro (Result entry/fill `FUN_004c1b90`/`FUN_004c3120`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780; BACK 4021/4022
+    /// statics in `settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022`).
+    /// Live chain: boot staging
     /// (`main.rs` tutorial bank + art) -> joined Waiting (room
     /// created, music selected by the harness arming) -> START
     /// 4010/4011 -> Loading Confirm 4012 -> Playing -> every note

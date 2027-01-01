@@ -3220,6 +3220,10 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION (presentational): the shot-list order and
+    /// Result/result-solo companion names are the shell walk contract,
+    /// not exe static behaviour. Next evidence step: rendered oracle
+    /// compare for the Result shots (no exe frame is claimed here).
     #[test]
     fn walk_covers_all_scenes_plus_solo_result() {
         let loading_staged = loading_caption_staged();
@@ -5047,7 +5051,11 @@ mod tests {
     /// CONFIRMED: head Cool/Good calls the helper once (`FUN_00576540`
     /// 0x576d86 -> `FUN_00541620`, `ev_e2571dda…`), and the Cool tail sink
     /// arm calls it again (case 1 bit-24, `FUN_0056e170`,
-    /// `ev_c214880a…`, `ev_a2f2a93b…`). Bonus = 20.
+    /// `ev_c214880a…`, `ev_a2f2a93b…`). Bonus = 20; Result row prints
+    /// record `+0x2160` plus local `DAT_0077ee58` at x=530
+    /// (`FUN_004c3b40`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0).
+    /// Live chain: main.rs::run_play -> shots walk -> paint_at ->
+    /// should_leave_playing_for_result -> enter_screen(Result) -> paint_result.
     #[test]
     fn scripted_hold_keyup_spends_the_chart_into_result() {
         // The verified release path closes the walked hold: the
@@ -5082,6 +5090,14 @@ mod tests {
         );
     }
 
+    /// Exe top-panel GDI numbers `%5d/%5d/%3d/%3d` at x=151/240/337/426
+    /// y=125, `%4d/%4d` at x=505/596 y=130, `%8d` at x=605 y=533
+    /// (`FUN_004c38a0`, VA `0x4c38a0` / file `0xc38a0`,
+    /// ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0);
+    /// scorer max word `combo-1` (`FUN_00570510`,
+    /// ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01).
+    /// Live chain: main.rs::run_play -> shots walk -> paint_result ->
+    /// paint_result_numbers.
     #[test]
     fn result_shot_paints_the_pinned_digits() {
         // The digits are GDI text (no staged body): the scripted walk
@@ -5165,6 +5181,15 @@ mod tests {
     const RANK_ROW_SPEED_LOCAL: (i32, i32, &str) = (685, 317, "X 1");
     const RANK_ROW_SPEED_PEER: (i32, i32, &str) = (685, 339, "X 1");
 
+    /// OPEN DEVIATION: the row painter columns and formats are exe-pinned
+    /// (`FUN_004c3b40`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0),
+    /// but the rank 1/2 fixture rides the capture-pinned 4015 PeerBars
+    /// remap, not the exe `+0x10d2c` rank pass (`FUN_004c49a0`, same batch;
+    /// readers ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5).
+    /// Next evidence step: stage two 4018 records and read the painted
+    /// rank digits in a two-client Result capture.
+    /// Live chain: main.rs::run_play -> shots walk -> paint_result ->
+    /// result_rank_rows -> paint_result_rank_rows.
     #[test]
     fn result_shot_paints_the_rank_table_rows() {
         // The rank table (`FUN_004c3b40`) paints row 0 from the local
@@ -5210,6 +5235,14 @@ mod tests {
         assert_pixels_came_from_font(&actual, &expected, "rank rows");
     }
 
+    /// OPEN DEVIATION: peer name and row composition ride the joined room,
+    /// and ranks ride the capture-pinned scripted broadcast fixture rather
+    /// than the exe rank pass on 4018 records (`FUN_004c3b40`/
+    /// `FUN_004c49a0`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0;
+    /// rank readers ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5).
+    /// Next evidence step: two-client Result capture with both 4018 rows.
+    /// Live chain: main.rs::run_play -> shots walk -> paint_result ->
+    /// result_rank_rows.
     #[test]
     fn result_walk_names_the_duo_and_paints_scripted_ranks() {
         // The Live duo builds two rank rows: local numbers on row 0
@@ -5241,6 +5274,13 @@ mod tests {
         assert_eq!(rows[1].speed, Some(1));
     }
 
+    /// OPEN DEVIATION: the exe 4015 handler `FUN_0055fa20` (ev_b86e5b9c…)
+    /// loops eight packet bytes against member ids and stores each outer
+    /// place index via `0x5414a0` at `+0x217d` (ev_763692f4…); this
+    /// fixture remaps synthetic holder bytes [1,2] and skips zero bytes,
+    /// which an exe member id 0 would match. Next evidence step: one
+    /// logged live 4015/4040 packet with real seat ids. Seam: pure
+    /// PeerBars fixture for the shot walk.
     #[test]
     fn scripted_rank_fixture_maps_local_one_peer_two() {
         // The fixture through the remap rule: each scripted byte
@@ -5275,6 +5315,13 @@ mod tests {
         assert_eq!(peers.rank_row(7), Some(0));
     }
 
+    /// OPEN DEVIATION: the hidden rank cells test the shell PeerBars
+    /// zero convention; the exe rank column reads `+0x10d2c` computed from
+    /// 4018 records (`FUN_004c49a0`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0;
+    /// readers ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5).
+    /// Next evidence step: two-seat Result capture without 4018 rows to pin
+    /// the exe zero-row behaviour. Seam: pure row model fixture.
+    /// Live chain: main.rs::run_play -> shots walk -> result_rank_rows.
     #[test]
     fn result_walk_without_staged_ranks_hides_rank_cells() {
         // Zero convention unchanged outside the fixture: an unstaged
@@ -5600,6 +5647,13 @@ mod tests {
         assert_eq!(peers.rank_row(7), Some(17));
     }
 
+    /// Exe verdict byte table: `+0x21d2` 2 -> frame 2 -> image 1
+    /// (`FUN_004c3120`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780;
+    /// banner body archive data). OPEN DEVIATION: the shell derives the
+    /// win-flag from team totals; exe `+0x21d2` writer is OPEN. Next
+    /// evidence step: paired #378 capture and `+0x21d2` stopped-state read.
+    /// Live chain: main.rs::run_play -> shots walk -> paint_result ->
+    /// paint_result_scene.
     #[test]
     fn result_shot_paints_the_battle_lose_frame() {
         let Some(archive) = read_install_archives(&install_root()).interface else {
@@ -5646,6 +5700,12 @@ mod tests {
         assert_pixels_came_from_font(&actual, &expected, "LOSE banner");
     }
 
+    /// Exe `FUN_004c22c0` wraps unsigned below 26 notes; chooser
+    /// `FUN_004c4dd0` puts a low score in frame 2
+    /// (ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01;
+    /// ev_48eb56fbf8ef10674388b13e0039a60272f84c2f8fb1317a7244a5b2d180e94c);
+    /// plate frame count 8 is archive data. Live chain: main.rs::run_play ->
+    /// shots walk -> paint_result -> grade -> result_grade_frame.
     #[test]
     fn result_shot_paints_the_perfect_grade_plate() {
         let Some(archive) = read_install_archives(&install_root()).interface else {
@@ -5672,6 +5732,13 @@ mod tests {
         assert_eq!(game.screen(), Screen::Result);
     }
 
+    /// Exe row painter prints `%d` rank only when player count > 1, and
+    /// each numeric column from the computed member record
+    /// (`FUN_004c3b40`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0);
+    /// the solo score cell is played points plus local long-note word
+    /// (same rows, add `0x4c3ca9`, ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710).
+    /// Live chain: main.rs::run_play -> shots solo walk -> paint_result ->
+    /// result_rank_rows -> paint_result_rank_rows.
     #[test]
     fn solo_walk_builds_one_rank_free_row() {
         // The solo room holds no peers: one named row, no rank
@@ -5704,6 +5771,12 @@ mod tests {
         assert_eq!(rows[0].speed, Some(1));
     }
 
+    /// Exe solo verdict selects frame 4, which clamps to banner image 3
+    /// (`FUN_004c3120`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780);
+    /// mode 0 with player count below 2 takes frame 4. OPEN: `0x778a50`
+    /// writer unpinned, shell uses occupied-seat count. Next evidence
+    /// step: stopped-state read of `0x778a50` at solo Result. Live chain:
+    /// main.rs::run_play -> shots solo walk -> paint_result -> paint_result_scene.
     #[test]
     fn solo_shot_paints_the_solo_banner_frame() {
         let Some(archive) = read_install_archives(&install_root()).interface else {
@@ -5739,6 +5812,12 @@ mod tests {
         assert_pixels_came_from_font(&actual, &expected, "solo banner");
     }
 
+    /// Exe row painter rank print is gated on `DAT_00778a50 > 1`
+    /// (`FUN_004c3b40`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0;
+    /// assembly cmp at `0x4c3efb`, ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710);
+    /// one solo row paints name/judgements/score/bonus/speed at the pinned
+    /// columns. Live chain: main.rs::run_play -> shots solo walk ->
+    /// paint_result -> result_rank_rows -> paint_result_rank_rows.
     #[test]
     fn solo_shot_paints_the_single_row_without_rank() {
         // Row 0 carries the walked local tally at the pinned
@@ -5763,6 +5842,10 @@ mod tests {
         assert_pixels_came_from_font(&actual, &expected, "solo row");
     }
 
+    /// Exe chooser puts a below-26 chart's wrapped-reference score in
+    /// frame 2 (`FUN_004c22c0` ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01;
+    /// `FUN_004c4dd0` ev_48eb56fbf8ef10674388b13e0039a60272f84c2f8fb1317a7244a5b2d180e94c).
+    /// Live chain: main.rs::run_play -> shots solo walk -> paint_result -> grade.
     #[test]
     fn solo_shot_paints_the_walked_grade_plate() {
         // Same struck records as the battle walk on a tiny chart:
@@ -5826,6 +5909,9 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION (presentational): the written shot count and
+    /// Result file names are the shell writer contract, not exe static
+    /// behaviour. Next evidence step: rendered oracle manifest.
     #[test]
     fn writer_saves_eleven_scenes_and_keeps_avi() {
         let dir = std::env::temp_dir().join(format!("recomp2jam-shots-{}", std::process::id()));
@@ -6516,6 +6602,10 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION (presentational): the downscale relation between
+    /// preview and native Result shots is the shell shot pipeline rule
+    /// (ADR-0003), not exe static behaviour. Next evidence step: rendered
+    /// oracle compare at 800x600.
     #[test]
     fn native_shots_share_the_walked_source_frame() {
         if read_install_archives(&install_root()).interface.is_none() {

@@ -934,6 +934,14 @@ fn playing_layers_notes_over_bound_gauges() {
     assert_composed(&frame, &staged, &[LANE_NOTE_INK], "playing");
 }
 
+/// Exe Result builder loads `StateResult_Top.ojs`, `StateResult_Bottom.ojs`,
+/// `Result_WinLose.ojs`, `Result_NumFont_Blue.ojs`, `PointNum.ojs`
+/// (`FUN_004c2390`, VA `0x4c2390` / file `0xc2390`,
+/// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780); the
+/// top-panel GDI numbers paint over the staged art (`FUN_004c38a0`,
+/// ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0).
+/// Live chain: main.rs::run_play -> stage_live_scenes -> stage_state(Result)
+/// -> ScreenGame::paint_at -> paint_result_scene.
 #[test]
 fn result_layers_digits_over_bound_result_art() {
     let path = archive_path(INTERFACE_ARCHIVE);

@@ -18,17 +18,19 @@ use o2jam_net::play::{MatchResult, ScoreEntry};
 ///
 /// The exe reads the team byte from the member record at `+0x31`
 /// (1-based) and uses byte minus one as the bucket index; the joined
-/// room's team is already that zero-based bucket. The score total is
-/// the record's long-note word plus its score word, both read as
-/// 32-bit signed values (`FUN_004c49a0`, VA `0x4c49a0`, file
-/// `0xc49a0`; evidence `ev_0acf6f9248b775af178d341caed16672a8488d97e6fda53929625b4dbe76536b`).
+/// room's team is already that zero-based bucket. The bucket total
+/// is the record's long-note word plus its score word in 32-bit
+/// wrapping arithmetic, and team places compare those total words
+/// unsigned (`FUN_004c49a0`, VA `0x4c49a0` / file `0xc49a0`;
+/// decompile `ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0`,
+/// assembly `ev_d43a9e3e88bec8a554a4de99fab7ef5ffa6a2524311693b9c2cde76554f41293`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResultRankSeat {
     /// Member id used by the 4018 row reader (`0..8`).
     pub member_id: u8,
     /// Zero-based team bucket (`record +0x31 - 1`).
     pub team: u8,
-    /// Record `+0x2160`, interpreted as a signed word by the adder.
+    /// Record `+0x2160`, added as a 32-bit wrapping word.
     pub score: u32,
     /// Record `+0x2158`.
     pub long_note_score: i32,
@@ -36,7 +38,14 @@ pub struct ResultRankSeat {
 
 /// Battle rooms keep only the top two team places. The exe writes
 /// 1 for a first-place bucket, 2 for a second-place bucket and zero
-/// for every other bucket; zero hides the digit (`ev_0acf6f92…`).
+/// for every other bucket (`FUN_004c49a0`, VA `0x4c49a0` / file
+/// `0xc49a0`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0;
+/// assembly `ev_d43a9e3e88bec8a554a4de99fab7ef5ffa6a2524311693b9c2cde76554f41293`).
+/// The shell maps a non-top place to `None` (hidden). OPEN: the row
+/// painter prints the byte with `%d` at 2+ players and has no zero
+/// guard (ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710);
+/// whether a zero-bearing row is reached depends on the OPEN fill
+/// gate/member selection, next step a 3+ team Result capture.
 #[must_use]
 pub fn result_battle_ranks(ranks: [Option<u8>; 8]) -> [Option<u8>; 8] {
     ranks.map(|rank| match rank {
@@ -96,14 +105,18 @@ fn team_tallies(seats: &[ResultRankSeat]) -> [Option<TeamTally>; 8] {
 
 /// Rank each occupied team against the other occupied teams. Every
 /// team starts with the occupied count and loses one place for each
-/// other team whose total is not greater than its own; that is the
-/// exe's comparison at `+0x10d38 + team*0x20`.
+/// other team whose total is not greater than its own; the exe
+/// compares the totals as unsigned 32-bit words (`CMP`/`JC` at
+/// `0x4c4cb9`/`0x4c4cc0`, ev_d43a9e3e88bec8a554a4de99fab7ef5ffa6a2524311693b9c2cde76554f41293).
 fn team_ranks(occupied: &[(usize, i32)]) -> [Option<u8>; 8] {
     let mut ranks = [None; 8];
     for &(team, total) in occupied {
+        let total_bits = u32::from_le_bytes(total.to_le_bytes());
         let not_greater = occupied
             .iter()
-            .filter(|&&(other, other_total)| other != team && other_total <= total)
+            .filter(|&&(other, other_total)| {
+                other != team && u32::from_le_bytes(other_total.to_le_bytes()) <= total_bits
+            })
             .count();
         let rank = occupied.len().saturating_sub(not_greater);
         if let (Some(rank), Some(slot)) = (u8::try_from(rank).ok(), ranks.get_mut(team)) {
@@ -195,6 +208,13 @@ mod tests {
         }
     }
 
+    /// Exe team-rank pass (`FUN_004c49a0`, VA `0x4c49a0` / file `0xc49a0`,
+    /// ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0;
+    /// assembly ev_d43a9e3e88bec8a554a4de99fab7ef5ffa6a2524311693b9c2cde76554f41293).
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_tally ->
+    /// apply_score_completed -> ScreenGame::result_rank_rows ->
+    /// result_member_ranks. Seam: the seed calls the same production rank
+    /// pass the row path calls.
     #[test]
     fn result_member_ranks_put_the_higher_team_first_and_skip_tied_places() {
         // Two top teams tie and both own the first rank; the lower
@@ -208,6 +228,11 @@ mod tests {
         assert_eq!(ranks[0], Some(3));
     }
 
+    /// Exe team-rank pass sums record `+0x2160` plus `+0x2158`
+    /// (`FUN_004c49a0`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0).
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_tally ->
+    /// apply_score_completed -> ScreenGame::result_rank_rows ->
+    /// result_member_ranks. Seam: same production pass as the row path.
     #[test]
     fn result_member_ranks_add_the_long_note_word_to_the_score() {
         // The lower raw score wins only after the `+0x2158` word is
@@ -218,10 +243,23 @@ mod tests {
         assert_eq!(ranks[1], Some(1));
     }
 
+    /// OPEN DEVIATION: the exe battle arm writes 1/2 for the top two
+    /// buckets and 0 for every other bucket (`FUN_004c49a0`,
+    /// ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0); the row
+    /// painter prints that byte with `%d` at 2+ players without a zero
+    /// guard (ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710).
+    /// The shell maps below-top places to None (hidden); whether a zero
+    /// row is reached depends on the OPEN fill gate/member selection.
+    /// Next evidence step: a 3+ team Result capture plus stopped-state
+    /// read of fill member ids `+0x4350` and byte `+0x10d2c`.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_tally ->
+    /// apply_score_completed -> ScreenGame::result_rank_rows ->
+    /// result_battle_ranks.
     #[test]
     fn battle_result_ranks_keep_only_the_top_two_places() {
-        // The exe's battle arm writes 0 for every bucket below
-        // second place, and a zero rank digit stays unpainted.
+        // OPEN: exe writes 0 below second place and the row painter
+        // formats it as "0"; this helper hides it as None until the
+        // fill row-gate capture settles which rows reach the painter.
         let solo = [Some(1), Some(2), Some(3), Some(4), None, None, None, None];
 
         assert_eq!(
@@ -230,6 +268,12 @@ mod tests {
         );
     }
 
+    /// Exe team-rank pass files every member into a team bucket and
+    /// writes the bucket's rank back to each member id (`FUN_004c49a0`,
+    /// ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0).
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_tally ->
+    /// apply_score_completed -> ScreenGame::result_rank_rows ->
+    /// result_member_ranks. Seam: same production pass as the row path.
     #[test]
     fn result_member_ranks_share_one_team_rank_across_its_members() {
         // The exe files every member into a team bucket first and
@@ -243,17 +287,18 @@ mod tests {
         assert_eq!(ranks[2], Some(2));
     }
 
+    /// Exe 4018 head writes `+0x30` on the master's own record and
+    /// clears it on every other seat (`FUN_0055fbe0` VA `0x55fbe0` / file
+    /// `0x15fbe0`, setter `FUN_005400b0` writes `+0x30`,
+    /// ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01,
+    /// ev_a687d4d042ebb83a40fb23b1e1fb8f066f35881020b84af130e12b804db77f8f); the
+    /// row reader writes the record fields and never `+0x30`
+    /// (`FUN_005411a0`, ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01).
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_tally ->
+    /// apply_score_completed -> ResultMemberRecord::from_score_entry.
+    /// Seam: pure field mapping on admitted rows; the field browser is
+    /// pinned by `result_rows_read_the_two_staged_4018_member_records`.
     #[test]
-    // The 4018 head writes `+0x30` on the master's own record and
-    // clears it on every other seat (`FUN_0055fbe0`, file `0x15fbe0`,
-    // calls at `0x15fc66`/`0x15fcc8`/`0x15fd11`; ev_4024211d…).
-    // The row reader never writes that word (`FUN_005411a0`).
-    // Live chain: main.rs::run_play -> OnlineSession::paint ->
-    // poll_tally -> apply_score_completed ->
-    // ResultMemberRecord::from_score_entry. Seam suffices for the
-    // role split: it is a pure field comparison on admitted rows,
-    // and the browser of the mapped fields is pinned by
-    // `result_rows_read_the_two_staged_4018_member_records`.
     fn both_result_rows_use_the_pinned_4018_fields() {
         let peer = ScoreEntry {
             member_id: 1,
@@ -294,5 +339,20 @@ mod tests {
         let peer_view = ResultMemberRecord::from_score_entry(&peer, 1);
         assert!(!master_view.room_master);
         assert!(peer_view.room_master);
+    }
+
+    /// Exe team-rank pass compares bucket total words unsigned
+    /// (`CMP`/`JC` at `0x4c4cb9`/`0x4c4cc0`, assembly
+    /// ev_d43a9e3e88bec8a554a4de99fab7ef5ffa6a2524311693b9c2cde76554f41293;
+    /// decompile ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0):
+    /// a total with the high bit set outranks a small positive total.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_tally ->
+    /// apply_score_completed -> ScreenGame::result_rank_rows ->
+    /// result_member_ranks. Seam: same production pass as the row path.
+    #[test]
+    fn result_member_ranks_order_totals_as_unsigned_words() {
+        let ranks = result_member_ranks(&[seat(0, 0, 0xFFFF_FFFB, 0), seat(1, 1, 100, 0)]);
+        assert_eq!(ranks[0], Some(1));
+        assert_eq!(ranks[1], Some(2));
     }
 }

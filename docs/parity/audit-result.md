@@ -1,0 +1,258 @@
+# Result-state test audit (7.55; static-first)
+
+Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
+Method: `docs/parity-method.md`; exe decompiles through REA (Ghidra 12.2)
+are the only spec. Addresses are VAs (file offset = VA − `0x400000`).
+
+Fresh evidence batches used in this audit (all on the pinned exe):
+
+| evidence id | functions |
+|---|---|
+| `ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780` | enter `0x4c1b90`, builder `0x4c2390`, update `0x4c28e0`, input pump `0x4c2b20`, buttons `0x4c2cf0`, relay `0x4c2f00`, fill `0x4c3120` |
+| `ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0` | keys `0x4c3850`, top painter `0x4c38a0`, row painter `0x4c3b40`, digit painters `0x4c44c0`/`0x4c4630`, enable `0x4c47a0`, team ranks `0x4c49a0`, grade chooser `0x4c4dd0` |
+| `ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01` | max reference `0x4c22c0`, window msg `0x4c36e0`, scorer `0x570510`, 4016 builder `0x4dd460`, 4018 head `0x55fbe0`, 4018 reader `0x5411a0` |
+| `ev_a687d4d042ebb83a40fb23b1e1fb8f066f35881020b84af130e12b804db77f8f` | `+0x30` setter `0x5400b0`, score setter `0x540810`, adder `0x540a50`, reset `0x53fd30`, flag setter `0x540110`, 4017 `0x55fba0`, 4040 `0x559a60` |
+| `ev_c606a2f10795a37242b76e76ee961bcbbcd43911c80e7fd785e2eb30332f7427` | width wrapper `0x4c43d0`, grade setter `0x4c56a0`, notice `0x478c90`, cue `0x551870`, BGM `0x551820`, lookup `0x48bcf0` |
+| `ev_7f1b8518f334a79d9d0b8e508bcbf101f2845eb7b151db30e8c136b67ebab1e5` | grade store `0x4c5810`, insert `0x4c5940`, find `0x4c6190`, copy `0x4c6290`, text width `0x48c970`, row select `0x4c2bc0` |
+| `ev_97c7c36c76ca6d24867409291cf28135f7bd46b25d8ccd4b3100e1c40732bdfb` | seat/ready writers `0x559b50`, `0x55cad0`, `0x55d420`, `0x55d700`, `0x55d820`, `0x55e120`, START gate `0x4b5560`, room controls `0x4b22d0` |
+| `ev_534eb4bc38eafc8523b8c16e7f8463f2d0ccccd02f3b95b0a4e9bac5bff1c351` | page clamp `0x42afd0`, draw `0x42f040`, slot attach `0x42fd50`, notice gate `0x50ce50`, scroll `0x50edb0` |
+| `ev_d43a9e3e88bec8a554a4de99fab7ef5ffa6a2524311693b9c2cde76554f41293` | assembly `FUN_004c49a0` (unsigned `CMP`/`JC`) |
+| `ev_48eb56fbf8ef10674388b13e0039a60272f84c2f8fb1317a7244a5b2d180e94c` | assembly `FUN_004c4dd0` (threshold chop, promotion, record store) |
+| `ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710` | assembly `FUN_004c3b40` (columns, rank print, score add, speed table) |
+| `ev_88b4773edd8eeb0af8933ae151d12a022f9ed8fccfd9e59bfb4866cabb8ce4fe` | `FUN_004c5700` grade vector insert |
+| `ev_68e06c2096cfdeb43644a9646aee6100d1e783e1f5e22025b1b2d1d8e22069d8` | `FUN_005f7b40` floor used by 4016 life byte |
+| `ev_763692f4637e041c565dbe93557506bb4d1fc4cc2495b3f6f59886adb43df610` | all `+0x217d` instructions (4040/4015 place store) |
+| `ev_fb9d4fda1092ee8fb19765013587eb2447c5d090ad60e19c213b0ee43db77df6` | all `+0x21d2` instructions (four reads, all in `FUN_004c3120`) |
+| `ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5` | all `+0x10d2c` instructions (writes in `FUN_004c49a0`, read in `FUN_004c3b40`) |
+| `ev_aa2b2140bb63968dfaa0a84ffbf5f443201357dd7428687dfcb137966c274dbd` | all `+0x778a16` instructions (seat table) |
+| `ev_b86e5b9c2b747cc5d44bca6756cbca57f7197f06efec89e716cc9599bde67286` | `FUN_0055fa20` 4015 handler (place loop) |
+| `ev_c976a11b1b7228b6697d89a5af813fc12f42afd42be26c6105ac4170b0327b46` | string `hot_time.php` at `0x64a284` |
+| `ev_73cc8e03ee53f8347c2a05563c87648ea18fb9fc7448f7db33402c6ee07b78be` | string `ticket_add.php?USER_INDEX_ID=` at `0x64a2d0` |
+
+Assigned scope: every Result-state test in the files named by the brief:
+`crates/o2jam-shell/src/screens/game/mod.rs`, `result_records.rs`,
+`paint/result.rs`, `tests/real_art.rs`, `tests/scenes.rs`,
+`crates/recomp2jam/src/live_result_legs.rs`, `live_result_input_legs.rs`,
+`shots.rs` Result shot tests, and the session Result wire tests. Playing-only
+tests (Playing key burst, chart clock, tutorial loading gate without a
+Result-only assertion) are owned by the Playing audit and are not repeated.
+
+Verdict counts (assigned tests only):
+
+| verdict | count |
+|---|---:|
+| CONFIRMED | 67 |
+| WRONG TEST | 1 |
+| WRONG CODE | 1 |
+| OPEN DEVIATION | 48 |
+| **total** | **117** |
+
+## crates/o2jam-shell/src/screens/game/mod.rs (53)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `result_rows_carry_the_peer_seat_byte_for_portrait_chips` | `FUN_004c3b40` slot pick 1-based `+0x31`; `FUN_004c49a0` bucket byte-1; `ev_8ec14800…`, `ev_56852ee4…` | OPEN DEVIATION | Comment above #[test]: raw room-team staging/local None stays OPEN; next step populated battle capture. |
+| `result_screen_ignores_the_worn_figure_per_the_exe_convention` | `FUN_004c3b40` attaches constant slot object, no equipment read; `ev_8ec14800…` | CONFIRMED | Existing positive convention pin; chip art source stays OPEN in comment. |
+| `chart_end_moves_to_result_with_score` | `FUN_004c3120` fill; queue-empty end prior pin; small frame GDI guard; `ev_82c48cce…` | CONFIRMED | Comment already names chain/ev; no assertion change. |
+| `life_empty_ends_song_into_result` | `FUN_00570510` scorer freezes at zero; life-zero Result arm is OPEN; `ev_c96b45fc…` | OPEN DEVIATION | Comment keeps OPEN trigger and next stopped-state watch. |
+| `click_retries_result_into_waiting` | `FUN_004c2cf0` RETRY `0x17202006`; `ev_82c48cce…` | CONFIRMED | Doc comment above #[test] added with ev + live chain. |
+| `click_result_back_waits_for_the_4022_answer` | `FUN_004c2cf0` BACK `0x17200005`; `FUN_004c36e0` `0x1bbd`; `ev_82c48cce…`, `ev_c96b45fc…` | CONFIRMED | Comment added; shell no-answer settle noted as OPEN shell rule. |
+| `click_outside_result_buttons_keeps_result` | `FUN_004c2cf0` only two control codes; `ev_82c48cce…` | CONFIRMED | Comment with ev + live chain added. |
+| `result_music_pane_uses_staged_opi_not_the_walked_ojn_cover` | `FUN_004c3120` fill `0x17100001`/tab `0x17500004`; `ev_82c48cce…` | CONFIRMED | Doc comment moved above #[test] with fresh ev + live chain. |
+| `lifebar_zero_fail_stops_the_song_voice_from_the_playing_seam` | Playing exit into Result; `FUN_004c1b90` entry; `ev_82c48cce…` | OPEN DEVIATION | Existing OPEN life-zero trigger; Playing teardown owned by Playing audit; entry confirmed. |
+| `give_up_from_playing_stops_the_song_voice` | Playing exit -> Result entry `FUN_004c1b90`; `ev_82c48cce…` | OPEN DEVIATION | Existing OPEN give-up host/body; next evidence step host/wire pin. |
+| `retry_restages_the_song_music_with_the_notes` | RETRY reset `FUN_004c2cf0`/`0x53fd30`/`0x540110`; `ev_82c48cce…`, `ev_a687d4d0…` | CONFIRMED | Comment above #[test] expanded with fresh ev + live chain. |
+| `result_back_and_retry_cue_slot_0x23` | `FUN_004c2cf0` cues `0x23` both arms via `0x551870`; `ev_82c48cce…`, `ev_c606a2f1…` | CONFIRMED | Existing doc has ev + chain; fresh slot confirmed. |
+| `battle_retry_blocked_by_a_sibling_cues_no_effect` | `FUN_004c2cf0` seat scan `0x778a16`, no cue on blocked arm; `FUN_004b5560`; `ev_82c48cce…`, `ev_97c7c36c…`, `ev_aa2b2140…` | CONFIRMED | Existing doc has ev + chain; seat-presence (not ready) byte re-read fresh. |
+| `finished_song_enters_result_and_cues_silence_until_its_bank_is_found` | `FUN_004c1b90` cues `0x13` once via `0x551820`; `ev_82c48cce…` | CONFIRMED | Existing ev/chain; bank fallback is capture-pinned shell data (noted). |
+| `scene_art_backs_result_without_small_frame_digits` | `FUN_004c3120` staged background; small-frame GDI guard ADR-0003; `ev_82c48cce…` | CONFIRMED | Existing ev/chain; presentational small-frame guard noted. |
+| `result_without_battle_claim_paints_no_verdict` | `FUN_004c3120` solo frame 4; retired caption negative is shell-side; `ev_82c48cce…` | OPEN DEVIATION | Existing OPEN negative assertion; next step #916 unchanged. |
+| `result_verdict_is_battle_only_in_team_play` | `FUN_004c3120` mode/role/player table; win-flag `+0x21d2` writer OPEN; `ev_82c48cce…`, `ev_fb9d4fda…` | OPEN DEVIATION | Doc comment added above #[test]; notes role/winflag stand-ins and next capture. |
+| `result_verdict_normal_mode_takes_battle_frames_from_two_seats` | `FUN_004c3120` mode0 players<2 frame4, else `+0x21d2`; `ev_82c48cce…`, `ev_fb9d4fda…` | OPEN DEVIATION | Comment updated with fresh ev; team-total stand-in labelled OPEN. |
+| `result_rows_carry_local_score_solo_without_rank_with_local_speed` | `FUN_004c3b40` rank gate/modifiers/speed label; `FUN_00570510` combo-1; `ev_56852ee4…`, `ev_8ec14800…`, `ev_c96b45fc…` | CONFIRMED | Existing doc has ev + chain; local row is shell fallback (noted). |
+| `result_score_cells_add_the_local_long_note_to_every_seat` | `FUN_004c3b40` add record `+0x2160` + `0x77ee58`, reward `+0x2164`; `ev_56852ee4…`, `ev_8ec14800…` | CONFIRMED | Doc comment above #[test] added with fresh ev + chain. |
+| `result_rows_name_peers_and_share_the_room_speed` | `FUN_004c3b40` reads name record `+5`, speed `+0x2168`; `ev_56852ee4…` | OPEN DEVIATION | Comment added; shell room-name/shared-speed sourcing labelled OPEN with next step. |
+| `result_rows_leave_peer_numbers_unpainted` | `FUN_004c3b40` prints all numbers from admitted record; `ev_56852ee4…` | OPEN DEVIATION | Comment added; record-less peer fallback labelled OPEN with next step. |
+| `result_rows_hide_ranks_until_a_broadcast_lands` | rank column `+0x10d2c` read only by row painter; `ev_fa1e525b…` | OPEN DEVIATION | Comment added: PeerBars fallback is not exe rank source; next 4018-only capture. |
+| `result_rows_show_scripted_ranks_after_a_staged_broadcast` | same; 4015 remap `FUN_0055fa20`, `ev_b86e5b9c…`, `ev_fa1e525b…` | OPEN DEVIATION | Comment added: capture-pinned fixture; next two-client capture. |
+| `result_rows_skip_vacant_seats_and_cap_at_eight` | `FUN_004c49a0` eight member slots; `ev_56852ee4…` | CONFIRMED | Comment added with ev + seam note (row list staging noted). |
+| `score_panel_paints_the_15527_gem_band_at_the_pinned_anchor` | `FUN_004c38a0` `%8d` of `DAT_0077cd2c` at (605,533); 4018 gem `+0x2c`; `ev_56852ee4…`, `ev_c96b45fc…` | CONFIRMED | Doc comment above #[test] added with fresh ev + chain. |
+| `score_panel_paints_the_626_gem_band_at_the_pinned_anchor` | same | CONFIRMED | Doc comment added with fresh ev + chain. |
+| `grade_runs_the_pinned_table_on_the_chart` | `FUN_004c22c0` unsigned wrap/reference; `FUN_004c4dd0` chooser; `ev_c96b45fc…`, `ev_48eb56fb…` | CONFIRMED | Existing doc has ev + chain; assertions match fresh read. |
+| `grade_stays_below_the_lowest_threshold_on_a_miss` | `FUN_00570510` miss floor; `FUN_004c4dd0` frame 2; `ev_c96b45fc…`, `ev_48eb56fb…` | CONFIRMED | Existing doc has ev + chain; assertions match. |
+| `grade_needs_a_chart` | `FUN_004c4dd0` only runs on Result with `0x778a00`; `FUN_004c22c0`; `ev_c96b45fc…`, `ev_48eb56fb…` | CONFIRMED | Doc comment added with ev + seam note. |
+| `result_win_paints_no_invented_verdict_for_rank_one` | retired caption negative; win-flag source OPEN; `ev_82c48cce…` | OPEN DEVIATION | Existing OPEN comment; next step #916 unchanged. |
+| `result_lose_paints_no_invented_verdict_off_rank_one` | same | OPEN DEVIATION | Existing OPEN comment; next step #916 unchanged. |
+| `result_scene_art_paints_without_the_invented_verdict` | `FUN_004c3120` staged art/selected frame; retired caption shell-side; `ev_82c48cce…` | OPEN DEVIATION | Comment added; negative retired-caption check labelled shell design + ADR small-frame. |
+| `result_retry_resets_every_play_stat_not_just_the_life_bar` | `FUN_004c2cf0` RETRY reset `FUN_0053fd30(1)`/`FUN_00540110(0)` life 1000; `ev_82c48cce…`, `ev_a687d4d0…` | CONFIRMED | Existing doc has ev + chain; fresh reset read confirms. |
+| `staged_retry_click_returns_to_waiting` | `FUN_004c2cf0` RETRY, `FUN_004dd460` empty 4010; `ev_82c48cce…`, `ev_c96b45fc…` | CONFIRMED | Doc comment added with fresh ev + chain. |
+| `solo_result_retry_posts_a_second_start_game_with_exe_backdrop_pin` | RETRY 0xfaa static; manifest/frame hashes capture-pinned; `ev_82c48cce…` | OPEN DEVIATION | Comment expanded with ev + chain; capture-pinned backdrop labelled OPEN, next frame pack. |
+| `solo_retry_with_a_present_sibling_still_sends_the_start` | `FUN_004c2cf0` gate only when `DAT_0077cd30 != 0`; `ev_82c48cce…` | CONFIRMED | Existing doc has ev + chain; mode skip confirmed. |
+| `battle_retry_with_a_ready_sibling_posts_the_exe_notice` | `FUN_004c2cf0` blocked arm `FUN_00478c90(1,0,0x64a3a0,3000)`/seat byte; `ev_82c48cce…`, `ev_aa2b2140…` | CONFIRMED | Comment moved above #[test]; slot/notice claims confirmed fresh. |
+| `staged_back_click_queues_4021_and_holds_result` | `FUN_004c2cf0` BACK 0xfb5; `FUN_004c36e0` 0x1bbd; `ev_82c48cce…`, `ev_c96b45fc…` | CONFIRMED | Doc comment added above #[test] with ev + chain. |
+| `result_backspace_and_tab_take_the_settled_back_arm_and_confirm_is_idle` | `FUN_004c2b20` class-2 codes 8/9 settled -> BACK, Enter no arm; `ev_82c48cce…` | CONFIRMED | Existing doc has ev + chain; fresh key pump confirms. |
+| `result_computed_badge_resolves_the_staged_control_and_inks_the_cursor_position` | `FUN_004c56a0` sets `0x17500007` frame; `FUN_004c4dd0`; `ev_c606a2f1…`, `ev_48eb56fb…` | CONFIRMED | Existing doc has ev + chain; fresh setter read confirms. |
+| `result_retry_and_back_queue_the_pinned_relay_bodies` | `FUN_004c2cf0`/`FUN_004c2f00`/`FUN_004c2b20` empty 4010/4021, Enter idle; `ev_82c48cce…`, `ev_c96b45fc…` | CONFIRMED | Existing doc has ev + chain; fresh confirmation. |
+| `result_web_arm_names_the_corrected_url_pin` | string VAs `0x64a284`/`0x64a2d0`; `FUN_004c1b90`; `ev_c976a11b…`, `ev_73cc8e03…`, `ev_82c48cce…` | CONFIRMED | Doc comment above #[test] added with fresh string evidence + chain. |
+| `result_entry_stages_the_pinned_ticket_wire_call` | `FUN_004c3120` battle 0xfca; solo web strings; `ev_82c48cce…`, `ev_c976a11b…`, `ev_73cc8e03…` | OPEN DEVIATION | Comment added; selector/mode writers and web seam OPEN, next capture. |
+| `populated_outbox_pins_the_observable_state_hash` | Result arms `0xfaa`/`0xfb5`/`0xfca`; `ev_82c48cce…`, `ev_c96b45fc…` | CONFIRMED | Doc comment added above #[test] with ev + live chain; seam hash characterization. |
+| `result_retry_press_fires_on_down_and_queues_4010_once` | `FUN_004c2cf0` RETRY press, cue 0x23, 0xfaa; `ev_82c48cce…`, `ev_c606a2f1…` | OPEN DEVIATION | Comment added; press-split evidence planet-only (#111), Result press/release capture next. |
+| `result_back_press_queues_once_and_holds_result_until_the_wire_answer` | `FUN_004c2cf0` BACK cue/send/hold; `ev_82c48cce…` | OPEN DEVIATION | Comment added; press-split evidence planet-only (#111), Result capture next. |
+| `result_chrome_sweep_paints_no_hover_state` | no hover arm in `FUN_004c2cf0`/painters; `ev_82c48cce…`, `ev_56852ee4…` | OPEN DEVIATION | Existing OPEN hover negative; next SendInput sweep unchanged. |
+| `result_rank_rows_are_not_chrome` | `FUN_004c2cf0` only BACK/RETRY codes; tap-field arm untraced; `ev_82c48cce…` | OPEN DEVIATION | Comment added; tap-field message arm OPEN, live click sweep next. |
+| `result_solo_and_battle_chrome_agree` | `FUN_004c2cf0` mode-independent control codes; `ev_82c48cce…` | CONFIRMED | Doc comment added with ev + chain. |
+| `fixed_clock_runs_a_loaded_song_to_result` | queue-empty code 10 prior pin; `FUN_004c1b90` entry; `ev_82c48cce…` | CONFIRMED | Existing doc has ev + chain; fixed clock is shell affordance, noted. |
+| `result_entry_arms_only_the_selector_pinned_event_page` | `FUN_004c1b90` mode `0x77ee84 != 2`, selector `0x77ee50`; `ev_82c48cce…` | OPEN DEVIATION | Doc comment added with ev; mode/selector writer mapping OPEN, stopped-state read next. |
+| `result_entry_mounts_a_hidden_host_and_the_sheet_arm_shows_its_own` | `FUN_004c1b90` host creation; `FUN_004c36e0`; `ev_82c48cce…`, `ev_c96b45fc…` | CONFIRMED | Doc comment above #[test] extended with fresh ev + live chain. |
+
+## crates/o2jam-shell/src/screens/game/result_records.rs (6)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `result_member_ranks_put_the_higher_team_first_and_skip_tied_places` | `FUN_004c49a0` start-at-N, decrement-on-not-greater; `ev_56852ee4…`, `ev_d43a9e3e…` | CONFIRMED | Doc comment above #[test] added with fresh ev + live chain. |
+| `result_member_ranks_add_the_long_note_word_to_the_score` | `FUN_004c49a0` sums `+0x2158`+`+0x2160`; `ev_56852ee4…` | CONFIRMED | Doc comment added with fresh ev + live chain. |
+| `result_member_ranks_order_totals_as_unsigned_words` | `0x4c4cb9` `CMP` / `0x4c4cc0` `JC` unsigned; `ev_d43a9e3e…` | WRONG CODE | Fixed `team_ranks` to compare total words unsigned; added this pin. |
+| `battle_result_ranks_keep_only_the_top_two_places` | `FUN_004c49a0` writes 1/2/0; row painter prints `%d` without zero guard; `ev_56852ee4…`, `ev_8ec14800…` | OPEN DEVIATION | Comment rewritten: zero-hides claim refuted; lower places map to None until row-gate capture; next 3+ team capture. |
+| `result_member_ranks_share_one_team_rank_across_its_members` | `FUN_004c49a0` bucket pass; `ev_56852ee4…` | CONFIRMED | Doc comment added with fresh ev + live chain. |
+| `both_result_rows_use_the_pinned_4018_fields` | head `0x55fbe0`/setter `0x5400b0` `+0x30`; row reader `0x5411a0`; `ev_c96b45fc…`, `ev_a687d4d0…` | CONFIRMED | Test attribute moved below doc comment; fresh ev added. |
+
+## crates/o2jam-shell/src/screens/paint/result.rs (12)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `decoded_4040_places_never_change_the_result_banner_frame` | 4040 store `+0x217d` `ev_763692f4…`; verdict reads `+0x21d2` `ev_fb9d4fda…`; rank reads `+0x10d2c` `ev_fa1e525b…` | OPEN DEVIATION | Header moved above #[test], fresh evs added; win-flag source stand-in remains OPEN. |
+| `grade_table_stages_six_byte_band_records` | grade vector `0x4c5810`/`0x4c5940`, chooser store `0x4c4dd0`; `ev_7f1b8518…`, `ev_48eb56fb…` | WRONG TEST | Rewrote invented threshold records to exe 6-byte layout u16 key + four difficulty grade bytes with higher-frame-wins update; kept production band assertions. |
+| `winflag_byte_selects_the_pinned_verdict_frame` | `FUN_004c3120` byte table 1/2/else3; `ev_82c48cce…` | CONFIRMED | Doc comment added with ev; writer open noted. |
+| `result_body_frame_clips_to_the_active_native_page` | `FUN_0042afd0` page rect clamp; `ev_534eb4bc…` | CONFIRMED | Doc comment swept above #[test] with fresh ev. |
+| `result_backdrop_drops_art_authored_outside_the_page` | `FUN_0042afd0` clamp; `ev_534eb4bc…` | CONFIRMED | Doc comment swept above #[test] with fresh ev. |
+| `result_caller_supplied_rect_skips_the_page_clamp` | `FUN_0042afd0`; retired chart-cover path has no live Result caller | OPEN DEVIATION | Doc comment rewritten to OPEN deviation/seam with ev; next live caller or retire. |
+| `result_notice_gate_keeps_empty_text_off_the_fixed_rect` | `FUN_0050ce50` skips empty, draws into `(21,55)-(156,123)`; `ev_534eb4bc…` | OPEN DEVIATION | Doc comment swept above #[test]; shell fallback rect differs, OPEN note kept, next real-rect pin. |
+| `result_rank_row_inks_the_member_speed_at_the_pinned_column` | `FUN_004c3b40` x=685 y=317+22row speed table; `ev_56852ee4…`, `ev_8ec14800…` | CONFIRMED | Doc comment updated above #[test] with fresh ev + chain. |
+| `result_speed_labels_match_the_exe_table` | `FUN_004c3b40` 12-entry `X 0.5`..`X R` chain; `ev_56852ee4…` | CONFIRMED | Existing ev/chain; fresh table read confirms including unknown->empty. |
+| `result_rank_row_inks_the_computed_digit_at_the_pinned_column` | `FUN_004c3b40` `%d` at x=91 y=317+22row; `ev_8ec14800…` | CONFIRMED | Doc comment updated above #[test] with fresh ev. |
+| `result_scroll_clamps_at_the_window_and_zero` | `FUN_0050edb0` clamp `[0, max-page]` + signed delta; `ev_534eb4bc…` | CONFIRMED | Doc comment updated with fresh ev (clamp account corrected). |
+| `result_seam_scene_paints_without_staged_art` | `FUN_004c56a0` control `0x17500007` selector; `ev_c606a2f1…` | CONFIRMED | Doc comment added above #[test] with ev + seam reason. |
+
+## crates/o2jam-shell/tests (real_art.rs 1, scenes.rs 6)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `result_layers_digits_over_bound_result_art` | builder `FUN_004c2390` mounts 5 sprites, top painter `FUN_004c38a0` over art; `ev_82c48cce…`, `ev_56852ee4…` | CONFIRMED | Doc comment added above #[test] with fresh ev + live chain. |
+| `finished_song_lands_on_result_without_invented_score_digits` | entry `FUN_004c1b90`; small-frame GDI guard; `ev_82c48cce…` | OPEN DEVIATION | OPEN comment expanded with fresh ev; Playing->Result transition still OPEN. |
+| `menu_walks_full_session_to_results` | entry/fill `FUN_004c1b90`/`FUN_004c38a0`; `ev_82c48cce…`, `ev_56852ee4…` | OPEN DEVIATION | OPEN comment expanded; end-song call site next. |
+| `result_retries_to_waiting_and_leaves_to_room` | BACK 0xfb5 / RETRY 0xfaa; `ev_82c48cce…` | OPEN DEVIATION | Comment moved above #[test] with fresh ev; local menu_key edges labelled OPEN vs 4022 wire. |
+| `flow_rejects_jumps_the_client_never_makes` | flow table docs; Result entry `FUN_004c1b90`; `ev_82c48cce…` | OPEN DEVIATION | OPEN comment updated with fresh ev and next state-table read. |
+| `flow_allows_every_documented_edge` | same | OPEN DEVIATION | OPEN comment updated with fresh ev and next state-table read. |
+| `result_layers_staged_art_without_invented_digits` | fill `FUN_004c3120`, top `FUN_004c38a0`; `ev_82c48cce…`, `ev_56852ee4…` | OPEN DEVIATION | Doc comment added; retired anchor negative is shell presentational, next rendered compare. |
+
+## crates/recomp2jam Result live legs and shots
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `live_result_paint_leg_inks_the_staged_panels_from_boot` | state controls `0x17100001`..`0x17500007`, fill `FUN_004c3120`; `ev_82c48cce…` | CONFIRMED | Doc comment expanded with ev; geometry archive-pinned. |
+| `live_result_fill_body_ink_is_sampled_in_a_settled_result_frame` | fill `0x17100001`, grade `0x17500007`/`0x4c56a0`; `ev_82c48cce…`, `ev_c606a2f1…` | CONFIRMED | Doc comment expanded with ev; archive body data noted. |
+| `live_result_keyboard_back_sends_4021_and_installs_waiting_from_boot` | key pump `FUN_004c2b20` Backspace/Tab settled; `ev_82c48cce…` | CONFIRMED | Doc comment expanded with ev; Enter negative confirmed. |
+| `live_result_speed_from_4050_is_painted_from_boot` | row painter speed `+0x2168` x=685; `ev_56852ee4…` | CONFIRMED | Doc comment expanded with ev; 4050 wire prior pin noted. |
+| `live_finished_song_then_waiting_then_tutorial_mount_does_not_panic` | entry/fill `0x4c1b90`/`0x4c3120`; life-fail arm capture-pinned; `ev_82c48cce…` | OPEN DEVIATION | Doc comment updated with ev + OPEN life-fail arm; next stopped-state watch. |
+| `scripted_hold_keyup_spends_the_chart_into_result` | row score add `+0x2158`, bonus `+0x2164`; `ev_56852ee4…`, `ev_8ec14800…` | CONFIRMED | Doc comment expanded with fresh ev + live chain. |
+| `result_shot_paints_the_pinned_digits` | top painter anchors/formats; `ev_56852ee4…` | CONFIRMED | Doc comment added above #[test] with fresh ev + chain. |
+| `result_shot_paints_the_rank_table_rows` | row painter columns confirmed; scripted rank fixture capture-pinned; `ev_56852ee4…`, `ev_fa1e525b…` | OPEN DEVIATION | Doc comment added; scripted rank source labelled OPEN, next 4018 two-client capture. |
+| `result_walk_names_the_duo_and_paints_scripted_ranks` | row painter; peer names/ranks staged shell fixture; `ev_56852ee4…`, `ev_fa1e525b…` | OPEN DEVIATION | Doc comment added; peer row/rank source OPEN with next step. |
+| `scripted_rank_fixture_maps_local_one_peer_two` | 4015 handler `FUN_0055fa20` loops 8 bytes × member table and stores place via `0x5414a0`; `ev_b86e5b9c…`, `ev_763692f4…` | OPEN DEVIATION | Doc comment added above #[test] with fresh evs + OPEN mismatch; next live 4015/4040 packet capture. |
+| `result_walk_without_staged_ranks_hides_rank_cells` | rank column `+0x10d2c` from 4018 pass; `ev_fa1e525b…` | OPEN DEVIATION | Doc comment added; shell zero convention labelled OPEN, next two-seat capture. |
+| `result_shot_paints_the_battle_lose_frame` | banner byte table 2→frame2→image1; win-flag source OPEN; `ev_82c48cce…` | OPEN DEVIATION | Doc comment added; team-total stand-in OPEN, next #378 + `+0x21d2` read. |
+| `result_shot_paints_the_perfect_grade_plate` | `FUN_004c22c0` wrap + `FUN_004c4dd0` frame2; `ev_c96b45fc…`, `ev_48eb56fb…` | CONFIRMED | Doc comment added with fresh evs. |
+| `solo_walk_builds_one_rank_free_row` | row painter rank gate/columns/add; `ev_56852ee4…`, `ev_8ec14800…` | CONFIRMED | Doc comment added with fresh evs. |
+| `solo_shot_paints_the_solo_banner_frame` | solo frame4→image3; `ev_82c48cce…` | CONFIRMED | Doc comment added; `0x778a50` writer open noted, next stopped-state read. |
+| `solo_shot_paints_the_single_row_without_rank` | rank print gated `0x778a50 > 1`; `ev_8ec14800…` | CONFIRMED | Doc comment added with fresh ev. |
+| `solo_shot_paints_the_walked_grade_plate` | wrap below26 + chooser frame2; `ev_c96b45fc…`, `ev_48eb56fb…` | CONFIRMED | Doc comment added with fresh evs. |
+| `walk_covers_all_scenes_plus_solo_result` | shot list contract; Result shots from `capture_all`; shell presentational | OPEN DEVIATION | Doc comment added above #[test] as OPEN presentational; next rendered oracle. |
+| `native_shots_share_the_walked_source_frame` | downscale relation shell shot pipeline (ADR-0003) | OPEN DEVIATION | Doc comment added above #[test] as OPEN presentational; next rendered compare. |
+| `writer_saves_eleven_scenes_and_keeps_avi` | shot writer contract; Result file names shell pipeline | OPEN DEVIATION | Doc comment added above #[test] as OPEN presentational; next rendered compare. |
+
+## crates/recomp2jam session Result wire tests (19)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `result_retry_restages_the_walked_loading_cover_from_the_second_4011` | RETRY 4010 static; 4011 captured body; cover archive data; `ev_82c48cce…` | CONFIRMED | Doc comment expanded with ev; cover pixel archive-pinned. |
+| `result_retry_restarts_with_a_full_life_bar_and_stays_in_playing` | RETRY reset `0x53fd30(1)` life1000, `0x540110(0)`; `ev_a687d4d0…` | CONFIRMED | Doc comment expanded with ev. |
+| `result_entry_submits_live_tally_then_finalizes_and_exits` | 4016 `FUN_004dd460` cases 0xfb0/0xfc9/0xfb5 + floor life byte; `ev_c96b45fc…`, `ev_68e06c20…` | CONFIRMED | Doc comment added above #[test] with fresh evs + chain. |
+| `chart_end_walk_reaches_result_and_posts_4016_without_a_fixed_clock` | 4016/4041/4021 empty bodies; wall-time terminal floor is shell model; `ev_c96b45fc…` | OPEN DEVIATION | Doc comment added; wall-time floor not exe static, next live chart-end capture. |
+| `empty_life_arm_posts_the_pinned_game_over_tally_body` | 4016 layout static; life-zero Result trigger capture-pinned; `ev_c96b45fc…` | OPEN DEVIATION | Doc comment added; OPEN life-zero trigger with next stopped-state watch. |
+| `two_scripted_clients_reach_chart_end_and_both_submit_4016` | 4016 once per client static; chart-end leg capture-pinned; `ev_c96b45fc…` | OPEN DEVIATION | Doc comment added; next qualified paired-client chart-end capture. |
+| `result_ui_has_no_submitter_marker_from_4017` | 4017 forwards `<8` member slot; no Result consumer negative prior/OPEN | OPEN DEVIATION | Existing OPEN comment; next evidence step #916 unchanged. |
+| `score_submission_traces_a_valid_submitter_and_drops_slot_eight_or_more` | `FUN_0055fba0` member `<8` guard; `ev_a687d4d0…` | CONFIRMED | Doc comment added above #[test] with fresh ev + chain. |
+| `rank_update_traces_the_eight_place_bytes_from_the_gateway` | 4040 `FUN_00559a60` -> `0x5414a0` stores `+0x217d`; `ev_a687d4d0…`, `ev_763692f4…` | CONFIRMED | Doc comment added with fresh evs + chain. |
+| `result_rank_column_ignores_the_4040_place_bytes` | 4040 writes `+0x217d`; rank column `+0x10d2c` from 4018 team pass; `ev_763692f4…`, `ev_fa1e525b…` | CONFIRMED | Doc comment moved above #[test] with fresh evs; exe two-member replay stays OPEN note. |
+| `result_drain_folds_server_totals_into_battle_verdict` | verdict `+0x21d2` writer OPEN; shell team-total stand-in; `ev_82c48cce…`, `ev_fb9d4fda…` | OPEN DEVIATION | Doc comment added; next #378 paired frame + stopped-state `+0x21d2` read. |
+| `result_drain_stages_4018_rows_into_exe_record_fields` | 4018 head `0x55fbe0`, row reader `0x5411a0`, `+0x30` setter `0x5400b0`; `ev_c96b45fc…`, `ev_a687d4d0…` | CONFIRMED | Doc comment updated with fresh evs. |
+| `result_rows_read_the_two_staged_4018_member_records` | row painter columns/add; 4018 reader; `ev_56852ee4…`, `ev_c96b45fc…` | CONFIRMED | Doc comment updated with fresh evs. |
+| `result_wire_replay_names_the_retry_back_and_battle_entry_shapes` | RETRY/BACK/battle entry empty 4010/4021/4042 bodies `FUN_004c2cf0`/`FUN_004c2f00`; `ev_82c48cce…`, `ev_c96b45fc…` | CONFIRMED | Doc comment updated with fresh ev + chain. |
+| `result_back_press_sends_the_pinned_exit_playing_body` | BACK 0xfb5 + entry drain 4021 empty; `ev_82c48cce…` | CONFIRMED | Doc comment added above #[test] with fresh ev + chain. |
+| `result_back_settles_in_waiting_without_a_second_4022` | BACK 0xfb5 static; no-answer settle timeout shell-side; `ev_82c48cce…` | OPEN DEVIATION | Doc comment expanded; no-answer timeout labelled shell-side OPEN, next qualified BACK pair. |
+| `owner_flow_fail_then_waiting_then_tutorial_does_not_crash` | entry/fill static; life-fail trigger capture-pinned; `ev_82c48cce…` | OPEN DEVIATION | Doc comment expanded with ev; life-fail arm OPEN with next stopped-state watch. |
+| `settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022` | BACK 0xfb5 / `0x1bbd` answer; state-5 install prior pin (`ev_e13ae152…`), test doc has evs | CONFIRMED | No change; existing live chain + evs retained (4022 state-5 pin not re-read this pass). |
+| `guest_tally_stages_winning_teams_and_leaves_to_room` | verdict `+0x21d2` writer OPEN; shell team-total stand-in; `ev_82c48cce…` | OPEN DEVIATION | Existing OPEN comment; next #378 paired capture and `+0x21d2` read. |
+
+## Code changes outside the row set
+
+- `crates/o2jam-shell/src/screens/game/mod.rs`: `result_score_cell` now
+  uses 32-bit wrapping add (exe `0x4c3ca9` add, `ev_8ec14800…`), and
+  `saturate_rank_score` became `result_score_word` (low 32-bit word, exe
+  32-bit field). This also fixes the row-score/long-note overflow path.
+- `crates/o2jam-shell/src/screens/paint/result.rs`: `result_score_field`
+  returns the low 32-bit word instead of saturating.
+- `crates/o2jam-shell/src/screens/paint.rs`:
+  `result_numbers_clamp_at_the_32_bit_field` was rewritten to pin the
+  wrapping low-32 value (old assertion expected saturation).
+- `crates/o2jam-shell/src/screens/game/result_records.rs`: unsigned team
+  total comparison; added `result_member_ranks_order_totals_as_unsigned_words`.
+
+## OPEN section and next evidence steps
+
+1. **Verdict source (win-flag byte `+0x21d2`, role word `0x77ee86`,
+   player-count `0x778a50`, mode `0x7789e6`).** Fresh REA confirms
+   `FUN_004c3120` reads `+0x21d2` four times (all reads; no direct store,
+   `ev_fb9d4fda…`), takes frame 4 for mode 0 with `0x778a50 < 2`, mode 1
+   role 1/2 win-flag frames, role 3 frame 0. Shell tests that drive battle
+   verdicts from team totals remain OPEN deviations. Next step: paired #378
+   Result frames plus one stopped-state read of each seat's `+0x21d2`,
+   `0x778a50`, `0x7789e6`, `0x77ee86` at Result.
+2. **Battle rank zero visibility and row gate.** `FUN_004c49a0` writes
+   1/2/0 for battle buckets; `FUN_004c3b40` prints the rank byte with `%d`
+   at 2+ players with no zero test (`ev_8ec14800…`). Whether a zero row is
+   reached depends on the OPEN fill member gate (`+0x219c`/`+0x2130`) and
+   member-id selection. Next step: a 3+ team Result capture and a
+   stopped-state read of member fill ids `+0x4350` and `+0x10d2c`.
+3. **Peer row composition and rank column fallback.** Exe rank column is
+   computed at `+0x10d2c` by `FUN_004c49a0` from 4018 records
+   (`ev_fa1e525b…`); record nickname is at `+5` and seat byte at `+0x31`
+   from the 4043 table (not written by `FUN_005411a0`). Shell peer rows use
+   joined-room names/team bytes and a PeerBars fallback from 4015/4040.
+   Next step: two 4018 rows + 4043 table capture; record the painted rank
+   digits and peer names in one two-client Result frame.
+4. **4015 rank fixture semantics.** Fresh `FUN_0055fa20` (`ev_b86e5b9c…`)
+   loops eight packet bytes × eight member slots and stores the outer place
+   index via `0x5414a0` at `+0x217d`; the shell scripted fixture matches
+   synthetic holder bytes and skips zero bytes. Next step: one logged live
+   4015 (or 4040) packet with real seat ids from a two-client game.
+5. **Web arm mode/selector writers.** `FUN_004c1b90` skips both arms at
+   `0x77ee84 == 2`, chooses `hot_time.php` at selector 0 and
+   `ticket_add.php?USER_INDEX_ID=` otherwise (`ev_82c48cce…`,
+   `ev_c976a11b…`, `ev_73cc8e03…`); the writers of `0x77ee84`/`0x77ee50`
+   and the shell Live->2 mapping stay OPEN. Next step: stopped-state read
+   at Result entry in solo and battle, plus one ticket page request-line
+   capture.
+6. **Life-zero / early Result, wall-time chart end, give-up, no-answer
+   BACK settle.** These are capture-pinned shell rules; no exe life-zero
+   transition was found. Next step: stopped-state watch on game
+   `+0x3970`/`+0x3c` and one qualified BACK frame pair.
+7. **Archive-pinned geometry and presentational guards.** Frame anchors,
+   button rects and body ink come from shipped `.bnd`/`.ojs` data; the
+   small-frame GDI rule and shot downscale companion are ADR-0003 shell
+   presentation. Next step: one rendered compare against the exe reference
+   (never a constant change from a screenshot alone).
+8. **412/4018 record-less row and 4017 negative.** `result_ui_has_no_submitter
+   _marker_from_4017` and the record-less peer rows keep their existing
+   OPEN/#916 next-step notes.
