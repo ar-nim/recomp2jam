@@ -21,8 +21,8 @@ coordinate literals were added.
 | Combo word | `MAX COMBO` x32-63 y572-591 | venue `SC...` x13-38 y560 | staged `P2P_MaxCombo_Text.ojs` painted at `(32,572)` through `PlaySkin::combo_word` |
 | Own combo zero | x105-113 y570-588 | x86-93 y556-565 | staged `ComboScroe.ojs` digit painted at `(105,570)`; visible at combo 0 |
 | Judgement `MISS` | x97-155 y360-375 | x88-118 y447-457 | word centre pinned to `(126,368)`, centre-anchored as the staged word art |
-| Bottom tally | COOL/BAD x320/420, y558/578 | x310/405, y560/580 | capture count grid used when the staged field set is present |
-| TIME bar | y560-568 | y550-558 | parsed `State_Playing.bnd` rect 2 translated `(0,4)`; the bnd rect stays the archive-less fallback |
+| Bottom tally | exe strip table `0x67e120` solo row (368,561)/(439,561)/(368,580)/(439,580) | photo grid (317/392, 556/578) | exe strip-table origins used for staged and fallback layout |
+| TIME bar | y556-566 | y550-558 | parsed `State_Playing.bnd` rect 2 used verbatim `(489,556,254,10)`; the `(0,4)` capture offset is removed |
 
 ## Guards
 
@@ -47,7 +47,7 @@ coordinate literals were added.
   — live chain: `main.rs::run_play` → `ScreenGame::paint` →
   `ScreenGame::paint_playing` → `PlayingHudLayout::from_placements` →
   `pinned_placements` → `paint_foreground_placements`. Pure placement-to-rect seam.
-- `playing::live_play_tests::capture_pins_move_the_count_grid_and_time_bar_when_fields_are_staged`
+- `playing::live_play_tests::staged_fields_keep_the_bind_time_bar_and_count_grid`
   — live chain: `main.rs::run_play` → `ScreenGame::paint_playing` →
   `AvatarScene::paint_with_placements` → `AvatarLayout::for_frame_placed` →
   `tally_origins_native` / `PlayingBoundFields::from_placements`. Pure layout seam.

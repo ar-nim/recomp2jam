@@ -359,9 +359,10 @@ pub enum CustomCursorArm {
 }
 
 /// Which cursor face a mode word selects (`0x430130`, file
-/// `0x30130`). The two branches are the two vftable arms; the
-/// global-mode promotion can change the stored word before the
-/// mode-1 arm runs.
+/// `0x30130`, ev_122b0667dee977a8074fa33ed76a7b92caa2da330848ba29df5ceb8175942308).
+/// The two branches are the two vftable arms; a global-mode promotion
+/// of a mode-1 request overwrites the stored word with 2 and returns
+/// without calling either face arm.
 pub fn cursor_mode_face(requested: u16, promoted_to_two: bool) -> (u16, ImageFaceBranch) {
     crate::playing::image_mode_switch(requested, promoted_to_two)
 }
@@ -1786,8 +1787,8 @@ mod tests {
         assert_eq!(cursor_mode_face(1, false), (1, ImageFaceBranch::ModeOne));
         assert_eq!(
             cursor_mode_face(1, true),
-            (2, ImageFaceBranch::ModeOne),
-            "a global-mode promotion stores 2 but keeps the mode-1 face"
+            (2, ImageFaceBranch::NoFaceArm),
+            "a global-mode promotion stores 2 and calls no face arm"
         );
     }
 
@@ -1915,8 +1916,8 @@ mod tests {
         assert_eq!(applied.caption, CursorCaption::AskUseImageCursor);
         assert_eq!(
             apply_cursor_mode(1, true, 2, MouseCursorMode::Windows).face,
-            (2, ImageFaceBranch::ModeOne),
-            "global promotion changes the word, not the mode-1 arm"
+            (2, ImageFaceBranch::NoFaceArm),
+            "global promotion stores 2 and calls no face arm"
         );
         assert_eq!(
             apply_cursor_mode(1, false, 2, MouseCursorMode::Windows).arm,

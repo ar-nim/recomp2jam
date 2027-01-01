@@ -1877,9 +1877,9 @@ pub const PLAYING_PEER_GAUGE_SPRITE: &str = "Avatar_Info_LifeGauge.ojs";
 /// rect, never an appended full-canvas placement over the 17-rect
 /// bound window (ADR-0003: the painter consumes the staged rect,
 /// never a canvas stretch). The sibling `LIFEGAUGE2..8` entries
-/// reference the same body under runtime stacking, which the peer
-/// bars keep as their RUNTIME model (geometry-audit
-/// `NATIVE_PEER_BAR`), so one placement stages the body's static
+/// reference the same body; the peer bars place it per seat at each
+/// `Map_Avatar.bnd` rect origin + `Avatar_Info.bnd` record 4
+/// (`NATIVE_PEER_BARS`), so one placement stages the body's static
 /// anchor.
 fn bind_playing_corner_gauge(entries: &[&ControlEntry]) -> Vec<ScenePlacement> {
     entries

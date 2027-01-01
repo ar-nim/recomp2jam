@@ -357,15 +357,16 @@ mod tests {
         session.game_mut().strike_at(4, 1_000);
         let hit = paint_at_frame(&mut session, 1_000);
 
-        // Native life-bar top row and the exe's combo layout box are
-        // literal probes; they are not read from AvatarLayout or the
-        // production combo origin helper.
-        const GAUGE_TOP: usize = 215 * NATIVE_WIDTH as usize + 400;
+        // Life-gauge interior (393,217) and top row (392,216) plus the
+        // exe combo layout box are literal probes; they are not read
+        // from AvatarLayout or the production combo origin helper.
+        const GAUGE_FULL: usize = 217 * NATIVE_WIDTH as usize + 393;
+        const GAUGE_TOP: usize = 216 * NATIVE_WIDTH as usize + 392;
         const COMBO_BOX: (i32, i32, i32, i32) = (89, 60, 130, 90);
-        const FULL_GAUGE: u32 = 0x00FF_B410;
+        const FULL_GAUGE: u32 = 0x00FF_B510;
         const EMPTY_GAUGE: u32 = 0x0030_1010;
         const DIGIT_INK: u32 = 0x00FF_FF40;
-        assert_eq!(hit[GAUGE_TOP], FULL_GAUGE, "two Cool hits fill the gauge");
+        assert_eq!(hit[GAUGE_FULL], FULL_GAUGE, "two Cool hits fill the gauge");
         let hit_digits = count_colour_in_box(&hit, COMBO_BOX, DIGIT_INK);
         assert!(hit_digits > 0, "the two-hit combo must ink the digit box");
 

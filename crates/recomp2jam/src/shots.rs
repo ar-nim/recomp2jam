@@ -413,10 +413,12 @@ pub(crate) fn capture_kit_equipment() -> [i32; 17] {
 }
 /// Player caption staged for the playing shot.
 const PLAYING_PLAYER: (u32, &str) = (43, "TESTER");
-/// Volume readout staged for the playing shot: the reference photo's
-/// strip shows `VOL 58%` (`docs/playing-reference.md`); the shell
-/// paints `VOL <n>` at the bound `IDC_TEXT_SPLAY_VLOLUME` rect.
-const PLAYING_VOLUME: u8 = 58;
+/// Volume raw value staged for the playing shot: the reference photo's
+/// strip shows `58％` (`docs/playing-reference.md`). The exe volume
+/// formatter divides raw by 2.55 and truncates, then formats `%d％`
+/// (`FUN_004e9b70`/`FUN_004ef920`), so raw 148 -> 148 / 2.55 = 58.
+/// The shell paints `58％` at the bound `IDC_TEXT_SPLAY_VLOLUME` rect.
+const PLAYING_VOLUME: u8 = 148;
 /// Host song pick the playing shot captions (catalog id 757, Hard
 /// chart — the paint re-syncs the song line from this). Speed code 3
 /// = X2 by the exe setter `FUN_00570a70` (docs/scroll-map.md).
@@ -1766,7 +1768,8 @@ fn catalog_record(song_id: u32, title: &str, artist: &str) -> Vec<u8> {
 /// worn figure (`avatar.opa`; a missing or unstackable archive keeps
 /// no figure), the host song pick whose caption the Playing paint
 /// re-syncs into the scene and tally strip, and the volume readout
-/// (`VOL 58`, the reference photo's strip readout). Staged after the
+/// (`58％`, raw 148 / 2.55 truncated, the reference photo's strip
+/// readout). Staged after the
 /// loading shot so earlier shots stay untouched; never fails. The
 /// one-song fallback keeps the playing caption byte-stable even after
 /// the musicselect staging above (same host pick, same title).
@@ -2996,9 +2999,10 @@ mod tests {
 
     #[test]
     fn playing_shot_paints_the_staged_volume_readout() {
-        // The reference photo's tally strip carries a `VOL 58%` readout;
-        // the shot stages the same volume so `playing.png` shows the
-        // shell's `VOL <n>` ink at the bound VOLUME rect (705,579).
+        // The reference photo's tally strip carries a `58％` readout;
+        // the shot stages raw volume 148 (148 / 2.55 truncated = 58) so
+        // `playing.png` shows the exe `%d％` ink at the bound VOLUME
+        // rect (705,579).
         let walk_to_playing = |game: &mut ScreenGame| {
             game.menu_key(MenuKey::Back, true);
             game.click_planet(136, 88);
@@ -3033,7 +3037,7 @@ mod tests {
         // The bound VOLUME rect (705,579) 44x9 isolates the readout:
         // nearest other strip ink is the title line (ends x 666) and
         // the EXIT button art (starts x 751). The staged strip art is
-        // identical in both frames, so only the `VOL <n>` ink may
+        // identical in both frames, so only the `58％` ink may
         // differ inside the box.
         const VOLUME_BOX: (usize, usize, usize, usize) = (703, 577, 751, 589);
         let box_bytes = |buf: &[u32]| {
@@ -3049,7 +3053,7 @@ mod tests {
         );
         assert_ne!(
             plain_box, staged_box,
-            "staged volume must paint VOL ink into the strip box"
+            "staged volume must paint the formatted readout ink into the strip box"
         );
     }
 
@@ -3140,10 +3144,11 @@ mod tests {
         // scripted 4015 Life echo (slot 1, full) rides
         // `apply_peer_echo` — the same stats-then-ranks order the
         // live session folds echoes through — so the playing paint
-        // fills the slot-1 top-right gauge green. The walked strikes
+        // fills slot 1's per-seat gauge (Map_Avatar rect 1 +
+        // Avatar_Info record 4) green. The walked strikes
         // both rate Cool, whose Hard +1s saturate, so local life
         // stays full behind the avatar bar.
-        use o2jam_shell::playing::NATIVE_PEER_BAR;
+        use o2jam_shell::playing::NATIVE_PEER_BARS;
 
         let mut game = seeded_game();
         assert_eq!(
@@ -3160,14 +3165,14 @@ mod tests {
         assert_eq!(game.life(), LIFE_MAX, "walked Cools keep local life full");
         let frame = paint_native_frame(&mut game, 5_100);
         let (w, _) = native_size();
-        let slot_y = NATIVE_PEER_BAR.y + i32::from(SCRIPTED_PEER_SLOT) * NATIVE_PEER_BAR.h as i32;
+        let bar = NATIVE_PEER_BARS[usize::from(SCRIPTED_PEER_SLOT)];
         let green = o2jam_render::pack_xrgb(0x20, 0xE0, 0x20);
         let mut filled = 0usize;
         let mut total = 0usize;
-        for row in 0..NATIVE_PEER_BAR.h {
-            for col in 0..NATIVE_PEER_BAR.w {
-                let x = NATIVE_PEER_BAR.x + i32::try_from(col).unwrap_or(0);
-                let y = slot_y + i32::try_from(row).unwrap_or(0);
+        for row in 0..bar.h {
+            for col in 0..bar.w {
+                let x = bar.x + i32::try_from(col).unwrap_or(0);
+                let y = bar.y + i32::try_from(row).unwrap_or(0);
                 let x = usize::try_from(x).unwrap_or(0);
                 let y = usize::try_from(y).unwrap_or(0);
                 total += 1;
@@ -3590,11 +3595,11 @@ mod tests {
             bar,
             o2jam_render::Rect {
                 x: 489,
-                y: 560,
+                y: 556,
                 w: 254,
                 h: 10
             },
-            "ticket #843: the staged TIMEBAR rect must ride the capture-pinned row"
+            "the staged TIMEBAR rect is State_Playing.bnd rect 2 verbatim"
         );
         let paint_at = |now_ms: u64| {
             let mut scene = AvatarScene::default();
