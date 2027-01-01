@@ -907,24 +907,20 @@ const FRAME_CLEAR_COLOR: u32 = 0;
 /// [`WAITING_BACK_IDS`]).
 const WAITING_BACK_IDS: [&str; 2] = ["IDC_BUTTON_SWAIT_BACK", "IDC_BUTTON_SWAIT_EXIT"];
 
-/// Splash auto-advance delay in milliseconds: the exe leaves
-/// `STATE_AVI` for the bare planet board 5 s after the logo mounts
-/// with no input. Measured twice on the isolated null-sink Wine rig
-/// (display `:97`, copied prefix + data, 1 Hz frame poll so ±1 s):
-/// `~/scratch/wt24-rig/hold1/timeline.tsv` stamps splash-up 62.8 s
-/// and board 67.8 s (5.0 s), `hold2` stamps 63.3 s → 68.6 s
-/// (5.3 s) — both rounds to a 5 s hold at the poll's ±1 s honesty;
-/// both `gone` frames show the bare planet board, and an Enter-key
-/// run (`key-enter/`) reaches the same board on the same ~5 s shape
-/// (Enter does not fast-dismiss, so the edge is the timer, not
-/// the key).
-///
-/// The Avi cue is record 8, `bgLogo.ogg`, 3.923 s — so the logo
-/// track ends ~1 s before the advance, which is the ticket's
-/// expected shape (hold past the BGM end, then advance). Ticket #24
-/// replaces the old 3 s stand-in (which cut the logo track 0.92 s
-/// short) with this measured value.
-const SPLASH_AUTO_ADVANCE_MS: u64 = 5_000;
+/// Splash phase thresholds in ms, pinned by `CStateAvi` constructor
+/// `FUN_004f5630` (VA `0x4f5630`) and tick `FUN_004f5bd0` (VA
+/// `0x4f5bd0`, fresh batch
+/// `ev_3e3ab1e20d38a31bc9f3acb0fb56c35eccd1758a123fb3b48ca9d9d0c21e6781`).
+/// The tick uses the strict helper `FUN_00411ea0` (`elapsed > threshold`):
+/// phase byte `+0x5c` 0 -> 2 after >1000 ms, 2 -> 4 after >500 ms, then
+/// 4 completes after >3000 ms and posts `FUN_00478c50(8)`. Nominal sum
+/// is 4500 ms, not one 5000 ms hold.
+const SPLASH_PHASE_FIRST_MS: u64 = 1_000;
+const SPLASH_PHASE_SECOND_MS: u64 = 500;
+const SPLASH_PHASE_THIRD_MS: u64 = 3_000;
+/// Nominal total of the three strict phase thresholds (1000 + 500 + 3000).
+pub const SPLASH_AUTO_ADVANCE_MS: u64 =
+    SPLASH_PHASE_FIRST_MS + SPLASH_PHASE_SECOND_MS + SPLASH_PHASE_THIRD_MS;
 /// Splash hold poll gap while windowed (ticket #138): the Avi
 /// auto-advance rides the wall clock (`advance_splash_on_wall_clock`
 /// polls it per paint), so a modest wakeup checks the hold instead of
@@ -944,9 +940,10 @@ const PLANET_PROMO_HEARTBEAT_MS: u64 = 1_000;
 ///
 /// Input wiring so far: ESC (`0x1b`) and CR (`0x0d`) dismiss the
 /// splash onto the bare planet board; lane keys and canvas clicks
-/// stay inert (#385), and the splash auto-advances on its measured
-/// 5 s hold (guard: `splash_auto_advances_at_timeout`). Windowed runs
-/// ride the wall clock for the hold (ticket #54, claims B38); the
+/// stay inert (#385), and the splash auto-advances through the exe's
+/// three strict phases (1000 + 500 + 3000 ms nominal; guard
+/// `splash_auto_advances_at_timeout`). Windowed runs ride the wall
+/// clock for the phases (ticket #54, claims B38); the
 /// fixed-clock path stays the headless seam. The two key codes are
 /// armed by the exe helper at VA `0x4f3e70` / file `0xf3e70`
 /// (`ev_3bd108e9…`), and ESC fast-dismissed on the qualified rig boot
@@ -1251,15 +1248,18 @@ pub struct ScreenGame {
     /// Virtual clock position while the fixed clock is enabled
     /// (paints × step; menus and Playing share it).
     fixed_now_ms: u64,
-    /// Splash hold in ms before the auto-advance (default
-    /// [`SPLASH_AUTO_ADVANCE_MS`]): tests set 0 for an instant
-    /// advance; production never changes it.
-    splash_hold_ms: u64,
-    /// Wall-clock instant the splash mounted (recorded on every Avi
-    /// entry, including boot): the windowed auto-advance rides the
-    /// wall clock (claims B38), never the song clock — a track that
-    /// stops at its end would otherwise freeze the splash.
-    avi_entered_wall: Option<std::time::Instant>,
+    /// Splash phase byte `+0x5c` (0, 2, or 4) of the exe's three-stage
+    /// tick `FUN_004f5bd0`.
+    splash_phase: u8,
+    /// Explicit-clock anchor for the current splash phase (starts 0 at
+    /// boot; reset to `now_ms` on each phase change).
+    splash_phase_anchor_ms: u64,
+    /// Wall-clock anchor for the current splash phase (recorded on every
+    /// Avi entry, including boot, and reset on each phase change): the
+    /// windowed auto-advance rides the wall clock (claims B38), never
+    /// the song clock — a track that stops at its end would otherwise
+    /// freeze the splash.
+    splash_wall_anchor: Option<std::time::Instant>,
     audio: Option<AudioRig>,
     /// Pause reason bit 2 the exe stores at `+0x1c` on deactivation
     /// (`0x5a4b90` addendum). Cleared on the matching activation,
@@ -2335,8 +2335,9 @@ impl ScreenGame {
             song_rate: 44_100,
             fixed_clock_step_ms: None,
             fixed_now_ms: 0,
-            splash_hold_ms: SPLASH_AUTO_ADVANCE_MS,
-            avi_entered_wall: Some(std::time::Instant::now()),
+            splash_phase: 0,
+            splash_phase_anchor_ms: 0,
+            splash_wall_anchor: Some(std::time::Instant::now()),
             audio: None,
             focus_pause_bit2_set: false,
             focus_exit_notice: None,
@@ -3123,29 +3124,49 @@ impl ScreenGame {
         self
     }
 
-    /// Test affordance: override the splash hold (0 advances on the
-    /// first paint, so wall-clock guards need no sleeps).
-    pub fn set_splash_hold_ms(&mut self, hold_ms: u64) -> &mut Self {
-        self.splash_hold_ms = hold_ms;
-        self
-    }
-
-    /// True while the wall hold since the Avi entry covered the
-    /// splash hold (claims B38: menus pace on the wall clock).
-    fn splash_wall_hold_reached(&self) -> bool {
-        self.avi_entered_wall
-            .is_some_and(|entered| entered.elapsed().as_millis() >= u128::from(self.splash_hold_ms))
+    /// Advance the explicit-clock splash phase machine by one strict
+    /// exe threshold (one phase change per paint, as `FUN_004f5bd0`).
+    fn advance_splash_explicit_clock(&mut self, now_ms: u64) {
+        let elapsed = now_ms.saturating_sub(self.splash_phase_anchor_ms);
+        let next = match self.splash_phase {
+            0 if elapsed > SPLASH_PHASE_FIRST_MS => Some(2),
+            2 if elapsed > SPLASH_PHASE_SECOND_MS => Some(4),
+            4 if elapsed > SPLASH_PHASE_THIRD_MS => {
+                self.enter(Screen::Planet);
+                return;
+            }
+            _ => None,
+        };
+        if let Some(phase) = next {
+            self.splash_phase = phase;
+            self.splash_phase_anchor_ms = now_ms;
+        }
     }
 
     /// Windowed splash auto-advance on the wall clock: skipped while
     /// the fixed clock rules (the headless seam owns timing there),
-    /// so null-audio runs still reach Planet on the hold.
+    /// so null-audio runs still reach Planet through the three strict
+    /// phases.
     fn advance_splash_on_wall_clock(&mut self) {
         if self.fixed_clock_step_ms.is_some() || self.flow.current() != Screen::Avi {
             return;
         }
-        if self.splash_wall_hold_reached() {
-            self.enter(Screen::Planet);
+        let Some(anchor) = self.splash_wall_anchor else {
+            return;
+        };
+        let elapsed = u64::try_from(anchor.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let next = match self.splash_phase {
+            0 if elapsed > SPLASH_PHASE_FIRST_MS => Some(2),
+            2 if elapsed > SPLASH_PHASE_SECOND_MS => Some(4),
+            4 if elapsed > SPLASH_PHASE_THIRD_MS => {
+                self.enter(Screen::Planet);
+                return;
+            }
+            _ => None,
+        };
+        if let Some(phase) = next {
+            self.splash_phase = phase;
+            self.splash_wall_anchor = Some(std::time::Instant::now());
         }
     }
 
@@ -3251,7 +3272,9 @@ impl ScreenGame {
             }
             self.playing_entered_wall = (next == Screen::Playing).then(Instant::now);
             if next == Screen::Avi {
-                self.avi_entered_wall = Some(std::time::Instant::now());
+                self.splash_phase = 0;
+                self.splash_phase_anchor_ms = 0;
+                self.splash_wall_anchor = Some(std::time::Instant::now());
             }
             if next == Screen::Room {
                 self.room_dialog = None;
@@ -6579,12 +6602,13 @@ impl ScreenGame {
         let Some(mode) = channel_mode_for_code(code) else {
             return false;
         };
-        if self.channel_mode_gate && mode == ChannelMode::Hard {
+        if self.channel_mode_gate {
             self.open_information_dialog(b"NORMAL mode only");
             return true;
         }
         self.channel_mode = Some(mode);
         self.channel_reconnect = Some(mode.reconnect_target());
+        self.cue_ui_effect(UiEffectId::EmblemPick);
         self.channel_scene.clear_rows();
         self.channel_scene.top = 0;
         true
@@ -9236,7 +9260,7 @@ impl ScreenGame {
     fn loading_gate_deadline_expired(&self) -> bool {
         self.loading_gate_wall
             .map(elapsed_ms_since)
-            .is_some_and(|elapsed| elapsed >= u64::from(LOADING_GATE_TIMEOUT_MS))
+            .is_some_and(|elapsed| elapsed > u64::from(LOADING_GATE_TIMEOUT_MS))
     }
 
     fn fire_loading_gate_timeout(&mut self) {
@@ -9249,7 +9273,6 @@ impl ScreenGame {
         if !self.channel_refusal_dialog_open() {
             self.open_information_dialog(b"loading time exceeded; game will exit");
         }
-        self.quit_requested = true;
     }
 
     /// Live loading status, if a real gate walk staged one.
@@ -13890,13 +13913,17 @@ impl ScreenGame {
     /// art's transparent pixels. Scene painters still contribute no
     /// fill of their own (`docs/channel-fill.md`).
     pub fn paint_at(&mut self, frame: &mut Frame<'_>, now_ms: u64) {
+        self.paint_at_inner(frame, now_ms, false);
+    }
+
+    fn paint_at_inner(&mut self, frame: &mut Frame<'_>, now_ms: u64, windowed: bool) {
         frame.buf.fill(FRAME_CLEAR_COLOR);
         if self.side.is_some() {
             self.paint_side(frame, now_ms);
             return;
         }
-        if self.flow.current() == Screen::Avi && now_ms >= self.splash_hold_ms {
-            self.enter(Screen::Planet);
+        if self.flow.current() == Screen::Avi && (!windowed || self.fixed_clock_step_ms.is_some()) {
+            self.advance_splash_explicit_clock(now_ms);
         }
         if self.flow.current() == Screen::Playing && self.should_leave_playing_for_result(now_ms) {
             // Song end enters Result through the entry hook, so
@@ -16385,7 +16412,7 @@ impl GameLoop for ScreenGame {
         } else {
             self.now_ms()
         };
-        self.paint_at(frame, now);
+        self.paint_at_inner(frame, now, true);
         if let Some(step_ms) = self.fixed_clock_step_ms {
             self.fixed_now_ms = self.fixed_now_ms.saturating_add(step_ms);
         }
@@ -29535,26 +29562,57 @@ mod game_tests {
         );
     }
 
-    #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn splash_stays_before_timeout() {
-        let mut game = ScreenGame::new();
-        paint_splash_frame(&mut game, SPLASH_AUTO_ADVANCE_MS - 1);
-        assert_eq!(game.screen(), Screen::Avi);
+    /// Drive the three strict splash phases on the explicit clock:
+    /// over 1000 ms -> phase 2, over 500 ms later -> phase 4, over 3000 ms
+    /// later -> Planet. Exe `FUN_004f5bd0` / `FUN_00411ea0` (fresh batch
+    /// ev_3e3ab1e20d38a31bc9f3acb0fb56c35eccd1758a123fb3b48ca9d9d0c21e6781).
+    fn drive_splash_to_planet(game: &mut ScreenGame) {
+        for now_ms in [1_001, 1_502, 4_503] {
+            paint_splash_frame(game, now_ms);
+        }
     }
 
+    // Exe `CStateAvi` tick `FUN_004f5bd0` (VA 0x4f5bd0) and strict timer
+    // `FUN_00411ea0`: phase 0 holds until elapsed >1000 ms (fresh batch
+    // ev_3e3ab1e20d38a31bc9f3acb0fb56c35eccd1758a123fb3b48ca9d9d0c21e6781).
+    // Live chain: main.rs::run_play -> GameLoop::paint -> paint_at ->
+    // advance_splash_explicit_clock.
+    #[test]
+    fn splash_stays_before_timeout() {
+        let mut game = ScreenGame::new();
+        paint_splash_frame(&mut game, SPLASH_PHASE_FIRST_MS);
+        assert_eq!(game.screen(), Screen::Avi, "1000 ms is not > 1000");
+        assert_eq!(game.splash_phase, 0);
+        paint_splash_frame(&mut game, 1_501);
+        assert_eq!(game.splash_phase, 2);
+        assert_eq!(game.screen(), Screen::Avi);
+        paint_splash_frame(&mut game, 2_001);
+        assert_eq!(
+            game.splash_phase, 2,
+            "500 ms is not > 500 (strict second phase)"
+        );
+        paint_splash_frame(&mut game, 2_002);
+        assert_eq!(game.splash_phase, 4);
+        paint_splash_frame(&mut game, 5_002);
+        assert_eq!(game.screen(), Screen::Avi, "3000 ms is not > 3000");
+    }
+
+    // Same exe three-phase tick; one transition per paint and completion
+    // only after the third strict threshold (fresh batch
+    // ev_3e3ab1e20d38a31bc9f3acb0fb56c35eccd1758a123fb3b48ca9d9d0c21e6781).
     #[test]
     fn splash_auto_advances_at_timeout() {
         let mut game = ScreenGame::new();
-        paint_splash_frame(&mut game, SPLASH_AUTO_ADVANCE_MS);
+        drive_splash_to_planet(&mut game);
         assert_eq!(game.screen(), Screen::Planet);
     }
 
     #[test]
     fn splash_auto_advances_after_timeout() {
         let mut game = ScreenGame::new();
-        paint_splash_frame(&mut game, SPLASH_AUTO_ADVANCE_MS + 1_000);
+        for now_ms in [1_001, 1_502, 9_000] {
+            paint_splash_frame(&mut game, now_ms);
+        }
         assert_eq!(game.screen(), Screen::Planet);
     }
 
@@ -29633,20 +29691,36 @@ mod game_tests {
     }
 
     #[test]
-    fn zero_hold_advances_on_first_windowed_paint() {
-        // Ticket #54: the windowed auto-advance rides the wall
-        // clock, so a zero hold leaves the splash on the first
-        // windowed paint even with no audio and no fixed clock.
+    fn windowed_splash_advances_through_the_three_wall_phases() {
+        // Exe `FUN_004f5bd0` three strict phases (fresh batch
+        // ev_3e3ab1e20d38a31bc9f3acb0fb56c35eccd1758a123fb3b48ca9d9d0c21e6781)
+        // on the wall clock (`advance_splash_on_wall_clock`).
         let mut game = ScreenGame::new();
-        game.set_splash_hold_ms(0);
         assert_eq!(game.screen(), Screen::Avi);
         let mut buf = vec![0u32; 16 * 12];
-        game.paint(&mut Frame {
+        let mut frame = Frame {
             buf: &mut buf,
             w: 16,
             h: 12,
-        });
-        assert_eq!(game.screen(), Screen::Planet);
+        };
+        game.splash_wall_anchor =
+            Some(std::time::Instant::now() - std::time::Duration::from_millis(1_100));
+        game.paint(&mut frame);
+        assert_eq!(game.screen(), Screen::Avi, "phase 0 -> 2 keeps Avi");
+        assert_eq!(game.splash_phase, 2);
+        game.splash_wall_anchor =
+            Some(std::time::Instant::now() - std::time::Duration::from_millis(600));
+        game.paint(&mut frame);
+        assert_eq!(game.screen(), Screen::Avi, "phase 2 -> 4 keeps Avi");
+        assert_eq!(game.splash_phase, 4);
+        game.splash_wall_anchor =
+            Some(std::time::Instant::now() - std::time::Duration::from_millis(3_100));
+        game.paint(&mut frame);
+        assert_eq!(
+            game.screen(),
+            Screen::Planet,
+            "phase 4 completes onto Planet"
+        );
     }
 
     /// Backend stub shaped like the 3.9 s logo once-track every real
@@ -29687,11 +29761,12 @@ mod game_tests {
 
     #[test]
     fn default_hold_outlasts_a_shorter_once_track_on_the_wall_clock() {
-        // Ticket #59: the default 5 s hold plus a non-repeating track
-        // shorter than the hold (the 3.9 s logo) still advances — the
-        // hold rides the wall clock (claims B38) while song position
-        // rides the sample clock. No input, no audio device; condition
-        // polling only, no sleeps (the #52 flake lesson).
+        // Exe `FUN_004f5bd0` three strict phases sum to 4500 ms nominal
+        // (fresh batch ev_3e3ab1e20d38a31bc9f3acb0fb56c35eccd1758a123fb3b48ca9d9d0c21e6781).
+        // A non-repeating track shorter than that (the 3.9 s logo)
+        // still advances: phases ride the wall clock (claims B38) while
+        // song position rides the sample clock. No input, no audio device;
+        // condition polling only, no sleeps (the #52 flake lesson).
         let mut game = ScreenGame::new();
         game.with_audio(
             Box::new(FinishedOnceTrack {
@@ -29702,8 +29777,8 @@ mod game_tests {
         game.stage_scene_bgm(marker_bank(&[8]));
         assert_eq!(game.screen(), Screen::Avi);
         // The song clock is parked at the track end, short of the
-        // default hold: only the wall clock can advance the splash.
-        assert!(game.now_ms() < game.splash_hold_ms);
+        // nominal three-phase total: only the wall clock can advance.
+        assert!(game.now_ms() < SPLASH_AUTO_ADVANCE_MS);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let mut buf = vec![0u32; 16 * 12];
         while game.screen() == Screen::Avi {
@@ -29772,7 +29847,7 @@ mod game_tests {
         // Timer edge: the same boot reaches the same board and the
         // same hash without any input.
         let mut timed = staged_splash_boot();
-        paint_splash_frame(&mut timed, SPLASH_AUTO_ADVANCE_MS);
+        drive_splash_to_planet(&mut timed);
         assert_eq!(timed.screen(), Screen::Planet);
         assert_eq!(
             timed.state_hash(),
@@ -29819,8 +29894,14 @@ mod game_tests {
             }
         }
         assert_eq!(game.screen(), Screen::Avi);
-        paint_splash_frame(&mut game, SPLASH_AUTO_ADVANCE_MS - 1);
-        assert_eq!(game.screen(), Screen::Avi, "hold still owns the edge");
+        for now_ms in [1_001, 1_502, 4_502] {
+            paint_splash_frame(&mut game, now_ms);
+        }
+        assert_eq!(
+            game.screen(),
+            Screen::Avi,
+            "third phase still owns the edge"
+        );
         game.menu_key(MenuKey::Back, true);
         assert_eq!(game.screen(), Screen::Planet, "Escape still dismisses");
     }
@@ -31310,14 +31391,22 @@ mod game_tests {
 
     #[test]
     fn promo_clock_advances_the_banner_past_three_seconds() {
-        // Ticket #167: with the flag set, pumping the frame clock
-        // past the 3000 ms cadence advances the banner one frame —
-        // the heartbeat pulse drives the accumulator through paint.
+        // Exe rotation tick FUN_0048e3b0 at VA 0x48e3b0 (file 0x8e3b0) calls
+        // FUN_00411ea0(this+0x88, 3000, 1); that helper returns true only when
+        // elapsed > 3000 (strict, fresh batch ev_5947faec026c36c56e6a838629d57523db1667f865525ab5c27887651a9a72c7).
+        // Live chain: main.rs::run_play -> ScreenGame::paint_at ->
+        // tick_planet_promo_at -> PlanetBoardState::tick_promo_clocked.
         let mut game = promo_carousel_game();
         game.menu_key(MenuKey::Back, true);
-        for now_ms in [0, 1_000, 2_000, 3_000, 4_000] {
+        for now_ms in [0, 1_000, 2_000, 3_000] {
             paint_planet_frame_at(&mut game, now_ms);
+            assert_eq!(
+                game.planet_promo_index(),
+                1,
+                "the exe timer is strict: {now_ms} ms does not advance"
+            );
         }
+        paint_planet_frame_at(&mut game, 4_000);
         assert_eq!(game.planet_promo_index(), 2);
     }
 
@@ -47593,7 +47682,7 @@ mod game_tests {
         // would otherwise park `now_ms` at 0 forever).
         let mut game = ScreenGame::new();
         game.enable_fixed_clock(25);
-        for _ in 0..(SPLASH_AUTO_ADVANCE_MS / 25 + 2) {
+        for _ in 0..(SPLASH_AUTO_ADVANCE_MS / 25 + 10) {
             paint_game_frame(&mut game);
         }
         assert_eq!(game.screen(), Screen::Planet);
@@ -47678,16 +47767,31 @@ mod game_tests {
         assert_eq!(game.loading_status(), Some(&loading_status_at_half()));
     }
 
-    /// Pinned to `FUN_004ead50` (file `0xead50`), ev `ev_20b136dafa6633795da034a3ae6cbaedfaa53ad1fe325aaffb99be44f794e117`.
+    /// Pinned to `FUN_004ead50` (VA `0x4ead50`, file `0xead50`), fresh batch
+    /// `ev_c834cc87ec88e94b3ff6b22e51156e68b2b17f75817b4637bf7a8a518b3af640`:
+    /// `FUN_00411ea0(state+0x530, 25000, 1)` fires only when elapsed > 25000,
+    /// and command `0x67` reaches `FUN_004de400` (ev_80c750028966437e0065782c5769b45cb9a0f3e13432a8c929b8fd39e7ffa915),
+    /// which sends wire 3005 (`0xbbd`) as a room leave, not a process exit.
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at ->
+    /// loading_gate_ready -> fire_loading_gate_timeout; OnlineSession::
+    /// advance_loading_gate_at -> flush_loading_exit_leave sends the 3005.
     #[test]
-    fn loading_gate_fires_the_exe_timeout_sheet_and_requests_quit() {
+    fn loading_gate_fires_the_exe_timeout_sheet_without_quitting() {
         let mut game = ScreenGame::new();
         stage_armed_loading_gate(&mut game);
         walk_to_loading(&mut game);
         assert!(game.loading_gate_ready());
+        game.set_loading_gate_wall_elapsed(std::time::Duration::from_millis(25_000));
+        assert!(
+            !game.information_dialog_open(),
+            "the exe timer is strict: 25000 ms does not fire"
+        );
         game.set_loading_gate_wall_elapsed(std::time::Duration::from_millis(25_001));
         assert!(game.information_dialog_open());
-        assert!(game.quit_confirmed());
+        assert!(
+            !game.quit_confirmed(),
+            "exe command 0x67 sends the 3005 room leave, not a process exit"
+        );
         assert!(!game.loading_gate_ready());
     }
 
@@ -53044,6 +53148,51 @@ mod game_tests {
                 "mode {offset} selects its exe reconnect endpoint"
             );
         }
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> OnlineSession::ingest_snapshot ->
+    // ScreenGame::ingest_snapshot -> click_dispatch -> click_channel_row ->
+    // press_channel_mode -> cue_ui_effect. Exe FUN_00474630 VA 0x474630
+    // (file 0x74630) cues FUN_00551870(1, 0) before the reconnect
+    // (fresh batch ev_4fbdafa05f3be9dbf424f40194caab189a0318bfb48e1bee418b7efd56b90e2c).
+    fn channel_mode_press_cues_effect_one() {
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        game.set_channels(two_channels());
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        assert_eq!(game.screen(), Screen::Channel);
+        game.load_scene(
+            Screen::Channel,
+            vec![ScenePlacement {
+                role: PlacementRole::Single,
+                id: "normal".to_owned(),
+                code: 0x8C20_1012,
+                sprite: None,
+                rect: Rect {
+                    x: 10,
+                    y: 10,
+                    w: 20,
+                    h: 20,
+                },
+            }],
+            HashMap::new(),
+        );
+        let before = effects.borrow().clone();
+        game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        assert_eq!(
+            game.channel_mode(),
+            Some(crate::screens::lobby_controls::ChannelMode::Normal)
+        );
+        let mut expected = before;
+        expected.push(1);
+        assert_eq!(
+            *effects.borrow(),
+            expected,
+            "mode press cues ui effect slot 1 like the emblem arm"
+        );
     }
 
     /// Sprite name of the synthetic thumb body the paint leg stages: an

@@ -2117,9 +2117,11 @@ mod live_boot_gate_tests {
     /// Live caller chain: `run_online` -> `relay_gate::relay_down_now` ->
     /// `stage_channel_list_after_relay_gate` -> `set_channel_mode_gate` ->
     /// channel entry -> `click_dispatch` -> `click_channel_row` ->
-    /// `press_channel_mode` (HARD notice arm). Exe
-    /// `FUN_004f7a10()` gate in `FUN_00474630` file `0x74630`;
-    /// REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559.
+    /// `press_channel_mode` (mode notice arm). Exe fresh read of
+    /// `FUN_00474630` VA `0x474630` (file `0x74630`, batch
+    /// ev_4fbdafa05f3be9dbf424f40194caab189a0318bfb48e1bee418b7efd56b90e2c):
+    /// every family code `0x8c201011..15` passes the `FUN_004f7a10()` gate
+    /// before the offset/reconnect arm, so the notice blocks all five modes.
     #[test]
     fn relay_down_boot_gates_a_hard_mode_click_into_the_normal_only_notice() {
         let mut game = o2jam_shell::ScreenGame::new();
@@ -2153,6 +2155,34 @@ mod live_boot_gate_tests {
             game.channel_reconnect(),
             None,
             "gated HARD stages no refetch"
+        );
+        assert!(game.dismiss_channel_refusal_dialog());
+        game.load_scene(
+            Screen::Channel,
+            vec![ScenePlacement {
+                role: PlacementRole::Single,
+                id: "IDC_BUTTON_CHANNEL_INFO_NORMAL".to_owned(),
+                code: 0x8C20_1012,
+                sprite: None,
+                rect: o2jam_render::Rect {
+                    x: 10,
+                    y: 10,
+                    w: 20,
+                    h: 20,
+                },
+            }],
+            std::collections::HashMap::new(),
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        assert!(
+            game.information_dialog_open(),
+            "the same gate blocks a NORMAL click"
+        );
+        assert_eq!(game.channel_mode(), None, "gated NORMAL selects no family");
+        assert_eq!(
+            game.channel_reconnect(),
+            None,
+            "gated NORMAL stages no refetch"
         );
     }
 

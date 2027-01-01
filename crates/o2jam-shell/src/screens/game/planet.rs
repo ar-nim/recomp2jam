@@ -103,7 +103,7 @@ impl PlanetBoardState {
     pub(crate) fn tick_promo_clocked(&mut self, now_ms: u64, frames: u32) {
         match self.promo_last_advance_ms {
             None => self.promo_last_advance_ms = Some(now_ms),
-            Some(last) if now_ms.saturating_sub(last) >= u64::from(PLANET_PROMO_TICK_MS) => {
+            Some(last) if now_ms.saturating_sub(last) > u64::from(PLANET_PROMO_TICK_MS) => {
                 self.tick_promo(frames);
                 self.promo_last_advance_ms = Some(now_ms);
             }
@@ -177,6 +177,10 @@ mod planet_control_tests {
         }
     }
 
+    // OPEN DEVIATION: exe pin cited is VA 0x524350 / file 0x124350; this test
+    // builds a local model and asserts its own literal fields (no production
+    // consumer). Next evidence step: port the ctor defaults behind a production
+    // table and read it from this guard.
     #[test]
     fn planet_button_constructor_installs_ccbtnplanet_vftable_and_755_defaults() {
         // seam: constructor identity is defined entirely by the installed
@@ -256,9 +260,13 @@ pub(crate) mod board_dispatch_model {
 mod planet_dispatch_tests {
     use super::board_dispatch_model::*;
 
+    // Exe FUN_00479cb0 VA 0x479cb0 (file 0x79cb0), fresh batch
+    // ev_14ba5c800693bd8aa860dca054eedba7af216a2e19ea62e6d107c2a8e6272f97:
+    // hosted dialog vtable +0x50 runs before the global listener +0x5c,
+    // which runs only when the +0xF74 vector is non-empty.
+    // seam: the call order is the whole behavior at this seam.
     #[test]
     fn planet_dialog_receives_board_messages_before_the_global_listener() {
-        // seam: the call order is the whole behavior at this seam.
         let dialog = HostedDialog;
         let global = GlobalListener;
         let mut trace = Vec::new();

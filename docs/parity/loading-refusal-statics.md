@@ -111,8 +111,8 @@ recorded here rather than silently merged.
   decision, with glyph rasterization explicitly not an exe-parity claim.
 - `OnlineSession::refuse_loading_chart` is called by both live chart-failure
   callers (`resolve_song_select` and `stage_guest_room_song`).
-  `flush_loading_refusal_leave` sends the paired 3005 once from the
-  Loading gate and keeps the sheet when the send fails.
+  `flush_loading_exit_leave` sends the paired 3005 once from the
+  Loading gate (refusal or timeout) and keeps the sheet when the send fails.
 - Seam+frame guard:
   `screens::game::game_tests::refused_chart_paints_the_re_download_sheet_and_holds_loading`.
 - Deferral guard:

@@ -3072,7 +3072,7 @@ impl OnlineSession {
 
     /// Latch the exe's invalid-chart refusal in the shell. The
     /// session owns the paired 3005 leave (see
-    /// [`Self::flush_loading_refusal_leave`]) and the shell owns the
+    /// [`Self::flush_loading_exit_leave`]) and the shell owns the
     /// one-OK sheet and the held gate.
     fn refuse_loading_chart(&mut self) {
         self.game.refuse_loading_chart();
@@ -3889,7 +3889,7 @@ impl OnlineSession {
     /// the pinned spans need no sleeps.
     fn arm_loading_gate_at(&mut self, now: Instant) {
         self.loading_pacing.enter_at(now);
-        self.flush_loading_refusal_leave();
+        self.flush_loading_exit_leave();
     }
 
     /// Chart refusal's wire half: the preflight `FUN_004e57d0` posts
@@ -3898,10 +3898,10 @@ impl OnlineSession {
     /// 3005 leave with the state's u16 exit word (`FUN_004de400`).
     /// We send the same leave once the shell is in Loading with the
     /// refusal latched; a failed send keeps the sheet for a retry.
-    fn flush_loading_refusal_leave(&mut self) {
+    fn flush_loading_exit_leave(&mut self) {
         if self.joined_waiting
             && self.game.screen() == Screen::Loading
-            && self.game.loading_chart_refused()
+            && (self.game.loading_chart_refused() || self.game.loading_gate_timed_out())
         {
             self.send_waiting_leave();
         }
@@ -3916,8 +3916,9 @@ impl OnlineSession {
             self.loading_pacing.clear();
             return;
         }
-        self.flush_loading_refusal_leave();
-        if self.game.loading_gate_ready() {
+        let ready = self.game.loading_gate_ready();
+        self.flush_loading_exit_leave();
+        if ready {
             if self.loading_pacing.arm_state() == LoadingGateArm::AwaitingChart {
                 tracing::debug!("loading chart armed; confirm clock still holds");
             }
@@ -9165,8 +9166,10 @@ pub(super) mod session_tests {
     #[test]
     fn channel_back_sends_pinned_logout_and_reentry_completes() {
         // Ticket #175: the exe's channel exit sends `ChannelLogout`
-        // 2021 (empty body — dispatch word 0x13200002, send at file
-        // 0x48ff90), and Memoryer then answers the next 1004 (probe:
+        // 2021 (empty body — FUN_0048fd20 case 0x13200002 at VA 0x48ff62
+        // cues slot 0x23 and sends id 0x7e5 at VA 0x48ff90, fresh batch
+        // ev_3e3ab1e20d38a31bc9f3acb0fb56c35eccd1758a123fb3b48ca9d9d0c21e6781),
+        // and Memoryer then answers the next 1004 (probe:
         // without the leave the second 1004 draws a 1001 -1 auth
         // error and never a 1005, while 2021 answers 2022 result 0
         // and the follow-up 1004 succeeds). The scripted gateway
@@ -11511,6 +11514,39 @@ pub(super) mod session_tests {
         assert_eq!(session.game.screen(), Screen::Playing);
     }
 
+    /// Exe `FUN_004ead50` timeout command `0x67` reaches
+    /// `FUN_004de400` (fresh batch ev_80c750028966437e0065782c5769b45cb9a0f3e13432a8c929b8fd39e7ffa915),
+    /// which sends the 3005 room leave with no process exit. Live chain:
+    /// `main.rs::run_online` -> `OnlineSession::paint` -> `poll_wire` ->
+    /// `advance_loading_gate_at` -> `ScreenGame::loading_gate_ready` ->
+    /// `fire_loading_gate_timeout`; then `flush_loading_exit_leave` ->
+    /// `send_waiting_leave`.
+    #[test]
+    fn timed_out_loading_gate_sends_the_pinned_leave_and_does_not_quit() {
+        let (mut session, server) = joined_waiting_session(guest_snapshot(), |mut stream| {
+            stream.write_all(&encode_frame(4011, &[])).unwrap();
+            let leave = read_frame(&mut stream);
+            assert_eq!(leave.id, 3005, "timeout sends the pinned room leave");
+            assert_eq!(leave.payload, [0, 0]);
+            assert_quiet(&mut stream);
+        });
+        paint_until(&mut session, |session| {
+            session.game.screen() == Screen::Loading
+        });
+        session
+            .game_mut()
+            .set_loading_gate_wall_elapsed(Duration::from_millis(25_001));
+        paint_frame(&mut session);
+        assert!(session.game.information_dialog_open());
+        assert!(
+            !session.game.quit_requested(),
+            "the exe leaves, it does not quit"
+        );
+        assert_eq!(session.game.screen(), Screen::Loading);
+        assert!(!session.joined_waiting, "the leave wire was accepted");
+        server.join().unwrap();
+    }
+
     /// `Shell::menu_key` -> `OnlineSession::menu_key` -> the Loading
     /// exit arm -> `send_waiting_leave` -> `ExitWaiting` 3005. The exe
     /// reads presence of the display edge and sends 3005, not a
@@ -11642,7 +11678,7 @@ pub(super) mod session_tests {
     /// exe's refusal half. Live chain: `main.rs::run_online` ->
     /// `OnlineSession::poll_wire` -> `poll_start_at` ->
     /// `stage_guest_room_song` -> `refuse_loading_chart` ->
-    /// `flush_loading_refusal_leave` -> `send_waiting_leave` (3005).
+    /// `flush_loading_exit_leave` -> `send_waiting_leave` (3005).
     /// The scripted server answers the 4011 start and reads that one
     /// leave; no 4012 may follow. VAs `0x5718b0` / `0x4e57d0` /
     /// `0x4ead50` / `0x4de400`, ev `ev_2a8e0e27...`,
@@ -16628,8 +16664,18 @@ pub(super) mod session_tests {
         // `apply_pointer_down` -> `click_waiting_button` -> `select_music`
         // staging; the session drains its outbox on the next paint.
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
+            let answer = o2jam_net::MusicScoreListAnswer {
+                result: 0,
+                rows: Vec::new(),
+            };
+            stream.write_all(&answer.encode()).unwrap();
             assert_quiet(&mut stream);
         });
+        paint_frame(&mut session);
+        assert!(
+            session.game.waiting_music_score_latch(),
+            "2031 answer sets DAT_00779964 through the real drain"
+        );
         let figures = std::collections::HashMap::new();
         session.game_mut().load_scene(
             Screen::Waiting,
@@ -16656,6 +16702,11 @@ pub(super) mod session_tests {
         // `ScreenGame::ingest_snapshot` -> `click_select_music` ->
         // `take_music_send` -> `OnlineSession::flush_music_send`.
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
+            let answer = o2jam_net::MusicScoreListAnswer {
+                result: 0,
+                rows: Vec::new(),
+            };
+            stream.write_all(&answer.encode()).unwrap();
             let first = read_frame(&mut stream);
             assert_ne!(first.id, 4051, "no StartSelectMusic send is pinned");
             assert_ne!(first.id, 4053, "no CancelSelectMusic send is pinned");
@@ -16666,6 +16717,11 @@ pub(super) mod session_tests {
             assert_eq!(second.id, Request::SetRoomArena.id(), "4002 still flushes");
             assert_quiet(&mut stream);
         });
+        paint_frame(&mut session);
+        assert!(
+            session.game.waiting_music_score_latch(),
+            "2031 answer sets DAT_00779964 through the real drain"
+        );
         let figures = std::collections::HashMap::new();
         session.game_mut().load_scene(
             Screen::Waiting,
