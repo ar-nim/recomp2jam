@@ -214,13 +214,12 @@ mod tests {
         }
     }
 
+    // Arms 14+ have no indexed slot at the table base: the fixed
+    // `ssang` arms (14..18) and the word/letter rows load from fixed
+    // slot VAs or the `0x645538` letter base instead
+    // (ev_f980475b…, ev_f979f55e…).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn filter_arms_past_chosung_select_no_indexed_entry() {
-        // Arms 14+ have no indexed slot at the table base: the fixed
-        // `ssang` arms (14..18) and the word/letter rows load from
-        // fixed slot VAs or the `0x645538` letter base instead.
         for arm in [
             u32::try_from(KEY_NAME_INITIAL_ENTRIES).unwrap(),
             19,

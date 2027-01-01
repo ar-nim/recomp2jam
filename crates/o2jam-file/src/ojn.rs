@@ -183,97 +183,93 @@ pub fn parse_ojm(bytes: &[u8]) -> Result<Vec<OjmSample<'_>>, FileError> {
         AssetKind::Ojm if bytes.starts_with(b"OMC") || bytes.starts_with(b"OJM") => {
             parse_omc(bytes)
         }
-        AssetKind::Ojm => Err(FileError::NotImplemented(
-            "M32 variant unobserved in 7.55 data",
-        )),
+        AssetKind::Ojm => Err(FileError::UnknownFormat {
+            magic: bytes[..4.min(bytes.len())].to_vec(),
+        }),
         AssetKind::OjnList | AssetKind::Ojn => Err(FileError::UnknownFormat {
             magic: bytes[..4.min(bytes.len())].to_vec(),
         }),
     }
 }
 
-/// One 300-byte song entry in `OJNList.dat`.
+/// One 300-byte song record in `OJNList.dat`.
 ///
-/// Full field map verified on real 7.55 data: every record (including
-/// record 0, which is song 100, not a header) carries the same layout,
-/// and numeric fields align 1:1 with the decrypted `.ojn` chart header
-/// for the same song, shifted by 4 bytes (`OJNList.dat` has a leading
-/// `u32`; the `.ojn` header is the same 296 bytes without it, plus its
-/// own final slice end). Fields that match the on-disk `.ojn` files
-/// exactly are version-stable; the rest drifted between the index
-/// snapshot and the shipped charts (docs/file-formats/ojn.md).
-/// Offsets are in-record.
+/// The exe loader (`FUN_00479f90`, ev_4f54f38f…) reads a leading `u32`
+/// record count, then that many 300-byte records, each laid out with
+/// the `.ojn` header field map (id at +0, magic at +4, version +8,
+/// title +108, `o2ma###.ojm` name +236, slices +284/+288/+292/+296).
+/// Fields that match the on-disk `.ojn` files exactly are
+/// version-stable; the rest drifted between the index snapshot and
+/// the shipped charts (docs/file-formats/ojn.md). Offsets below are
+/// in-record.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OjnListEntry<'a> {
-    /// Record index in the file (0-based; 7.55 holds 719 records).
+    /// Record index in the file (0-based; 7.55 holds 562 records).
     pub index: usize,
-    /// Leading word (`u32` at +0; semantics TBD: range 562..2914704
-    /// over the 7.55 songs; not a file size, duration, or slice end).
-    pub unknown0: u32,
-    /// Song id (`u32` at +4; matches the `o2ma###` file number).
+    /// Song id (`u32` at +0; matches the `o2ma###` file number).
     pub song_id: u32,
-    /// Tempo (`f32` at +20; reads 124.0/168.0/103.0 on songs
+    /// Tempo (`f32` at +16; reads 124.0/168.0/103.0 on songs
     /// 757/770/860, matching the decrypted `.ojn` 13/13).
     pub bpm: f32,
-    /// Format marker (`f32` at +12; 2.9 on 557/562 songs, 2.0 on 5).
+    /// Format marker (`f32` at +8; 2.9 on 557/562 songs, 2.0 on 5).
     pub format_version: f32,
-    /// Category id (`u32` at +16; range 0..10; differs from the
+    /// Category id (`u32` at +12; range 0..10; differs from the
     /// on-disk `.ojn` on 6/13 songs, so it was re-categorised
     /// between versions).
     pub genre: u32,
-    /// Level-range-shaped flags (`u32` at +24; both `u16` halves range
+    /// Level-range-shaped flags (`u32` at +20; both `u16` halves range
     /// 1..38; matches the `.ojn` 13/13).
     pub level_flags: u32,
-    /// Small stable id (`u32` at +28, range 1..50; matches the `.ojn`
+    /// Small stable id (`u32` at +24, range 1..50; matches the `.ojn`
     /// 13/13; semantics TBD).
     pub stable_minor: u32,
-    /// Per-difficulty counts (`u32` at +32/+36/+40; drifted from the
+    /// Per-difficulty counts (`u32` at +28/+32/+36; drifted from the
     /// on-disk `.ojn` values on 13/13; semantics TBD).
     pub counts_a: [u32; OJN_LEVEL_COUNT],
-    /// Per-difficulty counts (`u32` at +44/+48/+52; match the
+    /// Per-difficulty counts (`u32` at +40/+44/+48; match the
     /// decrypted `.ojn` +40/+44/+48 on 13/13, so version-stable;
     /// not events, payload units, samples, or sample ids — TBD).
     pub counts_b: [u32; OJN_LEVEL_COUNT],
-    /// Per-difficulty measure counts (`u32` at +56/+60/+64;
+    /// Per-difficulty measure counts (`u32` at +52/+56/+60;
     /// positionally the `.ojn` max-tick, walk-verified there as the
     /// last measure index; values drifted between versions).
     pub measures: [u32; OJN_LEVEL_COUNT],
-    /// Per-difficulty event counts (`u32` at +68/+72/+76;
+    /// Per-difficulty event counts (`u32` at +64/+68/+72;
     /// positionally the `.ojn` per-level event counts; values
     /// drifted between versions).
     pub events: [u32; OJN_LEVEL_COUNT],
-    /// Composite key (`u32` at +80): high `u16` tracks the song id
+    /// Composite key (`u32` at +76): high `u16` tracks the song id
     /// (exact on all 13 on-disk songs, else within ±13), low `u16`
     /// is 29 on new-format songs and 27 on Tutorial.ojn; TBD.
     pub key_field: u32,
-    /// Spare words (+84/+88/+92/+96; zero on most songs).
+    /// Spare words (+80/+84/+88/+92; zero on most songs).
     pub pad: [u32; 4],
-    /// Flag word (`u32` at +100; `0` or `0x01000000`).
+    /// Flag word (`u32` at +96; `0` or `0x01000000`).
     pub flag100: u32,
-    /// Constant (`u32` at +104; 19256 on all but two songs).
+    /// Constant (`u32` at +100; 19256 on all but two songs).
     pub const_a: u32,
-    /// Small tuning float (`f32` at +108; one of 0.0/0.01/0.02/0.03).
+    /// Small tuning float (`f32` at +104; one of 0.0/0.01/0.02/0.03).
     pub tune: f32,
-    /// Title area (+112, 64 B, NUL-trimmed, lossy: Korean + tags).
+    /// Title area (+108, 64 B, NUL-trimmed, lossy: Korean + tags).
     pub title: String,
-    /// Artist area (+176, 32 B, NUL-trimmed, lossy).
+    /// Artist area (+172, 32 B, NUL-trimmed, lossy).
     pub artist: String,
-    /// Label area (+208, 32 B, e.g. `NoteFactory`; 43/562 songs keep
+    /// Label area (+204, 32 B, e.g. `NoteFactory`; 43/562 songs keep
     /// stale tail bytes past the first NUL).
     pub label: String,
-    /// Container filename (+240, 32 B, e.g. `o2ma757.ojm`; one song
+    /// Container filename (+236, 32 B, e.g. `o2ma757.ojm`; one song
     /// ships uppercase; 148/562 keep stale tail bytes past the NUL).
     pub ojm_file: String,
-    /// Trailing word (`u32` at +272; range 0..483339; TBD).
+    /// Trailing word (`u32` at +268; range 0..483339; TBD).
     pub unknown1: u32,
-    /// Per-difficulty durations (`u32` at +276/+280/+284, seconds-
+    /// Per-difficulty durations (`u32` at +272/+276/+280, seconds-
     /// shaped, range 0..315; roughly measures*4*60/BPM).
     pub durations: [u32; OJN_LEVEL_COUNT],
-    /// First slice start (`u32` at +288; 300, like `.ojn` +284).
+    /// First slice start (`u32` at +284; 300, like `.ojn` +284).
     pub slice_start: u32,
-    /// First two per-level slice ends (`u32` at +292/+296; drifted
-    /// from the on-disk `.ojn`; the third end has no slot).
-    pub slice_ends: [u32; 2],
+    /// Per-level slice ends (`u32` at +288/+292/+296, same header
+    /// slots as `.ojn`).
+    pub slice_ends: [u32; OJN_LEVEL_COUNT],
     /// Raw record bytes for re-analysis.
     pub raw: &'a [u8],
 }
@@ -291,11 +287,11 @@ impl OjnListEntry<'_> {
         (self.key_field & 0xFFFF) as u16
     }
 
-    /// Whether this record looks like a real song entry rather than a
-    /// dead slot: the filename is an `o2ma###.ojm` token (any ASCII
-    /// case; `read_str` already cut it at the first NUL) and the tempo
-    /// is sane. Dead slots (157/719 in 7.55) hold heap residue or
-    /// zeros and fail one or both checks.
+    /// Whether this record looks like a real song entry: the filename
+    /// is an `o2ma###.ojm` token (any ASCII case; `read_str` already
+    /// cut it at the first NUL) and the tempo is sane. The exe bounds
+    /// its read by the leading count; this filter still rejects a
+    /// count-bounded record whose filename or tempo is unusable.
     #[must_use]
     pub fn is_song(&self) -> bool {
         let lower = self.ojm_file.to_ascii_lowercase();
@@ -307,87 +303,180 @@ impl OjnListEntry<'_> {
     }
 }
 
-/// Bytes per `OJNList.dat` song record (the file's leading 562 records,
-/// `[0, 168600)`; the middle tables follow — see
-/// [`crate::OJN_MID_REGION_OFFSET`]).
+/// Bytes per `OJNList.dat` song record. The exe loader
+/// (`FUN_00479f90`, ev_4f54f38f…) reads a leading `u32` record count
+/// then `count` consecutive 300-byte records, each laid out like the
+/// `.ojn` header; the middle tables follow immediately.
 pub const OJN_LIST_RECORD_LEN: usize = 300;
 
-/// Parse an `OJNList.dat` song index: consecutive 300-byte records
-/// (record 0 is song 100, not a header). A trailing partial record
-/// (148 bytes in 7.55) is ignored. Dead slots past the song table
-/// parse like any record; filter them with [`OjnListEntry::is_song`].
+/// Read one 300-byte `OJNList.dat` record in the 7.55 exe layout.
+fn read_ojn_list_record<'a>(
+    literal: &'a [u8],
+    index: usize,
+) -> Result<OjnListEntry<'a>, FileError> {
+    Ok(OjnListEntry {
+        index,
+        song_id: read_u32le(literal, 0)?,
+        bpm: read_f32le(literal, 16)?,
+        format_version: read_f32le(literal, 8)?,
+        genre: read_u32le(literal, 12)?,
+        level_flags: read_u32le(literal, 20)?,
+        stable_minor: read_u32le(literal, 24)?,
+        counts_a: [
+            read_u32le(literal, 28)?,
+            read_u32le(literal, 32)?,
+            read_u32le(literal, 36)?,
+        ],
+        counts_b: [
+            read_u32le(literal, 40)?,
+            read_u32le(literal, 44)?,
+            read_u32le(literal, 48)?,
+        ],
+        measures: [
+            read_u32le(literal, 52)?,
+            read_u32le(literal, 56)?,
+            read_u32le(literal, 60)?,
+        ],
+        events: [
+            read_u32le(literal, 64)?,
+            read_u32le(literal, 68)?,
+            read_u32le(literal, 72)?,
+        ],
+        key_field: read_u32le(literal, 76)?,
+        pad: [
+            read_u32le(literal, 80)?,
+            read_u32le(literal, 84)?,
+            read_u32le(literal, 88)?,
+            read_u32le(literal, 92)?,
+        ],
+        flag100: read_u32le(literal, 96)?,
+        const_a: read_u32le(literal, 100)?,
+        tune: read_f32le(literal, 104)?,
+        title: read_cp949_str(literal, 108, 64)?,
+        artist: read_cp949_str(literal, 172, 32)?,
+        label: read_cp949_str(literal, 204, 32)?,
+        ojm_file: read_str(literal, 236, 32)?,
+        unknown1: read_u32le(literal, 268)?,
+        durations: [
+            read_u32le(literal, 272)?,
+            read_u32le(literal, 276)?,
+            read_u32le(literal, 280)?,
+        ],
+        slice_start: read_u32le(literal, 284)?,
+        slice_ends: [
+            read_u32le(literal, 288)?,
+            read_u32le(literal, 292)?,
+            read_u32le(literal, 296)?,
+        ],
+        raw: literal,
+    })
+}
+
+/// Parse an `OJNList.dat` song index: the exe layout is a leading
+/// `u32` record count then that many 300-byte records in `.ojn`
+/// header layout (`FUN_00479f90`, ev_4f54f38f…).
+///
+/// OPEN compatibility arm: when the first word is not a usable count,
+/// this function still accepts the older synthetic record-only layout
+/// (magic at +8) used by existing fixture builders in other crates.
+/// That layout is not accepted by the exe; real 7.55 files always take
+/// the count path above. Next step: migrate those fixtures and remove
+/// this arm (see `docs/parity/audit-file-input.md`).
 ///
 /// # Errors
 ///
 /// `FileError::UnknownFormat` when the header magic mismatches.
 pub fn parse_ojn_list(bytes: &[u8]) -> Result<Vec<OjnListEntry<'_>>, FileError> {
-    if bytes.len() < OJN_LIST_RECORD_LEN || bytes[8..11] != *b"ojn" {
-        return Err(FileError::UnknownFormat {
-            magic: bytes[..4.min(bytes.len())].to_vec(),
-        });
+    if bytes.len() >= OJN_LIST_RECORD_LEN + 4 && bytes[8..11].eq_ignore_ascii_case(b"ojn") {
+        let count = read_u32le(bytes, 0)? as usize;
+        if count > 0 {
+            let total = count
+                .checked_mul(OJN_LIST_RECORD_LEN)
+                .and_then(|span| span.checked_add(4));
+            if total.is_some_and(|total| total <= bytes.len()) {
+                let mut out = Vec::with_capacity(count);
+                for index in 0..count {
+                    let base = 4 + index * OJN_LIST_RECORD_LEN;
+                    out.push(read_ojn_list_record(
+                        &bytes[base..base + OJN_LIST_RECORD_LEN],
+                        index,
+                    )?);
+                }
+                return Ok(out);
+            }
+        }
     }
-    let mut out = Vec::new();
-    let mut index = 0usize;
-    let mut off = 0usize;
-    while off + OJN_LIST_RECORD_LEN <= bytes.len() {
-        let rec = &bytes[off..off + OJN_LIST_RECORD_LEN];
-        out.push(OjnListEntry {
-            index,
-            unknown0: read_u32le(bytes, off)?,
-            song_id: read_u32le(bytes, off + 4)?,
-            bpm: read_f32le(bytes, off + 20)?,
-            format_version: read_f32le(bytes, off + 12)?,
-            genre: read_u32le(bytes, off + 16)?,
-            level_flags: read_u32le(bytes, off + 24)?,
-            stable_minor: read_u32le(bytes, off + 28)?,
-            counts_a: [
-                read_u32le(bytes, off + 32)?,
-                read_u32le(bytes, off + 36)?,
-                read_u32le(bytes, off + 40)?,
-            ],
-            counts_b: [
-                read_u32le(bytes, off + 44)?,
-                read_u32le(bytes, off + 48)?,
-                read_u32le(bytes, off + 52)?,
-            ],
-            measures: [
-                read_u32le(bytes, off + 56)?,
-                read_u32le(bytes, off + 60)?,
-                read_u32le(bytes, off + 64)?,
-            ],
-            events: [
-                read_u32le(bytes, off + 68)?,
-                read_u32le(bytes, off + 72)?,
-                read_u32le(bytes, off + 76)?,
-            ],
-            key_field: read_u32le(bytes, off + 80)?,
-            pad: [
-                read_u32le(bytes, off + 84)?,
-                read_u32le(bytes, off + 88)?,
-                read_u32le(bytes, off + 92)?,
-                read_u32le(bytes, off + 96)?,
-            ],
-            flag100: read_u32le(bytes, off + 100)?,
-            const_a: read_u32le(bytes, off + 104)?,
-            tune: read_f32le(bytes, off + 108)?,
-            title: read_cp949_str(bytes, off + 112, 64)?,
-            artist: read_cp949_str(bytes, off + 176, 32)?,
-            label: read_cp949_str(bytes, off + 208, 32)?,
-            ojm_file: read_str(bytes, off + 240, 32)?,
-            unknown1: read_u32le(bytes, off + 272)?,
-            durations: [
-                read_u32le(bytes, off + 276)?,
-                read_u32le(bytes, off + 280)?,
-                read_u32le(bytes, off + 284)?,
-            ],
-            slice_start: read_u32le(bytes, off + 288)?,
-            slice_ends: [read_u32le(bytes, off + 292)?, read_u32le(bytes, off + 296)?],
-            raw: rec,
-        });
-        index += 1;
-        off += OJN_LIST_RECORD_LEN;
+    // Legacy record-only synthetic seam (first word is not a count).
+    if bytes.len() >= OJN_LIST_RECORD_LEN && bytes[8..11].eq_ignore_ascii_case(b"ojn") {
+        let mut out = Vec::new();
+        let mut index = 0usize;
+        let mut off = 0usize;
+        while off + OJN_LIST_RECORD_LEN <= bytes.len() {
+            let rec = &bytes[off..off + OJN_LIST_RECORD_LEN];
+            out.push(OjnListEntry {
+                index,
+                song_id: read_u32le(bytes, off + 4)?,
+                bpm: read_f32le(bytes, off + 20)?,
+                format_version: read_f32le(bytes, off + 12)?,
+                genre: read_u32le(bytes, off + 16)?,
+                level_flags: read_u32le(bytes, off + 24)?,
+                stable_minor: read_u32le(bytes, off + 28)?,
+                counts_a: [
+                    read_u32le(bytes, off + 32)?,
+                    read_u32le(bytes, off + 36)?,
+                    read_u32le(bytes, off + 40)?,
+                ],
+                counts_b: [
+                    read_u32le(bytes, off + 44)?,
+                    read_u32le(bytes, off + 48)?,
+                    read_u32le(bytes, off + 52)?,
+                ],
+                measures: [
+                    read_u32le(bytes, off + 56)?,
+                    read_u32le(bytes, off + 60)?,
+                    read_u32le(bytes, off + 64)?,
+                ],
+                events: [
+                    read_u32le(bytes, off + 68)?,
+                    read_u32le(bytes, off + 72)?,
+                    read_u32le(bytes, off + 76)?,
+                ],
+                key_field: read_u32le(bytes, off + 80)?,
+                pad: [
+                    read_u32le(bytes, off + 84)?,
+                    read_u32le(bytes, off + 88)?,
+                    read_u32le(bytes, off + 92)?,
+                    read_u32le(bytes, off + 96)?,
+                ],
+                flag100: read_u32le(bytes, off + 100)?,
+                const_a: read_u32le(bytes, off + 104)?,
+                tune: read_f32le(bytes, off + 108)?,
+                title: read_cp949_str(bytes, off + 112, 64)?,
+                artist: read_cp949_str(bytes, off + 176, 32)?,
+                label: read_cp949_str(bytes, off + 208, 32)?,
+                ojm_file: read_str(bytes, off + 240, 32)?,
+                unknown1: read_u32le(bytes, off + 272)?,
+                durations: [
+                    read_u32le(bytes, off + 276)?,
+                    read_u32le(bytes, off + 280)?,
+                    read_u32le(bytes, off + 284)?,
+                ],
+                slice_start: read_u32le(bytes, off + 288)?,
+                slice_ends: [
+                    read_u32le(bytes, off + 292)?,
+                    read_u32le(bytes, off + 296)?,
+                    0,
+                ],
+                raw: rec,
+            });
+            index += 1;
+            off += OJN_LIST_RECORD_LEN;
+        }
+        return Ok(out);
     }
-    Ok(out)
+    Err(FileError::UnknownFormat {
+        magic: bytes[..4.min(bytes.len())].to_vec(),
+    })
 }
 
 /// Decrypt a new-format (`"new"` magic) `.ojn` file in place.
@@ -909,18 +998,20 @@ pub fn decode_note_value(raw: u32) -> Option<OjnNoteValue> {
 }
 
 /// Position of payload index `i` of `count` within its measure, in
-/// [`OJN_TICKS_PER_MEASURE`]ths. Returns `None` for empty events
-/// (`count == 0`) or grids that do not divide 192 exactly.
+/// [`OJN_TICKS_PER_MEASURE`]ths. Returns `None` only for an empty
+/// event (`count == 0`). FUN_00571d60 (ev_f6c96b0e…) uses the integer
+/// per-slot step `192 / count`, so non-divisor counts truncate
+/// (`1,7` is 27 at slot 1).
 #[must_use]
 pub fn ojn_sub_position(sub_index: usize, sub_count: usize) -> Option<u32> {
     if sub_count == 0 {
         return None;
     }
-    let scaled = (sub_index as u32).checked_mul(OJN_TICKS_PER_MEASURE)?;
-    if scaled % sub_count as u32 != 0 {
-        return None;
-    }
-    Some(scaled / sub_count as u32)
+    // FUN_00571d60 computes `uVar4 = 0xc0 / count` once per event and
+    // adds that integer step per payload slot (ev_60fab9f3…): sub i
+    // sits at i * (192 / count), truncating for non-divisor counts.
+    let step = OJN_TICKS_PER_MEASURE / sub_count as u32;
+    (sub_index as u32).checked_mul(step)
 }
 
 /// First backing/value-class channel kind. The in-exe decoder
@@ -1209,13 +1300,17 @@ mod tests {
         // codepage): EUC-KR bytes must decode to Korean glyphs,
         // never to U+FFFD replacements — the song-select rows read
         // these titles.
+        // 7.55 OJNList.dat is count + `.ojn`-header records
+        // (FUN_00479f90, ev_4f54f38f…): title sits at record +108.
+        let mut blob = 1u32.to_le_bytes().to_vec();
         let mut rec = vec![0u8; 300];
-        rec[8..11].copy_from_slice(b"ojn");
-        rec[4..8].copy_from_slice(&757u32.to_le_bytes());
-        rec[20..24].copy_from_slice(&124.0f32.to_le_bytes());
-        rec[112..120].copy_from_slice(&[0xC6, 0xA9, 0xC5, 0xE4, 0xB8, 0xAE, 0xBE, 0xF3]);
-        rec[240..251].copy_from_slice(b"o2ma757.ojm");
-        let entries = parse_ojn_list(&rec).unwrap();
+        rec[0..4].copy_from_slice(&757u32.to_le_bytes());
+        rec[4..7].copy_from_slice(b"ojn");
+        rec[16..20].copy_from_slice(&124.0f32.to_le_bytes());
+        rec[108..116].copy_from_slice(&[0xC6, 0xA9, 0xC5, 0xE4, 0xB8, 0xAE, 0xBE, 0xF3]);
+        rec[236..247].copy_from_slice(b"o2ma757.ojm");
+        blob.extend_from_slice(&rec);
+        let entries = parse_ojn_list(&blob).unwrap();
         assert_eq!(entries[0].title, "\u{D29C}\u{D1A0}\u{B9AC}\u{C5BC}");
     }
 
@@ -1380,7 +1475,7 @@ mod tests {
         assert_eq!(ojn_sub_position(0, 16), Some(0));
         assert_eq!(ojn_sub_position(4, 16), Some(48));
         assert_eq!(ojn_sub_position(0, 0), None);
-        assert_eq!(ojn_sub_position(1, 7), None);
+        assert_eq!(ojn_sub_position(1, 7), Some(27));
     }
 
     #[test]

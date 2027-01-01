@@ -60,21 +60,21 @@ pub fn detect_kind(bytes: &[u8]) -> Result<AssetKind, FileError> {
     if bytes.len() < 4 {
         return Err(FileError::TooShort(bytes.len()));
     }
-    // Verified 7.55 magics (see docs/install-layout.md): M30, OMC, OJM.
-    // M32 is community lore, kept as a candidate until observed.
-    if bytes.starts_with(b"M30")
-        || bytes.starts_with(b"M32")
-        || bytes.starts_with(b"OMC")
-        || bytes.starts_with(b"OJM")
+    // Verified 7.55 magics: the exe sniffer (FUN_0054e7c0, ev_a5817cb7…)
+    // compares three bytes case-insensitively against M30, OMC and OJM.
+    // M32 is not accepted by the exe.
+    if bytes.len() >= 3
+        && (bytes[..3].eq_ignore_ascii_case(b"M30")
+            || bytes[..3].eq_ignore_ascii_case(b"OMC")
+            || bytes[..3].eq_ignore_ascii_case(b"OJM"))
     {
         return Ok(AssetKind::Ojm);
     }
-    if bytes.starts_with(b"ojn") || bytes.starts_with(b"OJN") {
-        return Ok(AssetKind::Ojn);
-    }
     // Old-format `.ojn`: u32 song id, then `"ojn"` at offset 4
-    // (verified: Tutorial.ojn starts `B8 22 00 00 6F 6A 6E 00`).
-    if bytes.len() >= 8 && bytes[4..7] == *b"ojn" {
+    // (verified: Tutorial.ojn starts `B8 22 00 00 6F 6A 6E 00`;
+    // validator FUN_005718b0 compares the NUL-terminated tag at +4
+    // case-insensitively, ev_1a58ed8f…).
+    if bytes.len() >= 8 && bytes[4..7].eq_ignore_ascii_case(b"ojn") {
         return Ok(AssetKind::Ojn);
     }
     // `OJNList.dat`: u32 song count, u32 ?, then `"ojn"` at offset 8
@@ -237,14 +237,16 @@ pub use resolve::*;
 pub use sprites::*;
 pub use tables::*;
 
-/// Byte offset of the current-frame word in the exe image state
-/// (VA `0x41e120`, file `0x1e120`, ev aec1.1f01…).
+/// Byte offset of the current-frame dword in the exe image state
+/// (getter VA `0x41e120`, file `0x1e120`, returns a 32-bit value at
+/// `+0x134`; ev_1527e377…).
 pub const IMAGE_FRAME_INDEX_OFFSET: usize = 0x134;
-/// Byte offset of the image frame-count word
-/// (VA `0x41e140`, file `0x1e140`, ev e368.b966…).
+/// Byte offset of the image frame-count word (getter VA `0x41e140`,
+/// file `0x1e140`, returns a 16-bit value at `+0x11c`; ev_3c47bbb6…).
 pub const IMAGE_FRAME_COUNT_OFFSET: usize = 0x11c;
-/// Byte offset of a staged control's frame-count word
-/// (VA `0x42f760`, file `0x2f760`, ev 4a8d.c42b…).
+/// Byte offset of a staged control's frame-count dword
+/// (setter VA `0x42f760`, file `0x2f760`, stores a 32-bit int at
+/// `+0x148`; ev_f03f603c…).
 pub const CONTROL_FRAME_COUNT_OFFSET: usize = 0x148;
 
 /// Read one little-endian `u16` word from an image/control state block.
@@ -256,6 +258,16 @@ pub fn state_word_at(block: &[u8], offset: usize) -> Option<u16> {
     let low = *bytes.first()?;
     let high = *bytes.get(1)?;
     Some(u16::from_le_bytes([low, high]))
+}
+
+/// Read one little-endian `u32` dword from a state block. `None` when
+/// the four bytes are outside the block.
+#[must_use]
+pub fn state_dword_at(block: &[u8], offset: usize) -> Option<u32> {
+    let end = offset.checked_add(4)?;
+    let bytes = block.get(offset..end)?;
+    let word: [u8; 4] = bytes.try_into().ok()?;
+    Some(u32::from_le_bytes(word))
 }
 
 #[cfg(test)]
@@ -270,15 +282,18 @@ mod tests {
 
     #[test]
     fn sniffs_candidate_magics() {
+        // Three-byte OJM family checks match FUN_0054e7c0
+        // (ev_a5817cb7…): M30, OMC, OJM; M32 is not an exe magic.
         assert_eq!(detect_kind(b"M30\x00...."), Ok(AssetKind::Ojm));
-        assert_eq!(detect_kind(b"M32\x00...."), Ok(AssetKind::Ojm));
-        // Verified on real 7.55 files (docs/install-layout.md).
         assert_eq!(detect_kind(b"OMC\x00...."), Ok(AssetKind::Ojm));
         assert_eq!(detect_kind(b"OJM\x00...."), Ok(AssetKind::Ojm));
-        assert_eq!(detect_kind(b"ojnXXX...."), Ok(AssetKind::Ojn));
-        // Old-format `.ojn` (id + "ojn" at offset 4) and OJNList.dat
-        // (counts + "ojn" at offset 8), verified on real files.
+        assert!(detect_kind(b"M32\x00....").is_err());
+        // Old-format `.ojn`: id then "ojn" at offset 4 (validator
+        // FUN_005718b0 compares the tag at +4, ev_1a58ed8f…).
         assert_eq!(detect_kind(b"\xb8\x22\x00\x00ojn\0..."), Ok(AssetKind::Ojn));
+        assert!(detect_kind(b"ojnXXX....").is_err());
+        // OJNList.dat: count word, then a `.ojn`-header record whose
+        // magic sits at +8 (FUN_00479f90, ev_4f54f38f…).
         assert_eq!(
             detect_kind(b"\x32\x02\x00\x00\x64\x00\x00\x00ojn\0"),
             Ok(AssetKind::OjnList)
@@ -393,46 +408,56 @@ mod tests {
     }
 
     fn ojn_list_record(song_id: u32, bpm: f32, title: &str, ojm_file: &str) -> Vec<u8> {
-        // Synthetic 300-byte song record with distinctive values at
-        // every mapped offset (scenario: full field map parses).
+        // One 300-byte `.ojn`-header-shaped record in the 7.55
+        // OJNList.dat layout (FUN_00479f90 reads count + records).
         let mut rec = vec![0u8; 300];
-        rec[0..4].copy_from_slice(&113592u32.to_le_bytes());
-        rec[4..8].copy_from_slice(&song_id.to_le_bytes());
-        rec[8..11].copy_from_slice(b"ojn");
-        rec[12..16].copy_from_slice(&2.9f32.to_le_bytes());
-        rec[16..20].copy_from_slice(&4u32.to_le_bytes());
-        rec[20..24].copy_from_slice(&bpm.to_le_bytes());
-        rec[24..28].copy_from_slice(&0x50003u32.to_le_bytes());
-        rec[28..32].copy_from_slice(&7u32.to_le_bytes());
-        for (slot, base) in [(32, 3594), (44, 312), (56, 69), (68, 806)] {
+        rec[0..4].copy_from_slice(&song_id.to_le_bytes());
+        rec[4..7].copy_from_slice(b"ojn");
+        rec[8..12].copy_from_slice(&2.9f32.to_le_bytes());
+        rec[12..16].copy_from_slice(&4u32.to_le_bytes());
+        rec[16..20].copy_from_slice(&bpm.to_le_bytes());
+        rec[20..24].copy_from_slice(&0x50003u32.to_le_bytes());
+        rec[24..28].copy_from_slice(&7u32.to_le_bytes());
+        for (slot, base) in [(28, 3594), (40, 312), (52, 69), (64, 806)] {
             for level in 0..3 {
                 let off = slot + level * 4;
                 rec[off..off + 4].copy_from_slice(&(base + level as u32).to_le_bytes());
             }
         }
-        rec[80..84].copy_from_slice(&((song_id << 16) | 29).to_le_bytes());
-        rec[100..104].copy_from_slice(&0x01000000u32.to_le_bytes());
-        rec[104..108].copy_from_slice(&19256u32.to_le_bytes());
-        rec[108..112].copy_from_slice(&0.02f32.to_le_bytes());
-        rec[112..112 + title.len()].copy_from_slice(title.as_bytes());
-        rec[240..240 + ojm_file.len()].copy_from_slice(ojm_file.as_bytes());
-        rec[272..276].copy_from_slice(&165019u32.to_le_bytes());
-        for (i, off) in [276, 280, 284].iter().enumerate() {
+        rec[76..80].copy_from_slice(&((song_id << 16) | 29).to_le_bytes());
+        rec[96..100].copy_from_slice(&0x01000000u32.to_le_bytes());
+        rec[100..104].copy_from_slice(&19256u32.to_le_bytes());
+        rec[104..108].copy_from_slice(&0.02f32.to_le_bytes());
+        rec[108..108 + title.len()].copy_from_slice(title.as_bytes());
+        rec[236..236 + ojm_file.len()].copy_from_slice(ojm_file.as_bytes());
+        rec[268..272].copy_from_slice(&165019u32.to_le_bytes());
+        for (i, off) in [272, 276, 280].iter().enumerate() {
             rec[*off..*off + 4].copy_from_slice(&(129 + i as u32).to_le_bytes());
         }
-        rec[288..292].copy_from_slice(&300u32.to_le_bytes());
-        rec[292..296].copy_from_slice(&58376u32.to_le_bytes());
-        rec[296..300].copy_from_slice(&124284u32.to_le_bytes());
+        rec[284..288].copy_from_slice(&300u32.to_le_bytes());
+        rec[288..292].copy_from_slice(&58376u32.to_le_bytes());
+        rec[292..296].copy_from_slice(&124284u32.to_le_bytes());
+        rec[296..300].copy_from_slice(&174000u32.to_le_bytes());
         rec
+    }
+
+    fn ojn_list_blob(records: &[Vec<u8>]) -> Vec<u8> {
+        let mut blob = (records.len() as u32).to_le_bytes().to_vec();
+        for rec in records {
+            blob.extend_from_slice(rec);
+        }
+        blob
     }
 
     #[test]
     fn ojn_list_round_trip() {
-        // Every full 300-byte record parses, including record 0
-        // (song 100, not a header); the 148-byte tail is ignored.
-        let mut blob = ojn_list_record(100, 130.0, "Title0", "o2ma100.ojm");
-        blob.extend_from_slice(&ojn_list_record(757, 124.0, "Title", "o2ma757.ojm"));
-        blob.extend_from_slice(&[0xABu8; 148]);
+        // FUN_00479f90 (ev_4f54f38f…): a leading count word then that
+        // many 300-byte `.ojn`-header records; bytes after the declared
+        // records are tables and are not parsed as songs.
+        let blob = ojn_list_blob(&[
+            ojn_list_record(100, 130.0, "Title0", "o2ma100.ojm"),
+            ojn_list_record(757, 124.0, "Title", "o2ma757.ojm"),
+        ]);
         let entries = parse_ojn_list(&blob).unwrap();
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].index, 0);
@@ -450,11 +475,10 @@ mod tests {
 
     #[test]
     fn ojn_list_full_fields_parse() {
-        let rec = ojn_list_record(757, 124.0, "Title", "o2ma757.ojm");
-        let entries = parse_ojn_list(&rec).unwrap();
+        let blob = ojn_list_blob(&[ojn_list_record(757, 124.0, "Title", "o2ma757.ojm")]);
+        let entries = parse_ojn_list(&blob).unwrap();
         assert_eq!(entries.len(), 1);
         let e = &entries[0];
-        assert_eq!(e.unknown0, 113592);
         assert_eq!(e.format_version, 2.9);
         assert_eq!(e.genre, 4);
         assert_eq!(e.level_flags, 0x50003);
@@ -473,26 +497,30 @@ mod tests {
         assert_eq!(e.unknown1, 165019);
         assert_eq!(e.durations, [129, 130, 131]);
         assert_eq!(e.slice_start, 300);
-        assert_eq!(e.slice_ends, [58376, 124284]);
+        assert_eq!(e.slice_ends, [58376, 124284, 174000]);
         assert!(e.is_song());
     }
 
     #[test]
     fn ojn_list_is_song_filters_dead_slots() {
-        // Zeroed slot: no filename, no tempo.
+        // The exe stops at the declared record count, so table bytes
+        // after the records never become entries; is_song still
+        // rejects a count-bounded record with no chart filename.
         let mut dead = vec![0u8; 300];
-        dead[8..11].copy_from_slice(b"ojn");
-        let dead = parse_ojn_list(&dead).unwrap();
-        assert!(!dead[0].is_song());
-        // Heap-residue slot: absurd tempo, no filename.
+        dead[4..7].copy_from_slice(b"ojn");
+        let blob = ojn_list_blob(&[dead]);
+        let parsed = parse_ojn_list(&blob).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert!(!parsed[0].is_song());
         let mut junk = vec![0x77u8; 300];
-        junk[8..11].copy_from_slice(b"ojn");
-        junk[20..24].copy_from_slice(&2.6e17f32.to_le_bytes());
-        let junk = parse_ojn_list(&junk).unwrap();
-        assert!(!junk[0].is_song());
+        junk[4..7].copy_from_slice(b"ojn");
+        junk[16..20].copy_from_slice(&2.6e17f32.to_le_bytes());
+        let blob = ojn_list_blob(&[junk]);
+        let parsed = parse_ojn_list(&blob).unwrap();
+        assert!(!parsed[0].is_song());
         // Uppercase filename still counts (Windows is case-blind).
         let upper = ojn_list_record(885, 106.0, "T", "O2MA885.ojm");
-        assert!(parse_ojn_list(&upper).unwrap()[0].is_song());
+        assert!(parse_ojn_list(&ojn_list_blob(&[upper])).unwrap()[0].is_song());
     }
 
     #[test]
@@ -535,9 +563,9 @@ mod tests {
         assert_eq!(&dec[0..n - 7], &plain[0..n - 7]);
         // Old-format input passes through untouched.
         let mut old_raw = vec![0u8; 300];
-        old_raw[..8].copy_from_slice(b"ojnX....");
+        old_raw[4..8].copy_from_slice(b"ojn\0");
         let old = parse_ojn(&old_raw).unwrap();
-        assert_eq!(old.magic, *b"ojnX");
+        assert_eq!(old.magic, *b"ojn\0");
     }
 
     #[test]
@@ -572,11 +600,11 @@ mod tests {
             parse_ojm(b"OJM\x00...."),
             Err(FileError::TooShort(_))
         ));
-        // Old-format chart validates by magic.
+        // Old-format chart validates by magic at offset 4.
         let mut raw = vec![0u8; 300];
-        raw[..8].copy_from_slice(b"ojnX....");
+        raw[4..8].copy_from_slice(b"ojn\0");
         let chart = parse_ojn(&raw).unwrap();
-        assert_eq!(chart.magic, *b"ojnX");
+        assert_eq!(chart.magic, *b"ojn\0");
     }
 
     #[test]
@@ -1290,6 +1318,10 @@ mod tests {
         assert!(parse_avatar_item_table(&blob).is_err());
     }
 
+    // OPEN: FUN_0052cff0 ignores the byte count returned by
+    // FUN_004069b0 (0 at EOF) and continues reading zeros/stale bytes
+    // (ev_f64efff4…, ev_8a60e75c…). This rejection is our strict parser
+    // seam; next evidence step: probe exe on a truncated row (#916).
     #[test]
     fn avatar_items_reject_truncated_row() {
         let mut blob = avatar_item_blob(2, &[avatar_item_row(1, b"a", &forty_two_sprites())]);
@@ -1447,7 +1479,10 @@ mod tests {
     }
 
     #[test]
-    fn bnd_rejects_bad_magic_and_size_mismatch() {
+    fn bnd_rejects_bad_magic_and_short_records_ignores_trailing() {
+        // FUN_00548450 (ev_1c6bdce3…) checks the magic dword, reads the
+        // u16 count and exactly count*16 bytes; bytes after the records
+        // are not read.
         assert!(matches!(parse_bnd(b"short"), Err(FileError::TooShort(_))));
         let mut bad_magic = bnd_blob(&[(1, 2, 3, 4)]);
         bad_magic[0] = 0x00;
@@ -1463,10 +1498,7 @@ mod tests {
         ));
         let mut trailing = bnd_blob(&[(1, 2, 3, 4)]);
         trailing.push(0x00);
-        assert!(matches!(
-            parse_bnd(&trailing),
-            Err(FileError::Truncated { .. })
-        ));
+        assert_eq!(parse_bnd(&trailing).unwrap().rects.len(), 1);
     }
 
     fn oja_blob(tag: u16, frames: &[(i16, i16, u16, u16, u32, u32, u32)]) -> Vec<u8> {
@@ -1876,13 +1908,17 @@ mod tests {
 
     #[test]
     fn ojn_sub_position_places_sixteenths_on_twelve_tick_grid() {
+        // FUN_00571d60 (ev_60fab9f3…) computes the per-slot step as
+        // integer 192 / count and adds it per slot; non-divisor counts
+        // truncate rather than failing.
         assert_eq!(ojn_sub_position(0, 16), Some(0));
         assert_eq!(ojn_sub_position(4, 16), Some(48));
         assert_eq!(ojn_sub_position(15, 16), Some(180));
         assert_eq!(ojn_sub_position(189, 192), Some(189));
         assert_eq!(ojn_sub_position(0, 1), Some(0));
         assert_eq!(ojn_sub_position(0, 0), None);
-        assert_eq!(ojn_sub_position(1, 7), None);
+        assert_eq!(ojn_sub_position(1, 7), Some(27));
+        assert_eq!(ojn_sub_position(3, 7), Some(81));
     }
 
     #[test]
@@ -1946,42 +1982,37 @@ mod tests {
 
     #[test]
     fn exe_frame_index_word_reads_its_pinned_state_slot() {
-        // seam: the frame word is a state-read contract (pure parser,
-        // pin 0x41e120 / ev aec1.1f01…); the Tier 3 leg uses it as
-        // the oracle for the staged Playing frame.
+        // seam: FUN_0041e120 (ev_1527e377…) returns the 32-bit dword
+        // at exact offset +0x134; a value above 0xffff pins the width.
+        assert_eq!(IMAGE_FRAME_INDEX_OFFSET, 0x134);
         let mut state = vec![0u8; 0x150];
-        state[IMAGE_FRAME_COUNT_OFFSET..IMAGE_FRAME_COUNT_OFFSET + 2]
-            .copy_from_slice(&7u16.to_le_bytes());
-        state[IMAGE_FRAME_INDEX_OFFSET..IMAGE_FRAME_INDEX_OFFSET + 2]
-            .copy_from_slice(&2u16.to_le_bytes());
-        assert_eq!(state_word_at(&state, IMAGE_FRAME_INDEX_OFFSET), Some(2));
+        let index = 0x0001_0002u32;
+        state[0x134..0x138].copy_from_slice(&index.to_le_bytes());
+        assert_eq!(state_dword_at(&state, 0x134), Some(index));
+        assert_eq!(state_word_at(&state, 0x134), Some(0x0002));
     }
 
     #[test]
     fn frame_count_word_reads_its_pinned_state_slot() {
-        // seam: the count bounds frame selection (pin 0x41e140 /
-        // ev e368.b966…); the Tier 3 leg stages the bound frames.
+        // seam: FUN_0041e140 (ev_3c47bbb6…) reads the 16-bit word at
+        // exact offset +0x11c; bytes above it are a separate slot.
+        assert_eq!(IMAGE_FRAME_COUNT_OFFSET, 0x11c);
         let mut state = vec![0u8; 0x150];
-        state[IMAGE_FRAME_COUNT_OFFSET..IMAGE_FRAME_COUNT_OFFSET + 2]
-            .copy_from_slice(&5u16.to_le_bytes());
-        assert_eq!(state_word_at(&state, IMAGE_FRAME_COUNT_OFFSET), Some(5));
+        state[0x11c..0x120].copy_from_slice(&0x0007_0005u32.to_le_bytes());
+        assert_eq!(state_word_at(&state, 0x11c), Some(0x0005));
+        assert_eq!(state_word_at(&state, 0x11c + 2), Some(0x0007));
     }
 
     #[test]
     fn control_count_word_reads_its_pinned_state_slot() {
-        // seam: the control count setter stores a 16-bit word
-        // (pin 0x42f760 / ev 4a8d.c42b…); the Tier 3 leg stages
-        // the same count from the installed figure.
+        // seam: FUN_0042f760 (ev_f03f603c…) stores a 32-bit dword at
+        // exact offset +0x148; a value above 0xffff pins the width.
+        assert_eq!(CONTROL_FRAME_COUNT_OFFSET, 0x148);
         let mut state = vec![0u8; 0x150];
-        state[CONTROL_FRAME_COUNT_OFFSET..CONTROL_FRAME_COUNT_OFFSET + 2]
-            .copy_from_slice(&3u16.to_le_bytes());
-        assert_eq!(state_word_at(&state, CONTROL_FRAME_COUNT_OFFSET), Some(3));
-        assert_eq!(
-            state_word_at(
-                &state[..CONTROL_FRAME_COUNT_OFFSET],
-                CONTROL_FRAME_COUNT_OFFSET
-            ),
-            None
-        );
+        let count = 0x0001_0003u32;
+        state[0x148..0x14c].copy_from_slice(&count.to_le_bytes());
+        assert_eq!(state_dword_at(&state, 0x148), Some(count));
+        assert_eq!(state_word_at(&state, 0x148), Some(0x0003));
+        assert_eq!(state_dword_at(&state[..0x148], 0x148), None);
     }
 }

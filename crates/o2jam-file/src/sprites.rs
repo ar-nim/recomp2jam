@@ -296,9 +296,10 @@ pub struct Bnd {
 }
 
 /// Parse a `.bnd` bind section: `0xFFFFFFFF` magic, `u16` count,
-/// then `count` 16-byte `(x1, y1, x2, y2)` records; the size must
-/// match exactly (`6 + 16*count`). Verified on all 53 real 7.55
-/// `.bnd` sections.
+/// then `count` 16-byte `(x1, y1, x2, y2)` records. The exe loader
+/// (`FUN_00548450`, ev_1c6bdce3…) reads exactly those bytes and stops:
+/// trailing bytes are ignored. Verified on all 53 real 7.55 `.bnd`
+/// sections.
 ///
 /// # Errors
 ///
@@ -311,13 +312,7 @@ pub fn parse_bnd(bytes: &[u8]) -> Result<Bnd, FileError> {
         return Err(unknown_format(bytes));
     }
     let count = read_u16le(bytes, 4)? as usize;
-    let dir_end = dir_end(count, BND_RECORD_LEN, BND_HEADER_LEN, bytes.len())?;
-    if dir_end != bytes.len() {
-        return Err(FileError::Truncated {
-            need: dir_end,
-            have: bytes.len(),
-        });
-    }
+    let _dir_end = dir_end(count, BND_RECORD_LEN, BND_HEADER_LEN, bytes.len())?;
     let mut rects = Vec::with_capacity(count.min(4096));
     for i in 0..count {
         let off = BND_HEADER_LEN + i * BND_RECORD_LEN;

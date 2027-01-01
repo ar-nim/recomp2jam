@@ -596,7 +596,7 @@ mod tests {
         let selection = stage_offline_select(757, 1, "o2ma757.ojm");
         assert_eq!(selection.song_id, 757);
         assert_eq!(selection.level, 1);
-        assert_eq!(selection.extract_name, "Music\\Temp\\o2ma757757_1");
+        assert_eq!(selection.extract_name, "MUSIC\\Temp\\o2ma757_1");
     }
 
     #[test]

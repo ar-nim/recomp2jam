@@ -5,31 +5,26 @@
 
 use crate::{read_u32le, unknown_format, FileError};
 
-/// Byte length of the `OJNList.dat` middle u32 region
-/// (`[168600, 195616)`, between the song records and the patch index).
-/// Layout: 8-byte header, table 1, table 2, table 3, table 4, table 5,
-/// 40-byte footer — the parts below add up exactly
-/// (`8 + 3264 + 11244 + 6516 + 1440 + 4504 + 40`; docs/file-formats/ojn.md).
-pub const OJN_MID_REGION_LEN: usize = 27016;
+/// Byte length of the first five `OJNList.dat` middle tables
+/// (fresh exe read FUN_00479f90, ev_4f54f38f…): count-prefixed table 1
+/// through table 5 (`3268 + 11244 + 6516 + 1444 + 4500 = 26972`).
+pub const OJN_MID_REGION_LEN: usize = 26972;
 
-/// Offset of the middle region inside a whole `OJNList.dat` file: the
-/// song records come first (`OJN_MID_SONG_COUNT` x
-/// [`crate::OJN_LIST_RECORD_LEN`] = 168600 bytes).
-pub const OJN_MID_REGION_OFFSET: usize = OJN_MID_SONG_COUNT * crate::OJN_LIST_RECORD_LEN;
+/// Offset of table 1 in a whole `OJNList.dat` file: a leading `u32`
+/// record count then `OJN_MID_SONG_COUNT` x 300-byte `.ojn`-header
+/// records (`4 + 168600 = 168604`).
+pub const OJN_MID_REGION_OFFSET: usize = 4 + OJN_MID_SONG_COUNT * crate::OJN_LIST_RECORD_LEN;
 
-/// Magic heading the middle region (first header word on the real file).
-pub const OJN_MID_MAGIC: u32 = 63540;
-
-/// Entries in middle table 1 (second header word on the real file).
+/// Entries in middle table 1 (the table's own leading count word).
 pub const OJN_MID_TABLE1_COUNT: usize = 204;
 
 /// Bytes per middle-table-1 entry (`song_id, 0, param, 0`).
 pub const OJN_MID_TABLE1_ENTRY_LEN: usize = 16;
 
-/// Song slots in middle tables 2 and 5 (and the footer echo).
+/// Song slots in middle tables 2 and 5.
 pub const OJN_MID_SONG_COUNT: usize = 562;
 
-/// Newest song id (middle-table-2/5 head id and footer echo).
+/// Newest song id in the table set.
 pub const OJN_MID_TOP_SONG_ID: u32 = 887;
 
 /// Bytes per middle-table-2 entry (`song_id, listing, 0, param_b, 0`).
@@ -51,9 +46,6 @@ pub const OJN_MID_TABLE4_COUNT: usize = 120;
 /// Bytes per middle-table-4 triple.
 pub const OJN_MID_TABLE4_ENTRY_LEN: usize = 12;
 
-/// Marker heading middle table 5 (word before its song count).
-pub const OJN_MID_TABLE5_HEAD: u32 = 1;
-
 /// Bytes per middle-table-5 entry (`song_id, category`).
 pub const OJN_MID_TABLE5_ENTRY_LEN: usize = 8;
 
@@ -64,10 +56,6 @@ pub const OJN_MID_TABLE5_ENTRY_LEN: usize = 8;
 /// `+0x650`/`+0x670`/`+0x690` inline `0x238` result lists share no
 /// storage — only the bucket value flows across (see `ojn_wheel_slot`).
 pub const OJN_WHEEL_LIST_COUNT: usize = 5;
-
-/// Bytes of the middle-region footer (closes with the
-/// `OJN_MID_SONG_COUNT`/`OJN_MID_TOP_SONG_ID` echo).
-pub const OJN_MID_FOOTER_LEN: usize = 40;
 
 /// One middle-table-1 entry: song id plus a group word.
 ///
@@ -371,9 +359,6 @@ pub struct OjnMidRegion {
     pub triples: Vec<OjnMidTriple>,
     /// Table 5 bucket entries in file order.
     pub tags: Vec<OjnMidTagEntry>,
-    /// Footer words (last two echo `OJN_MID_SONG_COUNT` /
-    /// `OJN_MID_TOP_SONG_ID`).
-    pub footer: [u32; 10],
 }
 
 /// Compare a file `u32` count against an expected table length
@@ -400,15 +385,17 @@ fn take_region<'bytes>(
     Ok(window)
 }
 
-/// Parse middle table 1: `OJN_MID_TABLE1_COUNT` entries of
-/// (`song_id`, 0, `group`, 0). Requires the exact table length.
+/// Parse middle table 1: `u32` count plus `OJN_MID_TABLE1_COUNT`
+/// entries of (`song_id`, 0, `group`, 0). Requires the exact table
+/// length (the exe reads the count first, FUN_00479f90).
 ///
 /// # Errors
 ///
 /// `FileError::Truncated` on a short table, `FileError::UnknownFormat`
-/// on a long table, a nonzero reserved word, or a group outside 1..=2.
+/// on a long table, a wrong count, a nonzero reserved word, or a group
+/// outside 1..=2.
 pub fn parse_ojn_mid_table1(bytes: &[u8]) -> Result<Vec<OjnMidGroupEntry>, FileError> {
-    let need = OJN_MID_TABLE1_COUNT * OJN_MID_TABLE1_ENTRY_LEN;
+    let need = 4 + OJN_MID_TABLE1_COUNT * OJN_MID_TABLE1_ENTRY_LEN;
     if bytes.len() < need {
         return Err(FileError::Truncated {
             need,
@@ -418,8 +405,12 @@ pub fn parse_ojn_mid_table1(bytes: &[u8]) -> Result<Vec<OjnMidGroupEntry>, FileE
     if bytes.len() > need {
         return Err(unknown_format(bytes));
     }
+    let count = read_u32le(bytes, 0)?;
+    if !count_matches(count, OJN_MID_TABLE1_COUNT) {
+        return Err(unknown_format(&bytes[..4]));
+    }
     let mut entries = Vec::with_capacity(OJN_MID_TABLE1_COUNT);
-    let mut off = 0;
+    let mut off = 4;
     while off < need {
         let song_id = read_u32le(bytes, off)?;
         let reserved_a = read_u32le(bytes, off + 4)?;
@@ -524,15 +515,15 @@ pub fn parse_ojn_mid_table3(bytes: &[u8]) -> Result<Vec<OjnMidParamEntry>, FileE
     Ok(entries)
 }
 
-/// Parse middle table 4: `OJN_MID_TABLE4_COUNT` raw triples.
-/// Requires the exact table length.
+/// Parse middle table 4: `u32` count plus `OJN_MID_TABLE4_COUNT` raw
+/// triples. Requires the exact table length (count word first).
 ///
 /// # Errors
 ///
 /// `FileError::Truncated` on a short table, `FileError::UnknownFormat`
-/// on a long table.
+/// on a long table or wrong count.
 pub fn parse_ojn_mid_table4(bytes: &[u8]) -> Result<Vec<OjnMidTriple>, FileError> {
-    let need = OJN_MID_TABLE4_COUNT * OJN_MID_TABLE4_ENTRY_LEN;
+    let need = 4 + OJN_MID_TABLE4_COUNT * OJN_MID_TABLE4_ENTRY_LEN;
     if bytes.len() < need {
         return Err(FileError::Truncated {
             need,
@@ -542,8 +533,12 @@ pub fn parse_ojn_mid_table4(bytes: &[u8]) -> Result<Vec<OjnMidTriple>, FileError
     if bytes.len() > need {
         return Err(unknown_format(bytes));
     }
+    let count = read_u32le(bytes, 0)?;
+    if !count_matches(count, OJN_MID_TABLE4_COUNT) {
+        return Err(unknown_format(&bytes[..4]));
+    }
     let mut entries = Vec::with_capacity(OJN_MID_TABLE4_COUNT);
-    let mut off = 0;
+    let mut off = 4;
     while off < need {
         entries.push(OjnMidTriple {
             a: read_u32le(bytes, off)?,
@@ -555,15 +550,15 @@ pub fn parse_ojn_mid_table4(bytes: &[u8]) -> Result<Vec<OjnMidTriple>, FileError
     Ok(entries)
 }
 
-/// Parse middle table 5: (`OJN_MID_TABLE5_HEAD`, `OJN_MID_SONG_COUNT`)
-/// plus entries of (`song_id`, `category`). Requires the exact length.
+/// Parse middle table 5: `u32` count plus entries of
+/// (`song_id`, `category`). Requires the exact length.
 ///
 /// # Errors
 ///
 /// `FileError::Truncated` on a short table, `FileError::UnknownFormat`
-/// on a long table, a wrong head/count, or a bucket outside 1..=5.
+/// on a long table, a wrong count, or a bucket outside 1..=5.
 pub fn parse_ojn_mid_table5(bytes: &[u8]) -> Result<Vec<OjnMidTagEntry>, FileError> {
-    let need = 8 + OJN_MID_SONG_COUNT * OJN_MID_TABLE5_ENTRY_LEN;
+    let need = 4 + OJN_MID_SONG_COUNT * OJN_MID_TABLE5_ENTRY_LEN;
     if bytes.len() < need {
         return Err(FileError::Truncated {
             need,
@@ -573,13 +568,12 @@ pub fn parse_ojn_mid_table5(bytes: &[u8]) -> Result<Vec<OjnMidTagEntry>, FileErr
     if bytes.len() > need {
         return Err(unknown_format(bytes));
     }
-    let head = read_u32le(bytes, 0)?;
-    let count = read_u32le(bytes, 4)?;
-    if head != OJN_MID_TABLE5_HEAD || !count_matches(count, OJN_MID_SONG_COUNT) {
+    let count = read_u32le(bytes, 0)?;
+    if !count_matches(count, OJN_MID_SONG_COUNT) {
         return Err(unknown_format(&bytes[..4]));
     }
     let mut entries = Vec::with_capacity(OJN_MID_SONG_COUNT);
-    let mut off = 8;
+    let mut off = 4;
     while off < need {
         let song_id = read_u32le(bytes, off)?;
         let category = read_u32le(bytes, off + 4)?;
@@ -638,24 +632,39 @@ pub fn parse_ojn_list_params(bytes: &[u8]) -> Result<Vec<OjnMidParamEntry>, File
 }
 
 fn parse_ojn_middle(bytes: &[u8]) -> Result<OjnMidRegion, FileError> {
-    let end = OJN_MID_REGION_OFFSET + OJN_MID_REGION_LEN;
-    let region = bytes
-        .get(OJN_MID_REGION_OFFSET..end)
+    let record_count = read_u32le(bytes, 0)? as usize;
+    let offset = 4usize
+        .checked_add(record_count.checked_mul(crate::OJN_LIST_RECORD_LEN).ok_or(
+            FileError::Truncated {
+                need: usize::MAX,
+                have: bytes.len(),
+            },
+        )?)
         .ok_or(FileError::Truncated {
-            need: end,
+            need: usize::MAX,
             have: bytes.len(),
         })?;
+    let end = offset
+        .checked_add(OJN_MID_REGION_LEN)
+        .ok_or(FileError::Truncated {
+            need: usize::MAX,
+            have: bytes.len(),
+        })?;
+    let region = bytes.get(offset..end).ok_or(FileError::Truncated {
+        need: end,
+        have: bytes.len(),
+    })?;
     parse_ojn_mid_region(region)
 }
 
-/// Parse the `OJNList.dat` middle region: magic + table-1 count, the
-/// five tables, and the footer. Requires exactly `OJN_MID_REGION_LEN`
-/// bytes.
+/// Parse the first five `OJNList.dat` middle tables (count-prefixed
+/// table 1 through table 5; FUN_00479f90, ev_4f54f38f…). Requires
+/// exactly `OJN_MID_REGION_LEN` bytes.
 ///
 /// # Errors
 ///
 /// `FileError::Truncated` on a short region, `FileError::UnknownFormat`
-/// on a long region, a wrong magic/count, or any malformed table.
+/// on a long region, a wrong count, or any malformed table.
 pub fn parse_ojn_mid_region(bytes: &[u8]) -> Result<OjnMidRegion, FileError> {
     if bytes.len() < OJN_MID_REGION_LEN {
         return Err(FileError::Truncated {
@@ -666,16 +675,11 @@ pub fn parse_ojn_mid_region(bytes: &[u8]) -> Result<OjnMidRegion, FileError> {
     if bytes.len() > OJN_MID_REGION_LEN {
         return Err(unknown_format(bytes));
     }
-    let magic = read_u32le(bytes, 0)?;
-    let group_count = read_u32le(bytes, 4)?;
-    if magic != OJN_MID_MAGIC || !count_matches(group_count, OJN_MID_TABLE1_COUNT) {
-        return Err(unknown_format(&bytes[..4]));
-    }
-    let mut cursor = 8;
+    let mut cursor = 0;
     let groups = parse_ojn_mid_table1(take_region(
         bytes,
         &mut cursor,
-        OJN_MID_TABLE1_COUNT * OJN_MID_TABLE1_ENTRY_LEN,
+        4 + OJN_MID_TABLE1_COUNT * OJN_MID_TABLE1_ENTRY_LEN,
     )?)?;
     let songs = parse_ojn_mid_table2(take_region(
         bytes,
@@ -690,28 +694,19 @@ pub fn parse_ojn_mid_region(bytes: &[u8]) -> Result<OjnMidRegion, FileError> {
     let triples = parse_ojn_mid_table4(take_region(
         bytes,
         &mut cursor,
-        OJN_MID_TABLE4_COUNT * OJN_MID_TABLE4_ENTRY_LEN,
+        4 + OJN_MID_TABLE4_COUNT * OJN_MID_TABLE4_ENTRY_LEN,
     )?)?;
     let tags = parse_ojn_mid_table5(take_region(
         bytes,
         &mut cursor,
-        8 + OJN_MID_SONG_COUNT * OJN_MID_TABLE5_ENTRY_LEN,
+        4 + OJN_MID_SONG_COUNT * OJN_MID_TABLE5_ENTRY_LEN,
     )?)?;
-    let footer_bytes = take_region(bytes, &mut cursor, OJN_MID_FOOTER_LEN)?;
-    let mut footer = [0u32; 10];
-    for (slot, word) in footer.iter_mut().enumerate() {
-        *word = read_u32le(footer_bytes, slot * 4)?;
-    }
-    if !count_matches(footer[8], OJN_MID_SONG_COUNT) || footer[9] != OJN_MID_TOP_SONG_ID {
-        return Err(unknown_format(&footer_bytes[..4]));
-    }
     Ok(OjnMidRegion {
         groups,
         songs,
         params,
         triples,
         tags,
-        footer,
     })
 }
 
@@ -720,9 +715,11 @@ mod tests {
     use super::*;
 
     fn full_table1_blob(group: u32) -> Vec<u8> {
-        // Synthetic ids mirror the real shape (descending); values are
-        // arbitrary but in-domain.
-        let mut blob = Vec::with_capacity(OJN_MID_TABLE1_COUNT * OJN_MID_TABLE1_ENTRY_LEN);
+        // Synthetic ids mirror the real shape (descending); table 1 is
+        // count-prefixed in the exe loader (FUN_00479f90).
+        let mut blob = Vec::with_capacity(4 + OJN_MID_TABLE1_COUNT * OJN_MID_TABLE1_ENTRY_LEN);
+        let count = u32::try_from(OJN_MID_TABLE1_COUNT).unwrap();
+        blob.extend_from_slice(&count.to_le_bytes());
         for song_id in (684..=887u32).rev() {
             blob.extend_from_slice(&song_id.to_le_bytes());
             blob.extend_from_slice(&0u32.to_le_bytes());
@@ -750,7 +747,7 @@ mod tests {
     #[test]
     fn mid_table1_rejects_bad_group() {
         let mut blob = full_table1_blob(1);
-        blob[8..12].copy_from_slice(&3u32.to_le_bytes());
+        blob[12..16].copy_from_slice(&3u32.to_le_bytes());
         assert!(matches!(
             parse_ojn_mid_table1(&blob),
             Err(FileError::UnknownFormat { .. })
@@ -760,7 +757,7 @@ mod tests {
     #[test]
     fn mid_table1_rejects_nonzero_reserved() {
         let mut blob = full_table1_blob(1);
-        blob[4..8].copy_from_slice(&1u32.to_le_bytes());
+        blob[8..12].copy_from_slice(&1u32.to_le_bytes());
         assert!(matches!(
             parse_ojn_mid_table1(&blob),
             Err(FileError::UnknownFormat { .. })
@@ -873,7 +870,9 @@ mod tests {
 
     #[test]
     fn mid_table4_parses_triples() {
-        let mut blob = Vec::with_capacity(OJN_MID_TABLE4_COUNT * OJN_MID_TABLE4_ENTRY_LEN);
+        let mut blob = Vec::with_capacity(4 + OJN_MID_TABLE4_COUNT * OJN_MID_TABLE4_ENTRY_LEN);
+        let count = u32::try_from(OJN_MID_TABLE4_COUNT).unwrap();
+        blob.extend_from_slice(&count.to_le_bytes());
         for i in 0..u32::try_from(OJN_MID_TABLE4_COUNT).unwrap() {
             blob.extend_from_slice(&i.to_le_bytes());
             blob.extend_from_slice(&(873 - i).to_le_bytes());
@@ -894,7 +893,7 @@ mod tests {
 
     #[test]
     fn mid_table4_rejects_short_and_long_input() {
-        let need = OJN_MID_TABLE4_COUNT * OJN_MID_TABLE4_ENTRY_LEN;
+        let need = 4 + OJN_MID_TABLE4_COUNT * OJN_MID_TABLE4_ENTRY_LEN;
         assert!(matches!(
             parse_ojn_mid_table4(&vec![0u8; need - 4]),
             Err(FileError::Truncated { .. })
@@ -906,8 +905,7 @@ mod tests {
     }
 
     fn full_table5_blob(category: u32) -> Vec<u8> {
-        let mut blob = Vec::with_capacity(8 + OJN_MID_SONG_COUNT * OJN_MID_TABLE5_ENTRY_LEN);
-        blob.extend_from_slice(&OJN_MID_TABLE5_HEAD.to_le_bytes());
+        let mut blob = Vec::with_capacity(4 + OJN_MID_SONG_COUNT * OJN_MID_TABLE5_ENTRY_LEN);
         let count = u32::try_from(OJN_MID_SONG_COUNT).unwrap();
         blob.extend_from_slice(&count.to_le_bytes());
         for song_id in (326..=887u32).rev() {
@@ -934,14 +932,19 @@ mod tests {
     #[test]
     fn mid_table5_rejects_bad_head_count_and_bucket() {
         let mut blob = full_table5_blob(1);
-        blob[0..4].copy_from_slice(&2u32.to_le_bytes());
+        blob[0..4].copy_from_slice(&561u32.to_le_bytes());
         assert!(matches!(
             parse_ojn_mid_table5(&blob),
             Err(FileError::UnknownFormat { .. })
         ));
         let mut blob = full_table5_blob(1);
         blob[8..12].copy_from_slice(&0u32.to_le_bytes());
-        blob[12..16].copy_from_slice(&6u32.to_le_bytes());
+        assert!(matches!(
+            parse_ojn_mid_table5(&blob),
+            Err(FileError::UnknownFormat { .. })
+        ));
+        let mut blob = full_table5_blob(1);
+        blob[8..12].copy_from_slice(&6u32.to_le_bytes());
         assert!(matches!(
             parse_ojn_mid_table5(&blob),
             Err(FileError::UnknownFormat { .. })
@@ -1034,32 +1037,35 @@ mod tests {
 
     fn full_mid_region_blob() -> Vec<u8> {
         let mut blob = Vec::with_capacity(OJN_MID_REGION_LEN);
-        blob.extend_from_slice(&OJN_MID_MAGIC.to_le_bytes());
-        let group_count = u32::try_from(OJN_MID_TABLE1_COUNT).unwrap();
-        blob.extend_from_slice(&group_count.to_le_bytes());
         blob.extend_from_slice(&full_table1_blob(1));
         blob.extend_from_slice(&full_table2_blob(1, 0));
         blob.extend_from_slice(&full_table3_blob());
+        let count = u32::try_from(OJN_MID_TABLE4_COUNT).unwrap();
+        blob.extend_from_slice(&count.to_le_bytes());
         for _ in 0..OJN_MID_TABLE4_COUNT {
             blob.extend_from_slice(&0u32.to_le_bytes());
             blob.extend_from_slice(&246u32.to_le_bytes());
             blob.extend_from_slice(&2u32.to_le_bytes());
         }
         blob.extend_from_slice(&full_table5_blob(1));
-        for word in [2u32, 173, 50, 0, 166, 50, 0, 0, 562, 887] {
-            blob.extend_from_slice(&word.to_le_bytes());
-        }
         blob
+    }
+
+    fn whole_file_fixture() -> Vec<u8> {
+        let mut file = vec![0u8; OJN_MID_REGION_OFFSET];
+        let count = u32::try_from(OJN_MID_SONG_COUNT).unwrap();
+        file[0..4].copy_from_slice(&count.to_le_bytes());
+        file.extend_from_slice(&full_mid_region_blob());
+        file
     }
 
     #[test]
     fn ojn_list_params_split_the_whole_file_at_the_record_boundary() {
         // The music-shop price join stages from a whole
         // `OJNList.dat` buffer: a zeroed record prefix before the
-        // middle region must still yield table-3 params, and a
-        // file cut inside the region stages none.
-        let mut file = vec![0u8; OJN_MID_REGION_OFFSET];
-        file.extend_from_slice(&full_mid_region_blob());
+        // middle region still yields table-3 params, and a file cut
+        // inside the region stages none.
+        let file = whole_file_fixture();
         let params = parse_ojn_list_params(&file).unwrap();
         assert_eq!(params.len(), OJN_MID_TABLE3_COUNT);
         assert_eq!(params[0].song_id, 887);
@@ -1071,10 +1077,9 @@ mod tests {
     #[test]
     fn ojn_list_groups_split_the_whole_file_at_the_record_boundary() {
         // The select dialog's new-row writer stages table 1 from a
-        // whole `OJNList.dat` buffer: the 168600-byte record prefix is
+        // whole `OJNList.dat` buffer: the 4 + 562*300 record prefix is
         // skipped, and a cut inside the middle region stages no group.
-        let mut file = vec![0u8; OJN_MID_REGION_OFFSET];
-        file.extend_from_slice(&full_mid_region_blob());
+        let file = whole_file_fixture();
         let groups = parse_ojn_list_groups(&file).unwrap();
         assert_eq!(groups.len(), OJN_MID_TABLE1_COUNT);
         assert_eq!(groups[0].song_id, 887);
@@ -1084,17 +1089,14 @@ mod tests {
 
     #[test]
     fn ojn_list_labels_split_the_whole_file_at_the_record_boundary() {
-        // `parse_ojn_list_labels` reads the middle region from
-        // `OJN_MID_REGION_OFFSET` (562 x 300 record bytes), not from the
-        // file start: a whole-file blob whose song records are zeroed
-        // still yields every bucket, and a file cut inside the region is
-        // `Truncated`.
-        let mut file = vec![0u8; OJN_MID_REGION_OFFSET];
-        file.extend_from_slice(&full_mid_region_blob());
+        // `parse_ojn_list_labels` reads the middle region after the
+        // count-bounded 300-byte records (4 + 562*300 = 168604), not
+        // from file start; a cut inside the region is `Truncated`.
+        let file = whole_file_fixture();
         let tags = parse_ojn_list_labels(&file).unwrap();
         assert_eq!(tags.len(), OJN_MID_SONG_COUNT);
         assert_eq!(tags[0].category, 1);
-        assert_eq!(OJN_MID_REGION_OFFSET, 168600);
+        assert_eq!(OJN_MID_REGION_OFFSET, 168604);
         let short = &file[..file.len() - 4];
         assert!(matches!(
             parse_ojn_list_labels(short),
@@ -1104,6 +1106,9 @@ mod tests {
 
     #[test]
     fn mid_region_parses_all_tables_and_footer() {
+        // Name kept from the pre-audit model; the exe has no footer
+        // after table 5 (the bytes old code called a footer are
+        // tables 6-9, FUN_00479f90, ev_4f54f38f…).
         let blob = full_mid_region_blob();
         assert_eq!(blob.len(), OJN_MID_REGION_LEN);
         let region = parse_ojn_mid_region(&blob).unwrap();
@@ -1116,12 +1121,12 @@ mod tests {
         assert_eq!(region.songs[0].song_id, 887);
         assert_eq!(region.params[0].anchor, OJN_MID_TABLE3_ANCHOR);
         assert_eq!(region.tags[0].category, 1);
-        assert_eq!(region.footer[8], u32::try_from(OJN_MID_SONG_COUNT).unwrap());
-        assert_eq!(region.footer[9], OJN_MID_TOP_SONG_ID);
     }
 
     #[test]
     fn mid_region_rejects_bad_magic_and_footer() {
+        // Name kept from the pre-audit model; pins the table-1 and
+        // table-5 count checks that bound the real region.
         let mut blob = full_mid_region_blob();
         blob[0..4].copy_from_slice(&0u32.to_le_bytes());
         assert!(matches!(
@@ -1129,8 +1134,8 @@ mod tests {
             Err(FileError::UnknownFormat { .. })
         ));
         let mut blob = full_mid_region_blob();
-        let last = blob.len() - 4;
-        blob[last..].copy_from_slice(&0u32.to_le_bytes());
+        let t5_count = OJN_MID_REGION_LEN - (4 + OJN_MID_SONG_COUNT * OJN_MID_TABLE5_ENTRY_LEN);
+        blob[t5_count..t5_count + 4].copy_from_slice(&0u32.to_le_bytes());
         assert!(matches!(
             parse_ojn_mid_region(&blob),
             Err(FileError::UnknownFormat { .. })

@@ -159,7 +159,7 @@ fn opi_seed() -> Vec<u8> {
 
 fn ojn_seed() -> Vec<u8> {
     let mut bytes = vec![0u8; 300];
-    bytes[0..4].copy_from_slice(b"ojn\0");
+    bytes[4..8].copy_from_slice(b"ojn\0");
     for offset in [284, 288, 292, 296] {
         write_u32(&mut bytes, offset, 300);
     }
@@ -281,7 +281,7 @@ fn ojn_parser_rejects_corpus_mutations() {
 
     let flipped_magic = {
         let mut bytes = seed.clone();
-        bytes[0] = b'X';
+        bytes[4] = b'X';
         bytes
     };
     let overlong_slice = {

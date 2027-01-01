@@ -141,52 +141,55 @@ difficulty `i`. The slot *names* stay label-level (icon-driven per
 life sets above. Implemented as
 `o2jam-file::OjnChartFile::level_for_difficulty` with slot tests.
 
-## OJNList.dat (song index + patch tables — VERIFIED layout)
+## OJNList.dat (song index + tail tables — VERIFIED layout)
 
-`Image/OJNList.dat` (215848 bytes) holds four back-to-back sections
-that add up exactly (`168600 + 27016 + 4488 + 28 + 561*28 + 8`).
-The old "719 rows + 148 B tail" framing was wrong: row 0 is song 100's
-own record, and the `;HD` entries start mid-file, not after row 719.
+`Image/OJNList.dat` (215848 bytes). Fresh REA of the loader
+`FUN_00479f90` (ev_4f54f38f…) corrected the earlier shifted framing:
+file = `u32 record_count` (562) + that many 300-byte records in
+`.ojn` header layout + nine count-prefixed tables, ending exactly at
+EOF. The old "record 0 starts at 0 / magic 63540 / footer echo"
+reading was a 4-byte shift: `63540` at 168600 is the last dword of
+record 887, and the last two words of the old 40-byte footer are the
+table-8 count (562) and its first song id (887).
 
-Song records `[0, 168600)`: 562 × 300-byte records (rows 0..561;
-last row carrying `"ojn"` magic is 561). Record 0 is song 100
-(`o2ma100.ojm`), *not* a header — its `@0 = 562` is the record count.
-Per-song entries carry title, artist, level tag and `o2ma###.ojm`
-filename (e.g. `<Bach Alive` / `s.Doma` / `o2ma100.ojm`). Cross-check:
-`o2ma757` → record 437, `o2ma770` → 450, `o2ma860` → 537. First decode
-of record 437 (offsets in-record): `@4 id=757`, `@8 "ojn"`,
-`@20 f32 BPM=124.0`, `@24 `0x50003`` (level flags?), `@32…` note
-counts per difficulty (`3594/3679/3700`, then `312/401/505`,
-`69/69/…`), `@112` Korean title + `" (O2 Ver.)[3K]"`, `@176–193`
-Korean artist + `"Penny)"`, `@208 "NoteFactory"`, `@240 "o2ma757.ojm"`,
-tail has `129/129/129` (per-difficulty levels? TBD), `300` (= record
-size) and two unknown u32s. Cross-song check: song 770 reads BPM
-`168.0`, song 860 `103.0` — the BPM field hypothesis holds.
+Song records start at offset 4 (`record i` at `4 + i*300`), each the
+same field map as the `.ojn` header: id `+0`, magic `"ojn\0"` `+4`,
+version `+8`, genre `+12`, BPM `+16`, level flags `+20`, stable minor
+`+24`, totals `+28/+32/+36`, playable `+40/+44/+48`, last measures
+`+52/+56/+60`, event counts `+64/+68/+72`, key `+76`, pad `+80..+92`,
+flag `+96`, const `+100`, tune `+104`, title `+108` (64 B), artist
+`+172` (32 B), label `+204` (32 B), `o2ma###.ojm` `+236` (32 B),
+unknown `+268`, durations `+272/+276/+280`, slice start `+284`,
+slice ends `+288/+292/+296`. Cross-check: `o2ma757` → record 437,
+`o2ma770` → 450, `o2ma860` → 537; song 770 reads BPM `168.0`,
+song 860 `103.0`.
 
-Middle region `[168600, 195616)` (27016 bytes) — DECODED (shape;
-field semantics OPEN). Seven parts add up exactly:
-`8 + 3264 + 11244 + 6516 + 1440 + 4504 + 40`. Implemented as
-`o2jam-file::parse_ojn_mid_region` (exact-length, validated by the
-real 7.55 file end to end).
+Nine tables follow, each a u32 count then fixed rows (real offsets):
 
-| Part | Words | Shape |
-|---|---|---|
-| Header | 2 | magic `63540` (`0xF834`), count `204` |
-| Table 1 | 204 × 4 | `(song_id, 0, group, 0)`, group 1 (ids 887..774) then 2 (506..100) |
-| Table 2 | 1 + 562 × 5 | count `562`, then `(song_id, listing∈{1,2}, 0, param_b∈{0,1}, 0)` — `listing` is the selection class (consumer-proven, see below); `param_b` OPEN |
-| Table 3 | 1 + 407 × 4 | count `407`, then `(song_id, param_a, param_b, 0x77D2E4B7)` — `param_a` is a nonzero-gated feature switch (consumer-proven, see below); `param_b` + anchor OPEN |
-| Table 4 | 120 × 3 | raw triples; triple 0 = `(120, 246, 2)`, rest 39/40/40 runs over one 40-song set |
-| Table 5 | 2 + 562 × 2 | head `(1, 562)`, then `(song_id, category∈1..=5)` — the song-wheel label bucket (consumer-proven, see below): 78x1 GOLD, 82x2 BLACK, 157x3 BLUE, 52x4 RED, 193x5 SILVER |
-| Footer | 10 | 8 open words, then `(562, 887)` echo |
+| Table | Count | Row bytes / shape | Real offsets | Song-record slot |
+|---|---:|---|---|---|
+| 1 groups | 204 | 16: `(song_id, 0, group∈1..2, 0)` | 168604 | `+0x144/+0x148/+0x14c` |
+| 2 songs | 562 | 20: `(song_id, listing∈1..2, 0, param_b∈0..1, 0)` | 171872 | `+0x16c/+0x170/+0x174/+0x178` |
+| 3 params | 407 | 16: `(song_id, param_a, param_b, 0x77D2E4B7)` | 183116 | `+0x150/+0x154/+0x158` |
+| 4 triples | 120 | 12: `(a, b, c)` | 189632 | `+0x184/+0x188/+0x18c` |
+| 5 tags | 562 | 8: `(song_id, category∈1..5)` | 191076 | `+0x190/+0x194` |
+| 6 pairs | 2 | 12: `(song_id, u32, u32)` — (173,50,0),(166,50,0) | 195576 | `+0x198/+0x19c/+0x1a0` |
+| 7 flags | 0 | 8: `(song_id, u16)` on this file | 195604 | `+0x1a4/+0x1a8` |
+| 8 markers | 562 | 8: `(song_id, marker 0x43f403/7)` | 195608 | `+0x1ac` id, low byte `+0x1b0` |
+| 9 dates | 562 | 28: `(song_id, "YYYY-MM-DD\0", tag[5], ";HD\0", 0xbd11)` | 200108 | parsed by `FUN_0047b370` into `+0x164/+0x166/+0x168` |
 
-Cross-checks (real file): table-2 ids equal table-5 ids and the
-song-record id set in reverse record order (562 ids, 887..100
-sparse, strictly descending); table-1 (204) and table-3 (407,
-ids 887..102) id sets are subsets; table 4 covers 40 songs
-(174..501 plus 870..873). Table-3 params read like round money
-(`param_a` 0..5000, `param_b` 0..30000) and every 4th word repeats
-`0x77D2E4B7` (heap-address range — residue, not exe pointers).
-No `"ojn"` magic anywhere inside.
+Table 5 `category` is the song-wheel label bucket (78x1 GOLD, 82x2
+BLACK, 157x3 BLUE, 52x4 RED, 193x5 SILVER; consumer-proven below).
+Table 8's marker low byte is stored without validation
+(`0x47b25b`). Table 9's date row is NOT dead data: for each of the
+562 rows `FUN_0047b370` (ev_5275ebd1…) tokenizes the date on `-`
+with `_atol` and writes three shorts at song-record `+0x164/+0x166/
++0x168` (year/month/day); a malformed date falls back to the current
+date and posts notice `0x6479f8`. The `;HD\0` + `0xbd11` bytes close
+each 28-byte row. Per-file date bytes are the only date source.
+Table-3 params read like round money (`param_a` 0..5000, `param_b`
+0..30000). Table-4/6/7/8 semantics beyond the stored slots stay OPEN.
+No `"ojn"` magic anywhere inside the row area.
 
 Exe consumers (7.55, `sha256 83a04541…`; static disassembly survey,
 REA dossiers TBD — file offsets = VA − `0x400000`). The loader
@@ -348,32 +351,15 @@ table 4 → `+0x184/+0x188/+0x18c`, table 5 → `+0x190` (id echo) /
 - OPEN (stored, never read back through the song base): table 2
   `param_b`, table 3 `param_b` + anchor.
 
-Patch index `[195616, 200104)`: 561 × 8-byte pairs (`u32` marker +
-`u32` song id). Markers are `0x43f403` (74×) / `0x43f407` (487× +
-header); ids run 886..100 sparse (same gaps and order as the patch
-records below). DEAD DATA (C40, `docs/ojnlist-trailer.md`): the only
-reader is the reader-district pair loop, whose count is the mid-region
-footer's 8th word — `0` on the shipped file — so the body never
-executes; marker semantics are retired with it. Implemented as
-`o2jam-file::parse_ojn_patch_index` (format documentation).
-
-Patch section `[200104, 215848)`: 28-byte header `{marker 0x43f407,
-count 562, top id 887, date "2009-10-29", tag}` then 561 × 28-byte
-records `{magic `;HD\0`, const `0xbd11` (48401), patch id,
-`YYYY-MM-DD\0`, 5-byte tag `77 30 f7 12 00`}` (ids 886..100, dates
-2003-10-31..2009-10-21, 222 distinct), then an 8-byte truncated tail
-(the 562nd slot: magic + const only, file ends mid-record).
-`count = full records + 1` for the partial slot. DEAD DATA (C40,
-`docs/ojnlist-trailer.md`): the reader-district record loop reads its
-count from the footer echo word (`562`), starts at file offset 195612
-(12 bytes before the pairs), expects an older `{u32 id; char date[]}`
-record layout (per-record callee `FUN_0047b370` id-matches `record+0`
-then `strtol`-parses `record+4` into `song+0x164..+0x168`), passes its
-own gates zero times against the shipped bytes, and stops 500 bytes
-short of EOF — vestigial patch-apply code, the `;HD` manifest is
-updater-authored and never consumed by the 7.55 client. Implemented as
-`o2jam-file::parse_ojn_patch_section` (validates magic, const, date
-shape, tag, and the count; format documentation).
+Tables 6–9 replace the old "footer + patch index + patch section"
+reading (which was shifted 4 bytes): table 6 is 2 rows `(173,50,0)`,
+`(166,50,0)`; table 7 is empty; table 8 is 562 song-id/marker rows
+starting at 195612 (`(887,0x43f403)`, …); table 9 is 562 28-byte
+date rows starting at 200112 (`(887,"2009-10-29",tag,";HD\0",0xbd11)`).
+Run `FUN_00479f90` reads every one and calls `FUN_0047b370` per date
+row; the old "dead data" claim is refuted by that call.
+`o2jam-file::parse_ojn_patch_index` / `parse_ojn_patch_section` parse
+tables 8/9 in this count-prefixed layout.
 
 Key-name table (exe `.rdata`, file `0x2454d8..0x2455dc`, 260 bytes) —
 DECODED (correction: not codes). It is 65 × `u32` VA pointers to
