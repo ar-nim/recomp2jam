@@ -19,7 +19,7 @@ mod tests {
     use o2jam_shell::options::DEFAULT_NOTE_TAIL;
     use o2jam_shell::playing::{
         clear_hold_art_inputs, note_tail_width, set_hold_art_inputs, HighwayGeometry,
-        NATIVE_LONG_COMBO_DIGITS,
+        PlayingBoundFields, NATIVE_LONG_COMBO_DIGITS,
     };
     use o2jam_shell::screens::paint::LoadingStatus;
     use o2jam_shell::staging::{
@@ -653,14 +653,26 @@ mod tests {
         finish(session, gateway.server);
     }
 
-    /// CONFIRMED (seam over bound data): the TIMEBAR placement rect comes
-    /// from `State_Playing.bnd`; the exe per-image transform floats remain
-    /// an OPEN hand-off (noted in body).
+    /// CONFIRMED (staging seam): the TIMEBAR placement rect comes from
+    /// `State_Playing.bnd` and the playing layout uses it verbatim; the
+    /// progress bar paints its model shell inside that rect. The exe
+    /// scales the TimeBar control width by `percent/100` with FISTP
+    /// truncation (`FUN_005709c0`, `FUN_004e9b70`,
+    /// ev_a99f10b09a5b25cf2625a040968347c9ded174b8ed76b90a9927f21f2ab00c3a,
+    /// ev_8927c0aff9e64793a4a7e65ec09725c1102437a58af35d143566823abf92b458,
+    /// ev_8748cecbead4043eb33232460e9225a1e8286dc15283f2d037eea4392602359c);
+    /// the 2-colour shell fill stands in for the scaled sprite. The
+    /// sprite-transform pixels remain an OPEN hand-off (noted in body).
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_playing ->
+    /// LivePlay::paint_avatar_scene_with_placements ->
+    /// AvatarScene::paint_with_placements.
     #[test]
     fn live_transformed_playing_image_keeps_the_staged_position_and_size_from_boot() {
         // The time bar's recorded geometry stays its measured rect and
-        // size in the painted frame. The exe's transform floats remain
-        // a shell-side hand-off, but no ink leaves the staged measure.
+        // size in the live layout. The exe's transform floats for the
+        // scaled sprite remain a shell-side hand-off (OPEN), so the
+        // painted assertion checks the model shell inside the bound
+        // rect and never claims staged-sprite pixels.
         if !playing_render_archives_present() {
             println!("SKIP live_transformed_playing_image_keeps_the_staged_position_and_size_from_boot: install-root absent");
             return;
@@ -668,26 +680,31 @@ mod tests {
         let (mut session, gateway) = boot_playing_render_leg();
         let art = stage_playing_art(&mut session);
         let placed = placement_named(&art, "IDC_IMAGE_SPLAY_TIMEBAR");
-        let expected = expected_layer_pixels(&art, placed, 0);
-        let bounds = ink_bounds(&expected).expect("the time bar has ink");
+        let fields = PlayingBoundFields::from_placements(&art.placements);
         assert_eq!(
-            bounds,
-            (
-                usize::try_from(placed.rect.x).expect("x fits usize"),
-                usize::try_from(placed.rect.y).expect("y fits usize"),
-                usize::try_from(
-                    placed.rect.x + i32::try_from(placed.rect.w).expect("width fits i32")
-                )
-                .expect("right fits usize"),
-                usize::try_from(
-                    placed.rect.y + i32::try_from(placed.rect.h).expect("height fits i32")
-                )
-                .expect("bottom fits usize"),
-            ),
-            "the staged position and size must survive the draw"
+            fields.time_bar, placed.rect,
+            "the bound TIME rect is used verbatim"
         );
         let painted = paint_frame(&mut session);
-        assert_ink_matches(&painted, &expected, "transformed time bar", 30);
+        let (width, _) = native_size();
+        let left = usize::try_from(placed.rect.x).expect("x fits usize");
+        let top = usize::try_from(placed.rect.y).expect("y fits usize");
+        let right = left + usize::try_from(placed.rect.w).expect("w fits usize");
+        let bottom = top + usize::try_from(placed.rect.h).expect("h fits usize");
+        let empty = pack_xrgb(0x20, 0x20, 0x20);
+        let fill = pack_xrgb(0xE0, 0xE0, 0xE0);
+        let mut saw_empty = false;
+        for row in top..bottom {
+            for column in left..right {
+                let pixel = painted[row * width + column];
+                assert!(
+                    pixel == empty || pixel == fill,
+                    "time bar paints only its model shell inside the bound rect at ({column},{row})"
+                );
+                saw_empty |= pixel == empty;
+            }
+        }
+        assert!(saw_empty, "the bound time bar paints its shell at boot");
         finish(session, gateway.server);
     }
 

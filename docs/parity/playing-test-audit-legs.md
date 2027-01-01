@@ -70,7 +70,7 @@ Fresh evidence legend:
 | 5 | `live_frame_count_bounds_the_staged_playing_animation_from_boot` | same EXIT hidden rule; `E_APP1`, `E_TICK` | CONFIRMED | doc comment with fresh evidence. |
 | 6 | `live_bp_buffer_bar_stays_empty_at_jam_zero_from_boot` | BP fill word pill stock `DAT_0077ee6c`, `FUN_004e9b70`/`4ef920`/`4f20c0`; `E_HANDLERS` | CONFIRMED | fixed comment: fill is pill stock (0 at boot), not jam; legacy slug kept. |
 | 7 | `live_staged_playing_geometry_travels_with_the_figure_from_boot` | staging seam + pill-stock BP fill; `E_HANDLERS` | CONFIRMED | fixed BP comment + doc line. |
-| 8 | `live_transformed_playing_image_keeps_the_staged_position_and_size_from_boot` | bound `State_Playing.bnd` rect; transform floats still OPEN; `E_SINK2` | CONFIRMED | doc line; noted transform hand-off unchanged. |
+| 8 | `live_transformed_playing_image_keeps_the_staged_position_and_size_from_boot` | bound `State_Playing.bnd` rect verbatim; model shell fill inside rect; sprite-transform arm OPEN; `E_SINK2` | FIXED TEST | post-merge drift: the old +4 offset leaked staged sprite rows; now asserts the bound rect and model shell, sprite transform OPEN. |
 | 9 | `live_control_frame_count_stages_one_frame_from_boot` | EXIT frame-0 hide; count clamp `FUN_0056b730`; `E_APP1`, `E_TICK` | CONFIRMED | doc comment with fresh evidence. |
 | 10 | `live_staged_hold_art_width_follows_the_selected_note_tail_pair` | `FUN_0056bed0`: `trunc(((scale-1)*y+x)*speed/160)` clamp 0..120; `E_SINK2` | CONFIRMED | doc comment; formula matches. |
 | 11 | `live_long_note_combo_hides_after_the_hold_chain_breaks` | `FUN_004e21c0` 1000 ms one-shot +0x1818; sink case 0xe arms timer; `E_APP1`, `E_SINK2` | CONFIRMED | doc comment; photo digit anchor noted OPEN in ledger. |
@@ -148,7 +148,7 @@ Fresh evidence legend:
 | 83 | `live_input_legs::live_result_retry_reaches_playing_from_boot` | `FUN_004c2cf0` solo retry sends 0xfaa, no battle sibling gate; `E_HANDLERS` | CONFIRMED | 4010 body empty + life reset confirmed. |
 | 84 | `live_art::live_matches_declaration_on_walked_screens_when_archives_present` | staging-vs-declaration seam over the walked Play screen set | CONFIRMED | seam: staging checklist; Playing row included. |
 
-Counts after second QA: CONFIRMED 66, OPEN DEVIATION 14, FIXED TEST 3, FIXED CODE 1.
+Counts after second QA: CONFIRMED 66, OPEN DEVIATION 14, FIXED TEST 3, FIXED CODE 1. Post-merge TimeBar drift fix moves row 8 to FIXED TEST: CONFIRMED 65, OPEN DEVIATION 14, FIXED TEST 4, FIXED CODE 1.
 
 ## OPEN section (next evidence steps)
 

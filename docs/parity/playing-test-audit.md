@@ -32,9 +32,9 @@ independent DeepSeek QA pass that re-read the exe with REA and could block.
 | `playing.rs` highway, pinned image state, avatar scene | `docs/parity/playing-test-audit-highway.md` | 59 | 59 | 38 | 0 | 17 | 4 |
 | `o2jam-game` simulation | `docs/parity/playing-test-audit-game.md` | 175 | 182 | 128 | 3 | 34 | 17 |
 | screens `mod.rs` + `paint.rs` Playing tests | `docs/parity/playing-test-audit-screen.md` | 79 | 79 | 48 | 1 | 6 | 24 |
-| `recomp2jam` live Playing legs | `docs/parity/playing-test-audit-legs.md` | 84 | 84 | 66 | 3 | 1 | 14 |
+| `recomp2jam` live Playing legs | `docs/parity/playing-test-audit-legs.md` | 84 | 84 | 65 | 4 | 1 | 14 |
 | art, chrome, controls, clock, flow | `docs/parity/playing-test-audit-art.md` | 47 | 47 | 29 | 0 | 5 | 13 |
-| **total** | | **601** | **608** | **404** | **13** | **69** | **122** |
+| **total** | | **601** | **608** | **403** | **14** | **69** | **122** |
 
 The `o2jam-game` ledger has 7 added regression tests beyond the 175 assigned.
 
@@ -86,4 +86,7 @@ cleanup commit that re-pinned stale expectations caused by the sequential
 merges: tick-446 scroll tests moved to the exact 4645 ms boundary, one-Cool
 max combo words updated to 0 and the observable state hash re-pinned to
 `0x24CB_6692_C3F2_7118` (max-combo field only), and stale Result bonus/score/
-speed text updated to the exe head+tail helper and spaced speed rules.
+speed text updated to the exe head+tail helper and spaced speed rules. The
+live transformed-TimeBar leg now checks the bound rect verbatim and the model
+shell inside it (the old +4 offset leaked staged sprite rows); its
+sprite-transform pixels stay OPEN.
