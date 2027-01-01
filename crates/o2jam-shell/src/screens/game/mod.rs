@@ -6578,12 +6578,13 @@ impl ScreenGame {
         let Some(mode) = channel_mode_for_code(code) else {
             return false;
         };
-        if self.channel_mode_gate && mode == ChannelMode::Hard {
+        if self.channel_mode_gate {
             self.open_information_dialog(b"NORMAL mode only");
             return true;
         }
         self.channel_mode = Some(mode);
         self.channel_reconnect = Some(mode.reconnect_target());
+        self.cue_ui_effect(UiEffectId::EmblemPick);
         self.channel_scene.clear_rows();
         self.channel_scene.top = 0;
         true
@@ -9235,7 +9236,7 @@ impl ScreenGame {
     fn loading_gate_deadline_expired(&self) -> bool {
         self.loading_gate_wall
             .map(elapsed_ms_since)
-            .is_some_and(|elapsed| elapsed >= u64::from(LOADING_GATE_TIMEOUT_MS))
+            .is_some_and(|elapsed| elapsed > u64::from(LOADING_GATE_TIMEOUT_MS))
     }
 
     fn fire_loading_gate_timeout(&mut self) {
@@ -9248,7 +9249,6 @@ impl ScreenGame {
         if !self.channel_refusal_dialog_open() {
             self.open_information_dialog(b"loading time exceeded; game will exit");
         }
-        self.quit_requested = true;
     }
 
     /// Live loading status, if a real gate walk staged one.
@@ -31233,14 +31233,22 @@ mod game_tests {
 
     #[test]
     fn promo_clock_advances_the_banner_past_three_seconds() {
-        // Ticket #167: with the flag set, pumping the frame clock
-        // past the 3000 ms cadence advances the banner one frame —
-        // the heartbeat pulse drives the accumulator through paint.
+        // Exe rotation tick FUN_0048e3b0 at VA 0x48e3b0 (file 0x8e3b0) calls
+        // FUN_00411ea0(this+0x88, 3000, 1); that helper returns true only when
+        // elapsed > 3000 (strict, fresh batch ev_5947faec026c36c56e6a838629d57523db1667f865525ab5c27887651a9a72c7).
+        // Live chain: main.rs::run_play -> ScreenGame::paint_at ->
+        // tick_planet_promo_at -> PlanetBoardState::tick_promo_clocked.
         let mut game = promo_carousel_game();
         game.menu_key(MenuKey::Back, true);
-        for now_ms in [0, 1_000, 2_000, 3_000, 4_000] {
+        for now_ms in [0, 1_000, 2_000, 3_000] {
             paint_planet_frame_at(&mut game, now_ms);
+            assert_eq!(
+                game.planet_promo_index(),
+                1,
+                "the exe timer is strict: {now_ms} ms does not advance"
+            );
         }
+        paint_planet_frame_at(&mut game, 4_000);
         assert_eq!(game.planet_promo_index(), 2);
     }
 
@@ -47160,16 +47168,31 @@ mod game_tests {
         assert_eq!(game.loading_status(), Some(&loading_status_at_half()));
     }
 
-    /// Pinned to `FUN_004ead50` (file `0xead50`), ev `ev_20b136dafa6633795da034a3ae6cbaedfaa53ad1fe325aaffb99be44f794e117`.
+    /// Pinned to `FUN_004ead50` (VA `0x4ead50`, file `0xead50`), fresh batch
+    /// `ev_c834cc87ec88e94b3ff6b22e51156e68b2b17f75817b4637bf7a8a518b3af640`:
+    /// `FUN_00411ea0(state+0x530, 25000, 1)` fires only when elapsed > 25000,
+    /// and command `0x67` reaches `FUN_004de400` (ev_80c750028966437e0065782c5769b45cb9a0f3e13432a8c929b8fd39e7ffa915),
+    /// which sends wire 3005 (`0xbbd`) as a room leave, not a process exit.
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at ->
+    /// loading_gate_ready -> fire_loading_gate_timeout; OnlineSession::
+    /// advance_loading_gate_at -> flush_loading_exit_leave sends the 3005.
     #[test]
-    fn loading_gate_fires_the_exe_timeout_sheet_and_requests_quit() {
+    fn loading_gate_fires_the_exe_timeout_sheet_without_quitting() {
         let mut game = ScreenGame::new();
         stage_armed_loading_gate(&mut game);
         walk_to_loading(&mut game);
         assert!(game.loading_gate_ready());
+        game.set_loading_gate_wall_elapsed(std::time::Duration::from_millis(25_000));
+        assert!(
+            !game.information_dialog_open(),
+            "the exe timer is strict: 25000 ms does not fire"
+        );
         game.set_loading_gate_wall_elapsed(std::time::Duration::from_millis(25_001));
         assert!(game.information_dialog_open());
-        assert!(game.quit_confirmed());
+        assert!(
+            !game.quit_confirmed(),
+            "exe command 0x67 sends the 3005 room leave, not a process exit"
+        );
         assert!(!game.loading_gate_ready());
     }
 
@@ -52476,6 +52499,51 @@ mod game_tests {
                 "mode {offset} selects its exe reconnect endpoint"
             );
         }
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> OnlineSession::ingest_snapshot ->
+    // ScreenGame::ingest_snapshot -> click_dispatch -> click_channel_row ->
+    // press_channel_mode -> cue_ui_effect. Exe FUN_00474630 VA 0x474630
+    // (file 0x74630) cues FUN_00551870(1, 0) before the reconnect
+    // (fresh batch ev_4fbdafa05f3be9dbf424f40194caab189a0318bfb48e1bee418b7efd56b90e2c).
+    fn channel_mode_press_cues_effect_one() {
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        game.set_channels(two_channels());
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        assert_eq!(game.screen(), Screen::Channel);
+        game.load_scene(
+            Screen::Channel,
+            vec![ScenePlacement {
+                role: PlacementRole::Single,
+                id: "normal".to_owned(),
+                code: 0x8C20_1012,
+                sprite: None,
+                rect: Rect {
+                    x: 10,
+                    y: 10,
+                    w: 20,
+                    h: 20,
+                },
+            }],
+            HashMap::new(),
+        );
+        let before = effects.borrow().clone();
+        game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        assert_eq!(
+            game.channel_mode(),
+            Some(crate::screens::lobby_controls::ChannelMode::Normal)
+        );
+        let mut expected = before;
+        expected.push(1);
+        assert_eq!(
+            *effects.borrow(),
+            expected,
+            "mode press cues ui effect slot 1 like the emblem arm"
+        );
     }
 
     /// Sprite name of the synthetic thumb body the paint leg stages: an

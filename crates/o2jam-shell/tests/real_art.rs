@@ -298,6 +298,11 @@ fn avi_paints_real_logo_through_the_bound_record() {
     );
 }
 
+// seam: archive-data soak over the real dialog and planet block; skips when
+// install-root is absent. Exe board host `FUN_0048dd10` /
+// `FUN_0048e280` (ev_ae34eeeb11bff29e0114ba5219cf0332c41693a3e7e32e7d96068ebdfe620d0c)
+// and row child applier `FUN_00524750`
+// (ev_4fbdafa05f3be9dbf424f40194caab189a0318bfb48e1bee418b7efd56b90e2c).
 #[test]
 fn channel_layers_list_over_real_dialog_art() {
     let path = archive_path(INTERFACE_ARCHIVE);
@@ -472,6 +477,10 @@ fn planet_figures_full(archive: &[u8]) -> HashMap<String, AvatarFigure> {
         .map_or_else(HashMap::new, |art| art.figures)
 }
 
+// seam: archive-data staged-art composition, skips without install-root.
+// Exe `FUN_0048dd10` disables `0x19201005/06` via `FUN_00409bf0(0)` and
+// `FUN_0048e280` records the emblem family before the channel dialog
+// (ev_ae34eeeb11bff29e0114ba5219cf0332c41693a3e7e32e7d96068ebdfe620d0c).
 #[test]
 fn planet_layers_staged_art_under_the_live_cursor() {
     // The bound planet block stages behind the live chrome: a FREE
@@ -529,6 +538,8 @@ fn planet_layers_staged_art_under_the_live_cursor() {
     assert_composed(&frame, &staged, &[AMBER_CURSOR], "planet");
 }
 
+// OPEN DEVIATION: ADR-0003 no-archive fallback card presentation; no exe
+// static paint path. Next evidence step: native staged frame without art.
 #[test]
 fn planet_without_art_keeps_the_flat_card() {
     // No staged art: the caller's flat-card fallback paints (the
@@ -864,6 +875,10 @@ fn waiting_top_buttons_sit_on_their_own_block_rects() {
     }
 }
 
+// seam: archive-data soak; skips without install-root. Exe `FUN_004e47a0`
+// mounts `MusicLoading.ojs` only when the song load returns 0
+// (ev_c834cc87ec88e94b3ff6b22e51156e68b2b17f75817b4637bf7a8a518b3af640);
+// no open-bar control exists in the gate chain.
 #[test]
 fn loading_layers_real_art_without_the_open_bar() {
     let path = archive_path(PLAYING_ARCHIVE);
