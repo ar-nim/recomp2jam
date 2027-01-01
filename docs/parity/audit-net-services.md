@@ -98,8 +98,9 @@ copied the split files without module declarations). Their code and
 tests duplicate live copies in `rooms/mod.rs`; 8 `chat.rs` test bodies
 differ from the live copies. `rooms/list.rs` is compiled through
 `#[path = "rooms/list.rs"] pub mod room_wire;` in `message.rs`
-(28 tests run as `message::room_wire`). Dead-file deletion is a
-separate cleanup follow-up; this audit does not delete them.
+(28 tests run as `message::room_wire`). The dead files were deleted
+right after this audit merged (the 65 dead-copy rows below are kept as
+the audit record, not runnable tests).
 
 Seam rule used in this audit: the exe reader `FUN_00555d20` is a raw
 `memcpy` with no bounds check (`EV_RD`), and the handler stops after
