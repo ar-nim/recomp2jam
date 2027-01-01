@@ -3140,10 +3140,11 @@ mod tests {
         // scripted 4015 Life echo (slot 1, full) rides
         // `apply_peer_echo` — the same stats-then-ranks order the
         // live session folds echoes through — so the playing paint
-        // fills the slot-1 top-right gauge green. The walked strikes
+        // fills slot 1's per-seat gauge (Map_Avatar rect 1 +
+        // Avatar_Info record 4) green. The walked strikes
         // both rate Cool, whose Hard +1s saturate, so local life
         // stays full behind the avatar bar.
-        use o2jam_shell::playing::NATIVE_PEER_BAR;
+        use o2jam_shell::playing::NATIVE_PEER_BARS;
 
         let mut game = seeded_game();
         assert_eq!(
@@ -3160,14 +3161,14 @@ mod tests {
         assert_eq!(game.life(), LIFE_MAX, "walked Cools keep local life full");
         let frame = paint_native_frame(&mut game, 5_100);
         let (w, _) = native_size();
-        let slot_y = NATIVE_PEER_BAR.y + i32::from(SCRIPTED_PEER_SLOT) * NATIVE_PEER_BAR.h as i32;
+        let bar = NATIVE_PEER_BARS[usize::from(SCRIPTED_PEER_SLOT)];
         let green = o2jam_render::pack_xrgb(0x20, 0xE0, 0x20);
         let mut filled = 0usize;
         let mut total = 0usize;
-        for row in 0..NATIVE_PEER_BAR.h {
-            for col in 0..NATIVE_PEER_BAR.w {
-                let x = NATIVE_PEER_BAR.x + i32::try_from(col).unwrap_or(0);
-                let y = slot_y + i32::try_from(row).unwrap_or(0);
+        for row in 0..bar.h {
+            for col in 0..bar.w {
+                let x = bar.x + i32::try_from(col).unwrap_or(0);
+                let y = bar.y + i32::try_from(row).unwrap_or(0);
                 let x = usize::try_from(x).unwrap_or(0);
                 let y = usize::try_from(y).unwrap_or(0);
                 total += 1;

@@ -17429,7 +17429,8 @@ mod game_tests {
     fn peer_echo_seats_a_gauge_in_playing_paint() {
         // Session-mirror wiring: one Life echo seats slot 0 (queue
         // forward plus the all-zero rank broadcast), and the Playing
-        // paint fills its top-right gauge green.
+        // paint fills slot 0's per-seat gauge (Map_Avatar rect 0 +
+        // Avatar_Info record 4) green.
         let mut game = ScreenGame::new();
         game.load_chart(vec![(0, 5000, 7)]);
         walk_to_playing(&mut game);
@@ -17447,7 +17448,7 @@ mod game_tests {
             },
             0,
         );
-        assert_eq!(buf[65], pack_xrgb(0x20, 0xE0, 0x20));
+        assert_eq!(buf[21 * 70 + 34], pack_xrgb(0x20, 0xE0, 0x20));
     }
 
     fn two_channels() -> Vec<ChannelState> {
@@ -46337,7 +46338,7 @@ mod game_tests {
         // Life gauge shows full amber; plate, speed, song, VOL, counts
         // ink white. EXIT button art only (no painted caption) per exe
         // truth (3_2 measurement 6.9625 -> 6.33).
-        assert_eq!(buf[215 * 800 + 400], pack_xrgb(255, 180, 16));
+        assert_eq!(buf[218 * 800 + 400], pack_xrgb(255, 181, 16));
         for origin in [
             layout.level_origin,
             layout.speed_origin,
@@ -46428,7 +46429,7 @@ mod game_tests {
         );
         assert_eq!(
             buf[(bar.y + 1) as usize * 800 + bar.x as usize],
-            pack_xrgb(255, 180, 16)
+            pack_xrgb(255, 181, 16)
         );
     }
 
