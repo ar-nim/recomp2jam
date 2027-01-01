@@ -5713,7 +5713,7 @@ impl GameLoop for OnlineSession {
     /// The window syncs its key map from these binds before resolving
     /// a lane (`InputHandler::route_key`), so a rebound lane must reach
     /// it through the same forward.
-    fn lane_bindings(&self) -> Option<[KeyCode; LANE_COUNT]> {
+    fn lane_bindings(&self) -> Option<[Option<KeyCode>; LANE_COUNT]> {
         self.game.lane_bindings()
     }
 

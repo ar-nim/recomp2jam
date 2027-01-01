@@ -112,6 +112,18 @@ pub const DEFAULT_LANE_DIK: [u8; OPTION_LANES] = [0x1F, 0x20, 0x21, 0x39, 0x24, 
 /// `Key` section holds the seven-key table.
 pub const DEFAULT_THREE_KEY_DIK: [u8; OPTION_LANES] = [0x2A, 0x00, 0x36, 0x1C, 0x00, 0x00, 0x00];
 
+/// Default lane keys for the 3-key family (`3Key` KEY_1/3/4
+/// 0x2a/0x36/0x1c; lanes 1/5/6 are zero).
+pub const DEFAULT_THREE_KEY_KEYS: [Option<KeyCode>; OPTION_LANES] = [
+    Some(KeyCode::ShiftLeft),
+    None,
+    Some(KeyCode::ShiftRight),
+    Some(KeyCode::Enter),
+    None,
+    None,
+    None,
+];
+
 /// Default lane keys resolving [`DEFAULT_LANE_DIK`].
 pub const DEFAULT_LANE_KEYS: [KeyCode; OPTION_LANES] = [
     KeyCode::KeyS,
@@ -307,12 +319,44 @@ pub const DEFAULT_BLEND_HALF: i32 = 1;
 /// (`0x1a46e0`) and its load path rewrites 0 to 2 (`0x43a630`).
 pub const DEFAULT_MODE: i32 = 2;
 
-/// Default `LONGNOTEMODE`/`LongnoteMode`: the exe's
-/// `GetPrivateProfileIntA` read passes default 3 (`FUN_0056f900`,
-/// file `0x16fb06`; REA `ev_d9197fff…`) and stores the result
-/// unrewritten, so a missing key yields 3. Its one consumer tests
-/// equality with 1, so the default reads as not used.
-pub const DEFAULT_LONGNOTE_MODE: i32 = 3;
+/// Effective default `LONGNOTEMODE`/`LongnoteMode` for the options
+/// dialog: `FUN_0043a630` (VA `0x43a630`, file `0x3a630`,
+/// ev_037c4fc0f6f33cbdaaf6a2d93d16a4c5c2a28dd3890c3ee86522d0395bc5c956,
+/// ev_323ac08e…) reads the key with default 3 and rewrites 3 to 1
+/// (and writes `1` to `option.ini`). The song-setup read
+/// `FUN_0056f900` (file `0x16fb06`, ev_621327cb…) is a separate path
+/// and keeps raw default 3.
+pub const DEFAULT_LONGNOTE_MODE: i32 = 1;
+
+/// Raw default of the separate song-setup `LongnoteMode` read
+/// (`FUN_0056f900`, file `0x16fb06`, default 3, no rewrite; ev_621327cb…).
+pub const SONG_SETUP_LONGNOTE_DEFAULT: i32 = 3;
+
+/// Raw Game-sheet default for `3D_Mode` (`+0x190`, read through
+/// `FUN_00415e20`, VA `0x415e20`, ev_32d8c66dd94bbc35e2fe5452038b7c11d0b039e64e5241fac651f2182c952762):
+/// a missing registry value reads 0.
+pub const DEFAULT_EFFECT_MODE: i32 = 0;
+
+/// Machine 3D-effect fallback (`+0x18c`, copied into `+0x188` by
+/// `FUN_0043ad20` only when `+0x190` is 1 or 3; ev_037c4fc0…).
+pub const DEFAULT_EFFECT_FALLBACK: u8 = 2;
+
+/// One exe `option.ini` writer group. Each tab SAVE writes only its
+/// own section(s) and preserves the rest of the file
+/// (`FUN_0043ab00` Game, `FUN_005437f0` Key, `FUN_00543510` 3Key,
+/// `FUN_00551710`/`FUN_005515c0`/`FUN_00551440` Sound;
+/// ev_323ac08e…, ev_66c52150…, ev_b4e7a087…).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OptionSaveSection {
+    /// `NOTE`, `MODE`, `LONGNOTEMODE`, `NoteScreen` (`FUN_0043ab00`).
+    Game,
+    /// `Key` section, `KEY_1..KEY_7` (`FUN_005437f0`).
+    Key7,
+    /// `3Key` section, `KEY_1`, `KEY_3`, `KEY_4` (`FUN_00543510`).
+    Key3,
+    /// `Sound` section, the four volume keys (`FUN_00551710` etc.).
+    Sound,
+}
 
 /// `option.ini` file name beside the install root (lifecycle §3).
 /// The exe reads `option.ini` for most keys and `Option.ini` for
@@ -779,6 +823,81 @@ fn parse_profile(text: &str) -> Vec<ProfileSection> {
     sections
 }
 
+/// Merge one writer group's section text into an existing profile,
+/// dropping only the replaced section blocks (case-insensitive header).
+/// The replaced block is appended at the end; all other sections and
+/// keys are preserved verbatim (the exe `WritePrivateProfileStringA`
+/// updates in place, but the content set is the same).
+fn merge_profile_sections(existing: &str, removed: &[&str], addition: &str) -> String {
+    let mut kept = String::new();
+    let mut skip = false;
+    for line in existing.lines() {
+        let trimmed = line.trim();
+        if let Some(name) = trimmed.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            skip = removed.iter().any(|n| n.eq_ignore_ascii_case(name.trim()));
+        }
+        if !skip {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+    }
+    kept.push_str(addition);
+    kept
+}
+
+/// Separate song-setup `LongnoteMode` read (`FUN_0056f900`, file
+/// `0x16fb06`, ev_621327cb…): raw key with default 3, no 3->1 rewrite.
+#[must_use]
+pub fn song_setup_longnote_mode_text(text: &str) -> i32 {
+    let sections = parse_profile(text);
+    profile_int(
+        &sections,
+        "LONGNOTEMODE",
+        "LongnoteMode",
+        SONG_SETUP_LONGNOTE_DEFAULT,
+    )
+}
+
+/// Read the 7-key `Key` section: missing KEY_n takes the default
+/// (`FUN_005437f0`/`FUN_00545770`); the exe casts the int to a byte,
+/// so values above 255 wrap to their low byte.
+fn read_key_section(sections: &[ProfileSection]) -> [u8; OPTION_LANES] {
+    let mut out = DEFAULT_LANE_DIK;
+    for (lane, slot) in out.iter_mut().enumerate() {
+        let key = format!("KEY_{}", lane + 1);
+        let raw = profile_int(sections, "Key", &key, i32::from(DEFAULT_LANE_DIK[lane]));
+        *slot = raw as u8;
+    }
+    out
+}
+
+/// Read the 3-key `3Key` section: missing or explicit 0 KEY_1/3/4
+/// becomes the default 0x2a/0x36/0x1c (`FUN_005454c0`); nonzero ints
+/// cast to a byte (value 256 stores 0).
+fn read_three_key_section(sections: &[ProfileSection]) -> [u8; OPTION_LANES] {
+    let mut out = DEFAULT_THREE_KEY_DIK;
+    let read = |key: &str, default: u8| -> u8 {
+        let raw = profile_int(sections, "3Key", key, 0);
+        if raw == 0 {
+            default
+        } else {
+            raw as u8
+        }
+    };
+    out[0] = read("KEY_1", 0x2A);
+    out[2] = read("KEY_3", 0x36);
+    out[3] = read("KEY_4", 0x1C);
+    out
+}
+
+/// Whether the `3Key` section has a missing or explicit-zero KEY_1/3/4
+/// that `FUN_005454c0` writes back as its default.
+fn three_key_needs_default_write(sections: &[ProfileSection]) -> bool {
+    ["KEY_1", "KEY_3", "KEY_4"]
+        .iter()
+        .any(|key| profile_int(sections, "3Key", key, 0) == 0)
+}
+
 /// Profile int for `section`/`key`: the parsed value, or `default`
 /// when the section, key, or number is missing (the exe
 /// `GetPrivateProfileIntA` contract).
@@ -822,8 +941,10 @@ pub struct OptionsSettings {
     /// Raw `Key`/`KEY_1..KEY_7` codes, persisted verbatim so an
     /// unmapped code round-trips instead of corrupting.
     lane_dik: [u8; OPTION_LANES],
-    /// Resolved lane keys answering in the lanes.
-    lane_keys: [KeyCode; OPTION_LANES],
+    /// Resolved lane keys answering in the lanes; `None` when the raw
+    /// DIK has no KeyCode (the exe keeps the raw byte in the lane table
+    /// with no default-key substitution, `FUN_005437f0`).
+    lane_keys: [Option<KeyCode>; OPTION_LANES],
     /// In-memory three-key bind table (see [`DEFAULT_THREE_KEY_DIK`]).
     three_key_dik: [u8; OPTION_LANES],
     /// `Sound`/`GameBGVolume` (BGMusic slider, ours-by-design map).
@@ -834,6 +955,14 @@ pub struct OptionsSettings {
     game_music: u8,
     /// `Sound`/`NoteKeyVolume` (GameEffect slider, ours-by-design).
     game_effect: u8,
+    /// In-memory Game-tab master slider word (dialog `+0x190`): the
+    /// exe initialises it from `NoteKeyVolume` at sheet entry and the
+    /// master Down/Up arm (`0x26200004/0x26200005`, VA `0x43bf30`)
+    /// derives `NoteKeyVolume = master` and
+    /// `NoteBGVolume = floor(master * 204 / 255) + 51` (file `0x3bf30`,
+    /// `ev_1569eab6558c4c2939f0fc3df6e916aeff6f14ec8aeb1d322c8c1946c956605c`).
+    /// Never persisted on its own.
+    game_master: u8,
     /// `MODE`/`Mode` (ModeFull→2, ModeWin→1, exe-pinned).
     mode: i32,
     /// `NoteScreen`/`BlendHalf` (EQ Yes/No buttons → 1/0).
@@ -845,9 +974,17 @@ pub struct OptionsSettings {
     /// `LONGNOTEMODE`/`LongnoteMode` raw value (Used→1, None→0;
     /// the one consumer tests equality with 1).
     longnote_mode: i32,
-    /// `Option_Game_EffectHigh/Normal/Low` selection (0/1/2):
-    /// in-memory only — no ini key was found, never persisted.
+    /// `Option_Game_EffectHigh/Normal/Low` selection (`+0x188`): High 2,
+    /// Normal 1, Low 0. Game SAVE writes it to the registry value
+    /// `3DEffectLevel` (only when < 3) through `FUN_00415eb0` (VA
+    /// `0x415eb0`), beside `3D_Mode` through `FUN_00415d90` (VA
+    /// `0x415d90`); ev_323ac08e…, ev_32d8c66d….
     effect_level: u8,
+    /// `3D_Mode` word (`+0x190`), registry value `3D_Mode`.
+    effect_mode: i32,
+    /// Machine fallback word (`+0x18c`) copied into `+0x188` by
+    /// `FUN_0043ad20` only when `+0x190` is 1 or 3.
+    effect_fallback: u8,
     /// 3-key vs 7-key key-mode buttons: exe constructor `0x438080`
     /// selects 3K on a fresh boot, matching capture `play-02-key-rest`.
     three_key: bool,
@@ -888,18 +1025,21 @@ impl Default for OptionsSettings {
     fn default() -> Self {
         Self {
             lane_dik: DEFAULT_LANE_DIK,
-            lane_keys: DEFAULT_LANE_KEYS,
+            lane_keys: DEFAULT_LANE_KEYS.map(Some),
             three_key_dik: DEFAULT_THREE_KEY_DIK,
             bgm_music: DEFAULT_SOUND_VOLUME,
             bg_effect: DEFAULT_SOUND_VOLUME,
             game_music: DEFAULT_SOUND_VOLUME,
             game_effect: DEFAULT_SOUND_VOLUME,
+            game_master: DEFAULT_SOUND_VOLUME,
             mode: DEFAULT_MODE,
             blend_half: DEFAULT_BLEND_HALF,
             note_type: DEFAULT_NOTE_TYPE,
             note_tail: DEFAULT_NOTE_TAIL,
             longnote_mode: DEFAULT_LONGNOTE_MODE,
             effect_level: 1,
+            effect_mode: DEFAULT_EFFECT_MODE,
+            effect_fallback: DEFAULT_EFFECT_FALLBACK,
             three_key: true,
             key_test: false,
             mouse_cursor: MouseCursorMode::Windows,
@@ -943,18 +1083,21 @@ impl OptionsSettings {
     pub fn load_text(text: &str) -> Self {
         let sections = parse_profile(text);
         let mut settings = Self::default();
-        for lane in 0..OPTION_LANES {
-            let key = format!("KEY_{}", lane + 1);
-            let raw = profile_int(&sections, "Key", &key, i32::from(DEFAULT_LANE_DIK[lane]));
-            let dik = u8::try_from(raw).unwrap_or(DEFAULT_LANE_DIK[lane]);
-            settings.lane_dik[lane] = dik;
-            settings.lane_keys[lane] = keycode_of_dik(dik).unwrap_or(DEFAULT_LANE_KEYS[lane]);
+        settings.lane_dik = read_key_section(&sections);
+        settings.three_key_dik = read_three_key_section(&sections);
+        // The profile load keeps the 7K Key map active; the Playing
+        // entry picks the table by chart key mode in the exe
+        // (`FUN_004e47a0`/`FUN_004eb8a0`, ev_8b827287…, ev_6d199c8f…).
+        for (lane, slot) in settings.lane_keys.iter_mut().enumerate() {
+            *slot = keycode_of_dik(settings.lane_dik[lane]);
         }
-        settings.three_key_dik = settings.lane_dik;
         settings.bgm_music = sound_setting(&sections, "GameBGVolume", DEFAULT_SOUND_VOLUME);
         settings.bg_effect = sound_setting(&sections, "BGVolume", DEFAULT_SOUND_VOLUME);
         settings.game_music = sound_setting(&sections, "NoteBGVolume", DEFAULT_SOUND_VOLUME);
         settings.game_effect = sound_setting(&sections, "NoteKeyVolume", DEFAULT_SOUND_VOLUME);
+        // Sheet entry copies NoteKeyVolume into the master word
+        // (`FUN_0043af70`, VA `0x43af70`, file `0x3af70`, ev_6f4881d9…).
+        settings.game_master = settings.game_effect;
         settings.mode = profile_int(&sections, "MODE", "Mode", 0);
         if settings.mode == 0 {
             settings.mode = DEFAULT_MODE;
@@ -978,8 +1121,11 @@ impl OptionsSettings {
             &sections,
             "LONGNOTEMODE",
             "LongnoteMode",
-            DEFAULT_LONGNOTE_MODE,
+            SONG_SETUP_LONGNOTE_DEFAULT,
         );
+        if settings.longnote_mode == SONG_SETUP_LONGNOTE_DEFAULT {
+            settings.longnote_mode = DEFAULT_LONGNOTE_MODE;
+        }
         settings.mouse_cursor = MouseCursorMode::from_raw(profile_int(
             &sections,
             MOUSE_CURSOR_SECTION,
@@ -989,32 +1135,16 @@ impl OptionsSettings {
         settings
     }
 
-    /// Render the `option.ini` body: the exe's section/key names in
-    /// the exe's `.rdata` order, decimal ints like its
-    /// `WritePrivateProfileStringA` writers emit. In-memory-only
-    /// selections (effect level, key mode, key test) never persist.
+    /// Render the full `option.ini` body (the port profile and the
+    /// cursor/F8 store). Tab SAVE uses [`Self::save_section_to_dir`]
+    /// so other sections stay untouched.
     #[must_use]
     pub fn to_ini_text(&self) -> String {
         let mut out = String::new();
-        // Exe save order (FUN_0043ab00, file 0xab00): NOTE first.
-        out.push_str(&format!(
-            "[NOTE]\nNoteType={}\nNoteTail={}\n",
-            self.note_type, self.note_tail
-        ));
-        out.push_str(&format!("[MODE]\nMode={}\n", self.mode));
-        out.push_str(&format!(
-            "[LONGNOTEMODE]\nLongnoteMode={}\n",
-            self.longnote_mode
-        ));
-        out.push_str(&format!("[NoteScreen]\nBlendHalf={}\n", self.blend_half));
-        out.push_str("[Key]\n");
-        for (lane, dik) in self.lane_dik.iter().enumerate() {
-            out.push_str(&format!("KEY_{}={}\n", lane + 1, dik));
-        }
-        out.push_str(&format!(
-            "[Sound]\nGameBGVolume={}\nBGVolume={}\nNoteBGVolume={}\nNoteKeyVolume={}\n",
-            self.bgm_music, self.bg_effect, self.game_music, self.game_effect
-        ));
+        out.push_str(&self.section_ini_text(OptionSaveSection::Game));
+        out.push_str(&self.section_ini_text(OptionSaveSection::Key7));
+        out.push_str(&self.section_ini_text(OptionSaveSection::Key3));
+        out.push_str(&self.section_ini_text(OptionSaveSection::Sound));
         out.push_str(&format!(
             "[{}]\n{}={}\n",
             MOUSE_CURSOR_SECTION,
@@ -1024,10 +1154,60 @@ impl OptionsSettings {
         out
     }
 
-    /// Persist beside `install_root` as `option.ini` (the SAVE
-    /// commit path): creates or replaces the one file, writing
-    /// through a sibling temp file so a crash never leaves a
-    /// half-written profile behind.
+    /// One exe writer group's section text.
+    #[must_use]
+    pub fn section_ini_text(&self, section: OptionSaveSection) -> String {
+        match section {
+            OptionSaveSection::Game => format!(
+                "[NOTE]\nNoteType={}\nNoteTail={}\n[MODE]\nMode={}\n[LONGNOTEMODE]\nLongnoteMode={}\n[NoteScreen]\nBlendHalf={}\n",
+                self.note_type, self.note_tail, self.mode, self.longnote_mode, self.blend_half
+            ),
+            OptionSaveSection::Key7 => {
+                let mut out = String::from("[Key]\n");
+                for (lane, dik) in self.lane_dik.iter().enumerate() {
+                    out.push_str(&format!("KEY_{}={}\n", lane + 1, dik));
+                }
+                out
+            }
+            OptionSaveSection::Key3 => format!(
+                "[3Key]\nKEY_1={}\nKEY_3={}\nKEY_4={}\n",
+                self.three_key_dik[0], self.three_key_dik[2], self.three_key_dik[3]
+            ),
+            OptionSaveSection::Sound => format!(
+                "[Sound]\nGameBGVolume={}\nBGVolume={}\nNoteBGVolume={}\nNoteKeyVolume={}\n",
+                self.bgm_music, self.bg_effect, self.game_music, self.game_effect
+            ),
+        }
+    }
+
+    /// Persist only one writer group, preserving every other section
+    /// in an existing `option.ini` (exe per-section writers).
+    ///
+    /// # Errors
+    ///
+    /// `std::io::Error` when the profile read or write fails.
+    pub fn save_section_to_dir(
+        &self,
+        install_root: &Path,
+        section: OptionSaveSection,
+    ) -> std::io::Result<()> {
+        let path = install_root.join(OPTION_FILE_NAME);
+        let existing = std::fs::read_to_string(&path).unwrap_or_default();
+        let removed: &[&str] = match section {
+            OptionSaveSection::Game => &["NOTE", "MODE", "LONGNOTEMODE", "NoteScreen"],
+            OptionSaveSection::Key7 => &["Key"],
+            OptionSaveSection::Key3 => &["3Key"],
+            OptionSaveSection::Sound => &["Sound"],
+        };
+        let merged = merge_profile_sections(&existing, removed, &self.section_ini_text(section));
+        let staging = install_root.join("option.ini.new");
+        std::fs::write(&staging, merged)?;
+        std::fs::rename(&staging, &path)?;
+        Ok(())
+    }
+
+    /// Persist the whole port profile (cursor/F8 store and direct
+    /// callers); tab SAVE uses [`Self::save_section_to_dir`].
     ///
     /// # Errors
     ///
@@ -1040,9 +1220,46 @@ impl OptionsSettings {
         Ok(())
     }
 
-    /// Lane keys answering in the lanes (the Key tab rebinds these).
+    /// Reload the selected mode's saved bind section from `option.ini`
+    /// beside `install_root` and make it the active lane map, exactly
+    /// as the 3KEY/7KEY toggles do (`FUN_005454c0`/`FUN_00545770`,
+    /// ev_9dbb3a1f924325bfa4f3ea19f07715e56fe73694d97e6a1c1670cb5118dce122);
+    /// the other mode's loaded table is left intact.
+    pub fn reload_mode_bind_section(&mut self, install_root: Option<&Path>, three_key: bool) {
+        let text = install_root
+            .and_then(|root| {
+                let lower = root.join(OPTION_FILE_NAME);
+                let upper = root.join(OPTION_FILE_NAME_CAPITAL);
+                let path = if lower.is_file() {
+                    lower
+                } else if upper.is_file() {
+                    upper
+                } else {
+                    return None;
+                };
+                std::fs::read_to_string(path).ok()
+            })
+            .unwrap_or_default();
+        let sections = parse_profile(&text);
+        if three_key {
+            self.three_key_dik = read_three_key_section(&sections);
+            if let Some(root) = install_root {
+                if three_key_needs_default_write(&sections) {
+                    // `FUN_005454c0` writes the missing/zero default
+                    // back to option.ini.
+                    let _ = self.save_section_to_dir(root, OptionSaveSection::Key3);
+                }
+            }
+        } else {
+            self.lane_dik = read_key_section(&sections);
+        }
+        self.set_three_key(three_key);
+    }
+
+    /// Lane keys answering in the lanes (the Key tab rebinds these);
+    /// `None` means the raw DIK has no KeyCode.
     #[must_use]
-    pub const fn lane_keys(&self) -> [KeyCode; OPTION_LANES] {
+    pub const fn lane_keys(&self) -> [Option<KeyCode>; OPTION_LANES] {
         self.lane_keys
     }
 
@@ -1071,19 +1288,17 @@ impl OptionsSettings {
         self.three_key_dik
     }
 
-    /// Write one DIK into the bind tables (shared + 3-key mirror).
+    /// Write one DIK into the 3-key bind table (`3Key` section).
     /// The caller owns the exe's arm-advance rule and lane-armability
-    /// filter. Collapsed onto the single shared array per
-    /// `FUN_00547d50`/`0x547d70`.
+    /// filter. Updates the active lane map only in 3-key mode.
     pub fn set_three_key_dik(&mut self, lane: usize, dik: u8) -> bool {
-        let Some(slot) = self.lane_dik.get_mut(lane) else {
+        let Some(slot) = self.three_key_dik.get_mut(lane) else {
             return false;
         };
         *slot = dik;
-        self.three_key_dik = self.lane_dik;
-        if let Some(code) = keycode_of_dik(dik) {
+        if self.three_key {
             if let Some(key_slot) = self.lane_keys.get_mut(lane) {
-                *key_slot = code;
+                *key_slot = keycode_of_dik(dik);
             }
         }
         true
@@ -1093,33 +1308,35 @@ impl OptionsSettings {
     /// every persisted `KEY_n` stays exe-readable; anything else is
     /// refused and the lane keeps its key. Returns whether it stuck.
     pub fn rebind_lane(&mut self, lane: usize, code: KeyCode) -> bool {
-        let Some(slot) = self.lane_keys.get_mut(lane) else {
+        if self.lane_keys.get(lane).is_none() {
             return false;
-        };
+        }
         let Some(dik) = dik_of_keycode(code) else {
             return false;
         };
-        *slot = code;
         self.lane_dik[lane] = dik;
-        self.three_key_dik = self.lane_dik;
+        if !self.three_key {
+            self.lane_keys[lane] = Some(code);
+        }
         true
     }
 
     /// Restore the active family's exe defaults (the Key-tab DEFAULT
     /// button). The exe's DEFAULT reapplies the mode's default set
-    /// (`FUN_00439000` / `FUN_00439780`), so a 3-key sheet restores
-    /// the 3-key defaults and a 7-key sheet the 7-key defaults.
+    /// (`FUN_005437f0(NULL)` / `FUN_00543510(NULL)`) to the active
+    /// section: 3-key defaults `KEY_1/3/4 = 0x2a/0x36/0x1c`, 7-key
+    /// defaults `KEY_1..7 = 0x1f/0x20/0x21/0x39/0x24/0x25/0x26`.
     pub fn reset_binds(&mut self) {
-        let defaults = if self.three_key {
-            DEFAULT_THREE_KEY_DIK
+        if self.three_key {
+            self.three_key_dik = DEFAULT_THREE_KEY_DIK;
+            for lane in 0..OPTION_LANES {
+                self.lane_keys[lane] = keycode_of_dik(self.three_key_dik[lane]);
+            }
         } else {
-            DEFAULT_LANE_DIK
-        };
-        self.lane_dik = defaults;
-        self.three_key_dik = defaults;
-        for lane in 0..OPTION_LANES {
-            self.lane_keys[lane] =
-                keycode_of_dik(defaults[lane]).unwrap_or(DEFAULT_LANE_KEYS[lane]);
+            self.lane_dik = DEFAULT_LANE_DIK;
+            for lane in 0..OPTION_LANES {
+                self.lane_keys[lane] = keycode_of_dik(self.lane_dik[lane]);
+            }
         }
     }
 
@@ -1144,21 +1361,53 @@ impl OptionsSettings {
         self.game_effect
     }
 
+    /// In-memory master word behind Sound row 1 (dialog `+0x190`).
+    #[must_use]
+    pub const fn game_master(&self) -> u8 {
+        self.game_master
+    }
+
     /// Step the first Sound knob: the exe's coupled setter moves both
     /// `GameBGVolume` (our BGMusic word) and `BGVolume` (our effect
-    /// word) by one step inside the 0–255 domain (`#712`, getter
-    /// `0x5517a0`, setter `0x551710(..., 1)`).
+    /// word) by one step inside the 0–255 domain (`FUN_00551710`,
+    /// VA `0x551710`, writes `Sound`/`BGVolume` and calls
+    /// `FUN_0054baa0(..., 1)`, VA `0x54baa0`, which writes
+    /// `Sound`/`GameBGVolume`; `ev_1569eab6…`, `ev_06032d6e…`,
+    /// `ev_d16684fe…`).
     pub fn step_bgm_music(&mut self, up: bool) {
         self.bgm_music = step_volume(self.bgm_music, up);
         self.bg_effect = step_volume(self.bg_effect, up);
     }
-    /// Step one Sound volume (see [`Self::step_bgm_music`]).
-    pub fn step_bg_effect(&mut self, up: bool) {
-        self.bg_effect = step_volume(self.bg_effect, up);
+    /// Step the Sound master knob (row 1, codes `0x26200004/5`): the
+    /// exe steps dialog `+0x190` by 4 and writes `NoteKeyVolume` =
+    /// master plus `NoteBGVolume = floor(master * 204 / 255) + 51`
+    /// (`FUN_0043bf30` file `0x3bf30`, ev_1569eab6…).
+    pub fn step_game_master(&mut self, up: bool) {
+        self.game_master = step_volume(self.game_master, up);
+        self.game_effect = self.game_master;
+        self.game_music = u8::try_from(u32::from(self.game_master) * 204 / 255 + 51)
+            .unwrap_or(DEFAULT_SOUND_VOLUME);
     }
-    /// Step one Sound volume (see [`Self::step_bgm_music`]).
+    /// Step the NoteBG slider (row 2, codes `0x26200006/7`): the exe
+    /// refuses Down below 52, clamps 52..54 to the 51 floor, and steps
+    /// by 4 within 51..=255 (`FUN_0043bf30`, VA `0x43bf30`, file
+    /// `0x3bf30`, ev_1569eab6…).
     pub fn step_game_music(&mut self, up: bool) {
-        self.game_music = step_volume(self.game_music, up);
+        if up {
+            if self.game_music < 255 {
+                if self.game_music < 252 {
+                    self.game_music += 4;
+                } else {
+                    self.game_music = 255;
+                }
+            }
+        } else if self.game_music >= 52 {
+            if self.game_music < 55 {
+                self.game_music = 51;
+            } else {
+                self.game_music -= 4;
+            }
+        }
     }
     /// Step one Sound volume (see [`Self::step_bgm_music`]).
     pub fn step_game_effect(&mut self, up: bool) {
@@ -1166,12 +1415,13 @@ impl OptionsSettings {
     }
 
     /// Restore the exe Sound defaults (all 255, the Sound-tab
-    /// DEFAULT button).
+    /// DEFAULT button `0x26200010`, FUN_0043b2b0: all four words 0xff).
     pub fn reset_volumes(&mut self) {
         self.bgm_music = DEFAULT_SOUND_VOLUME;
         self.bg_effect = DEFAULT_SOUND_VOLUME;
         self.game_music = DEFAULT_SOUND_VOLUME;
         self.game_effect = DEFAULT_SOUND_VOLUME;
+        self.game_master = DEFAULT_SOUND_VOLUME;
     }
 
     /// All four pinned volume words as one in-song mix.
@@ -1293,8 +1543,9 @@ impl OptionsSettings {
         self.blend_half = blend_half;
     }
 
-    /// Effect High/Normal/Low selection (0/1/2, clamped):
-    /// in-memory only, never persisted.
+    /// Effect High/Normal/Low selection using the exe's in-memory raw
+    /// word (`+0x188`): High 2, Normal 1, Low 0 (`FUN_00439f40`, VA
+    /// `0x439f40`, file `0x39f40`, `ev_4301f811…`). Never persisted.
     #[must_use]
     pub const fn effect_level(&self) -> u8 {
         self.effect_level
@@ -1305,6 +1556,28 @@ impl OptionsSettings {
         self.effect_level = level.min(2);
     }
 
+    /// `3D_Mode` word (`+0x190`).
+    #[must_use]
+    pub const fn effect_mode(&self) -> i32 {
+        self.effect_mode
+    }
+
+    /// Select the `3D_Mode` word (see [`Self::effect_mode`]).
+    pub fn set_effect_mode(&mut self, mode: i32) {
+        self.effect_mode = mode;
+    }
+
+    /// Machine fallback word (`+0x18c`).
+    #[must_use]
+    pub const fn effect_fallback(&self) -> u8 {
+        self.effect_fallback
+    }
+
+    /// Set the machine fallback word (see [`Self::effect_fallback`]).
+    pub fn set_effect_fallback(&mut self, level: u8) {
+        self.effect_fallback = level.min(2);
+    }
+
     /// 3-key vs 7-key selection (state only, behavior OPEN).
     #[must_use]
     pub const fn three_key(&self) -> bool {
@@ -1312,21 +1585,19 @@ impl OptionsSettings {
     }
 
     /// Select the key count (see [`Self::three_key`]). Exe toggle
-    /// handlers `FUN_00547d50` / `FUN_00547d70` + memset replace the
-    /// shared bind array with the mode's defaults on every toggle, so
-    /// switching families resets the binds to that family's defaults.
+    /// handlers load the saved `3Key` / `Key` section into the input
+    /// lanes (`FUN_005454c0`/`FUN_00545770`); this switches the active
+    /// lane map to the selected loaded table without wiping either
+    /// table. Call [`Self::reload_mode_bind_section`] to reload disk.
     pub fn set_three_key(&mut self, three_key: bool) {
         self.three_key = three_key;
-        let defaults = if three_key {
-            DEFAULT_THREE_KEY_DIK
+        let table = if three_key {
+            self.three_key_dik
         } else {
-            DEFAULT_LANE_DIK
+            self.lane_dik
         };
-        self.lane_dik = defaults;
-        self.three_key_dik = defaults;
         for lane in 0..OPTION_LANES {
-            self.lane_keys[lane] =
-                keycode_of_dik(defaults[lane]).unwrap_or(DEFAULT_LANE_KEYS[lane]);
+            self.lane_keys[lane] = keycode_of_dik(table[lane]);
         }
     }
 
@@ -1363,20 +1634,23 @@ impl OptionsSettings {
         caption
     }
 
-    /// Restore the exe Game-tab defaults (the Game-tab DEFAULT
-    /// button): `NoteType` 0, `NoteTail` 2, `BlendHalf` 1, `Mode` 2
-    /// and `LongnoteMode` 3 (the exe profile-read default). The
-    /// 7.55 capture also shows the effect row
-    /// moving to High (`0`), so the in-memory effect arm resets too.
+    /// Restore the exe Game-tab defaults (the Game-tab DEFAULT arm
+    /// `0x2f20000d` -> `FUN_0043ad20`, VA `0x43ad20`): `NoteType` 0
+    /// (`+0x180`), `NoteTail` 2 (`+0x184`), `Mode` 2 (`+0x194`),
+    /// `BlendHalf` 1 (`+0x19c`). It leaves `LongnoteMode` (`+0x198`)
+    /// unchanged; only when `3D_Mode` (`+0x190`) is 1 or 3 does it copy
+    /// the fallback `+0x18c` into `+0x188` and set `+0x190 = 3`
+    /// (`ev_037c4fc0…`, `ev_323ac08e…`). The Key/Key-test fields belong
+    /// to the Key sheet object and are not reset here.
     pub fn reset_game(&mut self) {
         self.note_type = DEFAULT_NOTE_TYPE;
         self.note_tail = DEFAULT_NOTE_TAIL;
         self.blend_half = DEFAULT_BLEND_HALF;
         self.mode = DEFAULT_MODE;
-        self.longnote_mode = DEFAULT_LONGNOTE_MODE;
-        self.effect_level = 0;
-        self.three_key = false;
-        self.key_test = false;
+        if self.effect_mode == 1 || self.effect_mode == 3 {
+            self.effect_level = self.effect_fallback;
+            self.effect_mode = 3;
+        }
     }
 }
 
@@ -1471,6 +1745,9 @@ fn step_volume(current: u8, up: bool) -> u8 {
 mod tests {
     use super::*;
 
+    /// Exe `0x43a630` rewrites NoteType >1 to 0 on load; the consumer branch compares 0 vs
+    /// nonzero (`0x171480`, ev_037c4fc0f6f33cbdaaf6a2d93d16a4c5c2a28dd3890c3ee86522d0395bc5c956).
+    /// seam: pure fold math.
     #[test]
     fn note_type_two_folds_onto_the_one_arm() {
         assert_eq!(shape_arm_of_note_type(0), NoteShapeArm::Arm0);
@@ -1482,6 +1759,8 @@ mod tests {
         );
     }
 
+    /// `FUN_0043a630` (VA `0x43a630`, file `0x3a630`, ev_037c4fc0…): NOTE/NoteTail
+    /// default 2, >3 rewritten to 2; seam: pure profile parser clamp.
     #[test]
     fn ini_load_rewrites_note_tail_above_three_to_two() {
         let settings = OptionsSettings::load_text("[NOTE]\nNoteTail=4\n");
@@ -1492,6 +1771,8 @@ mod tests {
         assert_eq!(settings.note_tail(), 2);
     }
 
+    /// `FUN_0043a630` (VA `0x43a630`, ev_037c4fc0f6f33cbdaaf6a2d93d16a4c5c2a28dd3890c3ee86522d0395bc5c956):
+    /// NOTE/NoteType default 0, >1 rewritten to 0; seam: pure profile parser clamp.
     #[test]
     fn ini_load_rewrites_note_type_above_one_to_zero() {
         let settings = OptionsSettings::load_text("[NOTE]\nNoteType=2\n");
@@ -1502,6 +1783,8 @@ mod tests {
         assert_eq!(settings.note_type(), 1);
     }
 
+    /// `FUN_0043a630` rewrites NoteTail >3 to 2; the 0..=3 clamp itself is
+    /// `FUN_0056bf40` (ev_59d51f51…); seam: pure option clamp.
     #[test]
     fn set_note_tail_keeps_only_the_four_exe_supported_values() {
         // seam: pure option clamp (0x56bf40 / 0x56bfb0 accept 0..=3).
@@ -1521,6 +1804,8 @@ mod tests {
 
     // ev_1c52f27d69e25d6b48296d5f9d3193f7db8ff24fcdf9479d44bdc9b6ffb5c905
     // (0x56bf40 accepts only NoteTail 0..=3; docs/pins/result-playing.md).
+    /// `FUN_0043a7c0` guide switch has cases 0..3 only, no arm for 4 (VA `0x43a7c0`,
+    /// ev_4301f8110608e1133b050a9f3a3c88ed3a16354d3decc7dd6c5a7af42859b502); seam: guide map is pure.
     #[test]
     fn fifth_tail_value_lights_no_guide_button() {
         assert_eq!(guide_of_note_tail(0), Some(NoteGuide::NoUse));
@@ -1532,14 +1817,17 @@ mod tests {
         );
     }
 
+    /// `FUN_0043a630` (VA `0x43a630`, file `0x3a630`, ev_037c4fc0…, ev_323ac08e…):
+    /// Mode 0 -> 2, LongnoteMode 3 -> 1, BlendHalf 3 -> 1. The separate
+    /// song-setup read keeps raw default 3 (ev_621327cb…). Seam: parser.
     #[test]
     fn ini_load_rewrites_the_raw_defaults_of_mode_and_blend_half() {
         let settings = OptionsSettings::load_text("");
         assert_eq!(settings.mode(), 2, "raw Mode 0 is rewritten to 2");
         assert_eq!(
             settings.longnote_mode(),
-            3,
-            "missing LongnoteMode keeps the exe profile default 3 (FUN_0056f900, ev_d9197fff…)"
+            1,
+            "raw LongnoteMode 3 is rewritten to 1 by FUN_0043a630"
         );
         assert_eq!(settings.blend_half(), 1, "raw 3 is rewritten to 1");
         let settings = OptionsSettings::load_text(
@@ -1551,10 +1839,21 @@ mod tests {
                 settings.longnote_mode(),
                 settings.blend_half()
             ),
-            (2, 3, 1)
+            (2, 1, 1)
+        );
+        assert_eq!(
+            song_setup_longnote_mode_text(""),
+            SONG_SETUP_LONGNOTE_DEFAULT,
+            "song-setup FUN_0056f900 keeps raw default 3"
+        );
+        assert_eq!(
+            song_setup_longnote_mode_text("[LONGNOTEMODE]\nLongnoteMode=1\n"),
+            1
         );
     }
 
+    /// `FUN_0056e170` case 6 compares play `+0x17d8` with 1 (va `0x56e170`, file `0x16e372`);
+    /// seam: the equality test is the whole model behavior.
     #[test]
     fn longnote_switch_counts_only_value_one_as_used() {
         let mut settings = OptionsSettings::load_text("[LONGNOTEMODE]\nLongnoteMode=0\n");
@@ -1572,6 +1871,8 @@ mod tests {
     // on the high-bank arm. Assembly
     // ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a,
     // batch ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180.
+    /// `FUN_0051b20` pan formula (file `0x151b20`, ev_74bbaa2d…);
+    /// seam: pure pan formula, the Playing audit owns its live callers.
     #[test]
     fn cue_pan_reads_the_payload_pan_step_with_the_center_default() {
         assert_eq!(
@@ -1616,6 +1917,9 @@ mod tests {
     // bit-26 cue reads volume step 16 whatever bits 20-23 carry,
     // while a bit-26-clear cue keeps its payload step. Evidence
     // ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180.
+    /// `FUN_005703f0` high-bank arm forces volume step 16 (file `0x1703f0`,
+    /// ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180);
+    /// seam: pure gain formula.
     #[test]
     fn cue_gain_high_bank_forces_the_default_volume_step() {
         let mix = OptionsSettings::default().in_song_mix();
@@ -1633,6 +1937,8 @@ mod tests {
         );
     }
 
+    /// Sound readers default 255 (`FUN_005517a0` / `FUN_005516d0` / `FUN_00551580`,
+    /// ev_1569eab6558c4c2939f0fc3df6e916aeff6f14ec8aeb1d322c8c1946c956605c); seam: defaults are pure.
     #[test]
     fn sound_volumes_default_to_full_on() {
         let settings = OptionsSettings::load_text("");
@@ -1644,6 +1950,10 @@ mod tests {
         assert_eq!(settings.bgm_gain(), 1.0);
     }
 
+    /// `FUN_00551710` writes Sound/BGVolume and calls `FUN_0054baa0(...,1)` which writes
+    /// Sound/GameBGVolume (VA `0x551710`/`0x54baa0`, file `0x151710`/`0x14baa0`,
+    /// ev_1569eab6…, ev_06032d6e0a56c23f9f72324120f2d1ca64bfaed2f8bb87685f9ea0cd31bd119a,
+    /// ev_d16684fe…); seam: the coupled setter is the whole behavior.
     #[test]
     fn first_sound_knob_moves_game_music_and_effect_words_together() {
         // #712 static pin: the first Sound knob's setter writes both
@@ -1661,6 +1971,8 @@ mod tests {
         assert_eq!(settings.game_effect(), 255, "other words stay put");
     }
 
+    /// `FUN_0043bf30` row 3 (`0x26200008/9`) step 4 clamp 0..255 (VA `0x43bf30`,
+    /// ev_1569eab6558c4c2939f0fc3df6e916aeff6f14ec8aeb1d322c8c1946c956605c); seam: step math.
     #[test]
     fn slider_steps_stay_inside_the_byte_domain() {
         let mut settings = OptionsSettings::default();
@@ -1675,11 +1987,11 @@ mod tests {
         assert_eq!(settings.game_effect(), SOUND_SLIDER_STEP);
     }
 
+    /// `FUN_0043ab00` writes NOTE, MODE, LONGNOTEMODE, NoteScreen in order;
+    /// `FUN_005437f0` (Key) and the Sound setters are separate writers.
+    /// Seam: order is the whole write contract.
     #[test]
     fn ini_write_order_matches_exe_save_path() {
-        // Exe FUN_0043ab00 (file 0xab00) writes NOTE, MODE,
-        // LONGNOTEMODE, NoteScreen, then Key/Sound; the ini body
-        // must follow that order so a SAVE diff lines up.
         let settings = OptionsSettings::default();
         let text = settings.to_ini_text();
         let note = text.find("[NOTE]").unwrap();
@@ -1689,11 +2001,22 @@ mod tests {
         let key = text.find("[Key]").unwrap();
         let sound = text.find("[Sound]").unwrap();
         assert!(note < mode && mode < long && long < screen && screen < key && key < sound);
+        let game = settings.section_ini_text(OptionSaveSection::Game);
+        assert!(
+            game.find("[NOTE]").unwrap() < game.find("[MODE]").unwrap()
+                && game.find("[MODE]").unwrap() < game.find("[LONGNOTEMODE]").unwrap()
+                && game.find("[LONGNOTEMODE]").unwrap() < game.find("[NoteScreen]").unwrap()
+        );
     }
 
+    /// Exe writers are per-section: `FUN_0043ab00` writes only
+    /// NOTE/MODE/LONGNOTEMODE/NoteScreen; `FUN_005437f0` only Key/KEY_1..7;
+    /// `FUN_00543510` only 3Key/KEY_1,3,4; Sound setters only Sound keys
+    /// (ev_323ac08e…, ev_66c52150…, ev_b4e7a087…). Seam: file writer.
     #[test]
     fn option_ini_round_trip_keeps_every_section() {
         let mut settings = OptionsSettings::default();
+        settings.set_three_key(false);
         assert!(settings.rebind_lane(0, KeyCode::KeyA));
         assert!(!settings.rebind_lane(7, KeyCode::KeyA));
         assert!(!settings.rebind_lane(1, KeyCode::F1));
@@ -1704,59 +2027,189 @@ mod tests {
         settings.set_mode(1);
         settings.set_blend_half(0);
         let text = settings.to_ini_text();
-        let reloaded = OptionsSettings::load_text(&text);
+        let mut reloaded = OptionsSettings::load_text(&text);
+        reloaded.set_three_key(false);
         assert_eq!(reloaded, settings);
     }
 
+    /// Per-section SAVE preserves other sections and writes only its group.
     #[test]
-    fn mode_toggle_collapses_the_shared_bind_table_to_mode_defaults() {
-        // Exe: FUN_00547d50 / FUN_00547d70 + memset replace the whole
-        // shared array with the mode's defaults on every toggle.
+    fn per_section_save_keeps_other_sections() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!(
+            "recomp2jam-options-sections-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("option.ini"), "[Custom]\nKeepMe=7\n").unwrap();
+        let mut settings = OptionsSettings::default();
+        settings.rebind_lane(0, KeyCode::KeyQ);
+        settings.set_note_type(1);
+        settings.step_bgm_music(false);
+
+        settings
+            .save_section_to_dir(&root, OptionSaveSection::Key7)
+            .unwrap();
+        let text = fs::read_to_string(root.join("option.ini")).unwrap();
+        assert!(text.contains("[Key]") && text.contains("KEY_1=16"));
+        assert!(!text.contains("[Sound]") && !text.contains("[NOTE]"));
+        assert!(text.contains("[Custom]\nKeepMe=7\n"), "{text}");
+
+        settings
+            .save_section_to_dir(&root, OptionSaveSection::Sound)
+            .unwrap();
+        let text = fs::read_to_string(root.join("option.ini")).unwrap();
+        assert!(
+            text.contains("[Key]") && text.contains("[Sound]\nGameBGVolume=251"),
+            "{text}"
+        );
+
+        settings
+            .save_section_to_dir(&root, OptionSaveSection::Game)
+            .unwrap();
+        let text = fs::read_to_string(root.join("option.ini")).unwrap();
+        assert!(text.contains("[NOTE]\nNoteType=1"), "{text}");
+        assert!(text.contains("[Sound]") && text.contains("[Key]"));
+
+        settings.set_three_key_dik(0, 0x2C);
+        settings.set_three_key_dik(2, 0x2D);
+        settings.set_three_key_dik(3, 0x2E);
+        settings
+            .save_section_to_dir(&root, OptionSaveSection::Key3)
+            .unwrap();
+        let text = fs::read_to_string(root.join("option.ini")).unwrap();
+        assert!(
+            text.contains("[3Key]\nKEY_1=44\nKEY_3=45\nKEY_4=46\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("[Sound]") && text.contains("[NOTE]") && text.contains("[Key]"),
+            "3Key save preserved the other sections: {text}"
+        );
+        assert!(
+            text.contains("[Custom]\nKeepMe=7\n"),
+            "unknown sections survive every section save: {text}"
+        );
+        let reloaded = OptionsSettings::load_from_dir(&root);
+        assert_eq!(reloaded.three_key_dik()[0], 44);
+        assert_eq!(reloaded.three_key_dik()[2], 45);
+        assert_eq!(reloaded.three_key_dik()[3], 46);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// `FUN_004383d0` 3KEY/7KEY switches the active input lanes
+    /// (`FUN_005454c0`/`FUN_00545770`, ev_66c52150…); switching does
+    /// not wipe the loaded 7K or 3K table. Seam: mode map switch.
+    #[test]
+    fn mode_toggle_switches_the_active_map_without_wiping_tables() {
         let mut settings = OptionsSettings::default();
         assert!(settings.rebind_lane(0, KeyCode::KeyA));
         assert_ne!(settings.lane_dik(), DEFAULT_LANE_DIK);
-        settings.set_three_key(true);
-        assert_eq!(
-            settings.lane_dik(),
-            DEFAULT_THREE_KEY_DIK,
-            "toggling to 3-key collapses the shared table to 3-key defaults"
-        );
         settings.set_three_key(false);
+        assert_eq!(settings.lane_keys()[0], Some(KeyCode::KeyA));
+        settings.set_three_key(true);
+        assert_eq!(settings.lane_keys()[0], Some(KeyCode::ShiftLeft));
+        assert_eq!(settings.three_key_dik(), DEFAULT_THREE_KEY_DIK);
         assert_eq!(
-            settings.lane_dik(),
-            DEFAULT_LANE_DIK,
-            "toggling to 7-key collapses the shared table to 7-key defaults"
+            settings.lane_dik()[0],
+            0x1E,
+            "the 7K table keeps its bind across a toggle"
         );
     }
 
+    /// `FUN_005454c0` reloads the saved `3Key` section and turns
+    /// missing or explicit 0 KEY_1/3/4 into defaults 0x2a/0x36/0x1c;
+    /// `FUN_00545770` reloads `Key` with defaults only on missing keys
+    /// (explicit 0 stays 0). Evidence ev_9dbb3a1f…, ev_66c52150….
+    /// Seam: profile reload.
+    #[test]
+    fn mode_toggle_reloads_saved_sections_and_applies_profile_defaults() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!(
+            "recomp2jam-options-toggle-sections-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(
+            root.join("option.ini"),
+            "[3Key]\nKEY_1=300\nKEY_3=0\nKEY_4=28\n[Key]\nKEY_1=0\nKEY_2=273\n",
+        )
+        .unwrap();
+        let mut settings = OptionsSettings::default();
+        settings.reload_mode_bind_section(Some(&root), true);
+        assert_eq!(settings.three_key_dik()[0], 44, "300 casts to byte 44");
+        assert_eq!(
+            settings.three_key_dik()[2],
+            0x36,
+            "explicit 3Key 0 becomes the default"
+        );
+        assert_eq!(settings.three_key_dik()[3], 28);
+        assert_eq!(settings.lane_keys()[0], Some(KeyCode::KeyZ));
+        assert_eq!(settings.lane_keys()[2], Some(KeyCode::ShiftRight));
+        let written = fs::read_to_string(root.join("option.ini")).unwrap();
+        assert!(
+            written.contains("KEY_3=54"),
+            "FUN_005454c0 writes the default back: {written}"
+        );
+
+        settings.reload_mode_bind_section(Some(&root), false);
+        assert_eq!(settings.lane_dik()[0], 0, "Key explicit 0 stays 0");
+        assert_eq!(settings.lane_dik()[1], 17, "273 casts to byte 17");
+        assert_eq!(settings.lane_keys()[0], None);
+        assert_eq!(settings.lane_keys()[1], Some(KeyCode::KeyW));
+
+        // A saved custom 7K bind reloads on the next 7KEY toggle.
+        settings.set_three_key(false);
+        assert!(settings.rebind_lane(0, KeyCode::KeyQ));
+        settings
+            .save_section_to_dir(&root, OptionSaveSection::Key7)
+            .unwrap();
+        let mut toggled = OptionsSettings::default();
+        toggled.reload_mode_bind_section(Some(&root), false);
+        assert_eq!(toggled.lane_keys()[0], Some(KeyCode::KeyQ));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// `FUN_004383d0` case `0x25200015` calls `FUN_00547cf0(0)`/`FUN_00547d10(0)`
+    /// (`FUN_005437f0`/`FUN_00543510`) writing 7K/3K defaults (ev_0fd8cbe7…, ev_9e89badf…);
+    /// seam: default set per mode is the whole behavior.
     #[test]
     fn default_button_restores_the_active_mode_defaults() {
         let mut settings = OptionsSettings::default();
         settings.set_three_key(true);
-        assert!(settings.rebind_lane(0, KeyCode::KeyA));
+        assert!(settings.set_three_key_dik(0, 0x2C));
         settings.reset_binds();
-        assert_eq!(settings.lane_dik(), DEFAULT_THREE_KEY_DIK);
+        assert_eq!(settings.three_key_dik(), DEFAULT_THREE_KEY_DIK);
         settings.set_three_key(false);
         assert!(settings.rebind_lane(0, KeyCode::KeyA));
         settings.reset_binds();
         assert_eq!(settings.lane_dik(), DEFAULT_LANE_DIK);
     }
 
+    /// `FUN_0043a630` / `FUN_00547d50` / `FUN_00547d70` defaults on missing keys
+    /// (ev_037c4fc0…, ev_4301f811…); seam: missing-file fallback is pure.
     #[test]
     fn missing_option_ini_falls_back_to_the_exe_defaults() {
         let settings = OptionsSettings::load_text("[MODE]\nMode=abc\n");
         assert_eq!(settings.mode(), DEFAULT_MODE);
-        assert_eq!(settings.lane_keys(), DEFAULT_LANE_KEYS);
+        assert_eq!(settings.lane_keys(), DEFAULT_LANE_KEYS.map(Some));
         assert_eq!(settings.lane_dik(), DEFAULT_LANE_DIK);
     }
 
+    /// `FUN_005437f0` stores the raw `KEY_n` byte in the input lane and
+    /// `FUN_005441b0` indexes the 256-byte key-state array by that byte
+    /// (ev_66c52150…, ev_94742893…). There is no default-key substitution.
+    /// Seam: profile load.
     #[test]
     fn unknown_dik_keeps_the_lane_default_but_preserves_the_raw() {
-        let settings = OptionsSettings::load_text("[Key]\nKEY_1=222\n");
+        let mut settings = OptionsSettings::load_text("[Key]\nKEY_1=222\n");
+        settings.set_three_key(false);
         assert_eq!(
             settings.lane_keys()[0],
-            KeyCode::KeyS,
-            "unmapped codes never break the lane"
+            None,
+            "an unmapped DIK has no KeyCode; the exe keeps raw 222"
         );
         assert_eq!(settings.lane_dik()[0], 222);
         let text = settings.to_ini_text();
@@ -1766,12 +2219,35 @@ mod tests {
         );
     }
 
+    /// `FUN_0043ad20` copies `+0x18c` into `+0x188` only when `+0x190`
+    /// is 1 or 3 (ev_037c4fc0…, ev_323ac08e…); seam: default arm.
+    #[test]
+    fn game_default_copies_effect_fallback_only_in_active_3d_mode() {
+        let mut settings = OptionsSettings::default();
+        settings.set_effect_mode(0);
+        settings.set_effect_level(0);
+        settings.set_effect_fallback(2);
+        settings.reset_game();
+        assert_eq!(settings.effect_level(), 0, "mode 0 leaves +0x188");
+        assert_eq!(settings.effect_mode(), 0);
+
+        settings.set_effect_mode(1);
+        settings.set_effect_level(0);
+        settings.set_effect_fallback(2);
+        settings.reset_game();
+        assert_eq!(settings.effect_level(), 2, "mode 1 copies +0x18c");
+        assert_eq!(settings.effect_mode(), 3, "and sets +0x190 = 3");
+    }
+
+    /// seam: GetPrivateProfileIntA section/key lookup is case-insensitive (Win32 API).
     #[test]
     fn profile_lookup_ignores_case_like_the_win32_api() {
         let settings = OptionsSettings::load_text("[sound]\ngamebgvolume=100\n");
         assert_eq!(settings.bgm_music(), 100);
     }
 
+    /// `FUN_005437f0` 7K defaults S D F Space J K L (VA `0x5437f0`, ev_0fd8cbe7…);
+    /// seam: two-way DIK map is pure.
     #[test]
     fn dik_map_covers_the_seven_exe_defaults_both_ways() {
         for (lane, dik) in DEFAULT_LANE_DIK.iter().enumerate() {
@@ -1976,6 +2452,9 @@ mod tests {
     fn window_cursor_surface_rejects_dimensions_wider_than_a_word() {
         assert!(WindowCursorSurface::from_dimensions(usize::from(u16::MAX) + 1, 1).is_none());
     }
+    /// `FUN_00438080` builds the 37-byte table and `FUN_00439230` searches it
+    /// (VA `0x438080`/`0x439230`, ev_9e89badf0ba342ecc06bb64645702ae17c569aa10b77972777828c30eda55283);
+    /// seam: two-way DIK map is pure.
     #[test]
     fn dik_map_covers_the_exe_37_key_table_both_ways() {
         // The exe's 37-byte DIK-order table at +0x198 (filled by
@@ -2003,6 +2482,8 @@ mod tests {
         assert_eq!(keycode_of_dik(0x01), None);
     }
 
+    /// `FUN_00543510`/`FUN_005454c0` 3Key defaults KEY_1 0x2a, KEY_3 0x36, KEY_4 0x1c
+    /// (ev_0fd8cbe7…, ev_4301f811…); seam: 3K default table is pure.
     #[test]
     fn three_key_defaults_bind_lshift_rshift_and_enter() {
         // The 3K defaults are L Shift / R Shift / Enter on the active
@@ -2012,8 +2493,8 @@ mod tests {
         settings.set_three_key(true);
         assert_eq!(settings.lane_dik_for_mode(true), DEFAULT_THREE_KEY_DIK);
         let keys = settings.lane_keys();
-        assert_eq!(keys[0], KeyCode::ShiftLeft);
-        assert_eq!(keys[2], KeyCode::ShiftRight);
-        assert_eq!(keys[3], KeyCode::Enter);
+        assert_eq!(keys[0], Some(KeyCode::ShiftLeft));
+        assert_eq!(keys[2], Some(KeyCode::ShiftRight));
+        assert_eq!(keys[3], Some(KeyCode::Enter));
     }
 }

@@ -19165,6 +19165,8 @@ mod dialog_paint_tests {
         .ok()
     }
 
+    /// `FUN_0042f040` skips frame 0 / `FUN_0042f870` sets frame (ev_59ae8dd8…);
+    /// seam: every option sheet child paints at its hit rect.
     #[test]
     fn option_sheets_paint_on_their_hit_rects() {
         // Real 7.55 bytes (skips without install-root): every child of
@@ -19286,6 +19288,8 @@ mod dialog_paint_tests {
         );
     }
 
+    /// `FUN_00438080` / `FUN_00439780` one atlas record per key cell (ev_9e89badf…,
+    /// ev_202c15d9…); seam: one-frame-per-cell paint rule.
     #[test]
     fn keytext_sheet_paints_one_frame_per_key_button() {
         // Real 7.55 bytes (skips without install-root):

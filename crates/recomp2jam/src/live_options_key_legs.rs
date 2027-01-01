@@ -322,7 +322,7 @@ mod live_options_key_leg_tests {
         // and SAVE folds that array into `[Key] KEY_1..7`.
         assert_eq!(
             session.game_mut().lane_bindings().map(|binds| binds[0]),
-            Some(KeyCode::KeyA),
+            Some(Some(KeyCode::KeyA)),
             "the rebound lane must answer the game's lane map"
         );
         let (x, y) = staged_dialog_centre(Dialog::PlanetOption, OPTION_KEY_SAVE_CODE);
@@ -404,7 +404,11 @@ mod live_options_key_leg_tests {
                 .game_mut()
                 .lane_bindings()
                 .map(|binds| (binds[0], binds[2], binds[3])),
-            Some((KeyCode::ShiftLeft, KeyCode::Semicolon, KeyCode::Enter)),
+            Some((
+                Some(KeyCode::ShiftLeft),
+                Some(KeyCode::Semicolon),
+                Some(KeyCode::Enter)
+            )),
             "the live lane map must name the bound keys"
         );
         let (x, y) = staged_dialog_centre(Dialog::PlanetOption, OPTION_KEY_SAVE_CODE);

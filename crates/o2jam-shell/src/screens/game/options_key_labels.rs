@@ -293,6 +293,8 @@ mod tests {
         buf
     }
 
+    /// `FUN_00438080` / `FUN_00439000` (VA `0x438080` / `0x439000`, ev_9e89badf0ba342ecc06bb64645702ae17c569aa10b77972777828c30eda55283,
+    /// ev_202c15d97dfe7cb69310070aec6721618c4bafeccfdf0bc739f996edac106de9); seam: glyph origin/texture class is the painter contract.
     #[test]
     fn three_key_button_paints_the_bound_shift_glyph_at_the_captured_origin() {
         let Some(art) = key_art() else {
@@ -321,6 +323,8 @@ mod tests {
         );
     }
 
+    /// `FUN_00439000` (VA `0x439000`, ev_202c15d97dfe7cb69310070aec6721618c4bafeccfdf0bc739f996edac106de9): seam painter test
+    /// (the one-glyph repaint after a bind is the whole behavior).
     #[test]
     fn seven_key_button_repaints_the_new_glyph_after_a_rebind() {
         let Some(art) = key_art() else {
@@ -369,6 +373,8 @@ mod tests {
         );
     }
 
+    /// `FUN_004383d0` selector `0x25500007` frame write (VA `0x4383d0`, ev_9e89badf0ba342ecc06bb64645702ae17c569aa10b77972777828c30eda55283);
+    /// seam: one selection record per slot is the painter rule.
     #[test]
     fn selected_slot_paints_the_exe_selection_frame_alone() {
         let Some(art) = key_art() else {
@@ -422,6 +428,8 @@ mod tests {
         );
     }
 
+    /// live chain: `ScreenGame::click_planet(729,580)` -> `PlanetModal::Options` -> `ScreenGame::paint_planet_modal`
+    /// -> `options_key_labels::paint_option_key_tab`; exe `FUN_00439000` (ev_202c15d9…).
     #[test]
     fn gear_opened_key_tab_paints_the_bound_caption_through_the_live_modal() {
         // Live caller chain: gear click -> PlanetModal::Options ->
@@ -544,6 +552,9 @@ mod tests {
             .count()
     }
 
+    /// live chain: `ScreenGame::click_planet(729,580)` -> `open_key_sheet` -> `paint_planet_modal`
+    /// -> `options_key_labels::paint_option_key_tab`; exe `FUN_00438080` dispatches 3KEY with
+    /// 3Key defaults (ev_9e89badf…, ev_0fd8cbe7ea3053cb0a74064b0b655449d87c56e02dae776cf6230b66864502c1).
     #[test]
     fn gear_opened_key_tab_seeds_the_exe_three_key_caption() {
         // Live caller chain: gear click -> PlanetModal::Options ->
@@ -574,6 +585,8 @@ mod tests {
         );
     }
 
+    /// `FUN_00438080` / `FUN_004383d0` show one frame per image control and read no hover
+    /// state (VA `0x438080` / `0x4383d0`, ev_9e89badf…); live chain: modal paint `paint_option_key_tab`.
     #[test]
     fn hovering_a_sheet_gap_does_not_repaint_the_mode_face() {
         // #1295 B1: the key sheet backdrop (Dialog_Option_Key.ojs,
@@ -620,6 +633,8 @@ mod tests {
         assert_eq!(changed, 0, "hovering scenery must repaint nothing");
     }
 
+    /// `FUN_00438080` hides both key-test panels and `FUN_004383d0` sets backdrop frame 1 for 3K
+    /// (VA `0x438080` / `0x4383d0`, ev_9e89badf…, ev_202c15d9…); live chain: modal paint.
     #[test]
     fn key_tab_rest_paints_the_three_key_sheet_face() {
         // The 3-key rest face is the SHEET's own record 0, not a
@@ -647,6 +662,9 @@ mod tests {
         );
     }
 
+    /// live chain: `ScreenGame::ingest_snapshot` -> `OptionsDialog::click_key_tab` -> `set_three_key`
+    /// -> `paint_planet_modal` -> `paint_option_key_tab`; exe `FUN_004383d0` toggles mode and
+    /// `FUN_00439000`/`FUN_00439780` select slot 1 (VA `0x4383d0`/`0x439000`/`0x439780`, ev_9e89badf…, ev_202c15d9…).
     #[test]
     fn key_mode_toggle_switches_the_painted_family_and_ignores_inactive_lanes() {
         // Live caller chain: pointer -> ScreenGame::ingest_snapshot ->
@@ -704,6 +722,8 @@ mod tests {
         );
     }
 
+    /// `FUN_00439780` skips 3K index 1 (local_20 != 1; VA `0x439780`, ev_202c15d9…);
+    /// seam: caption-lane filter is the whole skip rule.
     #[test]
     fn three_key_duplicate_rect_paints_only_the_kept_family_index() {
         // Exe repaint 0x439780 skips 3K family index 1; 0x25209009
@@ -752,6 +772,10 @@ mod tests {
         );
     }
 
+    /// live chain: `OptionsDialog::click_key_tab` -> `GameLoop::capture_raw_key` ->
+    /// `OptionsDialog::rebind_armed_lane` -> paint; exe `FUN_004395e0`/`FUN_00438e80` write `+0x18a+slot`
+    /// and advance (`0x438e80`/`0x4395e0`, ev_9e89badf…); mode toggle loads the Key/3Key ini defaults
+    /// (`FUN_00547d70`/`FUN_00547d50` -> `0x545770`/`0x5454c0`, ev_4301f811…).
     #[test]
     fn rebind_advances_the_arm_and_lands_in_the_shared_bind_table() {
         // Live caller chain: pointer -> OptionsDialog::click ->
@@ -824,6 +848,8 @@ mod tests {
         );
     }
 
+    /// `FUN_00438080` / `FUN_004383d0` show one atlas record per control (ev_9e89badf…);
+    /// seam: the 37-record atlas frame choice is the whole behavior.
     #[test]
     fn key_tab_paints_only_the_bound_frame_not_the_whole_atlas() {
         let Some(art) = key_art() else {
@@ -857,7 +883,7 @@ mod tests {
     /// hides both panels at init and the sheet's record 0 carries the
     /// pad faces. The older guard here read the panel as the rest face;
     /// the exe frame's pad pixels equal record 0's words, so the sheet
-    /// is the source (#1283).
+    /// is the source (#1283). `FUN_00438080` hides both panels at init (ev_9e89badf…).
     /// Live chain: planet gear -> PlanetModal::Options ->
     /// ScreenGame::paint_planet_modal -> this painter.
     #[test]
@@ -895,7 +921,8 @@ mod tests {
     }
 
     /// The check body is one staged frame. The exe's paired rest frame
-    /// shows the empty backdrop box, so the body must be held back.
+    /// shows the empty backdrop box, so the body must be held back
+    /// (`FUN_00438080` + `FUN_004f72b0(0)`, ev_9e89badf…).
     /// Live chain: planet gear -> PlanetModal::Options ->
     /// ScreenGame::paint_planet_modal -> this painter.
     #[test]
@@ -920,6 +947,7 @@ mod tests {
 
     /// The check body is one staged frame; clicking the staged KEYTEST
     /// rect flips the checkbox from the exe's unchecked rest state.
+    /// `FUN_004383d0` case `0x2520a005` flips `+0x72` (ev_9e89badf…).
     /// Live chain: winit pointer -> InputHandler::route_mouse_edge ->
     /// GameLoop::ingest_snapshot -> ScreenGame::click_dispatch ->
     /// click_planet_modal -> OptionsDialog::click_key_tab -> repaint.
@@ -985,6 +1013,9 @@ mod tests {
         game
     }
 
+    /// `FUN_00438080` 37-DIK table + `FUN_00439230` find (VA `0x438080`/`0x439230`,
+    /// ev_9e89badf…) and `FUN_00439780` glyph origin classes (0x439780, ev_202c15d9…);
+    /// seam: glyph index/origin mapping is the painter contract.
     #[test]
     fn every_exe_key_table_dik_paints_its_lane_glyph() {
         // #1327: the 37 DIKs of the exe table (+0x198) each own one
@@ -1028,8 +1059,9 @@ mod tests {
     /// #1326: hover must not repaint the Key sheet's state controls.
     /// 7.55 `OTwo.exe` paints the 3K sheet frames by state (`0x439000` /
     /// `0x439780` / `0x439230`, table `+0x198`) and no key-sheet painter
-    /// reads hover state (pin P3, ev_6973bcac9189f49e43f7f6fdae41f61d26e2531178476d44b60977e3832935cb);
-    /// the labelled hover stand-in belongs to push-button bodies.
+    /// reads hover state (pin P3, ev_6973bcac9189f49e43f7f6fdae41f61d26e2531178476d44b60977e3832935cb;
+    /// fresh ev_202c15d97dfe7cb69310070aec6721618c4bafeccfdf0bc739f996edac106de9);
+    /// live chain: modal paint `paint_at` -> `paint_planet_modal` -> `paint_option_key_tab`.
     #[test]
     fn hovering_key_sheet_state_controls_leaves_the_three_key_frame_unchanged() {
         // Points: the 3K panel, the hidden 7K panel, a hidden 7K
@@ -1069,7 +1101,9 @@ mod tests {
     }
 
     /// #1326: 7K mode. 7.55 `OTwo.exe` reads no hover state on the Key
-    /// sheet (`0x439000` / `0x439780`, pin P3, ev_6973bcac9189f49e43f7f6fdae41f61d26e2531178476d44b60977e3832935cb).
+    /// sheet (`0x439000` / `0x439780`, pin P3, ev_6973bcac9189f49e43f7f6fdae41f61d26e2531178476d44b60977e3832935cb;
+    /// fresh ev_202c15d97dfe7cb69310070aec6721618c4bafeccfdf0bc739f996edac106de9);
+    /// live chain: modal paint `paint_at` -> `paint_planet_modal` -> `paint_option_key_tab`.
     #[test]
     fn hovering_key_sheet_state_controls_leaves_the_seven_key_frame_unchanged() {
         // Points: the back band (3-key band on hover), the hidden 3K
@@ -1099,6 +1133,8 @@ mod tests {
         );
     }
 
+    /// `FUN_0043a7c0` Game repaint has no hover arm (VA `0x43a7c0`, ev_4301f8110608e1133b050a9f3a3c88ed3a16354d3decc7dd6c5a7af42859b502);
+    /// live chain: modal `paint_at` -> `paint_planet_modal` -> `paint_game_tab`.
     #[test]
     fn hovering_an_unselected_game_check_keeps_the_rest_frame() {
         // #1326, same class on the Game tab: the rest pass hides the
@@ -1132,6 +1168,8 @@ mod tests {
         );
     }
 
+    /// `FUN_0043b690` Sound repaint has no hover arm (VA `0x43b690`, ev_202c15d97dfe7cb69310070aec6721618c4bafeccfdf0bc739f996edac106de9);
+    /// live chain: modal `paint_at` -> `paint_planet_modal` -> `paint_sound_tab_with_knobs`.
     #[test]
     fn hovering_a_clipped_sound_bar_keeps_the_clipped_width() {
         // #1326, same class on the Sound tab: the rest pass clips the
