@@ -323,6 +323,13 @@ mod tests {
     // queues request 0x13a8 then closes, with no parent notification
     // (FUN_0045bd50, file 0x5bd50, files 0x5c1fc..0x5c223; sender
     // FUN_0045c330 file 0x5c330).
+    /// Tier 0 seam guard: no live emitter posts the sheet mount yet
+    /// (`docs/parity/coverage/dialogs.md`), so the static arm is the
+    /// whole behaviour. Exe `FUN_0045bd50` (VA `0x45bd50`, file
+    /// `0x5bd50`, `ev_faac94fb3cedffd4356314a8ef092457b1b8ae562eeab4b5e246a82d8e03c622`):
+    /// OK code `0x2e200004` validates, then `FUN_0045c330(0x13a8,0,0)`
+    /// and `FUN_00478c90(100,0,0,0)`; `0x2e200005` re-enters the same
+    /// arm; no parent notification fires.
     #[test]
     fn change_nickname_ok_forwards_to_the_search_arm_and_posts_request_5032() {
         assert_eq!(
@@ -343,6 +350,11 @@ mod tests {
     // Guard: a refused OK leaves the sheet mounted and names the gate that
     // refused it (forbidden byte first, then the character class), so the
     // notice text differs per gate (FUN_0045bd50, files 0x5bedd and 0x5c036).
+    /// Tier 0 seam guard. Exe `FUN_0045bd50` checks the forbidden-byte
+    /// scan first (`' " &`, file `0x5bedd`, notice VA `0x6462cc`), then
+    /// the ASCII/DBSCS character class (file `0x5c036`, notice VA
+    /// `0x646294`); each refusal writes its caption and leaves the
+    /// sheet mounted (`ev_faac94fb3cedffd4356314a8ef092457b1b8ae562eeab4b5e246a82d8e03c622`).
     #[test]
     fn change_nickname_ok_refusals_keep_the_sheet_and_name_their_gate() {
         assert_eq!(
@@ -370,6 +382,11 @@ mod tests {
     // Guard: CANCEL posts no request and emits the parent notification the
     // accepted arm does not (FUN_0045bd50, file 0x5bd50, arm at file
     // 0x5c23f pushing 0xf at file 0x5c260).
+    /// Tier 0 seam guard. Exe `FUN_0045bd50` arm `0x2e200006` (file
+    /// `0x5c23f`) posts `FUN_00478c90(100,0,0,0)` then calls the parent
+    /// virtual with `(0xf, this+4, 0, 0)`; it posts no request
+    /// (`ev_faac94fb3cedffd4356314a8ef092457b1b8ae562eeab4b5e246a82d8e03c622`).
+    /// `OK` returns no parent notification (the accepted arm above).
     #[test]
     fn change_nickname_cancel_closes_and_notifies_the_parent_without_a_request() {
         assert_eq!(
@@ -388,6 +405,10 @@ mod tests {
     // Guard: only answers 0, 1 and -99 stage an opening caption, and each
     // one has its own text site (FUN_0045b7e0, file 0x5b7e0; compare chain
     // at files 0x5b840..0x5b8a0).
+    /// Tier 0 seam guard. Exe prelude `FUN_0045b7e0` (VA `0x45b7e0`,
+    /// file `0x5b7e0`) reads the answer string with `_atol` and writes
+    /// VA `0x6461a8` for 0, `0x646168` for 1, `0x646120` for -99; every
+    /// other value writes nothing (`ev_f41f2d2b90d2b8ce3274e9341fbba9520a449e29efc7e841f9298a6b5998a38c`).
     #[test]
     fn change_nickname_preludes_are_keyed_by_the_answer_word() {
         assert_eq!(

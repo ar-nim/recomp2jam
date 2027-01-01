@@ -5818,6 +5818,10 @@ pub(crate) fn paint_room_list_with_detail_gate(
 
 #[cfg(test)]
 mod paint_tests {
+    /// Seam: synthetic single-line cell; `FUN_0050f280` builds the fixed
+    /// 6x12 Gulimche TEXT cell (`ev_75f1cc7c1814bb1f48095882253c30238b7d00165142c6195a024b3fe0855837`),
+    /// so the rect clips and never scales; glyph ink metrics are rasterizer
+    /// presentation. Live caller chain is in `text_fit_tests`.
     #[test]
     fn one_cell_ink_height_does_not_follow_rect_height() {
         // seam: this synthetic frame calls the same single-line
@@ -5873,6 +5877,12 @@ mod paint_tests {
         figure
     }
 
+    /// OPEN DEVIATION (capture-pinned): pure painter over staged rows and
+    /// a staged Information rect; the 2026 wire staging is pinned by
+    /// `premium_time_2026_stages_its_rows_on_the_scripted_gateway` but the
+    /// exe Information row geometry and font are not statically pinned this
+    /// pass. Next evidence step (#916): read the Information dialog painter
+    /// and pin each row rect.
     #[test]
     fn premium_time_rows_ink_only_the_staged_song_ids() {
         // seam: the painter consumes staged rows and staged rects; the
@@ -8078,6 +8088,11 @@ mod paint_tests {
         assert_eq!(buf[0], pack_xrgb(255, 0, 0));
     }
 
+    /// OPEN DEVIATION: synthetic logo art in `paint_avi_scene`; paints the
+    /// staged art at origin without the shell flat-card/version stamp. The
+    /// exe logo placement is the full-bleed `IDC_BACK_LOGO` rect
+    /// (`docs/parity/avi.md`), so a non-rect authored origin is a shell seam.
+    /// Next evidence step (#916): pin the exe Avi paint origin and stamp.
     #[test]
     fn splash_paints_logo_at_native_origin_without_stamp() {
         // Unbound logo art paints 1:1 at the native origin: logo
@@ -8204,6 +8219,10 @@ mod paint_tests {
         assert_eq!(sorted, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     }
 
+    /// OPEN DEVIATION: pure staging helper; without a `.bnd` there is no
+    /// layout rect, so sprites stay at the native origin with an empty rect.
+    /// The exe stages from `.bnd` bindings; the empty-rect helper is a shell
+    /// adapter. Next evidence step (#916): pin exe behavior for unbound art.
     #[test]
     fn unbound_placements_pin_origin_without_size() {
         // No `.bnd` means no layout: unbound sprites paint 1:1 at
@@ -8224,6 +8243,10 @@ mod paint_tests {
         assert_eq!(placed[0].sprite.as_deref(), Some("A.ojs"));
     }
 
+    /// OPEN DEVIATION: shell empty-list title overlay over synthetic staged
+    /// art; the scrim/title colours are shell presentation, not an exe
+    /// claim. Next evidence step (#916): pin the exe empty-list board art
+    /// or keep as presentation-only.
     #[test]
     fn lobby_titles_stay_readable_over_art() {
         // 128x96 channel backdrop: white title ink over the dark
@@ -9120,6 +9143,10 @@ mod paint_tests {
         assert_eq!(buf[100 * 800 + 210], pack_xrgb(255, 0, 0));
     }
 
+    /// OPEN DEVIATION: synthetic logo art in `paint_avi_scene`; no flat-card
+    /// stamp and no white version ink under staged art. The exe Avi screen
+    /// is the full-bleed logo only (`docs/parity/avi.md`); this pin is
+    /// shell-presentation. Next evidence step (#916): pin the exe stamp ink.
     #[test]
     fn avi_scene_shows_logo_without_stamp() {
         // Corner art paints the logo pixel; the stamp row that the
@@ -9384,6 +9411,11 @@ mod paint_tests {
         }
     }
 
+    /// Seam: synthetic panel and password clone; exe row fill sets the
+    /// `0x1350002c` frame from row byte `+0x85` (`0x526872`/`0x52687d`,
+    /// `ev_43d995b48f9e21adfdce3e76b2996dfa6dfecc6c3ecf1d863154d88a19bf0ba9`,
+    /// `ev_a33078922753bd8197ccd87a089a16f9e42c48fc3af4a1182e5abddcb7967745`)
+    /// and frame 0 hides (`FUN_0042f040`, `ev_73fc1d8ee3f97f34d335cd79974ef7f243b836ba52851c0f5ac572ee0f60cb8a`).
     #[test]
     fn unlocked_room_row_hides_the_padlock_but_locked_room_row_shows_it() {
         // #700: the exe's flag=0 row (frame 30cac4c5..., 2005 count 1)
@@ -9425,6 +9457,11 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned): synthetic staged panel placements
+    /// (`EXBUTTON` rects and `ROOMNAME`/`ROOM_USER` templates) pin the
+    /// two-column staging math; `docs/parity/room.md` marks the per-row
+    /// template clone offset past these pins OPEN. Next evidence step
+    /// (#916): memory read of the row template clone per the room recipe.
     #[test]
     fn room_rows_anchor_to_staged_panels_in_two_columns() {
         // Staged `EXBUTTON` panels (`State_Room.bnd` rects 26/27, the
@@ -9560,6 +9597,9 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned): the field offsets come from the
+    /// 7.55 rig finding `t2-room-stage.png`; the title first row is
+    /// explicitly unmeasured. Next evidence step: per-field exe crop.
     #[test]
     fn room_rows_split_number_title_and_count_to_pinned_offsets() {
         // Pinned live splits (`~/scratch/geom-open-close/findings.md`
@@ -9648,6 +9688,9 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: synthetic staged art layering; rows paint over the
+    /// art. Exe row paint order is not statically pinned this pass.
+    /// Next evidence step (#916): read the Room board paint order.
     #[test]
     fn room_scene_layers_rows_over_art() {
         let art = corner_art();
@@ -9690,6 +9733,10 @@ mod paint_tests {
         }
     }
 
+    /// OPEN DEVIATION: pure shell label map for the icon-fallback detail
+    /// row; the exe paints icon frames (`FUN_00525240`) and has no label
+    /// string counterpart. Next evidence step (#916): stage icon art for
+    /// every row and retire this fallback, or pin an exe text fallback.
     #[test]
     fn room_mode_names_each_game_mode() {
         assert_eq!(room_mode_label(0), "NORMAL");
@@ -9697,12 +9744,18 @@ mod paint_tests {
         assert_eq!(room_mode_label(9), "MODE 9");
     }
 
+    /// OPEN DEVIATION: pure shell song-id label map; the song table is
+    /// server-side and the exe paints the music icon instead. Next evidence
+    /// step (#916): keep as presentation fallback only.
     #[test]
     fn room_music_shows_song_id() {
         assert_eq!(room_music_label(757), "M757");
         assert_eq!(room_music_label(0), "M0");
     }
 
+    /// OPEN DEVIATION: pure shell difficulty label map for the icon-fallback
+    /// row; the exe paints the difficulty icon. Next evidence step (#916):
+    /// keep as presentation fallback only.
     #[test]
     fn room_difficulty_names_each_band() {
         assert_eq!(room_difficulty_label(0), "EX");
@@ -9712,6 +9765,9 @@ mod paint_tests {
         assert_eq!(room_difficulty_label(9), "DIF 9");
     }
 
+    /// OPEN DEVIATION: pure shell key-mode label map for the icon-fallback
+    /// row; the exe paints the key icon. Next evidence step (#916): keep as
+    /// presentation fallback only.
     #[test]
     fn room_key_names_each_key_mode() {
         assert_eq!(room_key_label(0), "3KEY");
@@ -9720,6 +9776,9 @@ mod paint_tests {
         assert_eq!(room_key_label(7), "KEY 7");
     }
 
+    /// OPEN DEVIATION: pure shell speed label map for the icon-fallback row;
+    /// the exe paints the speed icon. Next evidence step (#916): keep as
+    /// presentation fallback only.
     #[test]
     fn room_speed_names_each_step() {
         let expected = [
@@ -9731,16 +9790,25 @@ mod paint_tests {
         assert_eq!(room_speed_label(12), "SPD 12");
     }
 
+    /// OPEN DEVIATION: pure shell seat-count label formatter; the exe row
+    /// paints the count from the `ROOM_USER` template cell. Next evidence
+    /// step (#916): keep the formatter as a presentation fallback only.
     #[test]
     fn room_capacity_shows_seats_over_capacity() {
         assert_eq!(room_capacity_label(&detailed_room()), "5/8");
     }
 
+    /// OPEN DEVIATION: pure shell level-gate label formatter; the exe paints
+    /// a level icon or panel value. Next evidence step (#916): keep as a
+    /// presentation fallback only.
     #[test]
     fn room_level_shows_min_to_max_gate() {
         assert_eq!(room_level_label(&detailed_room()), "LV 10-99");
     }
 
+    /// OPEN DEVIATION: pure shell password-state label map and shell ink
+    /// choice; the exe uses the padlock icon frame. Next evidence step
+    /// (#916): keep as presentation fallback only.
     #[test]
     fn room_lock_names_password_state() {
         assert_eq!(room_lock_label(true), "LOCK");
@@ -9752,6 +9820,11 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: `main.rs::run_play` -> `OnlineSession::ingest_snapshot` ->
+    /// `ScreenGame::click_room_row` -> `ScreenGame::bind_room_detail` ->
+    /// `paint::room_detail_enable_is_set`. Exe `FUN_005251b0` (VA `0x5251b0`,
+    /// `ev_a536825d3507b30b594b404e07fd2c61fb5cd8e6f3041e9bf76ce9cf7b11b091`)
+    /// requires title byte +4 nonzero and word +0x88 >= 0x64.
     #[test]
     fn room_detail_enable_table_pins_null_empty_title_and_the_one_hundred_word_floor() {
         // Live caller chain: main.rs::run_play -> connect::connect_and_login_with_transport
@@ -9795,6 +9868,9 @@ mod paint_tests {
         );
     }
 
+    /// Seam: pure shell detail-entry order and label map over the detail
+    /// control wells written by `FUN_00491af0` (VA `0x491af0`,
+    /// `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
     #[test]
     fn room_detail_entries_cover_every_panel_line() {
         let entries = room_detail_entries(&detailed_room());
@@ -9857,6 +9933,10 @@ mod paint_tests {
         std::iter::once(title).chain(rest).collect()
     }
 
+    /// Seam: synthetic staged placements; details paint at panel origin
+    /// plus their `.bnd` template rects (live detail writer `FUN_00491af0`,
+    /// `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`)
+    /// and skip the row-owned title.
     #[test]
     fn room_details_anchor_to_bnd_rects() {
         // Native frame with the panel at the frame origin: the song
@@ -9930,6 +10010,9 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: pure shell fallback layout arithmetic under the list
+    /// when no staged detail ids exist; the exe always mounts `.bnd` rects.
+    /// Next evidence step (#916): keep as a fallback-only seam guard.
     #[test]
     fn room_details_fall_back_under_list_without_staged_ids() {
         // Flat fallback stacks the first detail line under the one
@@ -9954,6 +10037,9 @@ mod paint_tests {
         assert!(has_ink_near(&buf, pack_xrgb(0xFF, 0x50, 0x50)));
     }
 
+    /// OPEN DEVIATION: negative paint guard for an empty room list; the exe
+    /// has no empty-list paint arm pinned statically. Next evidence step
+    /// (#916): pin the exe empty-list board paint.
     #[test]
     fn room_details_stay_empty_without_a_room() {
         let mut buf = vec![0u32; 64 * 48];
@@ -10007,6 +10093,9 @@ mod paint_tests {
         assert!(!buf.contains(&scrim_color()));
     }
 
+    /// Seam: synthetic art with a 64x48 frame; pinned result fields paint
+    /// only on the native 800x600 canvas (`FUN_004c38a0`/`FUN_004c3b40`,
+    /// `ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn result_scene_keeps_small_frames_number_free() {
         // 64x48 is not the exe's native canvas, so the pinned GDI
@@ -10100,6 +10189,9 @@ mod paint_tests {
         teams
     }
 
+    /// Exe `FUN_004c2390` loads `StateResult_Top.ojs`, `StateResult_Bottom.ojs`,
+    /// `Result_WinLose.ojs` in order (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`);
+    /// rank art is `Result_Imgs_Rank.ojs` from the shipped block.
     #[test]
     fn result_loader_names_top_bottom_and_winlose() {
         assert_eq!(
@@ -10115,6 +10207,9 @@ mod paint_tests {
         assert_eq!(RESULT_RANK_SPRITE, "Result_Imgs_Rank.ojs");
     }
 
+    /// OPEN DEVIATION: the shell derives the battle verdict from team totals;
+    /// exe `FUN_004c3120` reads member byte `+0x21d2`, whose writer is OPEN.
+    /// Next evidence step: paired #378 Result capture plus stopped-state read.
     #[test]
     fn battle_verdict_goes_to_rank_one_by_score() {
         let teams = battle_room();
@@ -10123,6 +10218,9 @@ mod paint_tests {
         assert_eq!(battle_verdict(&teams, Some(0)), Some(BattleVerdict::Lose));
     }
 
+    /// OPEN DEVIATION: rank 3+ maps to `Other` from shell team totals; the
+    /// exe win-flag writer at `+0x21d2` is OPEN. Next evidence step: paired
+    /// #378 capture plus stopped-state read of the win-flag byte.
     #[test]
     fn battle_verdict_ranks_three_teams_to_other() {
         let mut teams = RoomTeams::new();
@@ -10137,6 +10235,10 @@ mod paint_tests {
         assert_eq!(battle_verdict(&teams, Some(2)), Some(BattleVerdict::Other));
     }
 
+    /// OPEN DEVIATION: negative guard for the shell-only empty/unresolved
+    /// verdict inputs; the exe always has a win-flag byte whose 0 falls to
+    /// frame 3 (`FUN_004c3120`). Next evidence step: paired #378 capture
+    /// plus stopped-state read of `+0x21d2`.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
@@ -10283,6 +10385,10 @@ mod paint_tests {
         }
     }
 
+    /// Live chain: `main.rs::run_play` -> `ScreenGame::paint_at` ->
+    /// `paint_result` -> `paint_result_numbers` -> top painter `FUN_004c38a0`
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`):
+    /// COOL at x=151, y=125.
     #[test]
     fn cool_field_paints_at_its_pinned_anchor() {
         assert_field(
@@ -10292,6 +10398,9 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: `ScreenGame::paint_at` -> `paint_result_numbers` ->
+    /// `FUN_004c38a0` (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`):
+    /// GOOD at x=240, y=125.
     #[test]
     fn good_field_paints_at_its_pinned_anchor() {
         assert_field(
@@ -10301,6 +10410,9 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: `ScreenGame::paint_at` -> `paint_result_numbers` ->
+    /// `FUN_004c38a0` (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`):
+    /// BAD at x=337, y=125.
     #[test]
     fn bad_field_paints_at_its_pinned_anchor() {
         assert_field(
@@ -10310,6 +10422,9 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: `ScreenGame::paint_at` -> `paint_result_numbers` ->
+    /// `FUN_004c38a0` (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`):
+    /// MISS at x=426, y=125.
     #[test]
     fn miss_field_paints_at_its_pinned_anchor() {
         assert_field(
@@ -10319,6 +10434,9 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: `ScreenGame::paint_at` -> `paint_result_numbers` ->
+    /// `FUN_004c38a0` (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`):
+    /// MAX COMBO at x=505, y=130.
     #[test]
     fn max_combo_field_paints_at_its_pinned_anchor() {
         assert_field(
@@ -10328,6 +10446,9 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: `ScreenGame::paint_at` -> `paint_result_numbers` ->
+    /// `FUN_004c38a0` (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`):
+    /// JAM COMBO at x=596, y=130 from the jam level chain.
     #[test]
     fn jam_combo_field_paints_the_jam_level_chain() {
         // 51 Cools climb the jam to level 2 (progress 102 over the
@@ -10342,6 +10463,10 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: `ScreenGame::paint_at` -> `paint_result_numbers` ->
+    /// `FUN_004c38a0` (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`):
+    /// exe `%8d` at (605,533) is the TOTAL GEM field reading `DAT_0077cd2c`;
+    /// `ScreenGame::result_numbers_score` stages that word in `Score.points`.
     #[test]
     fn total_score_field_paints_at_its_pinned_anchor() {
         assert_field(
@@ -10373,6 +10498,8 @@ mod paint_tests {
         assert_eq!(actual, expected);
     }
 
+    /// Seam: small-frame guard; `FUN_004c38a0`/`FUN_004c3b40` anchors are
+    /// native 800x600 pixels (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn result_numbers_wait_for_the_native_canvas() {
         // 70x60 is not the exe canvas: no field paints, matching the
@@ -10391,6 +10518,10 @@ mod paint_tests {
         assert!(!buf.contains(&result_number_ink()));
     }
 
+    /// OPEN DEVIATION: the exe fields read globals `0x77ee58+0x77ee60`
+    /// (`0x4c44c0`) and `0x76fc66` (`0x4c4630`), whose writers stay OPEN;
+    /// this shell guard pins the staged-value gate and the 24 px cell columns.
+    /// Next evidence step: pin the live value writers.
     #[test]
     fn result_digit_fields_stay_unpainted_without_staged_values() {
         // The fonts bind (painter VAs 0x4c44c0/0x4c4630) but the value
@@ -10444,6 +10575,10 @@ mod paint_tests {
         buf
     }
 
+    /// Seam: synthetic 10-layer font at the exe `FUN_004c44c0` cell math
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`):
+    /// last cell x=460, y=77, 24 px pitch, digit 1 kerned +5; font body
+    /// `PointNum.ojs` is mounted by `FUN_004c2390`.
     #[test]
     fn life_readout_paints_pointnum_digits_through_the_pinned_cells() {
         // Staged value 7: one digit in the last life cell (x=460,
@@ -10462,6 +10597,10 @@ mod paint_tests {
         }
     }
 
+    /// Seam: synthetic font at the exe `FUN_004c4630` cell math
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`):
+    /// last cell x=176, y=536, 24 px pitch; font body is
+    /// `Result_NumFont_Blue.ojs`.
     #[test]
     fn bottom_counter_paints_numfont_blue_digits_through_the_pinned_cells() {
         // Staged value 52: digits 5 and 2 right-aligned at the two
@@ -10480,6 +10619,9 @@ mod paint_tests {
         );
     }
 
+    /// Seam: synthetic font; both exe digit painters (`FUN_004c44c0`/
+    /// `FUN_004c4630`) shift digit 1 by +5 px
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn result_digit_one_carries_the_pinned_five_pixel_kern() {
         // Digit 1 shifts its cell +5 (painter constant, both bodies):
@@ -10498,6 +10640,9 @@ mod paint_tests {
         );
     }
 
+    /// Seam: missing font body skips the digit field; exe digit painters
+    /// `FUN_004c44c0`/`FUN_004c4630` draw from the staged font body,
+    /// `ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`.
     #[test]
     fn result_digit_fields_ignore_unstaged_fonts() {
         // Values without their font body paint nothing (a staged
@@ -10589,6 +10734,10 @@ mod paint_tests {
         row_ink_near(buf, origin, 72)
     }
 
+    /// Live chain: `ScreenGame::paint_at` -> `paint_result` ->
+    /// `paint_result_rank_rows` -> row painter `FUN_004c3b40`
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`);
+    /// no row data paints no row ink.
     #[test]
     fn empty_rank_rows_leave_the_row_band_unpainted() {
         // No row data, no row ink: the band keeps the flat card —
@@ -10613,18 +10762,25 @@ mod paint_tests {
         assert_eq!(RESULT_ROW_BASE_Y, 320);
     }
 
+    /// Live chain: `paint_result` -> `paint_result_rank_rows` ->
+    /// `FUN_004c3b40` rank byte at x=91 (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn rank_column_paints_the_live_rank_byte() {
         let buf = flat_native_rows(&o2jam_game::Score::default(), &[live_row()]);
         assert!(row_white_near(&buf, (RESULT_RANK_X, RESULT_ROW_TEXT_Y)));
     }
 
+    /// Live chain: `paint_result` -> `FUN_004c3b40` nickname at x=128,
+    /// y=318+22*row (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn name_column_paints_the_member_nickname() {
         let buf = flat_native_rows(&o2jam_game::Score::default(), &[live_row()]);
         assert!(row_white_near(&buf, (RESULT_ROW_NAME_X, RESULT_ROW_NAME_Y)));
     }
 
+    /// Live chain: `paint_result` -> `FUN_004c3b40` `%5d /%5d /%3d /%3d`
+    /// at x=230, y=317+22*row
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn judgements_column_paints_the_combined_counts() {
         // Combined `"%5d /%5d /%3d /%3d"` text, like the exe row
@@ -10640,6 +10796,8 @@ mod paint_tests {
         ));
     }
 
+    /// Live chain: `paint_result` -> `FUN_004c3b40` `%4d /%4d` MAX then JAM
+    /// at x=416 (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn combos_column_paints_max_then_jam() {
         // Combined `"%4d /%4d"`: MAX COMBO then JAM COMBO order.
@@ -10651,6 +10809,8 @@ mod paint_tests {
         ));
     }
 
+    /// Live chain: `paint_result` -> `FUN_004c3b40` `%8d` at x=530
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn score_column_paints_the_live_points() {
         assert_eq!(result_score_text(110_371), "  110371");
@@ -10661,6 +10821,8 @@ mod paint_tests {
         ));
     }
 
+    /// Live chain: `paint_result` -> `FUN_004c3b40` `+ %d` at x=626
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn bonus_column_paints_the_hold_bonus() {
         // `"+ %d"` of the live hold accumulator (dossier OPEN 7
@@ -10673,6 +10835,8 @@ mod paint_tests {
         ));
     }
 
+    /// Live chain: `paint_result` -> `FUN_004c3b40` speed label at x=685
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn speed_column_paints_the_shared_speed_label() {
         // Speed code 3 reads `X2` through the shared label chain.
@@ -10684,19 +10848,36 @@ mod paint_tests {
         ));
     }
 
+    /// Seam: exe row painter `FUN_004c3b40` (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`,
+    /// `ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710`)
+    /// measures names through `FUN_0048c970`
+    /// (`ev_0cefec5dc88a42d956cdadd52635afceda1aab60e0ff8e26904432cc959c3942b`)
+    /// and trims while width exceeds `0x64` (100 px); this shell seam uses
+    /// the 8x16 result cell, with no frame/display dependence.
     #[test]
-    fn long_nicknames_truncate_past_one_hundred_chars() {
-        assert_eq!(
-            truncate_result_name(&"HOST".repeat(30)).chars().count(),
-            100
-        );
+    fn long_nicknames_trim_to_the_101_pixel_threshold() {
+        // Exe FUN_004c3b40 (VA `0x4c3b40`,
+        // ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f,
+        // ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710)
+        // measures the name with FUN_0048c970
+        // (ev_0cefec5dc88a42d956cdadd52635afceda1aab60e0ff8e26904432cc959c3942b)
+        // and trims while width > 0x64 (100) px (0x4c3cc7/0x4c3e5c CMP/JLE);
+        // the 8x16 result cell width is the port measure.
+        let long = "HOST".repeat(30);
+        let trimmed = truncate_result_name(&long);
+        assert!(trimmed.chars().count() < long.chars().count());
+        assert!(o2jam_render::big_text_width(&trimmed) < 101);
+        assert!(o2jam_render::big_text_width(&format!("{trimmed}H")) >= 101);
         assert_eq!(truncate_result_name("HOST"), "HOST");
         let mut row = blank_row();
-        row.name = Some("HOST".repeat(30));
+        row.name = Some(long);
         let buf = flat_native_rows(&o2jam_game::Score::default(), &[row]);
         assert!(row_white_near(&buf, (RESULT_ROW_NAME_X, RESULT_ROW_NAME_Y)));
     }
 
+    /// OPEN DEVIATION: a record-less peer row paints only name and speed;
+    /// exe `FUN_004c3b40` prints every column from an admitted record.
+    /// Next evidence step: a 4018 per-member record capture.
     #[test]
     fn peer_rows_paint_names_without_invented_numbers() {
         // Per-member 4014/4016 tallies stay server-side: a peer row
@@ -10731,6 +10912,8 @@ mod paint_tests {
         }
     }
 
+    /// Live chain: `paint_result` -> `FUN_004c3b40` row y =
+    /// `0x140 + 0x16*row`, names at -2 (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn rank_rows_stack_at_the_22px_pitch() {
         // Row 1 starts 22 px below row 0 on both text lines.
@@ -10746,6 +10929,8 @@ mod paint_tests {
         ));
     }
 
+    /// Seam: small-frame guard; `FUN_004c3b40` coordinates are native 800x600
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn rank_rows_wait_for_the_native_canvas() {
         // Small frames paint no row ink, like the top-panel fields.
@@ -10763,6 +10948,9 @@ mod paint_tests {
         assert!(!buf.contains(&result_number_ink()));
     }
 
+    /// Live chain: `FUN_004c3120` walks the eight member slots into
+    /// `FUN_004c3b40`; shell caps at 8 rows
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn rank_rows_cap_at_eight_seats() {
         // Nine live rows in, eight paint: row 8 (y 493) stays
@@ -10779,6 +10967,9 @@ mod paint_tests {
         ));
     }
 
+    /// Seam: synthetic backdrop placements; `FUN_004c2390` mounts top/bottom
+    /// and winlose, and `FUN_004c3120` selects the verdict frame separately
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn backdrop_keeps_top_and_bottom_panels() {
         // Dossier note 6: the fill never draws the Top/Bottom row
@@ -10845,6 +11036,8 @@ mod paint_tests {
         assert_eq!(buf[100 * 800 + 400], 0, "verdict body skipped");
     }
 
+    /// Exe `FUN_004c3120` (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`):
+    /// solo frame 4, battle winflag 1/2/else 3, observer role 3 frame 0.
     #[test]
     fn winlose_frames_follow_the_pinned_rule() {
         // `FUN_004c3120`: solo 4; battle flag 1 -> 1, flag 2 -> 2,
@@ -10927,6 +11120,9 @@ mod paint_tests {
         assert_eq!(RESULT_BACK_ID, "IDC_BUTTON_SRESULT_BACK");
     }
 
+    /// Exe `FUN_004c2390` loads only top, bottom, winlose plus fonts
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`);
+    /// `Winner_image.ojs` is not a result frame body.
     #[test]
     fn winner_image_never_joins_the_result_frame_bodies() {
         // `Winner_image.ojs` is play-scene network-variant art (entry
@@ -10951,6 +11147,10 @@ mod paint_tests {
         }
     }
 
+    /// Seam: synthetic 4-frame banner; exe `FUN_0042f870`/`FUN_0042f040`
+    /// select frame n -> image n-1 and `FUN_004c3120` solo frame 4 clamps
+    /// to image 3 (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`,
+    /// `ev_73fc1d8ee3f97f34d335cd79974ef7f243b836ba52851c0f5ac572ee0f60cb8a`).
     #[test]
     fn solo_result_paints_the_fourth_banner_image() {
         // Frame 4 clamps to image 3, the solo banner at (126,190);
@@ -10962,6 +11162,8 @@ mod paint_tests {
         assert_ne!(at(151, 190), frame_ink(2));
     }
 
+    /// Seam: synthetic banner; `FUN_004c3120` winflag 1 -> frame 1 -> image 0
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn battle_win_paints_the_first_banner_image() {
         let buf = painted_native_scene(
@@ -10975,6 +11177,8 @@ mod paint_tests {
         assert_ne!(at(151, 190), frame_ink(2));
     }
 
+    /// Seam: synthetic banner; `FUN_004c3120` winflag 2 -> frame 2 -> image 1
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn battle_lose_paints_the_second_banner_image() {
         let buf = painted_native_scene(
@@ -10989,6 +11193,8 @@ mod paint_tests {
         assert_ne!(at(126, 190), frame_ink(3));
     }
 
+    /// Seam: synthetic banner; `FUN_004c3120` other winflag -> frame 3 -> image 2
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn battle_other_paints_the_third_banner_image() {
         let buf = painted_native_scene(
@@ -11003,6 +11209,9 @@ mod paint_tests {
         assert_ne!(at(126, 190), frame_ink(3));
     }
 
+    /// OPEN DEVIATION: `Battle(None)` is a shell-only unresolved state; the
+    /// exe always has a win-flag byte whose 0 falls to frame 3. Next evidence
+    /// step: pin the `+0x21d2` writer with a paired capture. No parity claim.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
@@ -11034,6 +11243,11 @@ mod paint_tests {
     }
 
     // (7.55, word `0x10d14`)
+    /// Live chain: `ScreenGame::paint_at` -> `paint_result` ->
+    /// `result_grade_frame` -> `o2jam_game::grade_frame`; exe chooser
+    /// `FUN_004c4dd0` (VA `0x4c4dd0`, file `0xc4dd0`) climbs the truncated
+    /// 0.30/0.50/0.70/0.80/0.90/0.95 products and returns 100 over max
+    /// (`ev_f41f2d2b90d2b8ce3274e9341fbba9520a449e29efc7e841f9298a6b5998a38c`).
     #[test]
     fn grade_thresholds_climb_the_pinned_table() {
         // Chooser `FUN_004c4dd0` (file `0xc4dd0`) against reference
@@ -11066,6 +11280,11 @@ mod paint_tests {
     }
 
     // (7.55, word `0x77ee5c`)
+    /// Live chain: `ScreenGame::paint_at` -> `paint_result` ->
+    /// `result_grade_frame` -> `grade_frame`; exe `FUN_004c4dd0` promotes
+    /// the 0.80 and up bands to 7 when max combo == note count - 1, gives 8
+    /// at exact max, and frame 1 when the life word is zero
+    /// (`ev_f41f2d2b90d2b8ce3274e9341fbba9520a449e29efc7e841f9298a6b5998a38c`).
     #[test]
     fn grade_promotes_combo_top_and_max_score() {
         // Max combo == note count − 1 promotes every top band
@@ -11088,6 +11307,11 @@ mod paint_tests {
     }
 
     // (7.55, word `0x77ee60`)
+    /// Live chain: `ScreenGame::paint_at` -> `paint_result` ->
+    /// `paint_result_scene` -> `result_grade_frame`; `FUN_004c56a0` sets
+    /// control `0x17500007` frame from `FUN_004c4dd0` (reference 10450 at
+    /// word 51), and the frame setter clamps 100 to frame 8
+    /// (`ev_f41f2d2b90d2b8ce3274e9341fbba9520a449e29efc7e841f9298a6b5998a38c`).
     #[test]
     fn live_plate_climbs_one_frame_per_band() {
         // Word 51 pins the reference at 10_450 (full-word base), so
@@ -11111,6 +11335,10 @@ mod paint_tests {
     }
 
     // (7.55, word `0x77ee5c`)
+    /// Live chain: `ScreenGame::paint_at` -> `paint_result` ->
+    /// `paint_result_scene` -> `result_grade_frame`; `FUN_004c4dd0` checks
+    /// max combo against note count - 1 in the 0.80..1.0 bands
+    /// (`ev_f41f2d2b90d2b8ce3274e9341fbba9520a449e29efc7e841f9298a6b5998a38c`).
     #[test]
     fn live_plate_promotes_combo_top_and_max_score() {
         // 9_928 points sit in the top band (frame 6): combo 50 (word
@@ -11124,6 +11352,10 @@ mod paint_tests {
     }
 
     // (7.55, word `0x778a00`)
+    /// Live chain: `ScreenGame::paint_at` -> `paint_result` ->
+    /// `paint_result_scene` -> `result_grade_frame`; `FUN_004c22c0` does
+    /// unsigned `(note_count - 0x1a)` arithmetic (`ev_f41f2d2b90d2b8ce3274e9341fbba9520a449e29efc7e841f9298a6b5998a38c`),
+    /// so word 26 gives 5200 and lower words wrap unsigned.
     #[test]
     fn live_plate_reference_wraps_below_26_and_keeps_26_base() {
         // `FUN_004c22c0` subtracts 26 in 32-bit unsigned arithmetic: at 26
@@ -11135,6 +11367,9 @@ mod paint_tests {
         assert_eq!(result_grade_frame(&scored_plate(1_574, 0), 51), Some(2));
     }
 
+    /// Seam: synthetic 8-frame rank art; grade plate frame selected by
+    /// `FUN_0044dd0`/`FUN_004c56a0` and painted at (395,531)
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn live_plate_paints_its_frame_at_the_pinned_anchor() {
         // End-to-end wiring: the live ladder selects the frame and
@@ -11149,6 +11384,8 @@ mod paint_tests {
         assert_eq!(at(&buf, 395, 531), frame_ink(6));
     }
 
+    /// Seam: synthetic rank art; `FUN_004c56a0` sets frame 3 -> image 2 at
+    /// (395,531) (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn grade_plate_paints_the_selected_frame_at_its_pinned_anchor() {
         // Grade 3 paints image 2 at (395,531); the wider max-score
@@ -11159,6 +11396,8 @@ mod paint_tests {
         assert_ne!(at(395, 531), frame_ink(7));
     }
 
+    /// Seam: synthetic rank art; grade `None` or sub-threshold 0 paints no
+    /// plate frame (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn sub_threshold_grades_keep_the_plate_off() {
         // Grade 0 (ratio under 0.30) and no ratio at all paint no
@@ -11171,6 +11410,9 @@ mod paint_tests {
         }
     }
 
+    /// Exe `FUN_004c2390` writes table F `{0x7c02,...}` and table 10
+    /// `{0xf802,...}` by display mode `0xf`/`0x10`
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn portrait_slots_use_the_pinned_mode_tables() {
         // The builder FUN_004c2390 writes one of two pinned 8-entry
@@ -11192,25 +11434,31 @@ mod paint_tests {
         assert_eq!(result_portrait_slots(0x11), None);
     }
 
+    /// Exe `FUN_00421610(word, 22)` (VA `0x421610`,
+    /// `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`)
+    /// stores +0x15e = 56 and +0x160 = 0.22f.
     #[test]
     fn portrait_slots_carry_the_builder_fixed_fields() {
         // Every slot gets obj+0x15e = trunc(22/100·256) = 56 and
-        // obj+0x160 = 0.22f through 0x421610(obj, entry, 22),
-        // whatever the table entry (files 0x2161c–0x21688).
-        for slots in [
+        // obj+0x160 = 0.22f through FUN_00421610(obj, entry, 22)
+        // (VA `0x421610`, `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
+        for table in [
             result_portrait_slots(RESULT_DISPLAY_MODE_TABLE_F),
             result_portrait_slots(RESULT_DISPLAY_MODE_TABLE_10),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            for _slot in slots {
-                assert_eq!(ResultPortraitSlot::NUMERATOR, 56);
-                assert!((ResultPortraitSlot::RATIO - 0.22).abs() < f64::EPSILON);
-            }
+        ] {
+            let slots = table.expect("a pinned display mode selects its table");
+            assert_eq!(slots.len(), 8);
         }
+        assert_eq!(ResultPortraitSlot::NUMERATOR, 56);
+        assert_eq!(
+            ResultPortraitSlot::RATIO.to_bits(),
+            0.22_f32.to_bits(),
+            "obj+0x160 stores the 32-bit float 22/100"
+        );
     }
 
+    /// Exe `FUN_004c3b40` indexes eight slot objects 1-based with member
+    /// byte `+0x31` (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn seat_byte_picks_the_slot_one_based() {
         // FUN_004c3b40 zero-extends the record +0x31 byte and indexes
@@ -11233,6 +11481,8 @@ mod paint_tests {
         );
     }
 
+    /// Exe `FUN_004c49a0` skips member byte `+0x31 == 0` as the battle
+    /// bucket (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn seat_byte_zero_skips_the_row_as_the_battle_bucket() {
         // The same byte is FUN_004c49a0's battle-team bucket: byte 0
@@ -11241,6 +11491,9 @@ mod paint_tests {
         assert_eq!(portrait_slot_for_seat_byte(0, &slots), None);
     }
 
+    /// OPEN DEVIATION: the exe index is unguarded (byte 9+ reads out of
+    /// bounds); the shell refuses to invent the object. Next evidence step:
+    /// live capture only if an out-of-range byte is observed. No parity claim.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
@@ -11254,6 +11507,10 @@ mod paint_tests {
         assert_eq!(portrait_slot_for_seat_byte(u8::MAX, &slots), None);
     }
 
+    /// OPEN DEVIATION: the eight slot objects are image-less and the draw
+    /// path from `+0x15c` is not statically settled; the shell resolves the
+    /// chip seam and paints nothing. Next evidence step: read the vtable
+    /// draw path or capture a populated battle row.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
@@ -11297,6 +11554,8 @@ mod paint_tests {
         );
     }
 
+    /// Seam: synthetic 8-layer rank art; backend skips frame bodies and
+    /// paints only the selected frame (`ev_73fc1d8ee3f97f34d335cd79974ef7f243b836ba52851c0f5ac572ee0f60cb8a`).
     #[test]
     fn frame_bodies_never_stack_through_the_backdrop() {
         // The rank placement binds rect 7 like the real block: the
@@ -11309,6 +11568,9 @@ mod paint_tests {
         assert_ne!(at(395, 531), frame_ink(7), "the stack's last layer");
     }
 
+    /// OPEN DEVIATION: retired amber caption negative is shell presentational;
+    /// the staged-art paint itself is synthetic. Next evidence step: rendered
+    /// compare against a staged Result frame.
     #[test]
     fn result_scene_paints_staged_art_without_the_invented_verdict() {
         let art = corner_art();
@@ -11376,6 +11638,10 @@ mod paint_tests {
             .collect()
     }
 
+    /// OPEN DEVIATION (capture-pinned): synthetic clones and 10-layer digit
+    /// font; control ordinal selects the digit layer and the clone rect
+    /// places it. `docs/parity/room.md` marks the clone offset OPEN.
+    /// Next evidence step (#916): pin the exe row clone offset.
     #[test]
     fn room_number_clones_paint_their_digit_frames_in_place() {
         // Value 12 over ones-first clones: the control ordinal picks
@@ -11404,6 +11670,9 @@ mod paint_tests {
         assert_eq!(buf[0], 0);
     }
 
+    /// OPEN DEVIATION: synthetic clone draw math; the record anchor is added
+    /// to the clone rect origin. Exe clone offset is not statically pinned.
+    /// Next evidence step (#916): pin the exe row clone offset.
     #[test]
     fn room_number_clones_add_their_record_anchor() {
         // Verified draw math carries into clones: the clone rect
@@ -11442,6 +11711,10 @@ mod paint_tests {
         assert_eq!(buf[10 * 800 + 30], 0);
     }
 
+    /// OPEN DEVIATION: synthetic panel plus clones; scene paints number
+    /// digits at the cloned place rects, not the authored templates. The exe
+    /// clone offset stays OPEN in `docs/parity/room.md`. Next evidence step
+    /// (#916): pin the exe row template clone.
     #[test]
     fn room_scene_paints_number_digits_at_the_cloned_places() {
         // Panel 0 plus the staged `Room_Number.ojs` clones: value 12
@@ -11564,11 +11837,17 @@ mod paint_tests {
         }
     }
 
+    /// Exe `FUN_0042f870` stores/clamps the frame and `FUN_0042f040`
+    /// skips frame 0; frame n >= 1 paints image n−1
+    /// (`ev_16b868e6c4eb4116d255204ff25e623084e9dc0d050cd67a6e792814dd4732c9`,
+    /// `ev_ff22d71df6560d8f90eaeb23b9f39fd248f30676f16ca5228a31d8a574705632`).
     #[test]
     fn icon_frame_layers_clamp_like_the_exe_setter() {
-        // Setter `0x2f870`: frame n paints image n−1, saturating at 0
-        // for frame 0 and clamping at the last decoded layer.
-        assert_eq!(icon_frame_layer(0, 2), Some(0));
+        // Setter `FUN_0042f870` (VA `0x42f870`,
+        // ev_16b868e6c4eb4116d255204ff25e623084e9dc0d050cd67a6e792814dd4732c9):
+        // frame 0 skips the draw guard `FUN_0042f040` (`+0x164 == 0`);
+        // frame n >= 1 paints image n−1 clamped at the last layer.
+        assert_eq!(icon_frame_layer(0, 2), None);
         assert_eq!(icon_frame_layer(1, 2), Some(0));
         assert_eq!(icon_frame_layer(2, 2), Some(1));
         assert_eq!(icon_frame_layer(9, 2), Some(1));
@@ -11577,6 +11856,9 @@ mod paint_tests {
         assert_eq!(icon_frame_layer(0, 0), None);
     }
 
+    /// Exe row fill `0x525240` reads row byte `+4` (VA `0x5268ae`,
+    /// `ev_a24e65fad78421f0cb20e4e7bfbff04e8089365c31490a0cc8dc822e55775186`)
+    /// and pushes it as the Room_State frame unchanged.
     #[test]
     fn room_state_icon_frame_tracks_the_state_byte() {
         assert_eq!(room_state_icon_frame(0), 0);
@@ -11584,6 +11866,9 @@ mod paint_tests {
         assert_eq!(room_state_icon_frame(2), 2);
     }
 
+    /// Exe row fill `0x525240` reads key-mode byte `+0x8d` (VA `0x5267ad`,
+    /// `ev_ebf6853d0e74a26631be3d13fa91097b1d129b7269ed016cafeabe27f38e2e1f`):
+    /// 0 -> frame 1, 2 -> frame 2, else untouched.
     #[test]
     fn room_key_icon_frames_follow_the_3_and_7_key_rule() {
         // Icon sites `0x1267ad`–`0x1267e2`: key 0 → frame 1, key 2 →
@@ -11594,6 +11879,9 @@ mod paint_tests {
         assert_eq!(room_key_icon_frame(9), None);
     }
 
+    /// Exe level mapper `FUN_00526cb0` (VA `0x526cb0`,
+    /// `ev_fc46fc6b5da1b7d57b584e369bcdac19fc9460b7a3b48d3584cb2044a39f893f`):
+    /// 0–4 -> 1, 5–8 -> 2, 9–12 -> 3, 13+ -> 4.
     #[test]
     fn room_om_icon_bands_follow_the_level_mapper() {
         // Mapper `0x126cb0` via `om_icon_frame`: 0–4 → 1, 5–8 → 2,
@@ -11612,19 +11900,25 @@ mod paint_tests {
         }
     }
 
+    /// Exe row fill `FUN_00525240` catalog-miss branch (file `0x125240`,
+    /// `0x526657`–`0x5266c2`, call `0x5266b9`) pushes constant level 1 into
+    /// `FUN_00526cb0`; the mapper maps 0–4 to frame 1
+    /// (`ev_7e6fbdadd7362be903601ede9bdcea430f39815054b26735e22be26f96bc4801`,
+    /// `ev_fc46fc6b5da1b7d57b584e369bcdac19fc9460b7a3b48d3584cb2044a39f893f`,
+    /// `ev_6b6312975fd5ef9f06ad156623d20fd87d3ae7cef46db5897cfc0282b18f9868`).
+    /// A catalog miss therefore paints frame 1 at every music id, including
+    /// the floor and `u16::MAX`.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn room_om_icon_shows_the_no_song_frame_below_the_music_floor() {
-        // Floor compare `0x1251da` + constant level 1 (`0x1266b9`):
-        // below the floor the row shows frame 1; past it an unknown
-        // level (no staged song table) paints nothing.
+    fn room_om_icon_shows_frame_one_on_a_catalog_miss() {
         assert_eq!(room_om_icon_frame(0, None), Some(1));
         assert_eq!(room_om_icon_frame(ROOM_MUSIC_FLOOR - 1, None), Some(1));
-        assert_eq!(room_om_icon_frame(ROOM_MUSIC_FLOOR, None), None);
-        assert_eq!(room_om_icon_frame(u16::MAX, None), None);
+        assert_eq!(room_om_icon_frame(ROOM_MUSIC_FLOOR, None), Some(1));
+        assert_eq!(room_om_icon_frame(u16::MAX, None), Some(1));
     }
 
+    /// Seam: synthetic icon art; frame mapping is exe `0x525240`/`FUN_00526cb0`
+    /// (`ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`),
+    /// each icon blits at its clone rect origin.
     #[test]
     fn room_icons_paint_their_frames_at_the_rect_origins() {
         // State 2 (frame 2 → layer 1 red), key 2 (frame 2 → layer 1
@@ -11651,13 +11945,19 @@ mod paint_tests {
         assert_eq!(buf[0], 0);
     }
 
+    /// Seam: synthetic icon art; untouched key/frame-0 icons paint nothing
+    /// and a missing body paints nothing (frame 0 hides, `FUN_0042f040`,
+    /// `ev_73fc1d8ee3f97f34d335cd79974ef7f243b836ba52851c0f5ac572ee0f60cb8a`).
+    /// A song with no staged level is a catalog miss, and exe `FUN_00525240`
+    /// maps that miss to level 1 -> frame 1
+    /// (`ev_7e6fbdadd7362be903601ede9bdcea430f39815054b26735e22be26f96bc4801`).
     #[test]
     fn room_icons_skip_untouched_frames_and_missing_art() {
         // Key 1 leaves the mode icon untouched (no icon ink at the
-        // panel-offset rect), a song without a staged level leaves
-        // the om icon untouched, and an unstaged body paints nothing
-        // — while the backdrop still shows its own layers at the
-        // template rects.
+        // panel-offset rect), a song without a staged level paints
+        // the exe catalog-miss frame 1, and an unstaged body paints
+        // nothing — while the backdrop still shows its own layers at
+        // the template rects.
         let mut art = room_icon_art();
         art.figures.remove(ROOM_STATE_SPRITE);
         let rooms = vec![room_with(1, 1, ROOM_MUSIC_FLOOR)];
@@ -11679,12 +11979,15 @@ mod paint_tests {
         );
         assert_eq!(
             buf[362 * 800 + 476],
-            0,
-            "om icon paints nothing without a level"
+            pack_xrgb(0, 255, 0),
+            "om icon paints the catalog-miss frame 1 layer 0"
         );
         assert_eq!(buf[382 * 800 + 526], 0, "missing state body paints nothing");
     }
 
+    /// Seam: synthetic icon art layering; icon pass paints over the backdrop
+    /// and under the detail ink (room panel writer `FUN_00491af0`,
+    /// `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
     #[test]
     fn room_scene_layers_icons_under_the_detail_ink() {
         // Full pipeline: the backdrop paints every layer, the icon
@@ -11714,6 +12017,10 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: synthetic unbound art; authored anchor (0,0) paints
+    /// 1:1 and never stretches over the canvas. The exe always binds art
+    /// rects through `.bnd`; unbound behavior is a shell adapter. Next
+    /// evidence step (#916): pin exe behavior for art without a bnd rect.
     #[test]
     fn entry_less_mounted_art_paints_at_its_authored_anchor_not_the_canvas() {
         // Entry-less mounted art (`Dialog_ChannelSelectBar.ojs` anchors at
@@ -11936,6 +12243,10 @@ mod paint_tests {
         }
     }
 
+    /// OPEN DEVIATION: window-cursor staging contract; first pointer use
+    /// stages the decoded sprite, later paints use it instead of the amber
+    /// stand-in. The exe cursor sprite draw path is not statically pinned.
+    /// Next evidence step (#916): read the exe cursor stage/draw site.
     #[test]
     fn window_cursor_uses_the_staged_sprite_after_first_use() {
         // Live chain (Tier 0 arm; Tier 3 twin in recomp2jam's
@@ -11968,6 +12279,10 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: headless cursor contract; without a decoded sprite
+    /// the labelled amber stand-in remains. The exe has no headless cursor
+    /// path; stand-in presentation is shell-only. Next evidence step (#916):
+    /// pin the exe cursor sprite source.
     #[test]
     fn window_cursor_without_a_decoded_sprite_keeps_the_stand_in() {
         // seam: the headless client has no OS cursor; the arm's only
@@ -13838,6 +14153,12 @@ mod paint_tests {
         count
     }
 
+    /// Live caller chain: `ScreenGame::paint_room` → `paint_room_user_panel`
+    /// → `room_nickname_caption` / `paint_room_panel_value` → staged wells;
+    /// `FUN_00491af0` writes `Lv.%d:%s` to `0x13400012` and the other
+    /// value wells (`ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
+    /// Seam: synthetic `CharacterInfo` supplies the values; the staged
+    /// rects and placeholder literal are the exe pins.
     #[test]
     fn room_user_panel_paints_character_values_into_staged_wells() {
         let placements = room_user_panel_placements();
@@ -13850,6 +14171,7 @@ mod paint_tests {
             penalty_level: 3,
             ..CharacterInfo::default()
         };
+        assert_eq!(room_nickname_caption(&character), "Lv.2:tester");
         let mut buf = vec![0u32; 800 * 600];
         paint_room_user_panel(
             &mut Frame {
@@ -13892,6 +14214,11 @@ mod paint_tests {
         }
     }
 
+    /// OPEN DEVIATION: no-character is a shell state; `FUN_00491af0` always
+    /// writes the value wells from session globals. The placeholder literal
+    /// itself is static (VA `0x648144`). Next evidence step: pin the live
+    /// 2001 character source. Live chain: `ScreenGame::paint_room` ->
+    /// `paint_room_user_panel`.
     #[test]
     fn room_user_panel_without_a_character_paints_only_the_placeholders() {
         let placements = room_user_panel_placements();
@@ -13936,6 +14263,10 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: `ScreenGame::paint_room` -> `paint_room_user_panel` ->
+    /// `room_next_up_exp_text` -> `paint_room_panel_value` -> `0x13400042`;
+    /// `FUN_00491af0` formats `table[level]`
+    /// (`ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
     #[test]
     fn room_user_panel_inks_the_next_up_well_from_the_exe_threshold() {
         // Live chain: ScreenGame::paint_room -> paint_room_user_panel ->
@@ -13972,6 +14303,13 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: `paint_room_user_panel` does not own the DESC well;
+    /// exe `FUN_00491af0` writes control `0x13400046` from session type words
+    /// (`0x648008`/`0x64805c`/`0x648098`/`0x6480d0`,
+    /// `ev_dec446b7a47f2aeae6cc5f09fec8e376684157cd72f53e5035e00bb06e34e671`),
+    /// and the shell paints it separately through `paint_room_desc_caption`.
+    /// The null-source empty-well guard is not statically pinned. Next
+    /// evidence step (#916): pin the exe null web description arm.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
@@ -14023,6 +14361,10 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: `main::run_play` -> `ScreenGame::paint_at` ->
+    /// `paint_room` -> `paint_room_user_panel` -> `paint_at_control_rect`.
+    /// Exe `FUN_0048c8c0` stores rect minus (0x5a,0x3c) and paint adds +1 x
+    /// (`ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
     #[test]
     fn room_user_panel_paints_the_worn_figure_at_the_exe_stored_origin() {
         // Exe setter `FUN_0048c8c0` (REA `ev_ed1f3298…`): the
@@ -14181,6 +14523,10 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: `ScreenGame::paint_at` -> `paint_room` ->
+    /// `paint_room_user_panel`; archive-backed composition with the exe
+    /// stored origin (`ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`),
+    /// skips cleanly without install-root archive.
     #[test]
     fn room_user_panel_centers_the_stacked_worn_figure_in_its_slot() {
         // Ticket #171: the room panel showed a head-sized blob at the
@@ -14383,6 +14729,9 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: the default-body fallback for a face-only row is
+    /// capture/install-data pinned (#243/#336, `docs/equip.md`), not fresh
+    /// exe statics. Next evidence step: pin the exe default-body selection.
     #[test]
     fn room_user_panel_paints_default_body_for_the_face_only_row() {
         // Ticket #243 supersedes #171 round 2: the live face-only wire
@@ -15618,6 +15967,9 @@ mod paint_tests {
         assert!(has_ink_near(&buf, art_title_ink()));
     }
 
+    /// Exe format `[%12s] %s` at VA `0x64d8d4` (file `0x24d8d4`,
+    /// `ev_5b295623eb4c0650a3b1ac18047658eb2ef06c24af6d45a0a0a3a9bdf279d933`);
+    /// seam: pure display-row formatter.
     #[test]
     fn channel_chat_row_text_brackets_like_the_waiting_box() {
         let row = ChannelChatMessage::user("host", "hello");
@@ -15626,15 +15978,25 @@ mod paint_tests {
         assert_eq!(channel_chat_row_text(&admin), "[          op] quiet");
     }
 
+    /// Exe 2019 receive handler `FUN_0055c280` formats `[%12s] >> %s`
+    /// (format VA `0x64d918`,
+    /// `ev_a477ec30c191fb97c33b04594cc7a5b13c1bd6559eb20bd045d648e7bbf8a7a4`,
+    /// `ev_a64c2bf2b3dc043ec976c3656843e627c9f260d79bb958366f44a6305dd300e2`);
+    /// seam: pure display-row formatter.
     #[test]
-    fn channel_whisper_row_names_both_ends() {
+    fn channel_whisper_row_uses_the_2019_arrow_format() {
+        // 2019 receive handler `FUN_0055c280` formats `[%12s] >> %s`
+        // (format VA `0x64d918`,
+        // ev_a477ec30c191fb97c33b04594cc7a5b13c1bd6559eb20bd045d648e7bbf8a7a4,
+        // ev_a64c2bf2b3dc043ec976c3656843e627c9f260d79bb958366f44a6305dd300e2).
         let row = ChannelChatMessage::whisper("host", "me", "psst");
-        assert_eq!(
-            channel_chat_row_text(&row),
-            "[        host ->           me] psst"
-        );
+        assert_eq!(channel_chat_row_text(&row), "[        host] >> psst");
     }
 
+    /// OPEN DEVIATION: the channel history visible count 6 and paint
+    /// direction are shell layout, not exe-pinned. Next evidence step: pin
+    /// the channel list visible count and row direction from the exe
+    /// control or a qualified capture.
     #[test]
     fn channel_chat_shows_only_the_newest_rows() {
         let mut rows = Vec::new();
@@ -15646,6 +16008,9 @@ mod paint_tests {
         assert_eq!(visible[0].text, "line2");
     }
 
+    /// OPEN DEVIATION: negative empty-history paint is a shell guard; the
+    /// exe draws nothing without rows but no static control walk pins it.
+    /// Next evidence step: exe control-walk empty-list pin.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
@@ -15663,6 +16028,8 @@ mod paint_tests {
         assert!(buf.iter().all(|pixel| *pixel == 0));
     }
 
+    /// Exe `FUN_0048f090` / `FUN_004b9dc0` color 2013 user rows `0xdedede`
+    /// (`ev_d2a869b8d760ec556b510a5fc0cfb1f76986d53077cc007b101bd990afeff255`).
     #[test]
     fn channel_chat_paints_user_rows_in_the_exe_gray() {
         let rows = vec![ChannelChatMessage::user("host", "hello")];
@@ -15679,6 +16046,8 @@ mod paint_tests {
         assert!(has_ink_near(&buf, pack_xrgb(0xDE, 0xDE, 0xDE)));
     }
 
+    /// Exe `FUN_0048f090` / `FUN_004b9dc0` color 2014 admin rows `0x71e6`
+    /// (`ev_d2a869b8d760ec556b510a5fc0cfb1f76986d53077cc007b101bd990afeff255`).
     #[test]
     fn channel_chat_paints_admin_rows_in_the_exe_amber() {
         let rows = vec![ChannelChatMessage::admin("op", "quiet")];
@@ -15695,6 +16064,10 @@ mod paint_tests {
         assert!(has_ink_near(&buf, pack_xrgb(0xE6, 0x71, 0x00)));
     }
 
+    /// Exe 2016 handler `FUN_0055c0a0`
+    /// (`ev_c983075190aa83ad275a9cfd1192f7f0665fd53831d6d6387e37894d24980bbe`)
+    /// fans the notice out as `0x7de` admin rows (amber `0x71e6`
+    /// `ev_d2a869b8d760ec556b510a5fc0cfb1f76986d53077cc007b101bd990afeff255`).
     #[test]
     fn announcement_row_paints_bare_text_in_admin_amber() {
         let row = ChannelChatMessage::announcement("hello");
@@ -15713,6 +16086,9 @@ mod paint_tests {
         assert!(has_ink_near(&buf, pack_xrgb(0xE6, 0x71, 0x00)));
     }
 
+    /// Exe 2029 handler `FUN_0055b4d0` shows the rank sentence in admin
+    /// amber; format VA `0x647f98` ends with a trailing space
+    /// (`ev_133075857d3238c74755d5877b7f0947bf716daf2cf1829fc7dd722ab2074fba`).
     #[test]
     fn rank_row_paints_the_notice_board_sentence_bare() {
         let row = ChannelChatMessage::rank("host", "M757", 1);
@@ -15721,18 +16097,24 @@ mod paint_tests {
         assert_eq!(row.text, rank_notice_board_text("host", "M757", 1));
         assert_eq!(
             channel_chat_row_text(&row),
-            "host 음악전사님께서 [M757] 곡에 새로운 랭킹 [1]위가 되셨습니다~"
+            "host 음악전사님께서 [M757] 곡에 새로운 랭킹 [1]위가 되셨습니다~ "
         );
     }
 
+    /// Exe format `%s <nickname>...` at VA `0x647f98` orders nickname,
+    /// song title, ranking and ends with a trailing space
+    /// (`ev_133075857d3238c74755d5877b7f0947bf716daf2cf1829fc7dd722ab2074fba`).
     #[test]
     fn rank_notice_board_names_nickname_song_and_rank_in_exe_order() {
         assert_eq!(
             rank_notice_board_text("host", "M757", 1),
-            "host 음악전사님께서 [M757] 곡에 새로운 랭킹 [1]위가 되셨습니다~"
+            "host 음악전사님께서 [M757] 곡에 새로운 랭킹 [1]위가 되셨습니다~ "
         );
     }
 
+    /// Exe format at VA `0x647f98` uses `[%s]` for the song and `[%d]`
+    /// for the rank with Korean particles between
+    /// (`ev_133075857d3238c74755d5877b7f0947bf716daf2cf1829fc7dd722ab2074fba`).
     #[test]
     fn rank_notice_board_brackets_song_and_rank_with_exe_separators() {
         let text = rank_notice_board_text("host", "TITLE", 2);
@@ -18329,6 +18711,10 @@ mod paint_tests {
         fold_pin_word(hash, 0xD4D4);
     }
 
+    /// Seam: synthetic generator pin; live chain `ScreenGame::paint_at` ->
+    /// `paint_result` -> `paint_result_content` / `paint_result_scene`.
+    /// Exe constants come from `FUN_004c3120`/`FUN_004c3b40`/`FUN_004c38a0`
+    /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn result_screen_generation_pins_verdict_grade_readouts_rows_and_painted_pixels() {
         // Seam pin for the result paint generator. The live chain is
@@ -18458,11 +18844,15 @@ mod paint_tests {
         // label now follows `FUN_004c3b40`'s space-after-X strings, so
         // speed code 1 paints `X 1` instead of `X1`.
         assert_eq!(
-            hash, 0x5402_617A_7D96_06D9,
+            hash, 0xA214_CC24_2E9F_0AA1,
             "result paint generation changed; re-check the exe pins before updating"
         );
     }
 
+    /// Seam: synthetic generator pin; live chain `ScreenGame::paint_at` ->
+    /// `paint_room_scene_with_hover` / `paint_room_user_panel`.
+    /// Static pieces use `FUN_00491af0`/`FUN_00525240`/`FUN_0042f870`
+    /// (`ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
     #[test]
     fn room_screen_generation_pins_rows_details_icons_and_painted_pixels() {
         // Seam pin for the Room paint generator. The live chain is
@@ -18605,13 +18995,20 @@ mod paint_tests {
         // ev_50cbe6c76f66b702c0fec0f80bf5e422bc5fff2e832c78104e49fa26afcbb6d8):
         // level 2 now prints ` 2839`, not `2133`. Both hashes were
         // printed by `scripts/t.sh`: base `3_889_324_520_374_835_157`,
-        // branch `12_212_255_953_336_304_086`.
+        // branch `12_212_255_953_336_304_086`. Catalog-miss Om level now
+        // maps to frame 1 (`0x5266b9`), so the hash is updated again.
         assert_eq!(
-            hash, 17_395_852_064_127_537_088,
+            hash, 10_486_718_716_544_661_953,
             "room synthetic generation drifted"
         );
     }
 
+    /// Seam: synthetic generator pin; live chain `ScreenGame::paint_at` ->
+    /// `paint_waiting`/`paint_channel`/`paint_room` -> chat painters.
+    /// Formats and inks are pinned by exe `[%12s] %s`
+    /// (`ev_5b295623eb4c0650a3b1ac18047658eb2ef06c24af6d45a0a0a3a9bdf279d933`)
+    /// and user/admin ink (`ev_d2a869b8d760ec556b510a5fc0cfb1f76986d53077cc007b101bd990afeff255`)
+    /// in the tests above.
     #[test]
     fn chat_boxes_pin_rows_ink_geometry_and_painted_pixels() {
         // Seam pin for the three live chat boxes. The caller chain is
@@ -18809,7 +19206,7 @@ mod paint_tests {
         // layout; zero-ink rows paint no glyphs) instead of the Box
         // cell painter. Waiting/channel segments are unchanged.
         assert_eq!(
-            hash, 0x455F_6B54_AAA7_5F8D,
+            hash, 0x596E_D2A4_603C_2BF7,
             "chat box generation changed; re-check the exe pins before updating"
         );
     }
@@ -19343,6 +19740,10 @@ mod dialog_paint_tests {
         bounds
     }
 
+    /// Seam: synthetic dialog placements; `(0,0)`-anchored records paint
+    /// at `dialog_origin + .bnd rect` and one record per control
+    /// (`FUN_0042f870`/`FUN_0042f040`,
+    /// `ev_73fc1d8ee3f97f34d335cd79974ef7f243b836ba52851c0f5ac572ee0f60cb8a`).
     #[test]
     fn zero_anchor_children_paint_at_their_bnd_rects() {
         // Synthetic, archive-independent: a child whose records all
@@ -19414,6 +19815,9 @@ mod dialog_paint_tests {
         assert_eq!(ink_bbox(&buf, 800), Some((240, 189, 292, 370)));
     }
 
+    /// Seam: synthetic multi-record figure; exe image controls show one
+    /// frame at a time (`FUN_0042f870` frame n -> image n-1, `FUN_0042f040`
+    /// hides frame 0; `ev_73fc1d8ee3f97f34d335cd79974ef7f243b836ba52851c0f5ac572ee0f60cb8a`).
     #[test]
     fn dialog_default_choice_paints_one_record_per_control_body() {
         // Exe image control rule: one current frame per control. A
@@ -19763,6 +20167,9 @@ mod dialog_paint_tests {
         }
     }
 
+    /// OPEN DEVIATION: 7.55 rest frames show the sheet-baked button plates
+    /// (paired-shots channel-popup/options-key); suppression is capture-pinned.
+    /// Next evidence step: stopped-state draw-word read for these controls.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
@@ -19796,6 +20203,10 @@ mod dialog_paint_tests {
         }
     }
 
+    /// OPEN DEVIATION (capture-pinned): synthetic dialog filter; an
+    /// unlisted body keeps its staged frame while the capture-pinned baked
+    /// plate list stays OPEN above. Next evidence step (#916): stopped-state
+    /// draw-word read for the unlisted dialog controls.
     #[test]
     fn dialog_rest_stages_controls_without_a_baked_plate() {
         // The suppression is per staged body, not a blanket hide of
@@ -19867,6 +20278,9 @@ mod dialog_paint_tests {
         }
     }
 
+    /// Seam: synthetic record repaint; live chain `ScreenGame::paint_dialog_frame_states`
+    /// -> `paint_dialog_frame_record`. Record selection rides the exe image
+    /// control frame rule (`ev_73fc1d8ee3f97f34d335cd79974ef7f243b836ba52851c0f5ac572ee0f60cb8a`).
     #[test]
     fn message_button_hover_and_press_records_repaint_over_the_baked_plate() {
         // Live caller chain: boot stages `Dialog_Question1` ->

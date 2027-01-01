@@ -396,6 +396,9 @@ mod tests {
         GiftViewSheet::mount(vec![row(1), row(2), row(3)])
     }
 
+    /// CONFIRMED seam guard: `FUN_0045a430` posts close (100, 0) and
+    /// queues the (0x12, 0xc) message on the same arm
+    /// (`ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b`).
     // Tier 0 seam guard. Exe: chrome arm `FUN_0045a430` (VA 0x45a430,
     // file 0x5a430) posts close event (100, 0) through `FUN_00478c90`
     // and queues the (0x12, 0xc, code, 0) control message through
@@ -412,6 +415,9 @@ mod tests {
         );
     }
 
+    /// CONFIRMED seam guard: GO checks `FUN_00556680` and navigates only
+    /// when the gift box is closed
+    /// (`ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b`).
     // Tier 0 seam guard. Exe: `FUN_0045a430` asks `FUN_00556680` (VA
     // 0x556680, file 0x556680) whether the gift box is already open and
     // queues the navigate message only on a negative answer.
@@ -434,6 +440,9 @@ mod tests {
         );
     }
 
+    /// CONFIRMED seam guard: LEFT decrements cursor only when nonzero,
+    /// then writes rows and pager
+    /// (`ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b`).
     // Tier 0 seam guard. Exe: LEFT decrements the cursor at +0x184 only
     // when it is not already zero, then calls the row writer 0x5a620 and
     // the pager writer 0x5ad30 (VA 0x45a430, file 0x5a430).
@@ -462,6 +471,9 @@ mod tests {
         );
     }
 
+    /// CONFIRMED seam guard: LEFT at cursor 0 keeps page 0 and still
+    /// refreshes the pager plates
+    /// (`ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b`).
     // Tier 0 seam guard. Exe: the same case body writes the wrapped
     // cursor only inside `if (+0x184 != 0)`, so the first page keeps its
     // cursor and never wraps to the last one (VA 0x45a430).
@@ -491,6 +503,9 @@ mod tests {
         );
     }
 
+    /// CONFIRMED seam guard: RIGHT computes `(cursor + 1) % count` when
+    /// the gift run is non-empty
+    /// (`ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b`).
     // Tier 0 seam guard. Exe: RIGHT advances only while the gift run is
     // non-empty, then writes `(cursor + 1) % count` and refreshes both
     // writers (VA 0x45a430, file 0x5a430).
@@ -518,6 +533,9 @@ mod tests {
         );
     }
 
+    /// CONFIRMED seam guard: RIGHT reads the run before the modulo, so
+    /// an empty run takes no step
+    /// (`ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b`).
     // Tier 0 seam guard. Exe: RIGHT reads the gift run before the modulo,
     // so an empty run takes no step and never divides by a zero count
     // (VA 0x45a430, file 0x5a430).
@@ -530,6 +548,9 @@ mod tests {
         );
     }
 
+    /// CONFIRMED seam guard: constructor stores the 0x168-stride count at
+    /// +0x180 and zero cursor at +0x184; row writer divides by stride
+    /// (`ev_5e92f4ad6c4af8458f746116ad25584d5599ff9c4c150dc998e52b41ba2840d4`).
     // Tier 0 seam guard. Exe: the constructor `FUN_0045a0d0` (VA
     // 0x45a0d0, file 0x5a0d0) stores the 0x168-stride run count at
     // +0x180 and a zero cursor at +0x184; the row writer divides the run
@@ -542,6 +563,9 @@ mod tests {
         assert_eq!(gift_page_count(5 * 0x168), 5);
     }
 
+    /// CONFIRMED seam guard: `FUN_0045ad30` splits count and cursor into
+    /// two sprite frames at 10 and 9
+    /// (`ev_2706b79fc8917d60e01c95e9c769f6597a3ddc451ff25765799ce4aa73cb1d0f`).
     // Tier 0 seam guard. Exe: `FUN_0045ad30` writes the page count and
     // the current page as two sprite frames each, plus one for an empty
     // digit (`FUN_0042f870`), branching at 10 for the count and 9 for the
@@ -583,6 +607,8 @@ mod tests {
         );
     }
 
+    /// CONFIRMED seam guard: shown-row id appends once to +0xa0
+    /// (`ev_97cf9f79bb526c400061e97f305d73c572a2c54b4fdfe7e5d8243a81131cf2fd`).
     // Tier 0 seam guard. Exe: row writer `FUN_0045a620` queues the shown
     // row's message id as the payload of a (0x12, 0xc, 0x2c200004)
     // control message; the handler appends it to the +0xa0 vector when
@@ -599,6 +625,9 @@ mod tests {
         assert_eq!(sheet.viewed(), &[1, 2], "a revisited row is not read twice");
     }
 
+    /// CONFIRMED seam guard: `FUN_004953f0` sends 5019 per viewed id
+    /// only while no gift box is open
+    /// (`ev_97cf9f79bb526c400061e97f305d73c572a2c54b4fdfe7e5d8243a81131cf2fd`).
     // Tier 0 seam guard. Exe: `FUN_004953f0` sends 5019 (0x139b) per id
     // in the +0xa0 vector through the send slot +0x5c and erases that
     // record from the run, and the OK arm reaches it only while
@@ -621,6 +650,9 @@ mod tests {
         );
     }
 
+    /// CONFIRMED seam guard: GO_TO_BOX reads out, posts pending state 4,
+    /// then sends 0x138e
+    /// (`ev_5794f2e44f2959c2e1d28f884a3c4bd40aba2397f6a48be64c5c95777288492f`).
     // Tier 0 seam guard. Exe: the GO arm's handler case calls
     // `FUN_004953f0` (the same read-out) before the pending-state
     // request `FUN_00478c50(4)` (VA 0x478c50, file 0x78c50) and the
@@ -641,6 +673,9 @@ mod tests {
         );
     }
 
+    /// CONFIRMED seam guard: pump compares the scene word and rebuilds
+    /// the sheet only on change; constructor resets cursor 0
+    /// (`ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b`).
     // Tier 0 seam guard. Exe: the pump builds `CDGiftView` only for a
     // changed scene word (`FUN_00476330` compares it with `+0x178`) and
     // the constructor always stores cursor `0` at `+0x184`, so a repeat

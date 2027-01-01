@@ -81,7 +81,12 @@ pub enum UiEffectId {
     PlanetExit,
     /// Channel row join (exe `0x47530d`), slot `0x09`.
     ChannelRowJoin,
-    /// Option tab switch (exe `0x435b90` family), slot `0x09`.
+    /// Option tab switch (sheet switch codes `0x25600018/19`,
+    /// `0x2660000e/f`, `0x2f600010/11`): each re-enters that sheet's
+    /// EXIT arm, which cues slot `0x02` (`FUN_004383d0` case
+    /// `0x25200017`, `FUN_0043b2b0` case `0x26200012`, `FUN_00439f40`
+    /// case `0x2f20000f`; `ev_3b9c75e0e984ec8f910643ff9bc61365b26e84d4a9419d0a1dc0396919b53812`,
+    /// `ev_2f581ba4ac754afd7b0c8866210effb1cd2d8b814ef6bcce536000bc28b79af4`).
     OptionTabSwitch,
     /// Sound-tab slider apply (exe `0x43b552`), slot `0x02`.
     SliderApply,
@@ -221,9 +226,9 @@ impl UiEffectId {
     pub const fn slot(self) -> u8 {
         match self {
             Self::DialogAccept | Self::EmblemPick => 0x01,
-            Self::DialogDecline | Self::SliderApply => 0x02,
+            Self::DialogDecline | Self::SliderApply | Self::OptionTabSwitch => 0x02,
             Self::PlanetExit => 0x05,
-            Self::ChannelRowJoin | Self::OptionTabSwitch => 0x09,
+            Self::ChannelRowJoin => 0x09,
             Self::ChannelExit
             | Self::MusicShopExit
             | Self::ResultBackRetry
@@ -282,6 +287,11 @@ impl UiEffectId {
 mod tests {
     use super::{ShopGreeting, UiEffectId, NPC_VOICE_BANK_BASE, UI_EFFECT_SLOT_COUNT};
 
+    /// Seam: pure constant-table round trip over the pinned emitter slot
+    /// set; exe emitter `FUN_00551870` accepts slots below `0x34`
+    /// (`ev_de048ee24121e6981c9ed6aff2d88235f8af29ca70a5200d80c284c79282c52d`).
+    /// Each variant's slot is pinned by the per-handler evidence in this
+    /// module and its own test below.
     #[test]
     fn pinned_effects_round_trip_through_their_cache_slots() {
         for effect in [
@@ -325,8 +335,13 @@ mod tests {
         }
         assert_eq!(
             UiEffectId::from_slot(UiEffectId::OptionTabSwitch.slot()),
+            Some(UiEffectId::DialogDecline),
+            "slot 2 has three named callers; dialog decline is canonical"
+        );
+        assert_eq!(
+            UiEffectId::from_slot(UiEffectId::ChannelRowJoin.slot()),
             Some(UiEffectId::ChannelRowJoin),
-            "slot 9 has two named callers; row join is canonical"
+            "slot 9 has one named caller in this cluster: row join"
         );
         assert_eq!(
             UiEffectId::from_slot(UiEffectId::MusicShopExit.slot()),
@@ -355,6 +370,10 @@ mod tests {
         );
     }
 
+    /// Seam: pure slot table for the per-state cue arms; every variant's
+    /// comment above carries the handler file offset and evidence id.
+    /// Exe emitter `FUN_00551870` slot domain is `0..0x33`
+    /// (`ev_de048ee24121e6981c9ed6aff2d88235f8af29ca70a5200d80c284c79282c52d`).
     #[test]
     fn per_state_cue_arms_name_their_pinned_slots() {
         // Exe pins (file offsets in `.text`, VA = file + 0x400000):
@@ -391,6 +410,10 @@ mod tests {
         assert_eq!(UiEffectId::RoomCreateMount.slot(), 0x01);
     }
 
+    /// Seam: pure slot equality. Exe Sound-tab slider apply calls
+    /// `FUN_00551870(2,0)` (handler `FUN_0043b2b0`, file `0x43b552`);
+    /// dialog decline shares slot 2 (`0x4345fc`/`0x434c4c`)
+    /// (`ev_3b9c75e0e984ec8f910643ff9bc61365b26e84d4a9419d0a1dc0396919b53812`).
     #[test]
     fn slider_apply_and_dialog_decline_share_slot_two() {
         assert_eq!(
@@ -400,15 +423,29 @@ mod tests {
         assert_eq!(UiEffectId::SliderApply.slot(), 2);
     }
 
+    /// Seam: pure slot table. Exe option-sheet switch codes
+    /// `0x25600018/19`, `0x2660000e/f`, `0x2f600010/11` re-enter each
+    /// sheet's EXIT arm (`0x25200017`, `0x26200012`, `0x2f20000f`),
+    /// which calls `FUN_00551870(2,0)`; ChannelRowJoin stays on slot 9
+    /// (`FUN_00475260` at `0x47530d` calls `FUN_00551870(9,0)`)
+    /// (`ev_3b9c75e0e984ec8f910643ff9bc61365b26e84d4a9419d0a1dc0396919b53812`,
+    /// `ev_2f581ba4ac754afd7b0c8866210effb1cd2d8b814ef6bcce536000bc28b79af4`,
+    /// `ev_38cd70ac729d3aa4671a943fdd6ea527b9824947ef7a46892a6c90a942dfb64d`).
     #[test]
-    fn tab_switch_and_channel_row_join_share_slot_nine() {
+    fn option_tab_switch_rides_the_exit_slot_two() {
+        assert_eq!(UiEffectId::OptionTabSwitch.slot(), 2);
         assert_eq!(
             UiEffectId::OptionTabSwitch.slot(),
-            UiEffectId::ChannelRowJoin.slot()
+            UiEffectId::SliderApply.slot()
         );
         assert_eq!(UiEffectId::ChannelRowJoin.slot(), 9);
     }
 
+    /// Seam: pure slot table. Exe Waiting MUSELECT `0x16200003` cues slot
+    /// `0x22` in `FUN_004b2540`/`FUN_004b6620`/`FUN_004ac280`; MusicShop
+    /// EXIT `0x1a200008` cues slot `0x23` in `FUN_004c7f70`
+    /// (`ev_d16af81ddee5a2629e40cf70bcaae41432d971451b1cd39650f07819a7fb0b6d`,
+    /// `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`).
     #[test]
     fn waiting_music_select_and_music_shop_exit_name_their_slots() {
         // Exe pins: MUSELECT `0x16200003` cues slot `0x22` in
@@ -426,6 +463,13 @@ mod tests {
         );
     }
 
+    /// Seam: pure constant table. Exe `FUN_00498bc0` (file `0x98bc0`)
+    /// cues `FUN_00551870(DAT_0067e018 + 0x28, 0)`, advances the global
+    /// and wraps to 4 past 6; boot loader `FUN_00550db0` adds row-1 base
+    /// `0x28` and the initial global value is 4
+    /// (`ev_b236b6fb27b6987b6621cf0a97a232115de11ddc0f7446331dec113f5f370044`,
+    /// `ev_82458183e7edcc8adbc30fbac48beab4093200016fbec6e62f45ad26b5f316fe`,
+    /// `ev_a9fb8aefefa70e2a45105090df82976fd44527a81a7029fd83d4f64e1a2bfd3e`).
     #[test]
     fn shopmaster_greeting_names_the_three_npc_voice_slots() {
         // Exe pins: `FUN_00498bc0` (file `0x98bc0`) cues
@@ -467,6 +511,11 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: the reverse map is a shell helper, not exe code.
+    /// The emitter rejects slots outside `0..0x33`
+    /// (`ev_de048ee24121e6981c9ed6aff2d88235f8af29ca70a5200d80c284c79282c52d`)
+    /// but no static return value pins `from_slot`'s negative answers.
+    /// Next evidence step: keep as seam guard over the pinned table.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.

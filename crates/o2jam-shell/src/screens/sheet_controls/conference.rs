@@ -99,6 +99,10 @@ mod tests {
     // them back through the constants would stay green under a wrong
     // constant. File 0x5f4e0,
     // ev_18a5bda1f4f02a7d4871975b6af1128f79370b0e8149cee4c874ef93121666c9.
+    /// Tier 0 seam guard: parked sheet, static arm is the whole behaviour.
+    /// Exe `FUN_0045f4e0` (VA `0x45f4e0`, file `0x5f4e0`) posts close
+    /// event `(100, 0)` for `0x85200003`
+    /// (`ev_18a5bda1f4f02a7d4871975b6af1128f79370b0e8149cee4c874ef93121666c9`).
     #[test]
     fn conference_close_chrome_closes_the_sheet_with_event_100() {
         assert_eq!(
@@ -112,6 +116,9 @@ mod tests {
     // The writer resolves the frame and web plates as paint ids only, and
     // the arm reads nothing but the close code. Files 0x5f4e0 and 0x5f5d0,
     // ev_4dad00e8fcd13157d83ad227e2c1015ae016dad7e1e8be94da1c0eb34f1b63a6.
+    /// Tier 0 seam guard: the writer `FUN_0045f5d0` (file `0x5f5d0`)
+    /// resolves `0x85100001` and `0x85500002` as paint ids only; no
+    /// click arm reads them (`ev_4dad00e8fcd13157d83ad227e2c1015ae016dad7e1e8be94da1c0eb34f1b63a6`).
     #[test]
     fn conference_frame_and_web_plates_carry_no_click_arm() {
         for code in [0x8510_0001, 0x8550_0002, 0x8500_0000, 0] {
@@ -122,6 +129,11 @@ mod tests {
     // The arm's whole body is the one close event, so the constants are the
     // behaviour: the shipped close id, the event word, and the show-time
     // shift the writer applies to that control. Files 0x5f4e0 and 0x5f5d0.
+    /// Tier 0 seam guard: constants are the whole arm. `0x85200003`,
+    /// event `(100, 0)`, and the CLOSE rect x shift `0x32` come from
+    /// `FUN_0045f4e0`/`FUN_0045f5d0` (files `0x5f4e0`/`0x5f5d0`,
+    /// `ev_18a5bda1f4f02a7d4871975b6af1128f79370b0e8149cee4c874ef93121666c9`,
+    /// `ev_fbf02c89c3416455c36bd9ed434f9ddf9d04046685dd9c2791107d2d413301ba`).
     #[test]
     fn conference_close_event_is_the_pinned_event_word() {
         assert_eq!(CLOSE_CODE, 0x8520_0003);
@@ -134,6 +146,9 @@ mod tests {
     // 0x32 and leaves every other id alone. Files 0x5f5d0 (writer),
     // 0x548640 (rect read) and 0x5487b0 (rect write),
     // ev_fbf02c89c3416455c36bd9ed434f9ddf9d04046685dd9c2791107d2d413301ba.
+    /// Tier 0 seam guard: the show writer raises both x edges of the
+    /// CLOSE control by `0x32` through `FUN_00548640`/`FUN_005487b0`
+    /// (file `0x5f5d0`, `ev_fbf02c89c3416455c36bd9ed434f9ddf9d04046685dd9c2791107d2d413301ba`).
     #[test]
     fn conference_mount_shifts_only_the_close_control_in_x() {
         let bind = [

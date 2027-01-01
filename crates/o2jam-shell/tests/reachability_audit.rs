@@ -15,6 +15,9 @@ fn repo_root() -> PathBuf {
     }
 }
 
+/// OPEN DEVIATION: repository reachability-ratchet fixture; no exe
+/// behaviour claim. It runs `scripts/reachability-audit.py` on a
+/// synthetic orphan root and expects failure. Next evidence step: none.
 #[test]
 fn new_orphan_fails_the_reachability_audit() {
     let root = repo_root();

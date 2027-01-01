@@ -117,7 +117,10 @@ real sites sit inside the row fill, file `0x125240`–`0x1269d1`
 (VA `0x525240`–`0x5269d1`): the four per-display-state level reads at
 `0x125c52`, `0x125db9`, `0x1261bd`, `0x1265ae` (each `movzx` of row `+0x8c`,
 then `mov ax, word [music record + idx*2 + 0x14]`, push, call), one constant
-level-1 call at `0x1266b9` (no-song state → frame 1), and the frame setter
+level-1 call at `0x1266b9` (catalog-miss branch `0x526657`–`0x5266c2`
+pushes constant level 1, so an unknown song level maps to frame 1,
+`ev_6b6312975fd5ef9f06ad156623d20fd87d3ae7cef46db5897cfc0282b18f9868`),
+and the frame setter
 `0x42f870` on the child-8 sprite.
 
 The mapper at file `0x126cb0` (VA `0x526cb0`) takes the level word as its

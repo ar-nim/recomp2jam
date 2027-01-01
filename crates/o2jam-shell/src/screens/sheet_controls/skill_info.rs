@@ -40,6 +40,8 @@ pub const fn action_for(code: u32) -> Option<SkillInfoAction> {
 mod tests {
     use super::*;
 
+    /// CONFIRMED seam guard: OK plays cue 1 and posts close (100, 0)
+    /// (`FUN_0045b280`, `ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86`).
     // Tier 0 seam guard (ADR-0012): SkillInfo is a parked sheet with no live
     // 7.55 mount reaching this chrome; the dispatch arm is the whole static
     // behaviour. File 0x5b280,

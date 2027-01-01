@@ -610,6 +610,13 @@ fn assert_scene(
 /// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
 /// -> one `stage_*_sheet_parked` per block -> the matching
 /// `staging::stage_*_sheet`. Details in `docs/parked-dialog-mounts.md`.
+/// Live chain: main.rs::run_play -> assemble_online_session ->
+/// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
+/// -> one `stage_*_sheet_parked` per block -> the matching
+/// `staging::stage_*_sheet`. CONFIRMED seam: reads the real 7.55
+/// archive control lists and staged rects, and cross-checks the census
+/// ledger in `docs/parity/coverage/dialogs.md`; see
+/// `docs/parked-dialog-mounts.md`.
 #[test]
 fn parked_dialog_rows_resolve_their_paint_ids() {
     let scenes = stage_scenes();
@@ -682,6 +689,12 @@ fn parked_dialog_rows_resolve_their_paint_ids() {
 /// frame ink has its own boot-chain guard,
 /// `live_judge_outcomes_repaint_life_gauge_and_break_combo_from_boot`;
 /// this test pins the staging boundary and the census wording only.
+/// Live chain: `main.rs::run_play` -> `GameLoop::ingest_snapshot` ->
+/// Playing paint loop; exe `FUN_004e21c0` (file `0xe21c0`) reads UI
+/// `+0x6d0` and writes four digit positions, and `FUN_0049f620`
+/// computes `0x1401d088 + slot` (`ev_4a50fd5c290fc44b1623def21d3897e7d0a78680249392c15c36e344b6e35c62`).
+/// Seam suffices because the live frame ink has its own boot-chain
+/// guard; this pins the staging boundary and census wording.
 #[test]
 fn playing_runtime_ink_ids_are_unstaged_and_labelled_runtime_ink() {
     let root = install_root();
@@ -730,6 +743,10 @@ fn playing_runtime_ink_ids_are_unstaged_and_labelled_runtime_ink() {
 
 /// A code only counts as ink when some placement carries a real rect.
 /// Synthetic: no archive needed, and mutation of the rect test goes red.
+/// OPEN DEVIATION: pure shell staging-set helper over synthetic codes;
+/// the exe has no equivalent bookkeeping type. The rule "a code is ink
+/// only with a nonzero rect" is a harness boundary, not an exe claim.
+/// Next evidence step: none for parity; keep as harness guard.
 #[test]
 fn staged_code_with_a_zero_rect_is_not_inking() {
     let mut codes = StagedCodes::default();
@@ -746,6 +763,11 @@ fn staged_code_with_a_zero_rect_is_not_inking() {
     assert!(!codes.is_geometryless(0x1210_0001));
 }
 
+/// CONFIRMED seam: live archive census guard over every 7.55
+/// `Interface`/`Playing` control list. It checks that every declared
+/// paint id is either staged with a nonzero rect or has an OPEN row
+/// with a reason and next evidence step in `docs/parity/coverage/*.md`.
+/// It makes no exe behaviour claim beyond the archive data.
 #[test]
 fn paint_declared_ids_are_staged_or_documented_open() {
     let root = install_root();

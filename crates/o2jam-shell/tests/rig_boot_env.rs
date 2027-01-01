@@ -49,6 +49,9 @@ fn boot_child_environment() -> HashMap<String, String> {
         .collect()
 }
 
+/// OPEN DEVIATION: rig harness guard for `scripts/lib/rig-boot-env.sh`;
+/// it strips Wine-incompatible Wayland variables before launch and has
+/// no exe behaviour counterpart. Next evidence step: none.
 #[test]
 fn poisoned_wayland_env_is_absent_from_the_boot_command() {
     let child_environment = boot_child_environment();

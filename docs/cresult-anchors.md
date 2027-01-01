@@ -211,7 +211,7 @@ One call per qualifying member from the fill (sites `0xc3579` solo,
 | Column | x | Source |
 |---|---|---|
 | Rank number `%d` | 91 | `this+0x10d2c+member`; drawn only with 2+ players |
-| Nickname (CP949, truncates over 100 chars) | 128 | record +5, GulimChe font |
+| Nickname (CP949, trimmed while width > `0x64` = 100 px; CMP `0x4c3cc7`/`0x4c3e5c` + JLE) | 128 | record +5, GulimChe font |
 | `%5d /%5d /%3d /%3d` | 230 | record +0x2142/+0x2144/+0x2146/+0x2148 — COOL/GOOD/BAD/MISS order |
 | `%4d /%4d` | 416 | record +0x215c then +0x214c — MAX COMBO then JAM COMBO order |
 | `%8d` | 530 | record +0x2160 + `0x77ee58` |
@@ -371,8 +371,9 @@ VA `0x64a3a0`) while siblings are ready. The relay wraps
    `"%5d /%5d /%3d /%3d"` at x=230, `"%4d /%4d"` at x=416,
    `"%8d"` of record `+0x2160` plus the `0x77ee58` global at x=530,
    `"+ %d"` of record `+0x2164` at x=626, the `X 0.5`…`X R` chain of
-   record `+0x2168` at x=685, nickname at x=128 (truncated past 100
-   display chars), rank `%d` at x=91 only with 2+ players — so the
+   record `+0x2168` at x=685, nickname at x=128 (trimmed from the end
+   while `FUN_0048c970` width > 100 px; `ev_8ec14800…`, `ev_0cefec5d…`,
+   CMP bytes `ev_678b3cad…`), rank `%d` at x=91 only with 2+ players — so the
    columns are closed while the record layout stays OPEN. Shell
    consequence: the row model is `ResultRankRow` (local `Score` on
    row 0, `PeerBars` rank bytes per position, joined-room names in

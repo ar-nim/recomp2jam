@@ -95,6 +95,9 @@ fn refused_frame_states() -> Vec<String> {
         .collect()
 }
 
+/// OPEN DEVIATION: repository docs inventory guard; no exe behaviour
+/// claim. It checks `docs/parity/scene-pairs.md` covers every screen
+/// enum variant and paired state. Next evidence step: none.
 #[test]
 fn scene_pairs_doc_names_every_screen_and_pair() {
     let rows = inventory_rows();
@@ -121,6 +124,9 @@ fn scene_pairs_doc_names_every_screen_and_pair() {
     );
 }
 
+/// OPEN DEVIATION: repository docs inventory guard; no exe behaviour
+/// claim. It checks the refused frame verdicts in the checker table
+/// appear in `docs/parity/scene-pairs.md`. Next evidence step: none.
 #[test]
 fn scene_pairs_doc_names_refused_frame_verdicts() {
     let doc = read_repo_file(INVENTORY_DOC);

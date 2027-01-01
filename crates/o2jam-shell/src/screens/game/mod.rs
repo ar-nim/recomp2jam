@@ -38265,7 +38265,7 @@ mod game_tests {
         assert_eq!(*pushes.borrow(), bgm_before, "no BGM cue from the dialog");
     }
 
-    /// live chain: `click_options_dialog` -> `OptionsDialog::click` (tab switch, cue 9);
+    /// live chain: `click_options_dialog` -> `OptionsDialog::click` (tab switch, cue 2);
     /// exe sheet switch codes `0x2660000e/f` / `0x2f600010/11` (ev_8536a571…, ev_4301f811…).
     #[test]
     fn option_tab_switch_and_channel_exit_cue_their_pinned_ids() {
@@ -38297,7 +38297,7 @@ mod game_tests {
         assert_eq!(*effects.borrow(), vec![1, 0x23], "slider step is silent");
         click_staged_dialog_button(&mut game, &sound_sheet, OPTION_SOUND_GAMESET);
         assert_eq!(game.planet_option_tab(), PlanetOptionTab::Game);
-        assert_eq!(*effects.borrow(), vec![1, 0x23, 9], "tab switch cues 9");
+        assert_eq!(*effects.borrow(), vec![1, 0x23, 2], "tab switch cues 2");
     }
 
     /// live chain: Sound tab entry -> `apply_bgm_cue_from(OPTION_SOUND_TAB_CUE)` ->
@@ -38342,8 +38342,8 @@ mod game_tests {
         assert_eq!(game.scene_bgm_selection(), None, "lobby voice stopped");
         assert_eq!(
             *effects.borrow(),
-            vec![9, 9],
-            "both tab switches still cue slot 9"
+            vec![2, 2],
+            "both tab switches still cue slot 2"
         );
     }
 
@@ -38407,14 +38407,14 @@ mod game_tests {
         click_staged_dialog_button(&mut game, &sound_sheet, 0x2620_0012); // 2
         assert_eq!(game.planet_modal(), None, "slider apply closes options");
         open_options(&mut game);
-        click_staged_dialog_button(&mut game, &sound_sheet, OPTION_SOUND_GAMESET); // 9
+        click_staged_dialog_button(&mut game, &sound_sheet, OPTION_SOUND_GAMESET); // 2
         game.menu_key(MenuKey::Back, true);
         game.click_planet(769, 580); // 5
         game.ingest_snapshot(&InputSnapshot::click_at(350, 253)); // 1
 
         assert_eq!(
             *effects.borrow(),
-            vec![1, 9, 0x23, 2, 9, 5, 1],
+            vec![1, 9, 0x23, 2, 2, 5, 1],
             "one-shot cue sequence"
         );
         assert_eq!(

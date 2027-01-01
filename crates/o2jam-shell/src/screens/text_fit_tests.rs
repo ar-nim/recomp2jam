@@ -346,6 +346,12 @@ fn staged_notice_game() -> Option<ScreenGame> {
     Some(game)
 }
 
+/// OPEN DEVIATION (capture-pinned): the 22 first-ink pins are measured
+/// from 7.55 paired-shot PNGs, not from exe statics; they pin typography
+/// presentation only. The exe stager `0x50f280` pins the 6x12 Gulimche
+/// cell (`ev_75f1cc7c1814bb1f48095882253c30238b7d00165142c6195a024b3fe0855837`)
+/// but not its rasterizer bearings. Next evidence step: pin the GDI
+/// ink bearings or keep these as capture-only regression pins.
 #[test]
 fn every_measured_single_line_block_has_an_exact_exe_ink_pin() {
     // The pins are the background-difference scan recorded in
@@ -387,6 +393,12 @@ fn every_measured_single_line_block_has_an_exact_exe_ink_pin() {
     }
 }
 
+/// OPEN DEVIATION: the fixed 6x12 Gulimche cell is exe-pinned by the
+/// TEXT stager (`0x50f280`, `ev_75f1cc7c1814bb1f48095882253c30238b7d00165142c6195a024b3fe0855837`),
+/// but proportional frame scaling for a non-native canvas is a shell
+/// presentation adaptation; the exe renders at 800x600. Next evidence
+/// step: record the non-native scale rule as an ADR or pin the exe
+/// frame-size branch (none found).
 #[test]
 fn one_single_line_cell_follows_the_frame_and_not_the_rect() {
     // Seam: pure scale conversion, reached by no live path of its
@@ -406,6 +418,14 @@ fn one_single_line_cell_follows_the_frame_and_not_the_rect() {
     );
 }
 
+/// OPEN DEVIATION (capture-pinned): live chain `main.rs::run_play` ->
+/// `ScreenGame::paint_at` -> `ScreenGame::paint_room` ->
+/// `paint_room_user_panel` -> `paint_room_panel_value` ->
+/// `paint_text_into_rect` -> `cp949_cell_scale`. The exe 6x12 cell
+/// (`0x50f280`, `ev_75f1cc7c1814bb1f48095882253c30238b7d00165142c6195a024b3fe0855837`)
+/// matches height; first row and width stay OPEN against the 7.55
+/// `room/exe.png` capture. Next evidence step: measure the room-value
+/// bearing and wider digit advance from an exe frame or static origin.
 #[test]
 fn room_value_height_matches_the_exe_six_pixel_cell_and_position_and_width_are_open() {
     // Live caller chain, read from the boot path:
@@ -451,6 +471,13 @@ fn room_value_height_matches_the_exe_six_pixel_cell_and_position_and_width_are_o
     );
 }
 
+/// OPEN DEVIATION (capture-pinned): live chain `main.rs::run_play` ->
+/// `ScreenGame::paint_at` -> `ScreenGame::paint_channel` ->
+/// `paint_relay_down_dialog` -> `paint_information_message` ->
+/// `paint_text_into_rect` -> `cp949_multiline_scale`. Height and first
+/// row match the `channel/exe.png` pin; width stays OPEN against the
+/// capture width. Next evidence step: pin the wider Hangul advance
+/// from an exe frame or static font cell read.
 #[test]
 fn channel_notice_row_three_height_and_row_match_the_exe_width_is_open() {
     // Live caller chain: main.rs::run_play -> ScreenGame::paint_at ->
@@ -494,6 +521,13 @@ fn channel_notice_row_three_height_and_row_match_the_exe_width_is_open() {
     );
 }
 
+/// OPEN DEVIATION (capture-pinned): live chain `main.rs::run_play` ->
+/// `GameLoop::ingest_snapshot` -> `ScreenGame::paint_side` ->
+/// `paint_music_shop_search` -> `paint_text_into_rect` ->
+/// `cp949_cell_scale`. The synthetic 80x20 edit cell leaves height,
+/// first row and width OPEN against the `musicshop/exe.png` capture.
+/// Next evidence step: stage the exe edit rect and pin the hint's font
+/// class and advance.
 #[test]
 fn music_shop_hint_height_and_position_are_open_against_the_exe() {
     // Live caller chain: main.rs::run_play -> GameLoop::ingest_snapshot
