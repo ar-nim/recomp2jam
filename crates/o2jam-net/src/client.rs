@@ -266,6 +266,8 @@ mod gateway_connection_tests {
         crate::testing::loopback_pair()
     }
 
+    /// seam: blocking TCP transport; framing anchor EV_HDR
+    /// `ev_8882cfbf…` / EV_I `ev_40876a97…`.
     #[test]
     fn delivers_server_frame_to_blocking_reader() {
         let (mut client, mut server) = loopback_pair();
@@ -277,6 +279,8 @@ mod gateway_connection_tests {
         assert_eq!(frame.payload, vec![0x00, 0x00, 0x00, 0x00]);
     }
 
+    /// seam: loopback transport; PING 6001 frame header comes from the
+    /// request enum and EV_HDR `ev_8882cfbf…`.
     #[test]
     fn round_trips_client_ping_through_loopback_server() {
         let (mut client, mut server) = loopback_pair();
@@ -286,6 +290,8 @@ mod gateway_connection_tests {
         assert_eq!(header, [0x04, 0x00, 0x71, 0x17]);
     }
 
+    /// seam: transport close handling; no exe socket path (EV_HDR
+    /// `ev_8882cfbf…`).
     #[test]
     fn reports_peer_close_instead_of_blocking_forever() {
         let (mut client, server) = loopback_pair();
@@ -305,6 +311,8 @@ mod gateway_connection_tests {
         decode_frame(&bytes).unwrap()
     }
 
+    /// seam: scripted transport exchange; 1003 decoder anchored at EV_HDR
+    /// `ev_8882cfbf…`.
     #[test]
     fn exchange_returns_empty_channel_list_for_list_request() {
         let (mut client, mut server) = loopback_pair();
@@ -325,6 +333,8 @@ mod gateway_connection_tests {
         );
     }
 
+    /// seam: transport keepalive skip policy; keepalive ids are the
+    /// request enum contract (EV_HDR `ev_8882cfbf…`).
     #[test]
     fn await_response_skips_keepalive_ping_before_answer() {
         let (mut client, mut server) = loopback_pair();
@@ -336,6 +346,8 @@ mod gateway_connection_tests {
         assert_eq!(frame.id, 1003);
     }
 
+    /// seam: transport response-id check; no exe transport layer (EV_HDR
+    /// `ev_8882cfbf…`).
     #[test]
     fn await_response_rejects_wrong_command_id() {
         let (mut client, mut server) = loopback_pair();
@@ -349,6 +361,8 @@ mod gateway_connection_tests {
         );
     }
 
+    /// seam: strict framer error propagation; exe `SetSize`/`Insert`
+    /// anchors EV_I `ev_40876a97…`, EV_HDR `ev_8882cfbf…`.
     #[test]
     fn surfaces_malformed_length_from_server() {
         let (mut client, mut server) = loopback_pair();

@@ -8,7 +8,7 @@
 
 use super::error::Error;
 use super::message::WireMessage;
-use super::rows::rows_reject_negative_min;
+use super::rows::rows_u16_count_min;
 
 /// In-play stat channel (`UpdateGameStats` 4014 kind word).
 ///
@@ -1008,9 +1008,10 @@ const MUSIC_LIST_ENTRY_LEN: usize = 8;
 
 /// `GetMusicList` 4031 answer: song catalog plus shop flag.
 ///
-/// Live-proven shape: `i16` entry count, then 8-byte rows, then a
-/// one-byte free-music flag; further trailing bytes are ignored so
-/// newer gateway fields cannot break the list step.
+/// Exe handler `FUN_005593b0` (file `0x1593b0`, EV_4031) reads an
+/// unsigned `u16` entry count, then 8-byte rows, then a one-byte
+/// free-music flag; further trailing bytes are ignored so newer gateway
+/// fields cannot break the list step.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MusicListAnswer {
     /// Catalog rows.
@@ -1024,7 +1025,7 @@ impl WireMessage for MusicListAnswer {
 
     fn encode_body(&self) -> Vec<u8> {
         let mut body = Vec::with_capacity(2 + self.entries.len() * MUSIC_LIST_ENTRY_LEN + 1);
-        let count = i16::try_from(self.entries.len()).unwrap_or(i16::MAX);
+        let count = u16::try_from(self.entries.len()).unwrap_or(u16::MAX);
         body.extend_from_slice(&count.to_le_bytes());
         for entry in &self.entries {
             body.extend_from_slice(&entry.id.to_le_bytes());
@@ -1037,15 +1038,13 @@ impl WireMessage for MusicListAnswer {
     }
 
     fn decode_body(body: &[u8]) -> Result<Self, Error> {
-        let entries = rows_reject_negative_min(
+        let entries = rows_u16_count_min(
             body,
             2,
             0,
-            2,
             MUSIC_LIST_ENTRY_LEN,
             1,
             "music list count",
-            "negative entry count",
             "row bytes overflow address space",
             |row| {
                 Ok(MusicListEntry {
@@ -1597,11 +1596,10 @@ impl WireMessage for ScoreCompleted {
                 have: body.len(),
             });
         }
-        let count = s32_at(body, 0);
-        let count = usize::try_from(count).map_err(|_| Error::InvalidField {
-            field: "score count",
-            reason: "negative entry count",
-        })?;
+        // Exe handler FUN_0055fbe0 (file 0x15fbe0, EV_4018) loop exits use
+        // signed JGE (files 0x15fc83/0x15fce5/0x15fd2e), so a negative count
+        // runs zero rows instead of rejecting the frame.
+        let count = usize::try_from(s32_at(body, 0)).unwrap_or(0);
         // No row cap: the exe bounds every 4018 loop by the count word
         // alone, so any non-negative count that fits the body decodes.
         // Checked math keeps a hostile count from wrapping the need.
@@ -1711,6 +1709,9 @@ mod song_sync_tests {
     use crate::command::{Event, Request};
     use crate::frame::decode_frame;
 
+    /// seam: enum/codec consistency; builders/anchors EV_H `ev_2aa8fa32…`
+    /// (4014/4016), EV_B `ev_792c43be…` (4001/4003/4005/4009/4011/4013/
+    /// 4015), EV_HDR `ev_8882cfbf…`.
     #[test]
     fn command_ids_match_song_types() {
         assert_eq!(SetRoomMusic::COMMAND, Request::SetRoomMusic as u16);
@@ -1742,6 +1743,8 @@ mod song_sync_tests {
         assert_eq!(FinalizeRank::COMMAND, Request::FinalizeRank as u16);
     }
 
+    /// seam: enum/codec consistency; tally handlers EV_C
+    /// `ev_23cfe671…` (4017/4018/4040).
     #[test]
     fn command_ids_match_tally_answers() {
         use crate::command::Event;
@@ -1753,6 +1756,10 @@ mod song_sync_tests {
         assert_eq!(GameRankUpdate::COMMAND, 4040);
     }
 
+    /// OPEN DEVIATION: exe row reader stores the verdict byte at +0x2166
+    /// raw (EV_C `ev_23cfe671…`); 0/1/2 = Draw/Win/Lose labels are
+    /// Memoryer-corroborated, not statically mapped. Next step: find the
+    /// Result-screen reader of +0x2166.
     #[test]
     fn match_result_names_win_draw_lose() {
         assert_eq!(MatchResult::from_u8(0), Ok(MatchResult::Draw));
@@ -1767,6 +1774,8 @@ mod song_sync_tests {
         );
     }
 
+    /// Exe FUN_0055fba0 (file 0x15fba0, EV_C `ev_23cfe671…`) reads one
+    /// member byte and forwards 4017 when it is below 8.
     #[test]
     fn score_submission_round_trips_member_byte() {
         // Named decoder #898: `docs/net-protocol.md` §4c 4017 —
@@ -1779,6 +1788,8 @@ mod song_sync_tests {
         assert_eq!(ScoreSubmission::decode_frame(&frame), Ok(submitted));
     }
 
+    /// seam: strict one-byte guard; exe FUN_0055fba0 reads one byte
+    /// (EV_C `ev_23cfe671…`).
     #[test]
     fn score_submission_rejects_empty_body() {
         assert_eq!(
@@ -1787,6 +1798,8 @@ mod song_sync_tests {
         );
     }
 
+    /// seam: strict width policy; exe handler reads one byte and ignores
+    /// leftovers (EV_C `ev_23cfe671…`).
     #[test]
     fn score_submission_rejects_trailing_bytes() {
         assert_eq!(
@@ -1826,6 +1839,9 @@ mod song_sync_tests {
         ]
     }
 
+    /// Exe FUN_0055fbe0 (file 0x15fbe0, EV_C `ev_23cfe671…`) + row reader
+    /// FUN_005411a0 (EV_C) read i32 count, u8 master, then 45-byte rows in
+    /// the live 50-byte solo capture order.
     #[test]
     fn score_completed_decodes_live_capture() {
         // Named decoder #898: `docs/net-protocol.md` §4c 4018 —
@@ -1845,17 +1861,21 @@ mod song_sync_tests {
         assert_eq!(ScoreCompleted::decode_frame(&frame), Ok(completed));
     }
 
+    // Exe handler FUN_0055fbe0 (file 0x15fbe0, EV_4018): all three loop
+    // exits are signed JGE (files 0x15fc83/0x15fce5/0x15fd2e), so a
+    // negative count runs zero rows and the master byte still decodes.
+    /// Exe FUN_0055fbe0 loop exits use signed JGE (files
+    /// 0x15fc83/0x15fce5/0x15fd2e, EV_C `ev_23cfe671…`), so negative count
+    /// runs zero rows and the master byte still reads.
     #[test]
-    fn score_completed_rejects_negative_count() {
-        assert_eq!(
-            ScoreCompleted::decode_body(&[0xFF, 0xFF, 0xFF, 0xFF, 0x00]),
-            Err(Error::InvalidField {
-                field: "score count",
-                reason: "negative entry count"
-            })
-        );
+    fn score_completed_negative_count_decodes_zero_rows() {
+        let completed = ScoreCompleted::decode_body(&[0xFF, 0xFF, 0xFF, 0xFF, 0x00]).unwrap();
+        assert_eq!(completed.room_master, 0);
+        assert!(completed.scores.is_empty());
     }
 
+    /// Exe FUN_0055fbe0 reads count i32 and master u8 before the row loop
+    /// (EV_C `ev_23cfe671…`).
     #[test]
     fn score_completed_decodes_empty_count() {
         let completed = ScoreCompleted::decode_body(&[0x00, 0x00, 0x00, 0x00, 0x03]).unwrap();
@@ -1863,6 +1883,9 @@ mod song_sync_tests {
         assert!(completed.scores.is_empty());
     }
 
+    /// Exe FUN_0055fbe0 has no count clamp: the loop exits test the count
+    /// word only (files 0x15fc83/0x15fce5/0x15fd2e, EV_C
+    /// `ev_23cfe671…`).
     #[test]
     fn score_completed_decodes_more_than_eight_rows() {
         // The exe caps nothing: nine funded rows decode (Memoryer's
@@ -1886,6 +1909,8 @@ mod song_sync_tests {
         assert_eq!(back, completed);
     }
 
+    /// seam: exe has no count clamp (EV_C `ev_23cfe671…`); our checked
+    /// arithmetic reports an unfunded count as truncation before alloc.
     #[test]
     fn score_completed_reports_unfunded_count_without_capping() {
         // A huge count is a truncation report, not a range error, and
@@ -1913,6 +1938,8 @@ mod song_sync_tests {
         );
     }
 
+    /// seam: strict width plan; exe reader has no bounds check (EV_C
+    /// `ev_23cfe671…`).
     #[test]
     fn score_completed_rejects_truncated_row() {
         let mut body = live_completed_body();
@@ -1923,6 +1950,8 @@ mod song_sync_tests {
         );
     }
 
+    /// seam: strict width policy; exe handler ignores leftover bytes
+    /// (EV_C `ev_23cfe671…`).
     #[test]
     fn score_completed_rejects_trailing_bytes() {
         let mut body = live_completed_body();
@@ -1933,6 +1962,9 @@ mod song_sync_tests {
         );
     }
 
+    /// OPEN DEVIATION: exe row reader stores any verdict byte at +0x2166
+    /// (EV_C `ev_23cfe671…`); our enum rejects values above 2 and the
+    /// label mapping is Memoryer-only. Next step: Result reader of +0x2166.
     #[test]
     fn score_completed_rejects_bad_verdict() {
         let mut body = live_completed_body();
@@ -1946,6 +1978,10 @@ mod song_sync_tests {
         );
     }
 
+    /// OPEN DEVIATION: exe compares active == 1 and skips the row reader
+    /// otherwise (FUN_0055fbe0, EV_C `ev_23cfe671…`); our codec expects a
+    /// 45-byte row for every entry and rejects non 0/1. Next evidence
+    /// step: capture an inactive 4018 row to fix the wire shape.
     #[test]
     fn score_completed_rejects_bad_active_flag() {
         let mut body = live_completed_body();
@@ -1959,6 +1995,9 @@ mod song_sync_tests {
         );
     }
 
+    /// Exe FUN_00559a60 (file 0x159a60, EV_C `ev_23cfe671…`) reads eight
+    /// place bytes; writer VA 0x5414a0 (EV_F `ev_85b5c26e…`) stores at
+    /// slot +0x217d.
     #[test]
     fn game_rank_update_round_trips_leader_places() {
         // Named decoder #898: `docs/net-protocol.md` §4c 4040 —
@@ -1976,6 +2015,8 @@ mod song_sync_tests {
         assert_eq!(GameRankUpdate::decode_frame(&frame), Ok(ranks));
     }
 
+    /// seam: strict 8-byte guard; exe FUN_00559a60 reads eight bytes
+    /// (EV_C `ev_23cfe671…`).
     #[test]
     fn game_rank_update_rejects_short_body() {
         assert_eq!(
@@ -1984,6 +2025,8 @@ mod song_sync_tests {
         );
     }
 
+    /// seam: strict width policy; exe FUN_00559a60 reads eight bytes
+    /// (EV_C `ev_23cfe671…`).
     #[test]
     fn game_rank_update_rejects_trailing_bytes() {
         assert_eq!(
@@ -1992,6 +2035,8 @@ mod song_sync_tests {
         );
     }
 
+    /// Exe 4014 builder branch param 0/1 (VA 0x4dd460 case 0xfae, EV_H
+    /// `ev_2aa8fa32…`) and 4015 setter branch 0/1 (EV_B `ev_792c43be…`).
     #[test]
     fn stat_kind_names_both_channels() {
         assert_eq!(StatKind::from_u16(0), Ok(StatKind::Life));
@@ -2000,6 +2045,8 @@ mod song_sync_tests {
         assert_eq!(StatKind::Jam.as_u16(), 1);
     }
 
+    /// seam: strict enum guard; exe selector compares only 0/1 (EV_B
+    /// `ev_792c43be…`).
     #[test]
     fn stat_kind_rejects_unknown_channel() {
         assert_eq!(
@@ -2011,6 +2058,10 @@ mod song_sync_tests {
         );
     }
 
+    /// OPEN DEVIATION: 4000 request shape is Memoryer/capture-derived;
+    /// no exe 4000 builder read this pass (the 4001 handler shares the
+    /// four-byte order, EV_A `ev_d2fdd795…`). Next step: locate the 4000
+    /// send builder.
     #[test]
     fn set_room_music_encodes_id_difficulty_speed() {
         let select = SetRoomMusic {
@@ -2024,6 +2075,8 @@ mod song_sync_tests {
         assert_eq!(SetRoomMusic::decode_frame(&frame), Ok(select));
     }
 
+    /// seam: strict four-byte guard over the 4000 shape (EV_A
+    /// `ev_d2fdd795…` pins the 4001 four-byte order).
     #[test]
     fn set_room_music_rejects_speed_less_body() {
         assert_eq!(
@@ -2032,11 +2085,16 @@ mod song_sync_tests {
         );
     }
 
+    /// Opcode 4002 pairs with the 4003 handler (EV_B `ev_792c43be…`) and
+    /// the send arm documented at files 0xbb600/0xbb64d (EV_ID
+    /// `ev_ae7bfbe6…`).
     #[test]
     fn set_room_arena_command_is_4002() {
         assert_eq!(SetRoomArena::COMMAND, 4002);
     }
 
+    /// Exe 4003 handler reads the same one-word i32 stage (EV_B
+    /// `ev_792c43be…`); 4002 request shares the word layout.
     #[test]
     fn set_room_arena_encodes_stage_word() {
         let arena = SetRoomArena::new(7);
@@ -2046,6 +2104,8 @@ mod song_sync_tests {
         assert_eq!(SetRoomArena::decode_frame(&frame), Ok(arena));
     }
 
+    /// Exe 4003 handler stores the full i32 stage word including the high
+    /// flag (EV_B `ev_792c43be…`).
     #[test]
     fn set_room_arena_round_trips_high_word_flag() {
         let arena = SetRoomArena::new(i32::MIN + 4);
@@ -2054,6 +2114,8 @@ mod song_sync_tests {
         assert_eq!(SetRoomArena::decode_frame(&frame), Ok(arena));
     }
 
+    /// seam: pure store helper mirroring the 4003 handler global store
+    /// (EV_B `ev_792c43be…`).
     #[test]
     fn set_room_arena_applies_to_store() {
         let mut store = 0;
@@ -2061,6 +2123,8 @@ mod song_sync_tests {
         assert_eq!(store, 5);
     }
 
+    /// seam: strict 4-byte guard; exe reader anchor EV_B
+    /// `ev_792c43be…`.
     #[test]
     fn set_room_arena_rejects_short_body() {
         assert_eq!(
@@ -2069,6 +2133,8 @@ mod song_sync_tests {
         );
     }
 
+    /// seam: strict width policy; exe reads 4 bytes and ignores leftovers
+    /// (EV_B `ev_792c43be…`).
     #[test]
     fn set_room_arena_rejects_trailing_bytes() {
         let mut body = SetRoomArena::new(7).encode_body();
@@ -2079,11 +2145,15 @@ mod song_sync_tests {
         );
     }
 
+    /// Handler FUN_0055f3c0 (file 0x15f3c0, EV_B `ev_792c43be…`) is the
+    /// 4003 arena echo; dispatcher case file 0x158655.
     #[test]
     fn room_arena_echo_command_is_4003() {
         assert_eq!(RoomArenaEcho::COMMAND, 4003);
     }
 
+    /// Exe FUN_0055f3c0 (file 0x15f3c0, EV_B `ev_792c43be…`) reads 4
+    /// bytes into global 0x7789dc and forwards the word; no member slot.
     #[test]
     fn room_arena_echo_encodes_plain_stage() {
         // Named decoder #898: `docs/net-protocol.md` §4c 4002/4003 —
@@ -2096,6 +2166,8 @@ mod song_sync_tests {
         assert_eq!(RoomArenaEcho::decode_frame(&frame), Ok(echo));
     }
 
+    /// Exe FUN_0055f3c0 reads the full i32 word including high flag bits
+    /// (EV_B `ev_792c43be…`).
     #[test]
     fn room_arena_echo_round_trips_high_word_flag() {
         let echo = RoomArenaEcho::new(i32::MIN + 4);
@@ -2104,6 +2176,8 @@ mod song_sync_tests {
         assert_eq!(RoomArenaEcho::decode_frame(&frame), Ok(echo));
     }
 
+    /// seam: both types use the same 4-byte i32 codec; exe 4003 read
+    /// anchored at EV_B `ev_792c43be…`.
     #[test]
     fn room_arena_echo_shares_the_request_word() {
         for word in [1, 7, 36, i32::MIN + 4] {
@@ -2114,6 +2188,8 @@ mod song_sync_tests {
         }
     }
 
+    /// Exe FUN_0055f3c0 stores into global 0x7789dc (EV_B
+    /// `ev_792c43be…`); seam helper mirrors that store.
     #[test]
     fn room_arena_echo_applies_to_store() {
         let mut store = 0;
@@ -2121,6 +2197,8 @@ mod song_sync_tests {
         assert_eq!(store, 9);
     }
 
+    /// seam: strict 4-byte guard; exe FUN_0055f3c0 reads 4 bytes (EV_B
+    /// `ev_792c43be…`).
     #[test]
     fn room_arena_echo_rejects_short_body() {
         assert_eq!(
@@ -2129,6 +2207,8 @@ mod song_sync_tests {
         );
     }
 
+    /// seam: strict width policy; exe handler reads 4 bytes and ignores
+    /// leftovers (EV_B `ev_792c43be…`).
     #[test]
     fn room_arena_echo_rejects_trailing_bytes() {
         let mut body = RoomArenaEcho::new(7).encode_body();
@@ -2139,6 +2219,8 @@ mod song_sync_tests {
         );
     }
 
+    /// seam: frame-id guard in the codec; handler 4003 anchor EV_B
+    /// `ev_792c43be…`.
     #[test]
     fn room_arena_echo_rejects_foreign_frame() {
         let request_frame = decode_frame(&SetRoomArena::new(7).encode()).unwrap();
@@ -2153,6 +2235,9 @@ mod song_sync_tests {
         );
     }
 
+    /// Exe builder cases 0xfb5 (4021) and 0xfc9 (4041) emit empty bodies
+    /// (VA 0x4dd460, EV_H `ev_2aa8fa32…`); 4010/4030 are empty requests
+    /// in the request census (EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn empty_song_requests_encode_bare_frames() {
         assert_eq!(StartGame.encode(), vec![0x04, 0x00, 0xAA, 0x0F]);
@@ -2161,6 +2246,8 @@ mod song_sync_tests {
         assert_eq!(FinalizeRank.encode(), vec![0x04, 0x00, 0xC9, 0x0F]);
     }
 
+    /// seam: empty-body codec guards; builder anchor EV_H
+    /// `ev_2aa8fa32…`.
     #[test]
     fn empty_song_requests_reject_payload() {
         let frame = decode_frame(&StartGame.encode()).unwrap();
@@ -2174,6 +2261,9 @@ mod song_sync_tests {
         );
     }
 
+    /// OPEN DEVIATION: 4012 body width is Memoryer-corroborated; no exe
+    /// 4012 builder was read this pass (EV_ID `ev_ae7bfbe6…`). Next step:
+    /// locate the 4012 send arm.
     #[test]
     fn confirm_music_loaded_round_trips() {
         let loaded = ConfirmMusicLoaded {
@@ -2186,6 +2276,8 @@ mod song_sync_tests {
         assert_eq!(ConfirmMusicLoaded::decode_frame(&frame), Ok(loaded));
     }
 
+    /// seam: strict 5-byte guard over the 4012 shape (EV_ID
+    /// `ev_ae7bfbe6…`).
     #[test]
     fn confirm_music_loaded_rejects_short_body() {
         assert_eq!(
@@ -2204,6 +2296,8 @@ mod song_sync_tests {
         }
     }
 
+    /// Exe 4014 builder case 0xfae (VA 0x4dd460, EV_H `ev_2aa8fa32…`)
+    /// writes u16 kind, u16 value, then three 4-byte words.
     #[test]
     fn update_game_stats_encodes_documented_order() {
         assert_eq!(
@@ -2215,6 +2309,8 @@ mod song_sync_tests {
         );
     }
 
+    /// Exe 4014 builder case 0xfae (EV_H `ev_2aa8fa32…`) pins the
+    /// 16-byte field order.
     #[test]
     fn update_game_stats_round_trips_through_frame() {
         let frame = decode_frame(&jam_tick().encode()).unwrap();
@@ -2222,6 +2318,8 @@ mod song_sync_tests {
         assert_eq!(UpdateGameStats::decode_frame(&frame), Ok(jam_tick()));
     }
 
+    /// seam: strict StatKind enum guard; exe 4014 builder branches kind
+    /// 0/1 (EV_H `ev_2aa8fa32…`).
     #[test]
     fn update_game_stats_rejects_bad_channel() {
         let mut body = jam_tick().encode_body();
@@ -2235,6 +2333,8 @@ mod song_sync_tests {
         );
     }
 
+    /// Exe FUN_0055fa20 (file 0x15fa20, EV_B `ev_792c43be…`) reads member
+    /// u8, selector u16, u16 value for selector 0/1, then 8 rank bytes.
     #[test]
     fn game_stats_update_decodes_peer_bar() {
         let body = vec![
@@ -2250,6 +2350,9 @@ mod song_sync_tests {
         assert_eq!(GameStatsUpdate::decode_frame(&frame), Ok(update));
     }
 
+    /// Exe FUN_0055fa20 (file 0x15fa20, EV_B `ev_792c43be…`) reads the
+    /// 13-byte member/selector/value/ranks body; live solo/duo bodies
+    /// match.
     #[test]
     fn game_stats_update_decodes_live_capture() {
         // Solo echo against local Memoryer (score 210, jam 3): the
@@ -2293,6 +2396,15 @@ mod song_sync_tests {
         assert_eq!(after.stats_channel(), Some((1, StatKind::Jam, 4)));
     }
 
+    // Exe handler FUN_0055fa20 (file 0x15fa20, EV_4015) reads the u16
+    // value only for selector 0/1; any other selector is the 11-byte
+    // RankExchange form, so a 13-byte unknown-selector body is invalid.
+    /// OPEN DEVIATION: exe FUN_0055fa20 (EV_B `ev_792c43be…`) reads the
+    /// u16 value only for selector 0/1; another selector uses the 11-byte
+    /// RankExchange form. Session/connect 4015 routing still keys on body
+    /// length and decodes this 13-byte unknown-selector shape. Next
+    /// evidence step: rewrite `apply_4015_frame`/`await_peer_bar` to
+    /// selector-based routing and update the two recomp2jam tests.
     #[test]
     fn game_stats_update_keeps_unknown_channel_raw() {
         let mut update = GameStatsUpdate {
@@ -2313,6 +2425,8 @@ mod song_sync_tests {
         );
     }
 
+    /// seam: strict 13-byte guard; exe FUN_0055fa20 reads member,
+    /// selector, value (0/1), then 8 bytes (EV_B `ev_792c43be…`).
     #[test]
     fn game_stats_update_rejects_short_body() {
         assert_eq!(
@@ -2321,6 +2435,11 @@ mod song_sync_tests {
         );
     }
 
+    /// Live chain: `main.rs::run_play` -> `assemble_online_session` ->
+    /// `OnlineSession::paint` -> `apply_4015_frame` ->
+    /// `RankExchange::decode_body`; exe FUN_0055fa20 (EV_B
+    /// `ev_792c43be…`) reads member u8, selector u16, 8 rank bytes for
+    /// non-0/1 selectors.
     #[test]
     fn rank_exchange_round_trips_the_pinned_handler_body() {
         // Live caller chain: main.rs::run_play -> assemble_online_session
@@ -2342,6 +2461,9 @@ mod song_sync_tests {
         assert_eq!(RankExchange::decode_frame(&frame), Ok(exchange));
     }
 
+    /// Seam: handler FUN_0055fa20 (EV_B `ev_792c43be…`) advances two more
+    /// bytes through the Life/Jam setters for selectors 0/1 before the
+    /// eight rank bytes.
     #[test]
     fn tier0_rank_exchange_rejects_a_handled_selector_without_its_value_word() {
         // Seam: RankExchange::decode_body. Handler `FUN_0055fa20`
@@ -2362,6 +2484,10 @@ mod song_sync_tests {
         );
     }
 
+    /// Live chain: `main.rs::run_play` -> `assemble_online_session` ->
+    /// `OnlineSession::paint` -> `apply_4015_frame` ->
+    /// `RankExchange::decode_body`; exe FUN_0055fa20 skips member slots
+    /// >= 8 (EV_B `ev_792c43be…`).
     #[test]
     fn rank_exchange_rejects_member_slot_outside_the_seat_table() {
         // Live caller chain: main.rs::run_play -> assemble_online_session
@@ -2379,6 +2505,10 @@ mod song_sync_tests {
         );
     }
 
+    /// Live chain: `main.rs::run_play` -> `assemble_online_session` ->
+    /// `OnlineSession::paint` -> `apply_4015_frame` ->
+    /// `RankExchange::decode_body`; seam width guard over EV_B
+    /// `ev_792c43be…`.
     #[test]
     fn rank_exchange_rejects_short_body() {
         // Live caller chain: main.rs::run_play -> assemble_online_session
@@ -2394,6 +2524,10 @@ mod song_sync_tests {
         );
     }
 
+    /// Live chain: `main.rs::run_play` -> `assemble_online_session` ->
+    /// `OnlineSession::paint` -> `apply_4015_frame` ->
+    /// `RankExchange::decode_body`; exe handler ignores trailing bytes
+    /// (EV_B `ev_792c43be…`).
     #[test]
     fn rank_exchange_rejects_trailing_bytes() {
         // Live caller chain: main.rs::run_play -> assemble_online_session
@@ -2407,6 +2541,10 @@ mod song_sync_tests {
         );
     }
 
+    /// Live chain: `main.rs::run_play` -> `assemble_online_session` ->
+    /// `OnlineSession::paint` -> `apply_4015_frame` ->
+    /// `RankExchange::decode_body`; exe FUN_0055fa20 reads no value word
+    /// for a selector other than 0/1 (EV_B `ev_792c43be…`).
     #[test]
     fn rank_exchange_keeps_an_unhandled_rank_word_raw() {
         // Live caller chain: main.rs::run_play -> assemble_online_session
@@ -2428,6 +2566,8 @@ mod song_sync_tests {
         );
     }
 
+    /// Exe 4014 builder branches kind 0/1 into two values and writes 16
+    /// bytes (case 0xfae, EV_H `ev_2aa8fa32…`).
     #[test]
     fn stat_ticks_name_their_channel() {
         let life = UpdateGameStats::life_tick(1000, 7, 2210, 0);
@@ -2441,6 +2581,8 @@ mod song_sync_tests {
         assert_eq!(UpdateGameStats::decode_frame(&frame), Ok(jam));
     }
 
+    /// Exe FUN_0055fa20 selector 0/1 dispatches the value setter
+    /// (EV_B `ev_792c43be…`, 13-byte shape).
     #[test]
     fn stats_channel_types_the_peer_mirror_write() {
         let update = GameStatsUpdate {
@@ -2453,9 +2595,11 @@ mod song_sync_tests {
         assert_eq!(update.rank_packet(), [1, 2, 3, 4, 5, 6, 7, 8]);
     }
 
+    // Exe handler FUN_0055fa20 (file 0x15fa20, EV_4015) reads the value
+    // only for selectors 0/1; an unknown selector triggers no setter.
+    /// Exe FUN_0055fa20 reads no value word and calls no setter for a
+    /// selector other than 0/1 (EV_B `ev_792c43be…`).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn stats_channel_stays_empty_on_unknown_kind() {
         let update = GameStatsUpdate {
             member_id: 1,
@@ -2483,6 +2627,9 @@ mod song_sync_tests {
         }
     }
 
+    /// Exe 4016 builder case 0xfb0 (VA 0x4dd460, EV_H `ev_2aa8fa32…`)
+    /// appends seven u16 tallies, u32 score, life byte, speed byte and
+    /// i32 long-note score in this order.
     #[test]
     fn submit_score_encodes_documented_order() {
         assert_eq!(
@@ -2494,6 +2641,8 @@ mod song_sync_tests {
         );
     }
 
+    /// Exe 4016 builder case 0xfb0 (EV_H `ev_2aa8fa32…`) pins the 24-byte
+    /// field order.
     #[test]
     fn submit_score_round_trips_through_frame() {
         let frame = decode_frame(&final_tally().encode()).unwrap();
@@ -2501,6 +2650,8 @@ mod song_sync_tests {
         assert_eq!(SubmitScore::decode_frame(&frame), Ok(final_tally()));
     }
 
+    /// seam: strict 24-byte guard; exe builder writes exactly 24 bytes
+    /// (EV_H `ev_2aa8fa32…`).
     #[test]
     fn submit_score_rejects_trailing_bytes() {
         let mut body = final_tally().encode_body();
@@ -2513,6 +2664,10 @@ mod song_sync_tests {
 
     // Exe pin: builder `FUN_004dd460` life read at file `0xddb83`
     // (`[ECX+0x2150]`), truncating `((word * 100) - 0.5) / 1000.0`.
+    /// Exe 4016 builder (VA 0x4dd460, EV_H `ev_2aa8fa32…`) computes
+    /// `((word*100)-0.5)/1000` with the x87 control word OR 0x0c00
+    /// (round-toward-zero/truncate; bytes at 0x4ddbbd..0x4ddbe5, EV_LIFE
+    /// `ev_2f8f7669…`, FISTP EV_FISTP `ev_121371c5…`).
     #[test]
     fn submit_life_byte_truncates_the_scaled_word() {
         assert_eq!(SubmitScore::life_wire_byte(0), 0);
@@ -2523,6 +2678,9 @@ mod song_sync_tests {
         assert_eq!(SubmitScore::life_wire_byte(1000), 99);
     }
 
+    /// OPEN DEVIATION: 4036 body is one member byte in Memoryer/docs; the
+    /// exe 4036 send site was not read this pass (handler family EV_D
+    /// `ev_dbceb0c0…`). Next step: locate the 4036 send arm.
     #[test]
     fn sync_member_music_state_round_trips() {
         let state = SyncMemberMusicState { member_id: 2 };
@@ -2532,6 +2690,9 @@ mod song_sync_tests {
         assert_eq!(SyncMemberMusicState::decode_frame(&frame), Ok(state));
     }
 
+    /// Exe VA 0x4be690 computes the state byte for the room song (EV_H
+    /// `ev_2aa8fa32…`, values 0/1/2); state 4 `Downloading` is not in
+    /// this function and remains OPEN. Next step: find the writer of 4.
     #[test]
     fn update_music_state_carries_one_state_byte() {
         // §2: the 4025 body is the byte VA `0x4be690` computes —
@@ -2568,6 +2729,10 @@ mod song_sync_tests {
         assert!(UpdateMusicState::decode_body(&[0x00, 0x00]).is_err());
     }
 
+    /// OPEN DEVIATION: exe VA 0x4be690 computes state from room/song table
+    /// flags (EV_H `ev_2aa8fa32…`), not from a direct installed bool;
+    /// mapping chart-on-disk to Ready/NoMusic is our helper. Next step:
+    /// map the table 0x15c bit 8 to file presence.
     #[test]
     fn music_state_for_installed_follows_the_exe_two_way_answer() {
         // §2 VA `0x4be808`: chart bits set -> bit `0x8` picks
@@ -2576,6 +2741,8 @@ mod song_sync_tests {
         assert_eq!(MusicState::for_installed(false), MusicState::NoMusic);
     }
 
+    /// Exe FUN_00559990 (file 0x159990, EV_D `ev_dbceb0c0…`) reads member
+    /// byte then state byte.
     #[test]
     fn sync_member_music_state_event_reads_member_then_state() {
         // §2, handler VA `0x559990`: two one-byte reads, the first
@@ -2594,6 +2761,8 @@ mod song_sync_tests {
         assert!(SyncMemberMusicStateEvent::decode_body(&[0x03, 0x09]).is_err());
     }
 
+    /// Exe FUN_005598b0 (file 0x1598b0, EV_D `ev_dbceb0c0…`) reads a
+    /// one-byte count then member/state pairs.
     #[test]
     fn acquire_music_counts_member_state_pairs() {
         // §2 (handler VA `0x5598f7`-area) reads a counted list whose
@@ -2625,9 +2794,11 @@ mod song_sync_tests {
         assert!(AcquireMusic::decode_body(&[0x01, 0x00, 0x04, 0x00]).is_err());
     }
 
+    /// OPEN DEVIATION: acquire ping is an empty request from gate
+    /// verdict -2 at send site file 0xb23d2, not re-read this pass
+    /// (EV_ID `ev_ae7bfbe6…`). Next evidence step: decompile the 0xb23d2
+    /// send arm and pin the empty body.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn acquire_music_request_carries_no_body() {
         // §4: the master's acquire ping is an empty request (gate
         // verdict -2, send site file `0xb23d2`).
@@ -2645,6 +2816,8 @@ mod song_sync_tests {
         assert!(<AcquireMusicRequest as WireMessage>::decode_body(&[0x00]).is_err());
     }
 
+    /// Exe FUN_0055f2d0 (file 0x15f2d0, EV_B `ev_792c43be…`) reads u16 id,
+    /// u8 difficulty, u8 speed.
     #[test]
     fn waiting_music_changed_reads_id_then_difficulty_then_speed() {
         // §2: handler VA `0x55f2d0` reads a `u16` id, a difficulty
@@ -2665,6 +2838,8 @@ mod song_sync_tests {
         assert_eq!(wide.tail, vec![0]);
     }
 
+    /// Exe FUN_00559a10 (file 0x159a10, EV_D `ev_dbceb0c0…`) reads
+    /// percentage byte then member byte.
     #[test]
     fn download_progress_changed_reads_percentage_then_member() {
         // §2, handler VA `0x559a10` forwards `(percentage, member)`.
@@ -2680,6 +2855,9 @@ mod song_sync_tests {
         assert!(DownloadProgressChanged::decode_body(&[42, 5, 0]).is_err());
     }
 
+    /// OPEN DEVIATION: 5012 is a u16 music id in Memoryer/docs; the exe
+    /// send site is OPEN. Next evidence step: locate the promote-leg send
+    /// (EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn sync_music_download_carries_the_song_id() {
         // `docs/net-protocol.md` §4c / §4: one `u16` music id
@@ -2693,6 +2871,8 @@ mod song_sync_tests {
         assert!(SyncMusicDownload::decode_body(&[0xF5, 0x02, 0x00]).is_err());
     }
 
+    /// Exe FUN_005593b0 (file 0x1593b0, EV_D `ev_dbceb0c0…`) reads u16
+    /// count, four u16 per row, then one flag byte.
     #[test]
     fn music_list_answer_round_trips() {
         let answer = MusicListAnswer {
@@ -2717,6 +2897,8 @@ mod song_sync_tests {
         assert_eq!(MusicListAnswer::decode_frame(&frame), Ok(answer));
     }
 
+    /// Exe FUN_005593b0 reads count u16, 8-byte rows, then flag byte
+    /// (EV_D `ev_dbceb0c0…`).
     #[test]
     fn music_list_answer_reads_count_then_flag() {
         let body = vec![
@@ -2729,17 +2911,25 @@ mod song_sync_tests {
         assert!(answer.free_music);
     }
 
+    // Exe handler FUN_005593b0 (file 0x1593b0, EV_4031) reads a ushort
+    // count and compares the loop index unsigned; 0xFFFF asks for 65535
+    // rows and the body is therefore truncated, never an InvalidField.
+    /// Exe FUN_005593b0 loop compares ushort count unsigned (file
+    /// 0x1593b0, EV_D `ev_dbceb0c0…`); 0xFFFF asks for 65535 rows, so the
+    /// body is truncated rather than rejected as negative.
     #[test]
-    fn music_list_answer_rejects_negative_count() {
+    fn music_list_answer_reads_the_count_as_unsigned_u16() {
         assert_eq!(
             MusicListAnswer::decode_body(&[0xFF, 0xFF]),
-            Err(Error::InvalidField {
-                field: "music list count",
-                reason: "negative entry count"
+            Err(Error::TruncatedMessage {
+                need: 2 + usize::from(u16::MAX) * 8 + 1,
+                have: 2,
             })
         );
     }
 
+    /// seam: strict row-width plan; exe reader has no bounds check
+    /// (EV_D `ev_dbceb0c0…`).
     #[test]
     fn music_list_answer_rejects_truncated_row() {
         assert_eq!(
@@ -2748,6 +2938,9 @@ mod song_sync_tests {
         );
     }
 
+    /// OPEN DEVIATION: 4038 body order progress/member is docs-derived;
+    /// exe 4038 send site not read this pass (EV_ID `ev_ae7bfbe6…`).
+    /// Next step: locate the 4038 send arm.
     #[test]
     fn set_download_progress_encodes_progress_first() {
         let progress = SetDownloadProgress {
@@ -2760,6 +2953,9 @@ mod song_sync_tests {
         assert_eq!(SetDownloadProgress::decode_frame(&frame), Ok(progress));
     }
 
+    /// OPEN DEVIATION: 4004 is a one-byte team in the client model; the
+    /// exe builder width (byte vs dword) is OPEN in the type doc
+    /// (EV_ID `ev_ae7bfbe6…`). Next step: builder-switch dossier for 0xfa4.
     #[test]
     fn set_room_team_round_trips_team_byte() {
         let team = SetRoomTeam { team: 3 };
@@ -2769,6 +2965,8 @@ mod song_sync_tests {
         assert_eq!(SetRoomTeam::decode_frame(&frame), Ok(team));
     }
 
+    /// OPEN DEVIATION: strict team<8 guard over the untraced 4004 width
+    /// (EV_ID `ev_ae7bfbe6…`). Next step: 0xfa4 builder dossier.
     #[test]
     fn set_room_team_rejects_wide_team() {
         assert_eq!(
@@ -2780,6 +2978,8 @@ mod song_sync_tests {
         );
     }
 
+    /// Exe FUN_0055f470 (file 0x15f470, EV_B `ev_792c43be…`) reads one
+    /// slot byte then i32 member key.
     #[test]
     fn room_team_changed_round_trips_slot_and_key() {
         // Named decoder #898: handler file `0x15f470` (repeated in the
@@ -2795,6 +2995,8 @@ mod song_sync_tests {
         assert_eq!(RoomTeamChanged::decode_frame(&frame), Ok(changed));
     }
 
+    /// Exe FUN_0055f470 forwards only slots below 8 (EV_B
+    /// `ev_792c43be…`); codec rejects wider slots.
     #[test]
     fn room_team_changed_rejects_wide_slot() {
         let mut body = Vec::from([0x08]);
@@ -2808,6 +3010,9 @@ mod song_sync_tests {
         );
     }
 
+    /// OPEN DEVIATION: 4008 empty-body send sites (five `push 0; push
+    /// 0xfa8` sites) are documented but not re-read this pass (EV_ID
+    /// `ev_ae7bfbe6…`). Next step: decompile one send site (file 0xacebe).
     #[test]
     fn ready_sends_an_empty_body() {
         assert!(Ready.encode_body().is_empty());
@@ -2817,11 +3022,16 @@ mod song_sync_tests {
         assert_eq!(Ready::decode_frame(&frame), Ok(Ready));
     }
 
+    /// seam: empty-body codec guard; 4008 send anchor OPEN (EV_ID
+    /// `ev_ae7bfbe6…`).
     #[test]
     fn ready_rejects_payload() {
         assert_eq!(Ready::decode_body(&[0x01]), Err(Error::TrailingBytes(1)));
     }
 
+    /// Exe FUN_0055f5b0 (file 0x15f5b0, EV_B `ev_792c43be…`) reads member
+    /// byte then calls helper FUN_00540d70 which reads the ready byte
+    /// into slot +0x32 (EV_F `ev_85b5c26e…`).
     #[test]
     fn member_ready_state_changed_encodes_member_then_flag() {
         // Named decoder #898: handler file `0x15f5b0`, seat store
@@ -2838,6 +3048,8 @@ mod song_sync_tests {
         assert_eq!(MemberReadyStateChanged::decode_frame(&frame), Ok(ready));
     }
 
+    /// Exe FUN_0055f5b0 + FUN_00540d70 read member then one ready byte
+    /// (EV_B `ev_792c43be…`, EV_F `ev_85b5c26e…`); zero clears.
     #[test]
     fn member_ready_state_changed_decodes_cleared_flag() {
         let cleared = MemberReadyStateChanged::decode_body(&[0x02, 0x00]).unwrap();
@@ -2845,6 +3057,8 @@ mod song_sync_tests {
         assert!(!cleared.ready);
     }
 
+    /// seam: strict two-byte guard; exe reads member then ready byte
+    /// (EV_B `ev_792c43be…`).
     #[test]
     fn member_ready_state_changed_rejects_short_body() {
         assert_eq!(
@@ -2853,6 +3067,8 @@ mod song_sync_tests {
         );
     }
 
+    /// seam: strict width policy; exe reads two bytes and ignores tail
+    /// (EV_B `ev_792c43be…`).
     #[test]
     fn member_ready_state_changed_rejects_trailing_bytes() {
         assert_eq!(
@@ -2861,6 +3077,8 @@ mod song_sync_tests {
         );
     }
 
+    /// Exe FUN_0055f5b0 forwards only member slots below 8 (EV_B
+    /// `ev_792c43be…`); codec rejects wider members.
     #[test]
     fn member_ready_state_changed_rejects_wide_member() {
         assert_eq!(
@@ -2872,6 +3090,8 @@ mod song_sync_tests {
         );
     }
 
+    /// seam: strict 0/1 bool policy; exe FUN_00540d70 stores the raw byte
+    /// and the START gate tests nonzero (EV_F `ev_85b5c26e…`).
     #[test]
     fn member_ready_state_changed_rejects_bad_flag() {
         assert_eq!(

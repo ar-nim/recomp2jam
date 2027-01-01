@@ -1199,18 +1199,18 @@ pub fn decode_premium_time_rows(body: &[u8]) -> Result<Vec<PremiumTimeRow>, Erro
 }
 
 /// Number of description lines the 2026 handler posts for one mode
-/// word and premium flag (file `0x15a9a0`, ev `ddf4.92e9…`). The exe
-/// compares the word by equality, not by a bit test: `0x20` falls
-/// through to no lines, while `0x800` enters the premium branch.
-/// The exact text of each line stays OPEN; the count is the behavior
-/// this seam pins.
+/// word and premium flag (`FUN_0055a9a0`, file `0x15a9a0`, EV_2026).
+/// The exe compares the word by equality, not by a bit test: both
+/// `0x20` and `0x800` jump to the same premium branch (VA `0x55acf5`),
+/// which posts 5 lines when the premium word is nonzero and 2 lines
+/// otherwise. The exact text of each line stays OPEN; the count is the
+/// behavior this seam pins.
 #[must_use]
 pub fn premium_description_line_count(mode_bits: u32, premium_active: bool) -> usize {
     match mode_bits {
         0 => usize::from(premium_active) * 3,
         0x200 => 1,
-        0x20 => 0,
-        0x800 => {
+        0x20 | 0x800 => {
             if premium_active {
                 5
             } else {
@@ -1822,6 +1822,9 @@ mod relay_command_tests {
         }
     }
 
+    /// OPEN DEVIATION: SetID ctors pin relay ops 1..7 (EV_G
+    /// `ev_e86933e5…`); ops 10/11 have no exe anchor read this pass.
+    /// Next step: locate the CreateSession/DeleteSession ctors.
     #[test]
     fn resolves_all_relay_command_ids() {
         assert_eq!(RelayCommand::from_id(1), Some(RelayCommand::PeerConnected));
@@ -1843,6 +1846,9 @@ mod relay_command_tests {
         assert_eq!(RelayCommand::UpdateGameStats.id(), 5);
     }
 
+    /// OPEN DEVIATION: relay ops 1..7 SetID ctors anchor EV_G
+    /// `ev_e86933e5…`; 10/11 unverified this pass. Next step: find their
+    /// SetID ctors.
     #[test]
     fn relay_command_ids_round_trip() {
         let all = [
@@ -1862,6 +1868,10 @@ mod relay_command_tests {
         assert_eq!(RelayCommand::from_id(0), None);
     }
 
+    /// OPEN DEVIATION: role word is u16 read from 0x77ee86 (EV_G
+    /// `ev_e86933e5…`); 0/1/2/3 names and Champion/Challenger labels rely
+    /// on Memoryer/docs relay §4 branch reading. Next step: fresh branch
+    /// read of the 0x77ee86 comparisons.
     #[test]
     fn member_role_names_all_seats() {
         assert_eq!(MemberRole::from_u16(0), Ok(MemberRole::None));
@@ -1871,6 +1881,8 @@ mod relay_command_tests {
         assert_eq!(MemberRole::Challenger.as_u16(), 2);
     }
 
+    /// seam: strict role enum guard; exe copies the u16 role raw (EV_G
+    /// `ev_e86933e5…`).
     #[test]
     fn member_role_rejects_unknown_seat() {
         assert_eq!(
@@ -1882,6 +1894,11 @@ mod relay_command_tests {
         );
     }
 
+    /// OPEN DEVIATION: exe op1 ctor FUN_0058e100 writes SetID(1), 24-byte
+    /// routing, then 8 key bytes (EV_G `ev_e86933e5…`, writer EV_K
+    /// `ev_0e364d33…`); the 24-byte routing interior order is
+    /// Memoryer-corroborated only. Next step: read the routing object
+    /// serializer/setters.
     #[test]
     fn peer_connected_encodes_session_keys() {
         let connected = PeerConnected {
@@ -1902,6 +1919,8 @@ mod relay_command_tests {
         assert_eq!(PeerConnected::decode_frame(&frame), Ok(connected));
     }
 
+    /// seam: strict 32-byte guard over op1 ctor widths (EV_G
+    /// `ev_e86933e5…`).
     #[test]
     fn peer_connected_rejects_short_body() {
         assert_eq!(
@@ -1910,6 +1929,11 @@ mod relay_command_tests {
         );
     }
 
+    /// OPEN DEVIATION: exe op2 ctor FUN_0058ca60 writes SetID(2), 24-byte
+    /// routing, 8 key bytes, then two 8-byte endpoints (EV_G
+    /// `ev_e86933e5…`, writers EV_K `ev_0e364d33…`); routing interior and
+    /// endpoint names are Memoryer-corroborated. Next step: routing
+    /// serializer read.
     #[test]
     fn peer_confirm_encodes_both_endpoints() {
         let confirm = PeerConfirm {
@@ -1945,6 +1969,9 @@ mod relay_command_tests {
         assert_eq!(PeerConfirm::decode_frame(&frame), Ok(confirm));
     }
 
+    /// OPEN DEVIATION: exe op3 ctor FUN_0058e1e0 writes SetID(3), 24-byte
+    /// routing, then one 8-byte endpoint (EV_G `ev_e86933e5…`); routing
+    /// interior is Memoryer-corroborated. Next step: routing serializer.
     #[test]
     fn peer_endpoint_assigned_encodes_public_endpoint() {
         let assigned = PeerEndpointAssigned {
@@ -1972,6 +1999,10 @@ mod relay_command_tests {
         assert_eq!(PeerEndpointAssigned::decode_frame(&frame), Ok(assigned));
     }
 
+    /// OPEN DEVIATION: exe op4 ctor FUN_0058cc50 writes SetID(4), 24-byte
+    /// routing, then two 4-byte words (EV_G `ev_e86933e5…`); routing
+    /// interior and start/tick names are Memoryer-corroborated. Next step:
+    /// routing serializer.
     #[test]
     fn relay_ping_encodes_start_and_tick() {
         let ping = RelayPing {
@@ -2017,6 +2048,10 @@ mod relay_command_tests {
         }
     }
 
+    /// OPEN DEVIATION: exe op5 ctor FUN_004ea4e0 writes SetID(5), 24-byte
+    /// routing, ten u16 words, u32 long-note, u16 life, u32 pill
+    /// buildup/count/score (EV_G `ev_e86933e5…`); routing interior order
+    /// is Memoryer-corroborated. Next step: routing serializer read.
     #[test]
     fn relay_stats_encodes_full_tally() {
         assert_eq!(
@@ -2031,6 +2066,8 @@ mod relay_command_tests {
         );
     }
 
+    /// Exe op5 ctor field widths/offsets EV_G `ev_e86933e5…`; codec
+    /// round trip over the 62-byte body.
     #[test]
     fn relay_stats_round_trips_through_frame() {
         let frame = decode_frame(&full_tally().encode()).unwrap();
@@ -2038,6 +2075,8 @@ mod relay_command_tests {
         assert_eq!(RelayStats::decode_frame(&frame), Ok(full_tally()));
     }
 
+    /// seam: strict MemberRole enum guard; exe copies the u16 role raw
+    /// (EV_G `ev_e86933e5…`).
     #[test]
     fn relay_stats_rejects_unknown_role() {
         let mut body = full_tally().encode_body();
@@ -2051,6 +2090,8 @@ mod relay_command_tests {
         );
     }
 
+    /// seam: strict 62-byte guard; exe op5 ctor writes exactly 62 bytes
+    /// (EV_G `ev_e86933e5…`).
     #[test]
     fn relay_stats_rejects_trailing_bytes() {
         let mut body = full_tally().encode_body();
@@ -2058,6 +2099,9 @@ mod relay_command_tests {
         assert_eq!(RelayStats::decode_body(&body), Err(Error::TrailingBytes(1)));
     }
 
+    /// Exe op5 ctor SetID(5) (EV_G `ev_e86933e5…`) + packet SetID/Insert
+    /// (EV_HDR `ev_8882cfbf…`, EV_J `ev_5e38b195…`) frame as `42 00 05 00`
+    /// plus the 62-byte tally.
     #[test]
     fn relay_op5_tcp_frame_pins_shared_header_shape() {
         use crate::frame::HEADER_LEN;
@@ -2069,6 +2113,8 @@ mod relay_command_tests {
         assert_eq!(RelayStats::decode_frame(&frame), Ok(full_tally()));
     }
 
+    /// Exe op5 ctor writes 62 bytes (EV_G `ev_e86933e5…`); 4014 builder
+    /// case 0xfae writes 16 bytes (EV_H `ev_2aa8fa32…`); frames differ.
     #[test]
     fn relay_op5_tally_is_not_a_gateway_4014_echo() {
         use crate::play::UpdateGameStats;
@@ -2085,6 +2131,9 @@ mod relay_command_tests {
         );
     }
 
+    /// Exe relay selector FUN_0058c6c0 stages 0x998f/0x9990 (EV_L
+    /// `ev_785b765b…`); adjunct number 7788 at VA 0x593650 (EV_L); gateway
+    /// default 15010 from string file 0x2513d8 (EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn hardcoded_relay_ports_are_the_udp_pair_only() {
         use crate::client::DEFAULT_GATEWAY_PORT;
@@ -2095,6 +2144,10 @@ mod relay_command_tests {
         }
     }
 
+    /// OPEN DEVIATION: exe op6 ctor FUN_0056dfe0 writes SetID(6), 24-byte
+    /// routing, u32 autoplay at body offset 24, u16 role at 28 (EV_G
+    /// `ev_e86933e5…`); routing interior is Memoryer-corroborated. Next
+    /// step: routing serializer read.
     #[test]
     fn combo_broken_encodes_miss_pack() {
         let broken = ComboBroken {
@@ -2115,6 +2168,10 @@ mod relay_command_tests {
         assert_eq!(ComboBroken::decode_frame(&frame), Ok(broken));
     }
 
+    /// OPEN DEVIATION: exe op7 ctor FUN_0056e080 writes SetID(7), 24-byte
+    /// routing, u32 autoplay at 24, u16 role at 28 (EV_G
+    /// `ev_e86933e5…`); routing interior is Memoryer-corroborated. Next
+    /// step: routing serializer read.
     #[test]
     fn combo_started_encodes_cool_pack() {
         let started = ComboStarted {
@@ -2135,6 +2192,8 @@ mod relay_command_tests {
         assert_eq!(ComboStarted::decode_frame(&frame), Ok(started));
     }
 
+    /// seam: strict autoplay 0/1 enum guard; exe wrappers stage dword 1
+    /// (EV_I `ev_40876a97…`, EV_G `ev_e86933e5…`).
     #[test]
     fn combo_packs_reject_bad_autoplay_flag() {
         let mut body = ComboBroken {
@@ -2153,6 +2212,8 @@ mod relay_command_tests {
         );
     }
 
+    /// seam: strict 30-byte guard; exe op6/7 ctors write 30 bytes (EV_G
+    /// `ev_e86933e5…`).
     #[test]
     fn combo_packs_reject_short_body() {
         assert_eq!(
@@ -2169,6 +2230,10 @@ mod relay_command_tests {
         }
     }
 
+    /// OPEN DEVIATION: body offset 0 is the routing `code` field; the
+    /// 24-byte routing buffer is copied opaque (EV_G `ev_e86933e5…`) and
+    /// its interior order is Memoryer-corroborated. Next step: route the
+    /// routing object setters/serializer.
     #[test]
     fn combo_code_zero_sits_at_body_offset_0() {
         let broken = ComboBroken {
@@ -2185,6 +2250,8 @@ mod relay_command_tests {
         assert_eq!(&started.encode_body()[0..4], &[0x00, 0x00, 0x00, 0x00]);
     }
 
+    /// Exe op6/7 ctors write the u32 autoplay at object +0x1c after the
+    /// 24-byte routing, i.e. body offset 24 (EV_G `ev_e86933e5…`).
     #[test]
     fn combo_autoplay_one_sits_at_body_offset_24() {
         let broken = ComboBroken {
@@ -2201,6 +2268,8 @@ mod relay_command_tests {
         assert_eq!(&started.encode_body()[24..28], &[0x01, 0x00, 0x00, 0x00]);
     }
 
+    /// Exe op6/7 ctors write the u16 role at object +0x20, body offset
+    /// 28 (EV_G `ev_e86933e5…`).
     #[test]
     fn combo_role_sits_at_body_offset_28() {
         let broken = ComboBroken {
@@ -2217,6 +2286,8 @@ mod relay_command_tests {
         assert_eq!(&started.encode_body()[28..30], &[0x01, 0x00]);
     }
 
+    /// seam: strict MemberRole enum guard; exe copies the u16 role raw
+    /// (EV_G `ev_e86933e5…`).
     #[test]
     fn combo_packs_reject_unknown_role() {
         let mut body = ComboBroken {
@@ -2249,6 +2320,9 @@ mod relay_command_tests {
         );
     }
 
+    /// OPEN DEVIATION: op10 body is Memoryer u8 count plus i32 key pairs;
+    /// no exe op10 ctor found this pass (EV_G `ev_e86933e5…` covers 1..7
+    /// only). Next step: locate the CreateSession ctor.
     #[test]
     fn create_session_encodes_key_pairs() {
         let create = CreateRelaySession {
@@ -2275,6 +2349,9 @@ mod relay_command_tests {
         assert_eq!(CreateRelaySession::decode_frame(&frame), Ok(create));
     }
 
+    /// OPEN DEVIATION: op11 body is Memoryer-shaped; no exe op11 ctor
+    /// found this pass (EV_G `ev_e86933e5…`). Next step: locate the
+    /// DeleteSession ctor.
     #[test]
     fn delete_session_round_trips_empty_members() {
         let delete = DeleteRelaySession { members: vec![] };
@@ -2284,6 +2361,8 @@ mod relay_command_tests {
         assert_eq!(DeleteRelaySession::decode_frame(&frame), Ok(delete));
     }
 
+    /// OPEN DEVIATION: strict pair width over the untraced op10/11 shape
+    /// (EV_G `ev_e86933e5…`). Next step: op10/11 ctors.
     #[test]
     fn session_lists_reject_truncated_pair() {
         assert_eq!(
@@ -2292,6 +2371,8 @@ mod relay_command_tests {
         );
     }
 
+    /// seam: codec frame-id guard; relay ids 6/7 pinned by EV_G
+    /// `ev_e86933e5…`.
     #[test]
     fn relay_frames_reject_foreign_command() {
         let frame = decode_frame(
@@ -2330,6 +2411,8 @@ mod relay_command_tests {
         }
     }
 
+    /// Exe op5 ctor writes u16 role at object +0x1c after routing => body
+    /// offset 24 (EV_G `ev_e86933e5…`).
     #[test]
     fn role_sits_at_body_offset_24() {
         let mut tally = zero_tally();
@@ -2337,6 +2420,8 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[24..26], &[0x02, 0x00]);
     }
 
+    /// Exe op5 ctor second u16 at body offset 26 (EV_G
+    /// `ev_e86933e5…`).
     #[test]
     fn cool_sits_at_body_offset_26() {
         let mut tally = zero_tally();
@@ -2344,6 +2429,7 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[26..28], &[11, 0]);
     }
 
+    /// Exe op5 ctor third u16 at body offset 28 (EV_G `ev_e86933e5…`).
     #[test]
     fn good_sits_at_body_offset_28() {
         let mut tally = zero_tally();
@@ -2351,6 +2437,7 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[28..30], &[22, 0]);
     }
 
+    /// Exe op5 ctor fourth u16 at body offset 30 (EV_G `ev_e86933e5…`).
     #[test]
     fn bad_sits_at_body_offset_30() {
         let mut tally = zero_tally();
@@ -2358,6 +2445,7 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[30..32], &[33, 0]);
     }
 
+    /// Exe op5 ctor fifth u16 at body offset 32 (EV_G `ev_e86933e5…`).
     #[test]
     fn miss_sits_at_body_offset_32() {
         let mut tally = zero_tally();
@@ -2365,6 +2453,7 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[32..34], &[44, 0]);
     }
 
+    /// Exe op5 ctor sixth u16 at body offset 34 (EV_G `ev_e86933e5…`).
     #[test]
     fn combo_sits_at_body_offset_34() {
         let mut tally = zero_tally();
@@ -2372,6 +2461,8 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[34..36], &[55, 0]);
     }
 
+    /// Exe op5 ctor seventh u16 at body offset 36 (EV_G
+    /// `ev_e86933e5…`).
     #[test]
     fn max_combo_sits_at_body_offset_36() {
         let mut tally = zero_tally();
@@ -2379,6 +2470,7 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[36..38], &[66, 0]);
     }
 
+    /// Exe op5 ctor eighth u16 at body offset 38 (EV_G `ev_e86933e5…`).
     #[test]
     fn jam_combo_sits_at_body_offset_38() {
         let mut tally = zero_tally();
@@ -2386,6 +2478,7 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[38..40], &[77, 0]);
     }
 
+    /// Exe op5 ctor ninth u16 at body offset 40 (EV_G `ev_e86933e5…`).
     #[test]
     fn total_jam_combo_sits_at_body_offset_40() {
         let mut tally = zero_tally();
@@ -2393,6 +2486,7 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[40..42], &[88, 0]);
     }
 
+    /// Exe op5 ctor tenth u16 at body offset 42 (EV_G `ev_e86933e5…`).
     #[test]
     fn long_note_combo_sits_at_body_offset_42() {
         let mut tally = zero_tally();
@@ -2400,6 +2494,8 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[42..44], &[99, 0]);
     }
 
+    /// Exe op5 ctor u32 at object +0x30 => body offset 44 (EV_G
+    /// `ev_e86933e5…`).
     #[test]
     fn long_note_score_sits_at_body_offset_44() {
         let mut tally = zero_tally();
@@ -2407,6 +2503,8 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[44..48], &[0x44, 0x33, 0x22, 0x11]);
     }
 
+    /// Exe op5 ctor u16 at object +0x34 => body offset 48 (EV_G
+    /// `ev_e86933e5…`).
     #[test]
     fn life_sits_at_body_offset_48() {
         let mut tally = zero_tally();
@@ -2414,6 +2512,8 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[48..50], &[0xE8, 0x03]);
     }
 
+    /// Exe op5 ctor u32 at object +0x38 => body offset 50 (EV_G
+    /// `ev_e86933e5…`).
     #[test]
     fn pill_buildup_sits_at_body_offset_50() {
         let mut tally = zero_tally();
@@ -2421,6 +2521,8 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[50..54], &[5, 0, 0, 0]);
     }
 
+    /// Exe op5 ctor u32 at object +0x3c => body offset 54 (EV_G
+    /// `ev_e86933e5…`).
     #[test]
     fn pill_count_sits_at_body_offset_54() {
         let mut tally = zero_tally();
@@ -2428,6 +2530,8 @@ mod relay_command_tests {
         assert_eq!(&tally.encode_body()[54..58], &[3, 0, 0, 0]);
     }
 
+    /// Exe op5 ctor u32 at object +0x40 => body offset 58 (EV_G
+    /// `ev_e86933e5…`).
     #[test]
     fn score_sits_at_body_offset_58() {
         let mut tally = zero_tally();
@@ -2445,6 +2549,10 @@ mod relay_command_tests {
     /// offsets `0x26`, `0x30`, `0x32`, `0x36`, `0x3a`; the block pads two
     /// bytes at `+0x36`. Distinct sentinels make each decode constant
     /// independently red-provable.
+    /// Tier-0 seam: op5 body offsets pinned by ctor EV_G
+    /// `ev_e86933e5…`; earn arm handler FUN_0058e2d0 (EV_L
+    /// `ev_785b765b…`) routes parsed fields to wallet/game setters; parser
+    /// FUN_004ea3e0 widths EV_K `ev_0e364d33…`.
     #[test]
     fn relay_earn_stat_words_match_the_exe_setter_layout_tier_0() {
         let tally = full_tally();
@@ -2482,6 +2590,9 @@ mod relay_command_tests {
 mod relay_enum_value_tests {
     use crate::rooms::{Difficulty, GameSpeed, RoomState};
 
+    /// OPEN DEVIATION: RoomState 0/1/2 names are Memoryer-corroborated;
+    /// exe consumer sites are not read this pass (EV_ID
+    /// `ev_ae7bfbe6…`). Next step: room-list paint/read arms.
     #[test]
     fn room_state_maps_all_lifecycle_codes() {
         assert_eq!(RoomState::from_code(0), Some(RoomState::Unavailable));
@@ -2490,6 +2601,9 @@ mod relay_enum_value_tests {
         assert_eq!(RoomState::from_code(3), None);
     }
 
+    /// OPEN DEVIATION: Difficulty 0..3 names are Memoryer-corroborated;
+    /// exe chart-select consumer sites not read this pass (EV_ID
+    /// `ev_ae7bfbe6…`). Next step: chart difficulty selector read.
     #[test]
     fn difficulty_maps_all_chart_codes() {
         assert_eq!(Difficulty::from_code(0), Some(Difficulty::Ex));
@@ -2499,6 +2613,9 @@ mod relay_enum_value_tests {
         assert_eq!(Difficulty::from_code(4), None);
     }
 
+    /// OPEN DEVIATION: GameSpeed 0..11 names are Memoryer-corroborated;
+    /// exe speed consumer sites not read this pass (EV_ID
+    /// `ev_ae7bfbe6…`). Next step: speed selector read.
     #[test]
     fn game_speed_maps_all_scroll_codes() {
         assert_eq!(GameSpeed::from_code(0), Some(GameSpeed::X05));
@@ -2522,6 +2639,11 @@ mod live_handshake_tests {
     use super::*;
     use crate::frame::decode_frame;
 
+    /// OPEN DEVIATION: 4046 send body and 4047/4055/4056 bodies are empty
+    /// in handlers/builder (4047 handler EV_E `ev_7bfcb2ac…` sets flag;
+    /// 4056 handler EV_E no read; 4055 builder case 0xfd7 EV_H
+    /// `ev_2aa8fa32…`); the 4046 UHP send site was not re-read this pass.
+    /// Next step: decompile the UHP helper around file 0x18d580.
     #[test]
     fn punch_report_frames_exact_uhp_bytes() {
         assert_eq!(ReportUdpPunchHole.encode(), vec![0x04, 0x00, 0xCE, 0x0F]);
@@ -2533,6 +2655,9 @@ mod live_handshake_tests {
         assert_eq!(ConfirmRelayAnswer.encode(), vec![0x04, 0x00, 0xD8, 0x0F]);
     }
 
+    /// 4047/4056 handlers read no body (EV_E `ev_7bfcb2ac…`) and 4055
+    /// builder case 0xfd7 writes empty (EV_H `ev_2aa8fa32…`); seam round
+    /// trip for the 4046 empty request type.
     #[test]
     fn punch_and_confirm_round_trip_empty() {
         let punch = decode_frame(&ReportUdpPunchHole.encode()).unwrap();
@@ -2558,6 +2683,9 @@ mod live_handshake_tests {
         );
     }
 
+    /// seam: strict empty-body codec guards over the 4047/4056 no-read
+    /// handlers (EV_E `ev_7bfcb2ac…`) and 4055 builder (EV_H
+    /// `ev_2aa8fa32…`).
     #[test]
     fn punch_and_confirm_reject_payload() {
         assert_eq!(
@@ -2578,6 +2706,8 @@ mod live_handshake_tests {
         );
     }
 
+    /// seam: codec frame-id guard; 4056 handler anchor EV_E
+    /// `ev_7bfcb2ac…`.
     #[test]
     fn punch_report_rejects_confirm_command() {
         let answer = decode_frame(&ConfirmRelayAnswer.encode()).unwrap();
@@ -2587,6 +2717,8 @@ mod live_handshake_tests {
         );
     }
 
+    /// 4055 builder case 0xfd7 writes an empty body (EV_H
+    /// `ev_2aa8fa32…`); seam rejects payloads.
     #[test]
     fn confirm_relay_rejects_shaped_bodies() {
         // Separation from the shared helper's field-carrying callers:
@@ -2612,12 +2744,17 @@ mod live_state_tests {
     use crate::frame::decode_frame;
     use std::net::Ipv4Addr;
 
+    /// OPEN DEVIATION: 4042/4044 requests are empty in the census and
+    /// Memoryer; exe send builders were not read this pass (EV_ID
+    /// `ev_ae7bfbe6…`). Next step: locate the 4042/4044 send arms.
     #[test]
     fn live_requests_frame_exact_empty_bytes() {
         assert_eq!(GetLiveState.encode(), vec![0x04, 0x00, 0xCA, 0x0F]);
         assert_eq!(GetP2PList.encode(), vec![0x04, 0x00, 0xCC, 0x0F]);
     }
 
+    /// seam: empty-request codec round trip; 4042/4044 send builder OPEN
+    /// (EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn live_requests_round_trip_empty() {
         let live = decode_frame(&GetLiveState.encode()).unwrap();
@@ -2628,6 +2765,8 @@ mod live_state_tests {
         assert_eq!(GetP2PList::decode_frame(&peers), Ok(GetP2PList));
     }
 
+    /// seam: strict empty-body guards; 4042/4044 request builders OPEN
+    /// (EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn live_requests_reject_payload() {
         assert_eq!(
@@ -2640,6 +2779,8 @@ mod live_state_tests {
         );
     }
 
+    /// seam: codec frame-id guard; receive ids anchor EV_E
+    /// `ev_7bfcb2ac…`.
     #[test]
     fn live_requests_reject_foreign_command() {
         let peers = decode_frame(&GetP2PList.encode()).unwrap();
@@ -2666,6 +2807,9 @@ mod live_state_tests {
         }
     }
 
+    /// Exe relay parser FUN_0058cf50 (file 0x18cf50, EV_L
+    /// `ev_785b765b…`) reads i32 count, then i32 member + 6-byte endpoint
+    /// + 6-byte endpoint per peer; endpoint labels Memoryer.
     #[test]
     fn p2p_list_encodes_two_peers() {
         assert_eq!(
@@ -2678,6 +2822,8 @@ mod live_state_tests {
         );
     }
 
+    /// Exe FUN_0058cf50 count/member/two 6-byte endpoints per peer (EV_L
+    /// `ev_785b765b…`).
     #[test]
     fn p2p_list_round_trips_through_frame() {
         let frame = decode_frame(&two_peers().encode()).unwrap();
@@ -2685,6 +2831,8 @@ mod live_state_tests {
         assert_eq!(P2PListResponse::decode_frame(&frame), Ok(two_peers()));
     }
 
+    /// Exe FUN_0058cf50 reads i32 count and loops zero times (EV_L
+    /// `ev_785b765b…`).
     #[test]
     fn p2p_list_decodes_empty_count() {
         assert_eq!(
@@ -2693,6 +2841,8 @@ mod live_state_tests {
         );
     }
 
+    /// Exe FUN_0058cf50 loop bound is signed (file 0x18cfb7), so a
+    /// negative count yields zero peers (EV_L `ev_785b765b…`).
     #[test]
     fn p2p_list_negative_count_decodes_empty() {
         // The exe exits its peer loop on a negative bound (signed exit
@@ -2703,6 +2853,8 @@ mod live_state_tests {
         );
     }
 
+    /// seam: strict 16-byte row plan; exe reader has no bounds check
+    /// (EV_L `ev_785b765b…`).
     #[test]
     fn p2p_list_rejects_truncated_peer() {
         let mut body = two_peers().encode_body();
@@ -2713,6 +2865,8 @@ mod live_state_tests {
         );
     }
 
+    /// seam: strict width policy; exe parser ignores trailing bytes
+    /// (EV_L `ev_785b765b…`).
     #[test]
     fn p2p_list_rejects_trailing_bytes() {
         let mut body = two_peers().encode_body();
@@ -2723,6 +2877,8 @@ mod live_state_tests {
         );
     }
 
+    /// seam: codec frame-id guard; 4045 handler anchor EV_L
+    /// `ev_785b765b…`.
     #[test]
     fn p2p_list_rejects_foreign_command() {
         let live = decode_frame(&GetLiveState.encode()).unwrap();
@@ -2732,6 +2888,8 @@ mod live_state_tests {
         );
     }
 
+    /// Exe FUN_0058cf50 read order i32 member, 6-byte endpoint, 6-byte
+    /// endpoint per peer (EV_L `ev_785b765b…`).
     #[test]
     fn p2p_fields_sit_at_expected_offsets() {
         let body = two_peers().encode_body();
@@ -2772,6 +2930,8 @@ mod live_state_tests {
         Default::default()
     }
 
+    /// Exe FUN_00559b50 (file 0x159b50, EV_E `ev_7bfcb2ac…`) reads member
+    /// u8, i32 user count, i32 win streak, then eight 1-byte active flags.
     #[test]
     fn live_state_inactive_members_exact_bytes() {
         let snapshot = LiveStateResponse {
@@ -2792,6 +2952,7 @@ mod live_state_tests {
         assert_eq!(LiveStateResponse::decode_frame(&frame), Ok(snapshot));
     }
 
+    /// Exe FUN_00559b50 header read order (EV_E `ev_7bfcb2ac…`).
     #[test]
     fn live_state_header_fields_sit_at_expected_offsets() {
         let snapshot = LiveStateResponse {
@@ -2807,6 +2968,9 @@ mod live_state_tests {
         assert_eq!(&body[9..10], &[0x00]);
     }
 
+    /// Exe FUN_00559b50 + helpers read the active member fields in wire
+    /// order (EV_E `ev_7bfcb2ac…`, EV_F `ev_85b5c26e…`); live-extra value
+    /// semantics stay OPEN.
     #[test]
     fn live_state_active_member_exact_bytes() {
         // seam: pure 4043 codec. File `0x141670` consumes the byte for
@@ -2856,6 +3020,8 @@ mod live_state_tests {
         );
     }
 
+    /// Exe FUN_00559b50 + helpers wire order (EV_E `ev_7bfcb2ac…`, EV_F
+    /// `ev_85b5c26e…`).
     #[test]
     fn live_state_active_member_round_trips() {
         let mut members = inactive_slots();
@@ -2881,6 +3047,9 @@ mod live_state_tests {
         assert!(decoded.members[1..].iter().all(|slot| !slot.active));
     }
 
+    /// Exe helpers read gem (+0x2c, 540cc0), team (+0x31, 540d40),
+    /// ready (+0x32, 540d70), music state (+0x217c, 541480) in this order
+    /// (EV_F `ev_85b5c26e…`).
     #[test]
     fn seat_bytes_follow_gem_in_wire_order() {
         // member_id(1) + NUL-terminated nickname(3) + level(4) + gender(1) + gem(4).
@@ -2889,6 +3058,10 @@ mod live_state_tests {
         assert_eq!(&tail[13..16], &[0x02, 0x01, 0x03]);
     }
 
+    /// Exe helpers read playing +0x2130 (541670), live extra +0x2131
+    /// (541690), room master +0x30 (540d20), then i32 win streak (541560)
+    /// (EV_F `ev_85b5c26e…`); +0x33 reader 540d90 exists at EV_K
+    /// `ev_0e364d33…`.
     #[test]
     fn trailing_flag_is_room_master_not_administrator() {
         // The wire carries exactly three trailing bytes (playing_state,
@@ -2904,6 +3077,8 @@ mod live_state_tests {
         );
     }
 
+    /// Exe FUN_00559b50 reads variable active slots by the 1-byte gate
+    /// (EV_E `ev_7bfcb2ac…`); seam round trip of two active tails.
     #[test]
     fn two_consecutive_active_members_stay_aligned() {
         // Guards the single-trailing-flag shape: with two active tails in
@@ -2935,6 +3110,8 @@ mod live_state_tests {
         assert!(decoded.members[2..].iter().all(|slot| !slot.active));
     }
 
+    /// Exe FUN_00559b50 takes the tail only when active == 1 (file
+    /// 0x159d24, EV_E `ev_7bfcb2ac…`).
     #[test]
     fn live_state_non_one_active_byte_means_inactive() {
         // The handler continues only on `active == 1` (file `0x159d24`);
@@ -2947,6 +3124,8 @@ mod live_state_tests {
         assert_eq!(decoded.members[0].info, None);
     }
 
+    /// Exe FUN_00559b50 skips the whole body for member id >= 8 (EV_E
+    /// `ev_7bfcb2ac…`); seam codec rejects the frame.
     #[test]
     fn live_state_rejects_member_id_at_slot_bound() {
         let mut body = vec![0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
@@ -2960,6 +3139,8 @@ mod live_state_tests {
         );
     }
 
+    /// seam: strict header width guard; exe reads member, i32, i32
+    /// (EV_E `ev_7bfcb2ac…`).
     #[test]
     fn live_state_rejects_short_header() {
         // 8-byte body: member id plus user count parse, then the win
@@ -2970,6 +3151,8 @@ mod live_state_tests {
         );
     }
 
+    /// seam: strict width policy; exe handler ignores leftover bytes
+    /// (EV_E `ev_7bfcb2ac…`).
     #[test]
     fn live_state_rejects_trailing_bytes() {
         let mut body = LiveStateResponse {
@@ -2986,6 +3169,8 @@ mod live_state_tests {
         );
     }
 
+    /// Exe FUN_00540db0 (EV_F `ev_85b5c26e…`) loops `local_c < count`
+    /// signed, so a negative count skips the song copy loop.
     #[test]
     fn live_state_negative_music_count_decodes_empty() {
         let mut info = sample_info();
@@ -3012,6 +3197,8 @@ mod live_state_tests {
         );
     }
 
+    /// seam: codec frame-id guard; 4043 handler anchor EV_E
+    /// `ev_7bfcb2ac…`.
     #[test]
     fn live_state_rejects_foreign_command() {
         let peers = decode_frame(&GetP2PList.encode()).unwrap();
@@ -3026,6 +3213,9 @@ mod live_state_tests {
 mod member_slot_tests {
     use super::*;
 
+    /// Exe member slot base 0x77ee90 and stride 0x2190 are read in
+    /// FUN_00559b50 and helpers (EV_E `ev_7bfcb2ac…`, EV_F
+    /// `ev_85b5c26e…`).
     #[test]
     fn slot_table_matches_exe_base_and_stride() {
         assert_eq!(MEMBER_SLOT_BASE, 0x77ee90);
@@ -3033,6 +3223,9 @@ mod member_slot_tests {
         assert_eq!(MEMBER_SLOT_STRIDE, 8592);
     }
 
+    /// Exe helpers 540bd0 (+4 id), 540bf0 (+5 nickname), 540c50 (+0x20
+    /// level), 540cc0 (+0x2c gem) and setter 53fe50 (+0x28 gender)
+    /// (EV_F `ev_85b5c26e…`, EV_K `ev_0e364d33…`).
     #[test]
     fn identity_fields_sit_at_low_offsets() {
         assert_eq!(MEMBER_OFF_ID, 0x04);
@@ -3046,6 +3239,8 @@ mod member_slot_tests {
         );
     }
 
+    /// Exe helpers 540d40 (+0x31 team), 540d70 (+0x32 ready), 541480
+    /// (+0x217c music state) (EV_F `ev_85b5c26e…`).
     #[test]
     fn seat_bytes_sit_at_expected_offsets() {
         assert_eq!(MEMBER_OFF_TEAM, 0x31);
@@ -3053,6 +3248,9 @@ mod member_slot_tests {
         assert_eq!(MEMBER_OFF_MUSIC_STATE, 0x217c);
     }
 
+    /// Exe writer VA 0x5414a0 stores +0x217d (EV_F `ev_85b5c26e…`); the
+    /// 0xFF sentinel comes from the slot ctor/reset pair (docs pin, not
+    /// re-read this pass).
     #[test]
     fn match_index_follows_music_state_with_unset_sentinel() {
         assert_eq!(MEMBER_OFF_MATCH_INDEX, 0x217d);
@@ -3068,13 +3266,19 @@ mod member_slot_tests {
         );
     }
 
+    /// Exe FUN_00540e40 (EV_F `ev_85b5c26e…`) reads the first equipment
+    /// dword at +0x2038 and stages 16 more at 0x2040 + table[idx]*8
+    /// (table max index 28 -> 0x2120; EV_EQUIP `ev_4c715d4d…`), not a
+    /// contiguous 4-byte span.
     #[test]
     fn equipment_words_sit_at_high_table() {
         assert_eq!(MEMBER_OFF_EQUIP_COUNT, 0x2038);
         assert_eq!(MEMBER_OFF_EQUIPMENTS, 0x2040);
-        assert_eq!(MEMBER_OFF_EQUIPMENTS + 17 * 4, 0x2084);
+        assert_eq!(MEMBER_OFF_EQUIPMENTS + 28 * 8, 0x2120);
     }
 
+    /// Exe FUN_00540db0 reads i32 count at +0x34 and u16 ids stored from
+    /// +0x38 (EV_F `ev_85b5c26e…`).
     #[test]
     fn music_ids_follow_their_count_word() {
         assert_eq!(MEMBER_OFF_MUSIC_COUNT, 0x34);
@@ -3085,6 +3289,9 @@ mod member_slot_tests {
         );
     }
 
+    /// Exe helpers 540ce0 (+0x2128 cash), 5415a0 (+0x212c free pass),
+    /// 541670 (+0x2130 playing), 541690 (+0x2131 live extra), 540d20
+    /// (+0x30 master), 541560 (+0x218c streak) (EV_F `ev_85b5c26e…`).
     #[test]
     fn trailing_state_orders_cash_then_flags_then_streak() {
         assert_eq!(MEMBER_OFF_CASH_POINT, 0x2128);
@@ -3108,11 +3315,15 @@ mod member_slot_tests {
         );
     }
 
+    /// Exe setter 541560 writes +0x218c i32, ending at slot stride 0x2190
+    /// (EV_F `ev_85b5c26e…`, EV_E `ev_7bfcb2ac…`).
     #[test]
     fn win_streak_ends_exactly_at_slot_end() {
         assert_eq!(MEMBER_OFF_WIN_STREAK + 4, MEMBER_SLOT_STRIDE);
     }
 
+    /// Exe setter 541520 writes +0x2186 (EV_F `ev_85b5c26e…`), ahead of
+    /// +0x218c.
     #[test]
     fn slot_group_word_sits_before_streak() {
         assert_eq!(MEMBER_OFF_SLOT_GROUP, 0x2186);
@@ -3122,16 +3333,22 @@ mod member_slot_tests {
         );
     }
 
+    /// Exe FUN_00559b50 slot 0 stores group 1 and ready 1 via 541520 and
+    /// 5400f0 (EV_E `ev_7bfcb2ac…`).
     #[test]
     fn slot_zero_marks_group_one_and_ready() {
         assert_eq!(slot_position_marks(0), (1, true));
     }
 
+    /// Exe FUN_00559b50 slot 3 stores group 2 and ready 0 (EV_E
+    /// `ev_7bfcb2ac…`).
     #[test]
     fn slot_three_marks_group_two_and_not_ready() {
         assert_eq!(slot_position_marks(3), (2, false));
     }
 
+    /// Exe FUN_00559b50 other slots store group 3 and ready 1 (EV_E
+    /// `ev_7bfcb2ac…`).
     #[test]
     fn other_slots_mark_group_three_and_ready() {
         for slot in [1, 2, 4, 5, 6, 7] {
@@ -3139,6 +3356,8 @@ mod member_slot_tests {
         }
     }
 
+    /// seam: pure address math over EV_E `ev_7bfcb2ac…` base 0x77ee90 and
+    /// stride 0x2190.
     #[test]
     fn slot_address_steps_by_stride_per_slot() {
         assert_eq!(
@@ -3155,6 +3374,7 @@ mod member_slot_tests {
         );
     }
 
+    /// seam: pure address math over base/stride EV_E `ev_7bfcb2ac…`.
     #[test]
     fn match_index_address_steps_by_stride_per_slot() {
         assert_eq!(
@@ -3167,6 +3387,8 @@ mod member_slot_tests {
         );
     }
 
+    /// seam: 8-slot bound guard; exe loops bound 8 in FUN_00559b50
+    /// (EV_E `ev_7bfcb2ac…`).
     #[test]
     fn slot_address_rejects_slot_at_bound() {
         assert_eq!(
@@ -3178,6 +3400,7 @@ mod member_slot_tests {
         );
     }
 
+    /// seam: slot offset guard; stride anchor EV_E `ev_7bfcb2ac…`.
     #[test]
     fn slot_address_rejects_offset_beyond_slot() {
         assert_eq!(
@@ -3189,6 +3412,8 @@ mod member_slot_tests {
         );
     }
 
+    /// Exe 3003 = join/lead flag handler (EV_A `ev_d2fdd795…`), 3007 =
+    /// leave/trail flag handler (EV_D `ev_dbceb0c0…`).
     #[test]
     fn sibling_commands_bind_room_dispatcher_ids() {
         assert_eq!(MEMBER_LEAD_FLAG_COMMAND, 3003);
@@ -3196,6 +3421,9 @@ mod member_slot_tests {
         assert_ne!(MEMBER_LEAD_FLAG_COMMAND, MEMBER_TRAIL_FLAG_COMMAND);
     }
 
+    /// Exe sibling 3003 parse path stores a dword at +0x2134 after the
+    /// +0x2130/+0x2131 pair (docs pin; EV_F `ev_85b5c26e…` pins live
+    /// neighbor offsets).
     #[test]
     fn extra_dword_sits_after_live_extra() {
         assert_eq!(MEMBER_OFF_EXTRA_DWORD, 0x2134);
@@ -3209,6 +3437,7 @@ mod member_slot_tests {
         );
     }
 
+    /// seam: pure address math; base/stride EV_E `ev_7bfcb2ac…`.
     #[test]
     fn extra_dword_address_steps_by_stride() {
         assert_eq!(
@@ -3222,6 +3451,9 @@ mod member_slot_tests {
 mod seat_format_tests {
     use super::*;
 
+    /// Exe helper FUN_00540c90 reads one byte (EV_F `ev_85b5c26e…`) and
+    /// setter FUN_0053fe50 stores it at +0x28 and picks 0x24/0x23
+    /// (EV_K `ev_0e364d33…`).
     #[test]
     fn gender_byte_selects_the_paired_control_id() {
         // Member helper file `0x140c90`, setter file `0x13fe50`:
@@ -3233,6 +3465,8 @@ mod seat_format_tests {
         assert_eq!(MEMBER_GENDER_CONTROL_IDS, [0x24, 0x23]);
     }
 
+    /// Exe helper FUN_00540d40 reads one byte to +0x31 then increments
+    /// the stored byte (EV_F `ev_85b5c26e…`).
     #[test]
     fn wire_team_byte_lands_with_the_exe_increment() {
         // Helper file `0x140d40`: read one byte into +0x31, then
@@ -3244,6 +3478,9 @@ mod seat_format_tests {
         assert_ne!(stored_team_from_wire(3), 3);
     }
 
+    /// Exe helper FUN_00540e40 selects the two channel records 0x2fd/
+    /// 0x2fe vs all others and stages the same five control ids (EV_F
+    /// `ev_85b5c26e…`).
     #[test]
     fn equipment_default_control_ids_follow_the_channel_id() {
         // Helper file `0x140e40`: two channel records (0x2fd/0x2fe)
@@ -3257,6 +3494,8 @@ mod seat_format_tests {
         assert_ne!(premium, normal);
     }
 
+    /// Exe FUN_0055a9a0 (file 0x15a9a0, EV_K `ev_0e364d33…`) reads u32
+    /// count, then per row u16 song id + five bytes; text ink is 2.
     #[test]
     fn premium_time_rows_and_description_lines_keep_their_format() {
         // Opcode 0x7ea (2026), helper file `0x15a9a0`: a u32 row count,
@@ -3276,12 +3515,16 @@ mod seat_format_tests {
         assert_eq!(rows[1].status, [8, 9, 10, 0, 0]);
     }
 
+    /// Exe FUN_0055a9a0 compare tree: both 0x20 and 0x800 jump to the
+    /// premium branch at VA 0x55acf5 (bytes at 0x55ab5a/0x55aba3, EV_2026
+    /// `ev_947cc561…`, branch `ev_36a3c6e3…`), giving 2 lines (premium off)
+    /// or 5 lines (premium on).
     #[test]
     fn premium_rows_format_the_pinned_2026_bits() {
-        // Every mode case in the 0x15a9a0 branch tree: counts are the
-        // lines posted before the opcode-tagged message. The word is
-        // compared by equality: 0x20 has no arm and 0x800 takes the
-        // premium branch.
+        // Every mode case in the 0x15a9a0 branch tree (EV_2026): counts are
+        // the lines posted before the opcode-tagged message. Both 0x20 and
+        // 0x800 jump to the premium branch at VA 0x55acf5 (5 lines with
+        // premium active, 2 otherwise); the word is compared by equality.
         let cases = [
             (0x000, false, 0),
             (0x000, true, 3),
@@ -3290,8 +3533,8 @@ mod seat_format_tests {
             (0x004, false, 2),
             (0x008, false, 2),
             (0x010, false, 2),
-            (0x020, false, 0),
-            (0x020, true, 0),
+            (0x020, false, 2),
+            (0x020, true, 5),
             (0x040, false, 2),
             (0x080, false, 2),
             (0x100, false, 2),
@@ -3316,6 +3559,8 @@ mod playing_wire_codec_tests {
     use crate::frame::{decode_frame, encode_frame};
     use std::net::Ipv4Addr;
 
+    /// Exe handler FUN_00563d10 (file 0x163d10, EV_E `ev_7bfcb2ac…`) posts
+    /// (0x12, 4052, 0, 0) and reads no wire byte.
     #[test]
     fn playing_gate_4052_ignores_empty_and_padded_bodies() {
         // seam: pure codec — the exe handler reads no wire field
@@ -3334,6 +3579,8 @@ mod playing_wire_codec_tests {
     // seam: pure codec — the exe handler only forwards immediates
     // (VA `0x563d30`, file `0x163d30`,
     // ev_1f0c7727e2e4abbc318a9d5ee5450ff7528b5a916086a973a4fb0429dbae3ca3).
+    /// Exe handlers FUN_00563d10 / FUN_00563d30 (files 0x163d10/0x163d30,
+    /// EV_E `ev_7bfcb2ac…`) post distinct 4052/4054 events, no body read.
     #[test]
     fn playing_forward_4054_stays_distinct_from_the_4052_gate_event() {
         let forward = decode_frame(&encode_frame(4054, &[9, 9])).unwrap();
@@ -3354,6 +3601,8 @@ mod playing_wire_codec_tests {
         );
     }
 
+    /// Exe handler FUN_00563d50 (file 0x163d50, EV_E `ev_7bfcb2ac…`) posts
+    /// (0x12, 4056, 0, 0) and reads no wire byte.
     #[test]
     fn relay_confirm_4056_echo_ignores_empty_and_padded_bodies() {
         // seam: pure codec — the dispatcher forward reads no body word
@@ -3368,6 +3617,9 @@ mod playing_wire_codec_tests {
         assert_eq!(RelayConfirmEcho::ui_event(), (0x12, 4056, 0, 0));
     }
 
+    /// Exe handler FUN_00563fe0 (file 0x163fe0, EV_E `ev_7bfcb2ac…`) reads
+    /// two bytes, calls setter FUN_00541580 writing +0x2168 twice (EV_F
+    /// `ev_85b5c26e…`), then reads a 4-byte word.
     #[test]
     fn playing_speed_4050_stages_both_byte_writes_and_drains_the_tail() {
         // seam: pure codec — both byte writes and the trailing word are
@@ -3384,6 +3636,9 @@ mod playing_wire_codec_tests {
         assert!(PlayingSpeedEvent::decode_body(&[3]).is_err());
     }
 
+    /// Exe builder case 0xfd0 (VA 0x4dd460, EV_H `ev_2aa8fa32…`) writes
+    /// five 4-byte words: member id, zero, timeGetTime, staged field,
+    /// state flag.
     #[test]
     fn latency_probe_4048_writes_five_words_in_exe_order() {
         // seam: pure codec — the probe arm at VA `0x4de1f7` (file
@@ -3403,6 +3658,9 @@ mod playing_wire_codec_tests {
         assert!(LatencyProbe::decode_body(&[0; 24]).is_err());
     }
 
+    /// Exe handler FUN_00563db0 (EV_E `ev_7bfcb2ac…`) calls reader
+    /// FUN_00586470 which consumes 0x14 bytes into five dwords (EV_L
+    /// `ev_785b765b…`).
     #[test]
     fn latency_answer_4049_reads_exactly_five_words() {
         // seam: pure codec — the exe reads a fixed 20-byte area
@@ -3418,6 +3676,9 @@ mod playing_wire_codec_tests {
         assert!(LatencyAnswer::decode_body(&[0; 24]).is_err());
     }
 
+    /// Exe handler FUN_00563d70 dispatches to parser FUN_0058cf50 (file
+    /// 0x18cf50, EV_L `ev_785b765b…`): signed count, then i32 member + two
+    /// 6-byte endpoints per peer.
     #[test]
     fn p2p_list_4045_two_peers_carry_member_and_both_six_byte_endpoints() {
         // seam: pure codec — signed count plus 4-byte member and two

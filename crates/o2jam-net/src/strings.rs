@@ -68,6 +68,8 @@ pub fn decode_null_terminated(body: &[u8], max_len: usize) -> Result<(String, us
 mod string_codec_tests {
     use super::*;
 
+    /// Exe string writer `FUN_00555e30` (VA `0x555e30`, EV_J
+    /// `ev_5e38b195…`) appends strlen+1 bytes, matching the NUL terminator.
     #[test]
     fn encodes_ascii_with_terminator() {
         assert_eq!(
@@ -76,6 +78,8 @@ mod string_codec_tests {
         );
     }
 
+    /// seam: UTF-8 byte writer over the exe strlen writer (EV_J
+    /// `ev_5e38b195…`); exe byte encoding is raw memory bytes.
     #[test]
     fn encodes_multibyte_unchanged() {
         assert_eq!(
@@ -84,6 +88,10 @@ mod string_codec_tests {
         );
     }
 
+    /// OPEN DEVIATION: the maxLength truncation is Memoryer/Encore
+    /// `StringMessageField`; exe writer `FUN_00555e30` copies strlen+1 with
+    /// no cap (EV_J `ev_5e38b195…`). Next evidence step: locate the sheet
+    /// edit control length limit that bounds client-side strings.
     #[test]
     fn truncates_content_including_terminator() {
         // Encore vector: maxLength counts the terminator.
@@ -93,6 +101,9 @@ mod string_codec_tests {
         );
     }
 
+    /// OPEN DEVIATION: 21-byte room-title cap is Memoryer `maxLength: 22`;
+    /// exe writer copies strlen+1 uncapped (EV_J `ev_5e38b195…`). Next
+    /// step: REA/BND read of the room-title edit control limit.
     #[test]
     fn truncates_long_content_to_cap() {
         let title: String = "A".repeat(40);
@@ -101,6 +112,9 @@ mod string_codec_tests {
         assert_eq!(encode_null_terminated(&title, 22), expected);
     }
 
+    /// OPEN DEVIATION: whole-character truncation is our UTF-8 encoder
+    /// policy; exe writer copies raw strlen bytes (EV_J `ev_5e38b195…`).
+    /// Next step: CP949/UTF-8 conversion site read in the exe.
     #[test]
     fn truncates_multibyte_on_char_boundaries() {
         assert_eq!(
@@ -109,6 +123,8 @@ mod string_codec_tests {
         );
     }
 
+    /// Exe string reader `FUN_00555ea0` (VA `0x555ea0`, EV_HDR
+    /// `ev_8882cfbf…`) consumes strlen+1 bytes through the terminator.
     #[test]
     fn decodes_through_terminator_and_reports_consumed() {
         let (text, consumed) =
@@ -117,6 +133,8 @@ mod string_codec_tests {
         assert_eq!(consumed, 3);
     }
 
+    /// seam: port empty-buffer tolerance; exe reader `FUN_00555ea0`
+    /// (EV_HDR `ev_8882cfbf…`) assumes a readable C string.
     #[test]
     fn decodes_empty_body_as_empty() {
         assert_eq!(
@@ -125,6 +143,8 @@ mod string_codec_tests {
         );
     }
 
+    /// seam: cap-filling tolerance is Memoryer/Encore; exe reader stops at
+    /// NUL (EV_HDR `ev_8882cfbf…`).
     #[test]
     fn decodes_cap_filling_body_without_terminator() {
         let body = vec![0x41; 22];
@@ -133,6 +153,9 @@ mod string_codec_tests {
         assert_eq!(consumed, 22);
     }
 
+    /// OPEN DEVIATION: UTF-8 validation is the Rust codec policy; exe
+    /// string reader copies raw bytes to NUL (EV_HDR `ev_8882cfbf…`). Next
+    /// step: non-ASCII live capture and exe codepage conversion read.
     #[test]
     fn rejects_non_utf8_bytes() {
         assert_eq!(
@@ -144,6 +167,8 @@ mod string_codec_tests {
         );
     }
 
+    /// Exe client-id string constant at file `0x2472c8` (VA `0x6472c8`,
+    /// EV_J `ev_5e38b195…`); seam round trip over the NUL string codec.
     #[test]
     fn round_trips_client_id_shape() {
         let id = "726PNA-B1YW-28ZG9M-I5SC-Q0OPM6";

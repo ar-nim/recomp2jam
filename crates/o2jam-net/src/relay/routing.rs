@@ -165,11 +165,17 @@ pub(crate) fn word_at(body: &[u8], at: usize) -> Result<u16, Error> {
 mod adjunct_host_tests {
     use super::*;
 
+    /// Exe setup helper `FUN_00593650` (VA `0x593650`, EV_L
+    /// `ev_785b765b…`) passes the string `203.238.136.52`; file `0x24e368`
+    /// -> VA `0x64e368`.
     #[test]
     fn adjunct_host_matches_documented_address() {
         assert_eq!(ADJUNCT_RELAY_HOST.octets(), [203, 238, 136, 52]);
     }
 
+    /// Exe relay selector `FUN_0058c6c0` (VA `0x58c6c0`, EV_L
+    /// `ev_785b765b…`) stages `.183`/`.182`/`.184` (`0x64e260`/`50`/`40`);
+    /// the adjunct `.52` is outside that pool.
     #[test]
     fn adjunct_host_shares_relay_subnet_but_not_pool() {
         let pool = [
@@ -183,6 +189,9 @@ mod adjunct_host_tests {
         }
     }
 
+    /// Exe `FUN_00593650` stores `0x1e6c` into a setup slot after the
+    /// adjunct-host call (VA `0x593650`, EV_L `ev_785b765b…`); the value
+    /// is recorded without claiming it is a port.
     #[test]
     fn adjunct_setup_number_matches_exe_immediate() {
         assert_eq!(ADJUNCT_SETUP_NUMBER, 0x1E6C);

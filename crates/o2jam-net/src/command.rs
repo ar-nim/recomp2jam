@@ -182,6 +182,8 @@ wire_enum! {
 mod tests {
     use super::*;
 
+    /// seam: enum consistency; request ids cross the exe dispatcher/builders
+    /// (EV_HDR `ev_8882cfbf…`, EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn resolves_known_request_ids() {
         assert_eq!(Request::from_id(1000), Some(Request::Authorize));
@@ -197,11 +199,15 @@ mod tests {
         assert_eq!(Request::from_id(65520), Some(Request::Terminate));
     }
 
+    /// seam: enum reject guard; exe unknown id falls through dispatch
+    /// (EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn rejects_unknown_request_id() {
         assert_eq!(Request::from_id(9999), None);
     }
 
+    /// seam: request enum round trip; opcode anchors EV_HDR
+    /// `ev_8882cfbf…`, EV_ID `ev_ae7bfbe6…`.
     #[test]
     fn request_ids_round_trip() {
         let all = [
@@ -246,6 +252,8 @@ mod tests {
         assert_eq!(Request::from_id(u16::MAX), None);
     }
 
+    /// seam: song request enum consistency; anchors EV_B
+    /// `ev_792c43be…` (4001/4003/4005/4009/4011/4013/4015).
     #[test]
     fn resolves_song_request_ids() {
         assert_eq!(Request::from_id(4000), Some(Request::SetRoomMusic));
@@ -262,6 +270,8 @@ mod tests {
         assert_eq!(Request::from_id(4041), Some(Request::FinalizeRank));
     }
 
+    /// seam: keepalive enum consistency; no exe handler read this pass
+    /// (EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn resolves_keepalive_ids() {
         assert_eq!(Generic::from_id(6000), Some(Generic::LegacyPing));
@@ -269,6 +279,8 @@ mod tests {
         assert_eq!(Generic::from_id(1000), None);
     }
 
+    /// seam: response enum consistency; anchors EV_HDR `ev_8882cfbf…`,
+    /// EV_A `ev_d2fdd795…`, EV_B `ev_792c43be…`.
     #[test]
     fn resolves_known_response_ids() {
         assert_eq!(Response::from_id(1003), Some(Response::GetChannelList));
@@ -278,6 +290,8 @@ mod tests {
         assert_eq!(Response::from_id(1002), None);
     }
 
+    /// seam: response enum round trip; anchors EV_HDR `ev_8882cfbf…`,
+    /// EV_A `ev_d2fdd795…`.
     #[test]
     fn response_ids_round_trip() {
         let all = [
@@ -306,6 +320,8 @@ mod tests {
         assert_eq!(Response::from_id(0), None);
     }
 
+    /// seam: event enum round trip; anchors EV_A `ev_d2fdd795…`,
+    /// EV_C `ev_23cfe671…`.
     #[test]
     fn event_ids_round_trip() {
         let all = [
@@ -338,6 +354,7 @@ mod tests {
         assert_eq!(Event::from_id(0), None);
     }
 
+    /// seam: room enum consistency; anchors EV_A `ev_d2fdd795…`.
     #[test]
     fn resolves_room_ids() {
         assert_eq!(Request::from_id(2004), Some(Request::CreateRoom));
@@ -358,6 +375,7 @@ mod tests {
         assert_eq!(Event::from_id(2006), None);
     }
 
+    /// seam: 4015 enum consistency; handler EV_B `ev_792c43be…`.
     #[test]
     fn resolves_game_stats_update_event() {
         assert_eq!(Event::from_id(3009), Some(Event::RoomSlotUpdate));
@@ -368,6 +386,8 @@ mod tests {
         assert_eq!(Event::from_id(4014), None);
     }
 
+    /// seam: tally event enum consistency; handlers EV_C
+    /// `ev_23cfe671…`.
     #[test]
     fn resolves_tally_answer_events() {
         assert_eq!(Event::from_id(4017), Some(Event::ScoreSubmission));
@@ -380,6 +400,8 @@ mod tests {
         assert_eq!(Event::from_id(4041), None);
     }
 
+    /// seam: music-state enum consistency; handlers EV_D
+    /// `ev_dbceb0c0…`, compute VA 0x4be690 EV_H `ev_2aa8fa32…`.
     #[test]
     fn resolves_music_state_family_ids() {
         // docs/music-availability.md §2: 4025/4036/4038 go up, while
@@ -402,9 +424,11 @@ mod tests {
             .collect()
     }
 
+    /// OPEN DEVIATION: negative enum-space claim; the exe receive
+    /// dispatcher census has no visitor opcode, but this pass did not
+    /// re-decompile FUN_00558080 (EV_ID `ev_ae7bfbe6…`). Next evidence
+    /// step: fresh dispatcher decompile and a 5042/5043 search.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn music_shop_has_no_visitor_request_in_the_shop_family() {
         // Static-sweep guard for #179 story 35: the 5000 shop family
         // holds only the download announce (5012). There is no
@@ -416,9 +440,11 @@ mod tests {
         assert_eq!(Response::from_id(5043), None, "no visitor answer");
     }
 
+    /// OPEN DEVIATION: negative enum-space claim; the exe receive
+    /// dispatcher census has no visitor opcode, but this pass did not
+    /// re-decompile FUN_00558080 (EV_ID `ev_ae7bfbe6…`). Next evidence
+    /// step: fresh dispatcher decompile and a 5041/5044 search.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn item_shop_has_no_visitor_request_in_the_shop_family() {
         // #178 story 39: the Item Shop shares this request family with
         // the Music Shop. A visit is a local `visit_side(Shop)` staging
@@ -430,6 +456,8 @@ mod tests {
         assert_eq!(Response::from_id(5044), None, "no shop visitor answer");
     }
 
+    /// seam: start-gate enum consistency; handlers EV_B
+    /// `ev_792c43be…`.
     #[test]
     fn resolves_the_start_gate_family_ids() {
         // docs/music-availability.md §4: the master's gate sends the
@@ -445,6 +473,8 @@ mod tests {
         assert_eq!(Request::from_id(4001), None);
     }
 
+    /// seam: ranking enum consistency; no exe handler anchors in this
+    /// pass (EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn resolves_ranking_ids() {
         assert_eq!(Request::from_id(2027), Some(Request::GetMusicPlayRanking));
@@ -457,12 +487,16 @@ mod tests {
         assert_eq!(Response::from_id(2027), None);
     }
 
+    /// seam: character-info enum consistency; handler VA 0x55a350 (docs
+    /// pin, EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn resolves_character_info_id() {
         assert_eq!(Response::from_id(2001), Some(Response::GetCharacterInfo));
         assert_eq!(Response::from_id(2000), None);
     }
 
+    /// seam: session-alert enum consistency; Memoryer empty classes
+    /// (EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn resolves_session_alert_ids() {
         assert_eq!(Response::from_id(50), Some(Response::SubscriptionAlert));
