@@ -1006,14 +1006,13 @@ impl ChatState {
 
     /// Append one 2016 announcement row, unless the notice is empty.
     /// `true` when the row reached the panel.
+    /// Append one 2016 announcement row unconditionally (exe FUN_0055c0a0 ->
+    /// FUN_00479010; no empty-string branch, QA fresh REA ev_a49826d4).
     pub(super) fn push_lobby_announcement(
         &mut self,
         chat: LobbyChat,
         message: &Announcement,
     ) -> bool {
-        if message.content.is_empty() {
-            return false;
-        }
         let row = ChannelChatMessage::announcement(&message.content);
         self.panel_mut(chat).push_row(row);
         true

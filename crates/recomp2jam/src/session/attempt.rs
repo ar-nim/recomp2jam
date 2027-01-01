@@ -46,6 +46,7 @@ impl OnlineSession {
         self.flush_change_room_info();
         self.flush_check_name();
         self.flush_join();
+        self.flush_select_music_send();
         self.flush_music_send();
         self.poll_song_select();
     }

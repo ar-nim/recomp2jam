@@ -4937,6 +4937,14 @@ impl ScreenGame {
     pub fn has_pending_music_send(&self) -> bool {
         self.outbox.has_pending_music_send()
     }
+    /// Take the queued MUSELECT open frame (4051, empty body).
+    pub fn take_select_music_start(&mut self) -> bool {
+        self.outbox.take_select_music_start()
+    }
+    /// Take the queued MUSELECT cancel frame (4053, empty body).
+    pub fn take_select_music_cancel(&mut self) -> bool {
+        self.outbox.take_select_music_cancel()
+    }
 
     /// Queued map-arrow stage word for the session bridge (4002).
     pub fn take_arena_send(&mut self) -> Option<SetRoomArena> {
@@ -8593,6 +8601,9 @@ impl ScreenGame {
                 self.select_music_art = None;
                 self.select_music_notice = None;
                 self.outbox.discard_music_send();
+                // Exe cancel arm `FUN_004ab090`/`FUN_004b07e0` case 3
+                // with param_3 == 0 posts 0xfd5 -> 4053 empty body.
+                self.outbox.pending_select_music_cancel = true;
                 return true;
             }
         }
@@ -9157,6 +9168,9 @@ impl ScreenGame {
             if self.waiting_music_score_latch {
                 self.restage_music_select_dialog();
             }
+            // Exe control 0x16200003 posts 0xfd3 in FUN_004ac280 and
+            // FUN_004b2540; FUN_004b6be0 case 0xfd3 sends 4051.
+            self.outbox.pending_select_music_start = true;
             return;
         }
         let back = WAITING_BACK_IDS
@@ -49551,13 +49565,16 @@ mod game_tests {
         assert_eq!(channel_chat_row_text(&game.channel_chat()[0]), "hello");
     }
 
+    /// Exe `FUN_0055c0a0` reads the 2016 string and calls
+    /// `FUN_00479010` unconditionally; `FUN_00479010` has no
+    /// empty-string branch (ev_a49826d4).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn empty_announcement_stages_no_row() {
+    fn empty_announcement_stages_an_admin_row() {
         let mut game = ScreenGame::new();
         game.push_channel_announcement(&channel_announcement(""));
-        assert!(game.channel_chat().is_empty());
+        assert_eq!(game.channel_chat().len(), 1);
+        assert!(game.channel_chat()[0].admin);
+        assert_eq!(channel_chat_row_text(&game.channel_chat()[0]), "");
     }
 
     /// CONFIRMED: rank notification stages admin row and formats board text. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat row formatting.
@@ -54779,33 +54796,29 @@ mod game_tests {
         );
     }
 
-    /// CONFIRMED — `FUN_0048f360` only forwards accepted append to `FUN_00510730` (`ev_bfd21cec…`); declined empty notice moves nothing. Live chain: `OnlineSession::poll_lobby_chat`.
+    /// Exe `FUN_0055c0a0` + `FUN_00479010` post the row unconditionally,
+    /// empty text included (ev_a49826d4).
     #[test]
     // Live caller chain: OnlineSession::poll_lobby_chat ->
     // ScreenGame::push_lobby_announcement -> ChatState::push_lobby_announcement
-    // (which declines an empty notice, `FUN_0048f360` having found no text)
-    // -> ScreenGame::after_lobby_row. A declined append stages no row, so it
-    // must leave the window where it was (`FUN_00510730` only ever runs for
-    // a row it counted; VA `0x510730`, file `0x110730`, ev
-    // `ev_4242c52d6b9b1499fbb8056cb44b985134251f7f4bbdbc1c66050d6f4682a977`).
-    fn room_chat_declined_append_leaves_the_viewport_alone() {
+    // -> ScreenGame::after_lobby_row -> follow_chat_tail.
+    fn room_chat_empty_announcement_appends_and_follows_the_tail() {
         let mut game = room_chat_scroll_game(13);
         // Track pixel 60 converts to 5 thumb units (store offset 5 of
         // limit 6), one row back from the tail.
         game.ingest_snapshot(&InputSnapshot::click_at(309, 469));
         assert_eq!(game.chat_viewport_top(Screen::Room), 1);
-        let frozen = room_chat_list_region(&painted_room_frame(&mut game));
         game.push_lobby_announcement(LobbyChat::Room, &channel_announcement(""));
         assert_eq!(
             game.chat_viewport_top(Screen::Room),
-            1,
-            "an empty notice stages no row and moves the window nowhere"
+            2,
+            "the empty notice adds a row and follows the tail"
         );
-        assert_eq!(
-            frozen,
-            room_chat_list_region(&painted_room_frame(&mut game)),
-            "the declined append repaints the same rows"
-        );
+        assert_eq!(game.room_chat().len(), 14);
+        assert!(game
+            .room_chat()
+            .last()
+            .is_some_and(|row| row.text.is_empty()));
     }
 
     /// CONFIRMED — `FUN_00490690`/`FUN_004906f0` notify -> `FUN_0050fcc0`; one arrow press adds `trunc((±1*+0xc8)/+0xc8) = ±1` row (`ev_554dc3c0e00bf7b1ee705887d208672106336c78d9b350f27aa1b4e835eb9307`). Live chain: snapshot click → `press_chat_scroll`.

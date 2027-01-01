@@ -45,6 +45,12 @@ wire_enum! {
         ExitWaiting = 3005,
         SetRoomMusic = 4000,
         SetRoomArena = 4002,
+        /// MUSELECT open (`0xfd3`; empty body; exe `FUN_004ac280`/
+        /// `FUN_004b2540` post `0xfd3` and `FUN_004b6be0` sends it).
+        StartSelectMusic = 4051,
+        /// MUSELECT cancel close (`0xfd5`; empty body; exe
+        /// `FUN_004ab090`/`FUN_004b07e0` post `0xfd5` on `param_3 == 0`).
+        CancelSelectMusic = 4053,
         SetRoomTeam = 4004,
         Ready = 4008,
         StartGame = 4010,
@@ -231,6 +237,8 @@ mod tests {
             Request::ExitWaiting,
             Request::SetRoomMusic,
             Request::SetRoomArena,
+            Request::StartSelectMusic,
+            Request::CancelSelectMusic,
             Request::SetRoomTeam,
             Request::Ready,
             Request::StartGame,
@@ -265,6 +273,8 @@ mod tests {
         assert_eq!(Request::from_id(4016), Some(Request::SubmitScore));
         assert_eq!(Request::from_id(4021), Some(Request::ExitPlaying));
         assert_eq!(Request::from_id(4030), Some(Request::GetMusicList));
+        assert_eq!(Request::from_id(4051), Some(Request::StartSelectMusic));
+        assert_eq!(Request::from_id(4053), Some(Request::CancelSelectMusic));
         assert_eq!(Request::from_id(4036), Some(Request::SyncMemberMusicState));
         assert_eq!(Request::from_id(4038), Some(Request::SetDownloadProgress));
         assert_eq!(Request::from_id(4041), Some(Request::FinalizeRank));
