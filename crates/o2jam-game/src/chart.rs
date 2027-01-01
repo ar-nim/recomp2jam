@@ -105,6 +105,11 @@ impl TempoMap {
             .map(|meter| meter.tick_length)
     }
 
+    /// Per-tick f32 step active at an absolute tick.
+    fn tick_step(&self, tick: u64) -> f32 {
+        240_000.0f32 / (self.bpm_at(tick) * DEFAULT_MEASURE_TICKS as f32)
+    }
+
     /// Exe next-measure base: no tempo event in the measure uses the exact
     /// `240000 / BPM` float; a measure with a kind-1 event uses the f32
     /// accumulated tick-time delta (`local_a5c - local_310`, files
@@ -116,14 +121,14 @@ impl TempoMap {
             change.tick >= measure_start && change.tick < measure_start + measure_ticks
         });
         if has_tempo_event {
-            let step = 240_000.0f32 / (bpm * DEFAULT_MEASURE_TICKS as f32);
             let mut cur = base;
             // The kind-1 fill runs over the measure's default 192 tick
-            // slots (local_d68 starts at 0xc0 before events). OPEN: a
-            // kind-0 event ordered before kind-1 in the same measure
-            // would shrink this loop; not modelled.
-            for _ in 0..DEFAULT_MEASURE_TICKS {
-                cur += step;
+            // slots (local_d68 starts at 0xc0 before events), updating
+            // the step at each slot's change tick. OPEN: a kind-0 event
+            // ordered before kind-1 in the same measure would shrink this
+            // loop; not modelled.
+            for offset in 0..DEFAULT_MEASURE_TICKS {
+                cur += self.tick_step(measure_start + offset);
             }
             base + (cur - base)
         } else {
@@ -161,10 +166,9 @@ impl TempoMap {
             measure_start += measure_ticks;
         }
         let into_measure = tick - measure_start;
-        let step = 240_000.0f32 / (self.bpm_at(measure_start) * DEFAULT_MEASURE_TICKS as f32);
         let mut value = base;
-        for _ in 0..into_measure {
-            value += step;
+        for offset in 0..into_measure {
+            value += self.tick_step(measure_start + offset);
         }
         value.floor() as u64
     }
@@ -323,13 +327,14 @@ impl LevelChart {
 /// Kind-0 tick length: exact bit +0.0 loads 1.0 (`CMP dword [EAX],0` at
 /// `0x572462`-`0x57247d`, ev_c008f77ee08d23644ab39734925f0f0c8f6710717a96cffb048a723b3c3e9c13;
 /// constants ev_318b6a12e6ff20ca183ca23047d4e56a2fc2b49c59192692cf2f50108cf7a88c,
-/// so -0.0 takes the normal path), then floors `value * 192 + 0.5` and
-/// stores the low 16 bits of the FISTP dword (floor helper
-/// ev_d6130ef15d7d1de8ac95997f3e086b6ad07227a108b9f359f68a51f1fbd17a82).
-/// OPEN: non-finite floats are not modelled.
+/// so -0.0 takes the normal path), then computes `value * 192.0 + 0.5`
+/// in double (FMUL/FADD double at `0x57248b`/`0x572491`), floors it via
+/// the floor helper (ev_d6130ef15d7d1de8ac95997f3e086b6ad07227a108b9f359f68a51f1fbd17a82),
+/// and stores the low 16 bits of the FISTP dword. OPEN: non-finite
+/// floats are not modelled.
 fn meter_tick_length(value: f32) -> u64 {
     let value = if value.to_bits() == 0 { 1.0 } else { value };
-    let scaled = value * DEFAULT_MEASURE_TICKS as f32 + 0.5f32;
+    let scaled = f64::from(value) * DEFAULT_MEASURE_TICKS as f64 + 0.5f64;
     let floored = scaled.floor();
     if floored.is_finite() {
         u64::from(floored as i64 as u16)
@@ -400,9 +405,9 @@ fn collect_tempo(base_bpm: f32, events: &[OjnEvent]) -> TempoMap {
                 for (i, raw) in event.values.iter().enumerate() {
                     let bpm = f32::from_le_bytes(raw.to_le_bytes());
                     if bpm > 0.0 {
-                        let slots = event.values.len().max(1) as u32;
-                        let offset =
-                            (i as u64) * u64::from(OJN_TICKS_PER_MEASURE) / u64::from(slots);
+                        let slots = event.values.len().max(1) as u64;
+                        let slot_width = u64::from(OJN_TICKS_PER_MEASURE) / slots;
+                        let offset = (i as u64) * slot_width;
                         changes.push(TempoChange {
                             tick: measure_tick + offset,
                             bpm,
@@ -628,6 +633,39 @@ mod tests {
                 .meter_tick_length_at(0),
             Some(65_517)
         );
+    }
+
+    /// Kind-0 arithmetic is double: `value * 192.0 + 0.5` in f64
+    /// (FMUL/FADD double at `0x57248b`/`0x572491`). f32 value bits
+    /// `0x3b2aaaaa` gives 0.99999997 in double -> floor 0 ticks, while
+    /// f32 rounding would give 1.0 -> 1 tick.
+    #[test]
+    fn kind0_product_is_computed_in_double_not_f32() {
+        let events = vec![OjnEvent {
+            measure: 0,
+            kind: 0,
+            values: vec![0x3b2a_aaaa],
+        }];
+        let chart = build_level_chart(120.0, &events);
+        assert_eq!(chart.tempo.meter_tick_length_at(0), Some(0));
+    }
+
+    /// Kind-1 slot walk (`0x572579`-`0x572716`): values `[0, 240, 0, 0]`
+    /// at base 120 BPM change at tick 48; tick 48 is floor(48 f32 adds
+    /// at 120 BPM) = 499, tick 96 is floor(48 at 120 + 48 at 240) = 749,
+    /// and `tick_at_ms` inverts both.
+    #[test]
+    fn kind1_mid_measure_change_walks_each_slot_block() {
+        let events = vec![OjnEvent {
+            measure: 0,
+            kind: 1,
+            values: vec![0, 240f32.to_bits(), 0, 0],
+        }];
+        let chart = build_level_chart(120.0, &events);
+        assert_eq!(chart.tempo.ms_at_tick(48), 499);
+        assert_eq!(chart.tempo.ms_at_tick(96), 749);
+        assert_eq!(chart.tempo.tick_at_ms(749), 96);
+        assert_eq!(chart.tempo.tick_at_ms(750), 96);
     }
 
     /// Exe f32 accumulation and floor (`FADD float` + floor helper):
