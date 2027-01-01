@@ -1233,9 +1233,12 @@ pub fn paint_music_shop_scene(frame: &mut Frame<'_>, art: &SceneArt) {
 /// OPEN (narrow): `Lanking_Btn_Black.ojs` stores four records where
 /// 0/1 duplicate the Gold body at the Gold anchor `(80,58)` and 2/3
 /// sit at the Black rect anchor `(138,58)`; no code reference to
-/// `0x5220000b` exists (scalar sweep). The shared default paints
-/// record 0; next step is to pin the Lanking side's mount/default
-/// frame from its state owner before changing that button's face.
+/// `0x5220000b` exists (scalar sweep). Code `0x5220000b` has style
+/// nibble 0, so `exe_setup_frame` leaves current frame 0 and the paint
+/// path draws nothing until a state owner sets a frame; no Lanking
+/// state class or setter exists (`docs/parity/lanking-statics.md`).
+/// Next step: pin the Lanking side's mount/default frame from a live
+/// entry before changing that button's face.
 pub fn paint_lanking_scene(frame: &mut Frame<'_>, art: &SceneArt) {
     art.paint_backdrop(frame, Screen::Lanking);
 }

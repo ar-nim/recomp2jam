@@ -3871,25 +3871,21 @@ impl ScreenGame {
             .map(|confirm| confirm.text.as_str())
     }
 
-    /// Commit the open MyRoom confirm's local arm and close the sheet.
-    /// No send belongs to any arm today: the exe's vacate wire shape
-    /// stays OPEN, so this only mirrors the confirmed own-side edit.
+    /// Commit the open MyRoom confirm arm and close the sheet.
+    /// ITEMSELL OK reaches `FUN_004a4c50(2, 4, 1)` ->
+    /// `FUN_004a4df0(0x138a, 0, 0)` (`ev_03feefa9f20b1786e61c5738613a97920b088ce18b009c9584c742213e198ad2`,
+    /// `ev_661dd44e99cfae14127873ddac53e7c3675f189755b8a6839d0437d3f9d56b4d`):
+    /// a 5002 body of two i32 words (selected slot/bag word + item id).
+    /// The exe does not clear the worn slot in this arm; the 5003
+    /// reply owns the update.
     fn confirm_myroom_action(&mut self) {
         let Some(confirm) = self.myroom_confirm.take() else {
             return;
         };
         match confirm.action {
             MyRoomConfirmAction::VacateSlot { slot, item_id } => {
-                let cell = self
-                    .myroom_character
-                    .as_mut()
-                    .and_then(|character| character.equipment.get_mut(slot));
-                if let Some(worn) = cell {
-                    if *worn == item_id {
-                        *worn = 0;
-                    }
-                }
-                self.restage_worn_figure();
+                let selection = i32::try_from(slot).unwrap_or(0);
+                self.queue_myroom_dialog_send(0x04, selection, item_id);
             }
             MyRoomConfirmAction::UseSpecialItem {
                 kind,
@@ -27310,86 +27306,59 @@ mod game_tests {
         );
     }
 
-    /// Ticket #200: VACATE clears the selected worn slot and restages
-    /// the figure through the #193 hook — the portrait loses the
-    /// vacated part instead of pinning it stale (ticket #30 shape).
+    /// ITEMSELL OK queues the exe's 5002 sell body (two i32 words) and
+    /// waits for the 5003 reply to change the worn set after the
+    /// pre-OK refusal gates pass.
+    ///
     /// Live chain: main.rs::run_play -> OnlineSession::ingest_snapshot ->
     /// ScreenGame::click_myroom_side -> apply_myroom_action(VacateSlot) ->
-    /// apply_myroom_vacate -> confirm OK -> restage_worn_figure.
-    /// OPEN DEVIATION: the exe `0x15200004` confirm OK reaches
-    /// `FUN_004a4c50` case 4 -> `FUN_004a4df0(0x138a,0,0)`, which
-    /// builds a 5002 sell body (DAT_0077ccc0 selection + pair id); the
-    /// shell clears locally and queues nothing. Next evidence step: port
-    /// the 5002 body and 5003 reply. Seam: synthetic archive only.
+    /// apply_myroom_vacate -> confirm OK -> confirm_myroom_action ->
+    /// queue_myroom_dialog_send(4) -> `FUN_004a4c50(2,4,1)` ->
+    /// `FUN_004a4df0(0x138a,0,0)`.
+    /// Evidence: `ev_03feefa9f20b1786e61c5738613a97920b088ce18b009c9584c742213e198ad2`,
+    /// `ev_661dd44e99cfae14127873ddac53e7c3675f189755b8a6839d0437d3f9d56b4d`.
+    /// Seam: synthetic table, no install-root read.
     #[test]
-    fn myroom_vacate_clears_the_selected_slot_and_restages() {
-        // Live caller chain:
-        //   main.rs::run_play -> OnlineSession::ingest_snapshot
-        //   -> ScreenGame::click_myroom_side -> apply_myroom_action(VacateSlot)
-        //   -> apply_myroom_vacate -> restage_worn_figure (the #193 hook).
-        // Archives absent -> N/A (synthetic archive and table,
-        // no install-root read).
+    fn myroom_vacate_ok_queues_5002_with_selected_slot_and_item() {
         use super::super::side::MYROOM_VACATE_CODE;
-        let wearable = |item_id: u32, sprite: &str| o2jam_file::AvatarItemRow {
-            item_id,
-            item_type: 2,
-            price: 100,
-            params: [0, 0, 0, 0],
-            flags: (0, 0),
-            name: format!("Gear{item_id}"),
-            description: String::new(),
-            sprites: vec![
-                (1, "icon.oji".to_owned()),
-                (1, "icon.oji".to_owned()),
-                (1, sprite.to_owned()),
-                (1, sprite.to_owned()),
-            ],
-        };
-        let table = o2jam_file::AvatarItemTable {
-            rows: vec![wearable(1, "01F01001.oji"), wearable(2, "02F02001.oji")],
-        };
-        let red = worn_test_sprite();
-        let mut green = worn_test_sprite();
-        let tail = green.len();
-        // Same 1x1 body, green pixel instead of red: the two worn
-        // parts stack distinct layers the vacate can remove one of.
-        green[tail - 2..].copy_from_slice(&[0xE0, 0x03]);
-        let archive = worn_test_archive(&[("01F01001.ojs", &red), ("02F02001.ojs", &green)]);
-        let mut game = ScreenGame::new();
-        walk_to_lobby(&mut game, Screen::Waiting);
-        game.set_myroom_items(table.clone());
-        let mut hero = myroom_test_character(vec![1, 2]);
+        use o2jam_net::shop::SellItem;
+        let mut game = myroom_open_overlay();
+        let mut hero = myroom_test_character((1..=12).collect());
         hero.equipment[0] = 1;
         hero.equipment[1] = 2;
         game.set_myroom_character(hero);
-        game.set_avatar_source(archive, table);
-        game.load_room_avatar(solid_test_figure([0x1F, 0x00]));
         game.load_side_scene(
             vec![myroom_hit_placement(MYROOM_VACATE_CODE, 10, 40)],
             HashMap::new(),
         );
-        assert!(game.visit_side(SideScreen::MyRoom));
-        // Slot 0 is selected by default and wears item 1. The exe
-        // asks for confirmation first; only OK clears the slot.
         game.ingest_snapshot(&InputSnapshot::click_at(11, 41));
         assert!(game.myroom_confirm_text().is_some());
         game.ingest_snapshot(&InputSnapshot::click_at(400, 368));
-        let hero = game.myroom_character.as_ref().expect("staged character");
-        assert_eq!(hero.equipment[0], 0, "the selected slot clears");
-        assert_eq!(hero.equipment[1], 2, "only the selected slot clears");
-        let figure = game.room_avatar.clone().expect("figure restages");
+        let sends = game.take_myroom_sends();
+        assert_eq!(sends.len(), 1, "OK queues one sell request");
+        assert_eq!(sends[0].command, 5002);
         assert_eq!(
-            figure.len(),
-            1,
-            "the portrait loses the vacated part, never pins it stale"
+            SellItem::decode_body(&sends[0].body),
+            Ok(SellItem {
+                selection: 0,
+                entry: 1,
+            })
         );
+        let hero = game.myroom_character.as_ref().expect("staged character");
+        assert_eq!(
+            hero.equipment[0], 1,
+            "the selected slot stays worn until the 5003 reply"
+        );
+        assert_eq!(hero.equipment[1], 2);
     }
 
     /// Live chain: boot -> MyRoom side -> staged ITEMSELL ->
     /// click_myroom_side -> `FUN_004a3ee0` case `0x15200004` notice/
-    /// confirm arms (`EV_MY_A`). OPEN DEVIATION: the OK clears locally;
-    /// the exe OK arm (`FUN_004a4c50` case 4) builds 5002. Next evidence
-    /// step: port 5002 body + 5003 reply. Seam: synthetic character.
+    /// confirm arms (`EV_MY_A`); OK then queues 5002
+    /// (`FUN_004a4c50(2,4,1)` -> `FUN_004a4df0(0x138a,0,0)`,
+    /// `ev_03feefa9f20b1786e61c5738613a97920b088ce18b009c9584c742213e198ad2`,
+    /// `ev_661dd44e99cfae14127873ddac53e7c3675f189755b8a6839d0437d3f9d56b4d`).
+    /// Seam: synthetic character.
     #[test]
     fn myroom_vacate_refuses_empty_and_default_items_before_confirming() {
         // Live caller chain: boot -> MyRoom side -> staged VACATE ->
@@ -27450,27 +27419,60 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(400, 368));
         assert_eq!(
             game.myroom_character.as_ref().expect("hero").equipment[0],
-            0,
-            "OK clears the confirmed slot"
+            1,
+            "OK waits for the 5003 reply instead of clearing locally"
+        );
+        let sends = game.take_myroom_sends();
+        assert_eq!(sends.len(), 1, "OK queues the 5002 sell request");
+        assert_eq!(sends[0].command, 5002);
+        assert_eq!(
+            o2jam_net::shop::SellItem::decode_body(&sends[0].body),
+            Ok(o2jam_net::shop::SellItem {
+                selection: 0,
+                entry: 1,
+            })
         );
     }
 
-    /// Ticket #200: VACATE queues no wire send — the vacate send shape
-    /// is unpinned (OPEN), so the press only clears the staged worn
-    /// set and restages.
-    /// Live chain: same as `myroom_vacate_clears_the_selected_slot_and_restages`.
-    /// OPEN DEVIATION: exe confirm OK sends 5002 (`FUN_004a4c50` case
-    /// 4 -> `FUN_004a4df0(0x138a,0,0)`); no wire is pinned in the shell
-    /// model yet. Next evidence step: port the 5002 body and 5003 reply.
-    /// (`ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`)
+    /// ITEMSELL press does not send; its OK drives the exe 5002 arm
+    /// (`FUN_004a4c50(2,4,1)` -> `FUN_004a4df0(0x138a,0,0)`,
+    /// `ev_03feefa9f20b1786e61c5738613a97920b088ce18b009c9584c742213e198ad2`,
+    /// `ev_661dd44e99cfae14127873ddac53e7c3675f189755b8a6839d0437d3f9d56b4d`).
+    /// Fail-first: assert the 5002 queue and its two i32 body words on
+    /// the OK path, and that the press alone queues nothing.
+    /// Live chain: main.rs::run_play -> OnlineSession::ingest_snapshot ->
+    /// ScreenGame::click_myroom_side -> apply_myroom_action(VacateSlot) ->
+    /// apply_myroom_vacate -> confirm OK -> confirm_myroom_action ->
+    /// queue_myroom_dialog_send(4).
+    /// Seam: synthetic table, no install-root read.
     #[test]
-    fn myroom_vacate_queues_no_wire_send() {
-        // Live caller chain: same ingest path as
-        // `myroom_vacate_clears_the_selected_slot_and_restages`;
-        // every session-bridge seam stays empty on this press.
-        // Archives absent -> N/A (synthetic table, no install-root read).
+    fn myroom_vacate_ok_queues_the_exe_5002_body() {
+        use super::super::side::MYROOM_VACATE_CODE;
+        use o2jam_net::shop::SellItem;
         let mut game = myroom_open_overlay();
+        let mut hero = myroom_test_character((1..=12).collect());
+        hero.equipment[0] = 1;
+        game.set_myroom_character(hero);
+        game.load_side_scene(
+            vec![myroom_hit_placement(MYROOM_VACATE_CODE, 10, 40)],
+            HashMap::new(),
+        );
         game.ingest_snapshot(&InputSnapshot::click_at(11, 41));
+        assert!(
+            game.take_myroom_sends().is_empty(),
+            "the press opens the confirm without a send"
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(400, 368));
+        let sends = game.take_myroom_sends();
+        assert_eq!(sends.len(), 1, "OK queues exactly one sell request");
+        assert_eq!(sends[0].command, 5002);
+        assert_eq!(
+            SellItem::decode_body(&sends[0].body),
+            Ok(SellItem {
+                selection: 0,
+                entry: 1,
+            })
+        );
         assert_eq!(game.take_equip_send(), None);
         assert_eq!(game.take_gift_claim(), None);
     }
@@ -45348,11 +45350,12 @@ mod game_tests {
         // routed gesture on every staged control — slot select, bag
         // cell pick + equip commit (5004), bag/gift pagers turning and
         // holding, gift cell pick (claim with no staged rows queues
-        // nothing), the caption landing nowhere, VACATE clearing the
-        // selected worn slot with no wire send (send shape OPEN) and
+        // nothing), the caption landing nowhere, VACATE on an empty
+        // slot posting its no-selection notice with no wire, and
         // GOSHOP changing to the Item Shop state with no extra wire
         // (exe case `0x15200003`), and BACK returning to the lobby
-        // last. Slot-filter semantics stay OPEN (`docs/myroom.md`).
+        // last. ITEMSELL OK queues the exe 5002 body (`EV_ITEMSELL`).
+        // Slot-filter semantics stay OPEN (`docs/myroom.md`).
         let mut game = myroom_open_overlay();
         // No entry fetch exists (#857), so each later take proves
         // that only the chrome press could have queued a wire leg.

@@ -1,10 +1,14 @@
 //! Main-sheet chrome dispatch, ported from file `0x61500` in 7.55.
 //!
-//! The exe reads the note page at `+0x14d` (count at `+0x14e`), the friend
-//! page at `+0x146`, the chat tab at `+0x147` and the panel at `+0x14f`.
+//! The exe reads object bytes: note page `+0x534` (dword `+0x14d`) and
+//! note count `+0x538` (dword `+0x14e`), friend page `+0x518` (dword
+//! `+0x146`), chat tab `+0x51c` (dword `+0x147`) and panel `+0x53c`
+//! (dword `+0x14f`). Evidence
+//! `ev_17ec889c1cc868834315c0aa956ff6cb352ae32df075297f6d8b10d97a497f32`,
+//! `ev_759285e67bdcf19805919d5d9855e1fc7e3c6775ecba75fc6e45562bea612160`.
 //! Its friend rows live in a vector with `0x6a88`-byte records; the close
 //! arm copies two words from `+0xb8`/`+0xbc` of the selected record before
-//! posting UI event 100. Batch evidence: `ev_77ce5ea5…`.
+//! posting UI event 100.
 
 use super::SheetEvent;
 
@@ -46,15 +50,16 @@ pub const CHAT_TAB_COUNT: u32 = 4;
 /// Page and tab indices read by the chrome arms.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ChromeState {
-    /// Object dword `+0x146`: first visible friend row.
+    /// Object dword at byte `+0x518` (dword `+0x146`): first visible
+    /// friend row.
     pub friend_page: u32,
     /// Count derived from the friend vector stride.
     pub friend_pages: u32,
-    /// Object dword `+0x14d`: note page.
+    /// Object dword at byte `+0x534` (dword `+0x14d`): note page.
     pub note_page: u32,
-    /// Object dword `+0x14e`: note page count.
+    /// Object dword at byte `+0x538` (dword `+0x14e`): note page count.
     pub note_pages: u32,
-    /// Object dword `+0x147`: active chat tab.
+    /// Object dword at byte `+0x51c` (dword `+0x147`): active chat tab.
     pub chat_tab: u32,
 }
 
@@ -169,8 +174,9 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; note page arms read `+0x14d`
-    // and `+0x14e` (`FUN_00461500`, VA `0x461500`,
+    // tier 0 seam: no live sheet mount; note page arms read byte `+0x534`
+    // (dword `+0x14d`) and count byte `+0x538` (`+0x14e`)
+    // (`FUN_00461500`, VA `0x461500`,
     // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn note_page_left_steps_back_but_stops_on_the_first_page() {
@@ -278,8 +284,8 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; tab arms clear the panel word
-    // `+0x14f` (`FUN_00461500`, VA `0x461500`,
+    // tier 0 seam: no live sheet mount; tab arms clear the panel word at
+    // byte `+0x53c` (dword `+0x14f`) (`FUN_00461500`, VA `0x461500`,
     // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
     #[test]
     fn friend_and_note_tabs_select_their_main_panels() {

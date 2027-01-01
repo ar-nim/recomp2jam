@@ -6191,18 +6191,36 @@ fn is_waiting_song(entry: &OjnListEntry<'_>, music_id: u16) -> bool {
     entry.is_song() && entry.song_id == u32::from(music_id)
 }
 
-/// Equipped my-room rows in slot order, skipping zero and unknown ids
-/// exactly like [`load_worn_figure`](super::super::avatar::load_worn_figure)
-/// skips unresolvable pieces: one bad id never blanks the room.
+/// Equipped my-room rows in well-slot order. `FUN_004a3730` (VA
+/// `0x4a3730`,
+/// `ev_4ae39bcf9579e7153c467209ca34f67cf6a531d687bc3f62dd1b13e65ce7d8e3`,
+/// `ev_283d26a304018e3c503052d803d6d09d7b518cd516d1b73592056b2daa5ddfd1`)
+/// scans the equipment item words, looks up each record and stores the
+/// item at the record byte `+0x18` when that byte is below 17; a later
+/// entry for the same slot overwrites. It does not join by the
+/// equipment-array ordinal.
 #[must_use]
 pub fn my_room_equipment<'a>(
     table: &'a AvatarItemTable,
     equipment: &[i32],
 ) -> Vec<ShopItemView<'a>> {
-    equipment
-        .iter()
-        .filter_map(|id| equipped_item_view(table, *id))
-        .collect()
+    let mut slots: [Option<&'a AvatarItemRow>; 17] = [None; 17];
+    for id in equipment {
+        let Some(item_id) = u32::try_from(*id).ok() else {
+            continue;
+        };
+        if item_id == 0 {
+            continue;
+        }
+        let Some(row) = avatar_item_by_id(table, item_id) else {
+            continue;
+        };
+        let slot = usize::from(myroom_record_slot(row));
+        if slot < slots.len() {
+            slots[slot] = Some(row);
+        }
+    }
+    slots.into_iter().flatten().map(shop_item_view).collect()
 }
 
 /// Borrow one equipped id as a shop view (`None` for zero/unknown ids).
@@ -6215,8 +6233,8 @@ fn equipped_item_view(table: &AvatarItemTable, id: i32) -> Option<ShopItemView<'
 }
 
 /// My-room rows from fetched character data (`GetCharacterInfo`
-/// 2001): the server's 17-slot equipment table in slot order,
-/// skipping zero and unknown ids exactly like [`my_room_equipment`].
+/// 2001): the same record-byte `+0x18` join as [`my_room_equipment`],
+/// in well-slot order.
 #[must_use]
 pub fn my_room_equipment_from_character<'a>(
     table: &'a AvatarItemTable,
@@ -10962,15 +10980,39 @@ mod side_tests {
         assert!(music_shop_songs(&[]).is_empty());
     }
 
+    /// `FUN_004a3730` stores each equipped item by its record slot byte
+    /// `+0x18` (<17) into a 17-slot array; later entries overwrite; zero
+    /// and unknown ids are skipped. Evidence
+    /// `ev_4ae39bcf9579e7153c467209ca34f67cf6a531d687bc3f62dd1b13e65ce7d8e3`,
+    /// `ev_283d26a304018e3c503052d803d6d09d7b518cd516d1b73592056b2daa5ddfd1`.
+    /// Seam: pure record-byte join.
     #[test]
-    fn my_room_resolves_equipment_skipping_gaps() {
-        let table = side_item_table();
+    fn my_room_equipment_joins_by_record_slot_byte() {
+        let mut one = side_item_row(1, "Hair", 1000);
+        one.params[2] = 0;
+        let mut two = side_item_row(2, "Boots", 2500);
+        two.params[2] = 4 << 24;
+        let table = o2jam_file::AvatarItemTable {
+            rows: vec![one, two],
+        };
         let worn = my_room_equipment(&table, &[2, 0, 999, 1]);
         assert_eq!(worn.len(), 2);
-        assert_eq!(worn[0].item_id, 2);
-        assert_eq!(worn[1].item_id, 1);
+        assert_eq!(
+            worn[0].item_id, 1,
+            "slot 0 row first even though array ordinal 3"
+        );
+        assert_eq!(
+            worn[1].item_id, 2,
+            "slot 4 row second even though array ordinal 0"
+        );
         assert!(my_room_equipment(&table, &[]).is_empty());
         assert!(my_room_equipment(&table, &[0, -1, 999]).is_empty());
+        // A later equipment word naming the same record slot wins.
+        let worn = my_room_equipment(&table, &[1, 2, 1]);
+        assert_eq!(
+            worn.iter().map(|row| row.item_id).collect::<Vec<_>>(),
+            vec![1, 2]
+        );
     }
 
     fn side_character(equipment: [i32; 17]) -> CharacterInfo {
@@ -10988,19 +11030,32 @@ mod side_tests {
         equipment
     }
 
+    /// Fetched `CharacterInfo` equipment uses the same record-byte join
+    /// (`FUN_004a3730`,
+    /// `ev_4ae39bcf9579e7153c467209ca34f67cf6a531d687bc3f62dd1b13e65ce7d8e3`,
+    /// `ev_283d26a304018e3c503052d803d6d09d7b518cd516d1b73592056b2daa5ddfd1`).
+    /// Seam: pure record-byte join.
     #[test]
     fn my_room_reads_fetched_character_equipment() {
-        let table = side_item_table();
+        let mut one = side_item_row(1, "Hair", 1000);
+        one.params[2] = 0;
+        let mut two = side_item_row(2, "Boots", 2500);
+        two.params[2] = 4 << 24;
+        let table = o2jam_file::AvatarItemTable {
+            rows: vec![one, two],
+        };
         let character = side_character(side_equipment(&[2, 0, 999, 1]));
         let worn = my_room_equipment_from_character(&table, &character);
         assert_eq!(worn.len(), 2);
-        assert_eq!(worn[0].item_id, 2);
-        assert_eq!(worn[1].item_id, 1);
+        assert_eq!(worn[0].item_id, 1);
+        assert_eq!(worn[1].item_id, 2);
     }
 
+    /// Empty or unknown equipment resolves to no worn rows
+    /// (`FUN_004a3730` skip rules; evidence
+    /// `ev_4ae39bcf9579e7153c467209ca34f67cf6a531d687bc3f62dd1b13e65ce7d8e3`).
+    /// Seam: pure record-byte join.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn my_room_character_without_gear_wears_nothing() {
         let table = side_item_table();
         assert!(my_room_equipment_from_character(&table, &side_character([0; 17])).is_empty());

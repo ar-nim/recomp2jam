@@ -62,6 +62,20 @@ decompiles of this binary, not on older docs or comments.
   — full-image search for `0x15400059` literal (none).
 - `EV_SRCH_5A` = `ev_fc9fdf3a2c9b8d03ca0249b46ee1f7110e0f283bda51b4f376b12c9146661bbe`
   — full-image search for `0x1540005a` literal (none).
+- `EV_ITEMSELL` = `ev_03feefa9f20b1786e61c5738613a97920b088ce18b009c9584c742213e198ad2`,
+  `ev_661dd44e99cfae14127873ddac53e7c3675f189755b8a6839d0437d3f9d56b4d`
+  — `FUN_004a4c50(2,4,1)` -> `FUN_004a4df0(0x138a,0,0)`; case `0x138a` builds a
+  5002 body of `DAT_0077ccc0` + `FUN_004a3250` pair item id.
+- `EV_EQUIP_JOIN` = `ev_4ae39bcf9579e7153c467209ca34f67cf6a531d687bc3f62dd1b13e65ce7d8e3`,
+  `ev_283d26a304018e3c503052d803d6d09d7b518cd516d1b73592056b2daa5ddfd1`
+  — `FUN_004a3730` scans equipment item records and stores each by record byte
+  `+0x18` (<17) into a 17-slot array; no ordinal join.
+- `EV_NOTE_OFF` = `ev_17ec889c1cc868834315c0aa956ff6cb352ae32df075297f6d8b10d97a497f32`,
+  `ev_759285e67bdcf19805919d5d9855e1fc7e3c6775ecba75fc6e45562bea612160`
+  — note-tab gate dword at byte `+0x510` (`CMP dword ptr [edx+0x510],1` at VA
+  `0x461e60`), note page byte `+0x534`, note count byte `+0x538`.
+- `EV_GIFT_PAGES` = `ev_66d684d8ebb6f8e7f949aee0c0750bd8040ff1ba0d1dc74daf77be678514d10f`
+  — `FUN_004a8dc0` gift page count is zero for an empty run.
 
 Scope: MyRoom, Lanking and Messenger tests in the files named by the
 brief. `tests/real_art.rs` has no MyRoom/Lanking/Messenger test (its
@@ -112,8 +126,8 @@ tests in the same files are owned by their lane and are not rowed.
 |---|---|---|---|
 | `main_close_copies_the_selected_friend_words_and_posts_event_100` | `FUN_00461500` close copies `+0xb8`/`+0xbc` via `FUN_00511c70()`, posts 100; `EV_MC_A` | OPEN DEVIATION | Comment marks copy side-effect unmodelled; next step pin 0x511c70 target. |
 | `main_close_posts_event_100_without_a_friend_when_no_row_is_selected` | `FUN_00461500` no matched index -> posts 100; `EV_MC_A` | CONFIRMED | Fresh ev + seam note above test. |
-| `note_page_left_steps_back_but_stops_on_the_first_page` | `FUN_00461500` `+0x14d` >0 decrement; `EV_MC_A` | CONFIRMED | Fresh ev + seam note above test. |
-| `note_page_right_steps_forward_but_stops_on_the_last_page` | `FUN_00461500` `page+1 < +0x14e`; `EV_MC_A` | CONFIRMED | Fresh ev + seam note above test. |
+| `note_page_left_steps_back_but_stops_on_the_first_page` | `FUN_00461500` note page byte `+0x534` (dword `+0x14d`) >0 decrement; `EV_NOTE_OFF`, `EV_MC_A` | CONFIRMED | Comment corrected to byte offsets; fresh ev in comment. |
+| `note_page_right_steps_forward_but_stops_on_the_last_page` | `FUN_00461500` `page+1 < count` byte `+0x538` (dword `+0x14e`); `EV_NOTE_OFF`, `EV_MC_A` | CONFIRMED | Comment corrected to byte offsets; fresh ev in comment. |
 | `note_send_and_friend_add_post_their_exe_event_pairs` | `FUN_00461500` `0x18/4`, `0x16/0`; `EV_MC_A` | CONFIRMED | Fresh ev + seam note above test. |
 | `chat_tap_up_and_down_step_one_friend_page_within_the_vector` | `FUN_00461500` up `page>0`, down `page+4 < vector record count`; `EV_MC_A` | CONFIRMED | Comment corrected to vector record count. |
 | `chat_close_opens_the_friend_at_page_plus_tab` | `FUN_00461500` index `tab+page`, event `0x4f`; `EV_MC_A` | CONFIRMED | Fresh ev + seam note above test. |
@@ -147,7 +161,7 @@ tests in the same files are owned by their lane and are not rowed.
 | `all_eight_note_rows_share_one_contiguous_dispatch_range` | `FUN_00461500` `0x86042012..19`; `EV_MC_A` | CONFIRMED | Fresh ev + seam note above test. |
 | `note_body_press_posts_parent_event_53_with_the_row_and_page_argument` | `FUN_00461500` parent event code `0x35`, data `row + note_page*8`; `EV_MC_A` | WRONG TEST | Rewrote production action (`argument`) and test; event code is 0x35 for every row, data carries row/page. |
 | `note_name_and_date_presses_post_event_24_with_subtypes_four_and_six` | `FUN_00461500` event `0x18` subtypes 4/6; `EV_MC_A` | CONFIRMED | Fresh ev + seam note above test. |
-| `note_rows_have_no_arm_outside_the_note_tab` | `FUN_00461500` gate dword `+0x144 ==1`; `EV_MC_A` | CONFIRMED | Fresh ev + seam note above test. |
+| `note_rows_have_no_arm_outside_the_note_tab` | `FUN_00461500` gate dword at byte `+0x510` (dword `+0x144`) ==1; `EV_NOTE_OFF`, `EV_MC_A` | CONFIRMED | Code comments corrected to byte offsets; fresh ev in comment. |
 | `note_row_rect_arrays_have_sixteen_byte_rows` | `FUN_00461500` byte bases 0x280/0x180/0x200 (dwords `0xa0`/`0x60`/`0x80`); stride 0x10; `EV_MC_A` | WRONG TEST | Converted constants to exe byte offsets and pinned exact bases + stride. |
 
 ### `src/screens/messenger_controls/whisper.rs` (4)
@@ -221,9 +235,9 @@ tests in the same files are owned by their lane and are not rowed.
 | `myroom_maps_to_avatar_room_block` | RTTI `.?AVCStateMyroom@@` at `0x67e030` (`EV_CSTATE`) + `FUN_004a3560` vftable (`EV_MY_E`) | WRONG TEST | Fixed production `state_class` to `Some("CStateMyroom")` and test; fresh ev above test. |
 | `side_bgm_cues_follow_the_pinned_table` | `FUN_004a3730` calls `FUN_00551820(5,1)`; `EV_MY_A`; full side table existing pin | CONFIRMED | MyRoom cue 5 loop fresh-confirmed; other rows existing pin. |
 | `lanking_is_display_only_without_state_class` | no `CStateLanking` class; `EV_MY_B` row handler only | CONFIRMED | Fresh evidence note above test. |
-| `my_room_resolves_equipment_skipping_gaps` | old ordinal join contradicted by `FUN_004a3730` record-byte join; `EV_MY_A` | OPEN DEVIATION | Stale helper test; next step retire/repoint to `myroom_worn_well_items`. |
-| `my_room_reads_fetched_character_equipment` | same stale ordinal join | OPEN DEVIATION | Next step retire/repoint to record-byte join. |
-| `my_room_character_without_gear_wears_nothing` | same stale helper; trivial empty | OPEN DEVIATION | Existing OPEN marker; next step retire/repoint. |
+| `my_room_equipment_joins_by_record_slot_byte` | `FUN_004a3730` stores each item by record byte `+0x18` (<17), last wins; `EV_EQUIP_JOIN` | WRONG CODE | Rewrote `my_room_equipment`/`my_room_equipment_from_character` to record-byte slot join and rewrote test (renamed from `my_room_resolves_equipment_skipping_gaps`). |
+| `my_room_reads_fetched_character_equipment` | same record-byte slot join; `EV_EQUIP_JOIN` | WRONG CODE | Rewrote test to non-ordinal equipment words and slot-order output. |
+| `my_room_character_without_gear_wears_nothing` | `FUN_004a3730` skips zero/unknown ids; `EV_EQUIP_JOIN` | CONFIRMED | Rewrote OPEN marker to static seam comment with fresh ev. |
 | `myroom_slot_codes_cover_eleven_buttons_in_order` | authored `0x15200005..0F` code run; no exe click case (`EV_MY_A`) | CONFIRMED | Seam mapping; no exe handler claim. |
 | `myroom_dispatch_names_bag_gift_and_chrome_codes` | `FUN_004a3ee0` cases for tabs/pagers/status/vacate/back/goshop; `EV_MY_A` | CONFIRMED | Fresh batch confirms cases. |
 | `myroom_action_hit_rides_staged_rects` | staged-rect hit filter (ADR-0003); pure seam | CONFIRMED | Seam: shell hit test over parsed rects. |
@@ -296,9 +310,9 @@ tests in the same files are owned by their lane and are not rowed.
 | `myroom_bag_cell_pick_queues_5004_with_the_exe_bag_index` | `FUN_004a3ee0` records index + cue; `FUN_004a49f0` sends 5004 slot+index; `EV_MY_A` | CONFIRMED | Fresh batch confirms; cell slot/index path. |
 | `myroom_equip_queues_5004_with_derived_slot` | apply control `0x15203035` is ours-by-design; slot derivation `FUN_004a49f0`; 5004 body | OPEN DEVIATION | No exe apply button; next step pin real gesture. |
 | `myroom_bag_pages_probed_inventory_in_server_order` | `FUN_004a7490` direct page*10+cell; `EV_MY_A` | WRONG TEST | Rewrote to fixed cells 0/2/4, blank cells leave cursor, pager 3 pages. |
-| `myroom_vacate_clears_the_selected_slot_and_restages` | ITEMSELL OK `FUN_004a4c50` case4 -> 5002 body; `EV_MY_A`, `EV_ASM` | OPEN DEVIATION | Comment marks 5002 body/reply OPEN; next step port send. |
-| `myroom_vacate_refuses_empty_and_default_items_before_confirming` | `FUN_004a3ee0` ITEMSELL texts files 0x2491c0/0x248acc/0x248a90; `EV_MY_A` | OPEN DEVIATION | Press/refusals confirmed; OK local clear is OPEN (5002 not sent); next step port. |
-| `myroom_vacate_queues_no_wire_send` | exe confirm OK sends 5002; shell queues nothing | OPEN DEVIATION | Comment marks OPEN; next step port 5002/5003. |
+| `myroom_vacate_ok_queues_5002_with_selected_slot_and_item` | `FUN_004a4c50(2,4,1)` -> `FUN_004a4df0(0x138a,0,0)` 5002 body (4-byte selection + 4-byte item id); `EV_ITEMSELL` | WRONG CODE | Fixed `confirm_myroom_action` to queue 5002 and stop local clear/restage; rewrote test (renamed). |
+| `myroom_vacate_refuses_empty_and_default_items_before_confirming` | `FUN_004a3ee0` ITEMSELL texts files 0x2491c0/0x248acc/0x248a90 (`EV_MY_A`); OK 5002 (`EV_ITEMSELL`) | WRONG CODE | OK now asserts 5002 body and slot stays worn until 5003 reply. |
+| `myroom_vacate_ok_queues_the_exe_5002_body` | exe press opens confirm; OK `FUN_004a4c50(2,4,1)` builds 5002 two-word body; `EV_ITEMSELL` | WRONG CODE | Rewrote weak no-wire test to drive OK and pin one 5002 send/body (renamed). |
 | `myroom_apply_restages_the_room_avatar` | restage hook shell post-apply; apply control ours | OPEN DEVIATION | Next step pin exe 5005 reply fold/repaint. |
 | `myroom_5024_reply_inks_item_and_music_outcomes` | `FUN_004a54e0` 5024 wait/follow-up 0x1392, notices; `EV_MY_D` | CONFIRMED | Fresh batch confirms follow-up and notice arms; exact byte tables existing pin. |
 | `myroom_gift_cell_press_queues_5023_for_that_record` | `FUN_004a3ee0` gift-cell branch calls 0x139f; `EV_MY_A` | CONFIRMED | Fresh dispatcher branch confirms 5023 queue. |
@@ -350,7 +364,7 @@ tests in the same files are owned by their lane and are not rowed.
 | `myroom_bag_and_well_presses_need_the_inventory_face` | `FUN_004a77c0` zero gate + setter `FUN_004a77e0`; bag cue 0x18, well cue 0x1f; `EV_MY_A` | CONFIRMED | Fresh functions confirm gate and cues. |
 | `lanking_unstaged_clicks_land_nowhere` | no Lanking exe handler; empty placement seam | OPEN DEVIATION | Comment marks OPEN; next step live board. |
 | `lanking_chrome_sweep_presses_every_staged_control` | shell sweep; zero exe refs | OPEN DEVIATION | Comment marks OPEN; next step live sweep. |
-| `myroom_chrome_sweep_presses_every_staged_control` | mixed MyRoom dispatch; VACATE local clear OPEN | OPEN DEVIATION | Updated pager to 3 pages; comment marks VACATE/5002 OPEN. |
+| `myroom_chrome_sweep_presses_every_staged_control` | mixed MyRoom dispatch over exe cases (`EV_MY_A`); empty-slot ITEMSELL notice, no wire | CONFIRMED | Updated pager to 3 pages; comment no longer claims local-clear OPEN; ITEMSELL OK body pinned by `EV_ITEMSELL`. |
 
 ## Tier 3 legs and shots
 
@@ -360,7 +374,7 @@ tests in the same files are owned by their lane and are not rowed.
 |---|---|---|---|
 | `tier3_live_myroom_back_click_leaves_the_side_and_sends_5007_from_boot` | `FUN_004a3ee0` BACK state 2 + empty 0x138f; `EV_MY_A` | CONFIRMED | Fresh dispatch confirms; live chain named. |
 | `tier3_live_myroom_goshop_click_mounts_the_shop_board_without_a_send_from_boot` | `FUN_004a3ee0` 0x15200003 calls `FUN_00478c50(3)` only; `EV_MY_A`, `EV_MY_D` | CONFIRMED | Fresh state-request helper confirms no wire. |
-| `tier3_live_myroom_itemsell_click_asks_then_clears_the_worn_slot_from_boot` | `FUN_004a3ee0` ITEMSELL confirm; OK `FUN_004a4c50` case4 builds 5002; `EV_MY_A`, `EV_ASM` | OPEN DEVIATION | Test asserts local clear/no wire; comment marks exe 5002 body OPEN; next step port body/reply. |
+| `tier3_live_myroom_itemsell_click_asks_then_queues_5002_from_boot` | `FUN_004a3ee0` ITEMSELL confirm; OK `FUN_004a4c50(2,4,1)` -> `FUN_004a4df0(0x138a,0,0)` 5002; `EV_ITEMSELL` | WRONG CODE | Rewrote boot leg to expect the 5002 frame (selection 0, worn item id), slot unchanged until 5003. |
 | `tier3_live_myroom_conference_click_posts_the_type_20_sheet_from_boot` | `FUN_004a3ee0` 0x6b -> `FUN_00478c90(0x14,0,0,0)`; `EV_MY_A` | CONFIRMED | Fresh branch confirms empty caption/no wire; one-OK paint is shell stand-in. |
 | `tier3_live_myroom_bagsort_click_sends_the_empty_5038_from_boot` | `FUN_004a3ee0` 0x6c -> `FUN_004a4df0(0x13ae,0,0)` empty header; `EV_MY_A`, `EV_ASM` | CONFIRMED | Fresh builder confirms empty body. |
 | `tier3_live_myroom_messenger_click_posts_the_no_connection_sheet_from_boot` | `FUN_004a3ee0` 0x6d branch + text bytes; `EV_MY_A`, `EV_MY_B` | CONFIRMED | Fresh branch tree confirms default; text existing pinned. |
@@ -449,9 +463,9 @@ tests in the same files are owned by their lane and are not rowed.
   control `+0x60` not read. Next: stopped-state watch on writes to that control in
   7.55 MyRoom (`myroom_entry_paints_inventory_panel_not_status_plate`,
   `live_master_role_myroom_toggles_faces_and_keeps_selection_local`).
-- **MyRoom ITEMSELL / vacate**: exe confirm OK builds 5002 (`FUN_004a4c50` case 4 ->
-  `FUN_004a4df0(0x138a,0,0)` with bag selection + item id); shell clears locally and
-  sends nothing. Next: port 5002 body + 5003 reply and replace local clear.
+- **MyRoom 5003 reply**: ITEMSELL OK now queues the exe 5002 body; the 5003 reply
+  update path is not read yet (the slot stays worn until that reply). Next: read
+  `FUN_004a54e0` 5003 arm and fold the reply.
 - **MyRoom special item 5030 new-name body**: `FUN_004a4df0` 0x13a6 appends the object
   name buffer (`in_ECX+0xb8`) plus two dwords; shell sends empty ChangeName 9 bytes.
   Next: live nickname-item OK + tap to pin name bytes.
@@ -488,6 +502,8 @@ tests in the same files are owned by their lane and are not rowed.
   unmodelled. Next: pin target object and model copy.
 - **Messenger note dialog close side effect**: new-note SAVE posts `0x39` then close
   100; shell models only `0x39`. Next: mounted note sheet close path.
+- **Messenger note offsets**: gate byte `+0x510`, page byte `+0x534`, count byte
+  `+0x538` are refreshed from `EV_NOTE_OFF`; state fields stay abstract counters.
 - **Messenger whisper OK wire**: exe arm posts close 100 + parent sink `0xf`, builds no
   2017; shell 2017/content is codec contract. Next: trace peer sink `FUN_00457bc0` and
   wire capture.
@@ -537,10 +553,10 @@ its own oracle.
 
 | verdict | count |
 |---|---:|
-| CONFIRMED | 173 |
+| CONFIRMED | 175 |
 | WRONG TEST | 12 |
-| WRONG CODE | 6 |
-| OPEN DEVIATION | 79 |
+| WRONG CODE | 12 |
+| OPEN DEVIATION | 71 |
 | **total** | **270** |
 
 Assigned tests: 269. One new guard (`myroom_well_codes_skip_equipment_slot_eleven`)

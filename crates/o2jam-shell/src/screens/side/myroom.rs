@@ -1048,8 +1048,9 @@ fn gift_music_view(songs: &[SelectMusicSong], gift: &GiftMusicInfo) -> Option<My
     })
 }
 
-/// Gift-box pages over the staged box run (first page paints even
-/// when the box is empty).
+/// Gift-box pages over the staged box run (`len / 5` rounded up; zero
+/// for an empty box, matching `FUN_004a8dc0`,
+/// `ev_66d684d8ebb6f8e7f949aee0c0750bd8040ff1ba0d1dc74daf77be678514d10f`).
 #[must_use]
 pub fn myroom_gift_pages(views: &[MyRoomGiftView]) -> usize {
     views.len().div_ceil(MYROOM_GIFT_CELLS)

@@ -1,6 +1,8 @@
 //! Note-row dispatch, ported from file `0x61500` in 7.55.
 //!
-//! The arm runs only while object dword `+0x144` is one (the note tab).
+//! The arm runs only while object byte `+0x510` (dword `+0x144`) is one
+//! (the note tab): `CMP dword ptr [edx+0x510], 1` at VA `0x461e60`
+//! (`ev_17ec889c1cc868834315c0aa956ff6cb352ae32df075297f6d8b10d97a497f32`).
 //! It walks eight 16-byte hit rects at byte `0x280` (dword `0xa0`),
 //! `0x180` (dword `0x60`) and `0x200` (dword `0x80`) (`FUN_00461500`,
 //! VA `0x461500`,
@@ -17,8 +19,9 @@ pub const FIRST_CODE: u32 = 0x8604_2012;
 pub const LAST_CODE: u32 = 0x8604_2019;
 /// The note list has eight rows. File `0x61500`, ev `ev_53972dba…`.
 pub const ROW_COUNT: u32 = 8;
-/// Object dword `+0x144` must equal one. `FUN_00461500`, VA `0x461500`,
-/// `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
+/// Object dword at byte `+0x510` (dword `+0x144`) must equal one.
+/// `FUN_00461500`, VA `0x461500`,
+/// `ev_17ec889c1cc868834315c0aa956ff6cb352ae32df075297f6d8b10d97a497f32`.
 pub const NOTE_TAB_WORD: u32 = 1;
 /// Parent event code posted by the first note-row array. Same batch.
 pub const ROW_EVENT_FIRST: u32 = 0x35;
@@ -51,9 +54,11 @@ pub enum NoteRowHit {
 /// State words read before the note-row loop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct NoteRowState {
-    /// Object dword `+0x144`: one while the note tab is shown.
+    /// Object dword at byte `+0x510` (dword `+0x144`): one while the
+    /// note tab is shown.
     pub tab_word: u32,
-    /// Object dword `+0x14d`: active note page.
+    /// Object dword at byte `+0x534` (dword `+0x14d`): active note page
+    /// (`ev_759285e67bdcf19805919d5d9855e1fc7e3c6775ecba75fc6e45562bea612160`).
     pub note_page: u32,
 }
 
@@ -202,8 +207,8 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; the loop is gated by dword
-    // +0x144 == 1. `FUN_00461500`, VA `0x461500`,
+    // tier 0 seam: no live sheet mount; the loop is gated by byte
+    // +0x510 (dword +0x144) == 1. `FUN_00461500`, VA `0x461500`,
     // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
     #[test]
     fn note_rows_have_no_arm_outside_the_note_tab() {

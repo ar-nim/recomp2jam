@@ -432,16 +432,16 @@ its source, never to "the data":
   35` (DB backup `~/memoryer-local/O2JAM.db.pre200.bak`); local DB
   rows only, never wire. Guard:
   `myroom_bag_pages_probed_inventory_in_server_order`.
-- Vacate now clears the selected worn slot (same-ordinal button →
-  equipment cell, ours-by-design) and restages the figure through
-  the #193 hook; queues nothing (send shape still OPEN). Guards:
-  `myroom_vacate_clears_the_selected_slot_and_restages`,
-  `myroom_vacate_queues_no_wire_send`, and the live-channel-login
-  assertion in `live_boot_myroom_data_path_paints_on_channel_login`
-  (install-root skip) that clicks the bnd-paired ITEMSELL control at
-  (25,491)-(110,534) and checks the worn slot clears. The guard was
-  red-proved by disabling `apply_myroom_vacate`: the live assertion
-  failed with equipment[0] still set.
+- ITEMSELL OK now queues the exe 5002 body (`FUN_004a4c50(2,4,1)` ->
+  `FUN_004a4df0(0x138a,0,0)`: 4-byte selection + 4-byte item id,
+  evidence `ev_03feefa9f20b1786e61c5738613a97920b088ce18b009c9584c742213e198ad2`,
+  `ev_661dd44e99cfae14127873ddac53e7c3675f189755b8a6839d0437d3f9d56b4d`) and
+  leaves the worn slot until the 5003 reply. Guards:
+  `myroom_vacate_ok_queues_5002_with_selected_slot_and_item`,
+  `myroom_vacate_ok_queues_the_exe_5002_body`, and the tier-3
+  `tier3_live_myroom_itemsell_click_asks_then_queues_5002_from_boot`.
+  The press arm still clears nothing; the confirm texts are pinned in
+  `myroom_vacate_refuses_empty_and_default_items_before_confirming`.
 - Equip restage unchanged (guard annotated, still green).
 - Slot-filter counts for the next agent: 11 slot buttons
   (`0X15200005..0F`) vs 16 slot images with Korean slot comments
@@ -535,13 +535,10 @@ its source, never to "the data":
    source and format.
 5. File → record slot-byte join (ASSUMED). Next step: REA trace
    of the `0x52dba0` lookup showing the record layout.
-6. Vacate clears the staged worn slot locally and restages but
-   queues nothing; GOSHOP/webavatar/sell/bagsort/messenger/
-   conference/pcroom/alarm still send nothing (P0 verdicts recorded
-   in `myroom_p0_verdict`). The vacate button-ordinal →
-   equipment-slot identity and the absent send stay OPEN. Next step:
-   rig walk of the vacate gesture naming the slot and any wire send
-   (per-control rig or dossier pins before any wire is queued).
+6. ITEMSELL OK queues the exe 5002 body (selection + item id) and
+   waits for the 5003 reply; GOSHOP/webavatar/bagsort/messenger/
+   conference/pcroom/alarm still send nothing where pinned. Next step:
+   read the 5003 reply fold and pin the returned bag/equipment update.
 7. Gift run order (items-first) and `is_attributive: false` are
    ours-by-design; the claim round trip is scripted-gateway only
    (live Memoryer replay names the server's 5024 verdict and any
