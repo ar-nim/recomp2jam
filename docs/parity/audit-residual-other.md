@@ -223,7 +223,7 @@ Extra uncovered test: `absent_pack_reports_skip_and_returns_no_directory` had `/
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `shipped_charts_set_bit26_only_on_tutorial_bgm_records` | `FUN_00571d60` (VA `0x571d60` file `0x171d60`) value-class kinds `9..=0x21` (7-key, max kind `0x21`, lane kinds `2..=8` excluded) + 1000-byte `local_704[(raw&0xfff)-1]` table; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a` | WRONG TEST | Replaced two tautological non-Tutorial asserts (both entailed by `sweep_chart` filter) with red-capable kind `9..=0x21` and low-12 slot `1..=1000` asserts; name kept unchanged for `scripts/gate-check.sh`. Red-proved by temporary range/kind mutations (both FAIL, restored PASS). Updated `docs/ojn-bit26.md`. Fixed inline comment label `Non-exe per-hit rules` -> `Exe-derived per-hit rules`.
+| `shipped_charts_set_bit26_only_on_tutorial_bgm_records` | `FUN_00571d60` (VA `0x571d60` file `0x171d60`) value-class kinds `9..=0x21` (7-key, max kind `0x21`, lane kinds `2..=8` excluded) + 1000-byte `local_704[(raw&0xfff)-1]` table; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a` | WRONG TEST | Replaced two tautological non-Tutorial asserts (both entailed by `sweep_chart` filter) with red-capable kind `9..=0x21` and low-12 slot `1..=1000` asserts; name kept unchanged for `scripts/gate-check.sh`. Red-proved by temporary range/kind mutations (both FAIL, restored PASS). Updated `docs/ojn-bit26.md`. Fixed inline comment label `Non-exe per-hit rules` -> `Exe-derived per-hit rules`. |
 
 ## `crates/o2jam-dump/src/dump_ojm.rs` (4)
 
