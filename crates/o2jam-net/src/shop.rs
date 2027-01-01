@@ -1419,17 +1419,20 @@ impl WireMessage for ChangeName {
     }
 }
 
-/// `ChangeName` 5031 response: the rename verdict.
+/// `ChangeName` 5031 response: the rename verdict plus the accepted
+/// name.
 ///
-/// Body is one little-endian `i32`. The S→C handler (VA `0x563950`,
-/// file `0x163950`; index 28 of the `0x138b`-based receive switch,
-/// byte table file `0x158ae0`) reads a single word: `0` runs the
-/// rename applier (`0x540bf0`), anything else skips it. Code
-/// meanings stay OPEN.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Exe handler `FUN_00563950` (VA `0x563950`, file `0x163950`; index
+/// 28 of the `0x138b`-based receive switch): reads one `i32` word; on
+/// zero it reads one NUL-terminated string through `FUN_00540bf0`
+/// (`FUN_00555ea0`), and a nonzero word reads no string. Code meanings
+/// stay OPEN.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangeNameResponse {
     /// Rename verdict (`0` = applied).
     pub result_code: i32,
+    /// Accepted nickname; `Some` exactly when `result_code == 0`.
+    pub name: Option<String>,
 }
 
 /// Body length of [`ChangeNameResponse`]: one `i32` word.
@@ -1441,6 +1444,9 @@ impl WireMessage for ChangeNameResponse {
     fn encode_body(&self) -> Vec<u8> {
         let mut body = Vec::with_capacity(CHANGE_NAME_RESPONSE_BODY_LEN);
         body.extend_from_slice(&self.result_code.to_le_bytes());
+        if let Some(name) = &self.name {
+            body.extend_from_slice(&encode_null_terminated(name, MAX_STRING_LEN));
+        }
         body
     }
 
@@ -1451,13 +1457,25 @@ impl WireMessage for ChangeNameResponse {
                 have: body.len(),
             });
         }
-        if body.len() > CHANGE_NAME_RESPONSE_BODY_LEN {
-            return Err(Error::TrailingBytes(
-                body.len() - CHANGE_NAME_RESPONSE_BODY_LEN,
-            ));
+        let result_code = i32::from_le_bytes([body[0], body[1], body[2], body[3]]);
+        if result_code != 0 {
+            if body.len() > CHANGE_NAME_RESPONSE_BODY_LEN {
+                return Err(Error::TrailingBytes(
+                    body.len() - CHANGE_NAME_RESPONSE_BODY_LEN,
+                ));
+            }
+            return Ok(Self {
+                result_code,
+                name: None,
+            });
+        }
+        let (name, used) = decode_null_terminated(&body[4..], MAX_STRING_LEN)?;
+        if 4 + used != body.len() {
+            return Err(Error::TrailingBytes(body.len() - 4 - used));
         }
         Ok(Self {
-            result_code: i32::from_le_bytes([body[0], body[1], body[2], body[3]]),
+            result_code,
+            name: Some(name),
         })
     }
 }
@@ -1537,6 +1555,16 @@ impl WireMessage for CheckNameResponse {
     }
 }
 
+/// Shop codecs and web-form builders.
+///
+/// Fresh 7.55 exe pins (OTwo.exe sha256 `83a04541…c823b`):
+/// `FUN_00560a40` 5001 (ev_c1c1bf4a), `FUN_00560c80` 5003,
+/// `FUN_00560cf0` 5005, `FUN_00563950` 5031, `FUN_005639a0` 5033
+/// (same ev); `FUN_0057de00` form rule and `FUN_0045e010` cash hosts
+/// (ev_5033f05d); `FUN_004d3170` music-shop body (ev_935393dc);
+/// `FUN_0053d340` item-purchase body (ev_8f43d4ca); `FUN_004f3d60`
+/// payment exit (ev_8f43d4ca). Seam: these are pure codec and builder
+/// guards; no live caller mounts a web page (`docs/live-path-reachability.md`).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1760,6 +1788,7 @@ mod tests {
         assert_eq!(BillingPage::from_checkout_word(0), None);
     }
 
+    // Exe `FUN_004f3d60` mode/classification switch (ev_8f43d4ca); seam: builder math.
     #[test]
     fn payment_exit_message_follows_the_exe_mode_and_classification_tier0() {
         // tier 0 seam: `FUN_004f3d60` sends 5010 for mode `2`, then for mode
@@ -1842,6 +1871,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_0053d340` kind-2/1/0 keys and counters from 1 (ev_8f43d4ca); concatenation order per cited builder doc.
     #[test]
     fn item_purchase_form_body_groups_tid_sid_aid_and_numbers_each_kind_tier0() {
         // tier 0 seam: `FUN_00500860` (VA `0x500860`, file `0x100860`)
@@ -1875,6 +1905,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00560a40` prefix words, 30-word bag list, wallet pair, list count, tail (ev_c1c1bf4a); seam: codec.
     #[test]
     fn live_uid2_purchase_reply_decodes_all_eight_fields() {
         // Live Memoryer frame from `uid2-server.jsonl` (96bb62ce…25009b):
@@ -2066,6 +2097,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_00560cf0` 5005 success reads four tail words (ev_c1c1bf4a); seam: codec contract.
     #[test]
     fn equip_item_response_success_carries_four_word_tail() {
         let response = EquipItemResponse {
@@ -2089,6 +2121,7 @@ mod tests {
         assert_eq!(EquipItemResponse::decode_frame(&frame), Ok(response));
     }
 
+    // Exe `FUN_00560cf0` posts tail word 1 and word 3 (ev_c1c1bf4a); seam: codec naming.
     #[test]
     fn equip_item_response_names_forwarded_tail_words() {
         let response = EquipItemResponse {
@@ -2401,6 +2434,7 @@ mod tests {
         );
     }
 
+    // OPEN: 5007 send site not pinned statically; live tap carries the frame.
     #[test]
     fn exit_shop_encodes_bare_frame() {
         // Tapped BACK wire `94b2ea8f…a2508`: C2S 5007 has an empty
@@ -2583,6 +2617,7 @@ mod tests {
         assert_eq!(response.gem, None);
     }
 
+    // Exe `FUN_00560c80` reads the second word only on result 0 (ev_c1c1bf4a); seam: codec contract.
     #[test]
     fn sell_item_response_success_carries_gem_word() {
         let response = SellItemResponse {
@@ -2671,30 +2706,47 @@ mod tests {
 
     #[test]
     fn change_name_rejects_wrong_command() {
-        let frame = decode_frame(&ChangeNameResponse { result_code: 0 }.encode()).unwrap();
+        let frame = decode_frame(
+            &ChangeNameResponse {
+                result_code: 0,
+                name: None,
+            }
+            .encode(),
+        )
+        .unwrap();
         assert_eq!(
             ChangeName::decode_frame(&frame),
             Err(Error::UnknownCommand(5031))
         );
     }
 
+    // Exe `FUN_00563950` nonzero result reads no string (ev_c1c1bf4a); seam: codec encode.
     #[test]
     fn change_name_response_encodes_single_word() {
-        let response = ChangeNameResponse { result_code: 0 };
+        // A nonzero verdict reads no string (`FUN_00563950`).
+        let response = ChangeNameResponse {
+            result_code: -96,
+            name: None,
+        };
         assert_eq!(
             response.encode(),
-            vec![0x08, 0x00, 0xA7, 0x13, 0x00, 0x00, 0x00, 0x00]
+            vec![0x08, 0x00, 0xA7, 0x13, 0xA0, 0xFF, 0xFF, 0xFF]
         );
     }
 
+    // Exe `FUN_00563950` result 0 reads a NUL-terminated name (ev_c1c1bf4a); seam: codec round-trip.
     #[test]
     fn change_name_response_round_trips_through_frame() {
-        let response = ChangeNameResponse { result_code: -96 };
+        let response = ChangeNameResponse {
+            result_code: 0,
+            name: Some("newname".to_owned()),
+        };
         let frame = decode_frame(&response.encode()).unwrap();
         assert_eq!(frame.id, 5031);
         assert_eq!(ChangeNameResponse::decode_frame(&frame), Ok(response));
     }
 
+    // Exe `FUN_00563950` reads the i32 word first (ev_c1c1bf4a); seam: codec strictness.
     #[test]
     fn change_name_response_rejects_short_body() {
         assert_eq!(
@@ -2703,9 +2755,14 @@ mod tests {
         );
     }
 
+    // Seam: codec strictness (exe ignores trailing bytes, ev_c1c1bf4a).
     #[test]
     fn change_name_response_rejects_trailing_bytes() {
-        let mut body = ChangeNameResponse { result_code: 0 }.encode_body();
+        let mut body = ChangeNameResponse {
+            result_code: -96,
+            name: None,
+        }
+        .encode_body();
         body.push(0xFF);
         assert_eq!(
             ChangeNameResponse::decode_body(&body),
@@ -2713,6 +2770,7 @@ mod tests {
         );
     }
 
+    // Exe `FUN_005639a0` reads i32 + string (ev_c1c1bf4a); seam: codec contract.
     #[test]
     fn check_name_response_encodes_word_plus_string() {
         let response = CheckNameResponse {
@@ -2838,6 +2896,7 @@ mod tests {
         }
     }
 
+    // OPEN: 5011 list count: fresh `FUN_00560d70` reads seven words before the row loop and uses the 4-byte word at local_40 as the count; our i16 count matches the pinned server family only. Next: disasm the read order at 0x560d70.
     #[test]
     fn sync_music_purchase_5011_response_round_trips_two_entries_and_gifts() {
         let response = purchased_two_songs();
@@ -2870,6 +2929,7 @@ mod tests {
         );
     }
 
+    // OPEN: same 5011 count-width question as the round-trip guard (fresh `FUN_00560d70`).
     #[test]
     fn sync_music_purchase_5011_response_decodes_pinned_wire_bytes() {
         let body = vec![
