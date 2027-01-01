@@ -131,22 +131,29 @@ pub fn measure_index_of_tick(tick: u64) -> u64 {
     tick / u64::from(OJN_TICKS_PER_MEASURE)
 }
 
-/// Per-measure rebuild rule for the panic-style ring.
+/// Per-measure rebuild rule for the shuffle rings.
 ///
-/// Mirrors the planner (`FUN_00574330`, file `0x174330`, dossier
-/// `ev_d880e00e…`): the lane table is rebuilt at every measure without
-/// hold notes and once at the start of each hold-note span, so notes
-/// inside one hold span keep a single map.
+/// Mirrors the planner (`FUN_00574330`, file `0x174330`,
+/// ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce):
+/// the lane table is rebuilt at every plain measure and once at the
+/// start of each hold-note span. Before grouping, the flag builder
+/// extends a flagged hold run by one following measure, so that next
+/// measure shares the span's map (`effective = raw || previous_raw`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MeasureReshuffle {
     hold_span_open: bool,
+    previous_hold: bool,
 }
 
 impl MeasureReshuffle {
-    /// Whether the next measure needs a freshly built table.
+    /// Whether the next measure needs a freshly built table. The raw
+    /// hold flag is extended by one measure after a flagged run before
+    /// grouping, matching the exe flag-extension pass.
     pub fn should_rebuild_map(&mut self, measure_has_hold: bool) -> bool {
-        let rebuild = !measure_has_hold || !self.hold_span_open;
-        self.hold_span_open = measure_has_hold;
+        let effective = measure_has_hold || self.previous_hold;
+        let rebuild = !effective || !self.hold_span_open;
+        self.hold_span_open = effective;
+        self.previous_hold = measure_has_hold;
         rebuild
     }
 }
@@ -374,16 +381,24 @@ mod tests {
     /// `FUN_00573a10` (file `0x173a10`, ev_35b5ddd9…,
     /// ev_4f0fbcb0…): no zero-width guard — the else arm divides by the
     /// lane width (`+0x82c`). Width 0 therefore divides by zero, not
-    /// identity. The test pins the model's divide-by-zero panic.
+    /// identity. The test pins the divide-by-zero panic from the width
+    /// remainder (draw 0 takes the `% width` arm).
     #[test]
-    fn narrow_shuffle_with_zero_width_stays_identity() {
+    fn narrow_shuffle_zero_width_panics_on_width_division() {
         let mut random = stub_random(vec![0, 0, 0, 0]);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             LaneMap::shuffled_narrow(0, &mut random)
         }));
+        let panic = result.expect_err("exe divides by width +0x82c; no identity guard");
+        let message = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or("");
         assert!(
-            result.is_err(),
-            "exe divides by width +0x82c; no identity guard"
+            message.contains("remainder with a divisor of zero")
+                || message.contains("divide by zero"),
+            "unexpected panic: {message}"
         );
     }
 
@@ -474,12 +489,13 @@ mod tests {
         assert!(!SkillRing::Mirror.reshuffles_each_measure());
     }
 
-    /// `FUN_00574330` (file `0x174330`,
+    /// OPEN: ring-to-modifier-byte mapping is untraced (same caveat as
+    /// panic). Under the assumed byte-2 mapping, `FUN_00574330` (file
+    /// `0x174330`,
     /// ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce)
-    /// rebuilds the lane table every plain measure for modifier byte 2
-    /// (`FUN_00573940`) and byte 0 (`FUN_00573a10`), so random also
-    /// reshuffles each measure. Historical test name; assertion follows
-    /// the exe.
+    /// rebuilds the lane table every plain measure for byte 2
+    /// (`FUN_00573940`), so random also reshuffles each measure. Next
+    /// step: trace the room ring byte into `DAT_007789e4`.
     #[test]
     fn random_ring_shuffles_once_for_the_chart() {
         let mut random = stub_random(vec![3, 1, 4, 8, 5, 9, 6]);
@@ -644,14 +660,19 @@ mod tests {
 
     /// `FUN_00574330` (file `0x174330`, ev_35b5ddd9… / ev_4f0fbcb0…):
     /// a run of flagged (hold-span) measures shares one table, and the
-    /// flag builder extends the flagged hold run by one measure before
-    /// the grouping loop.
+    /// flag builder extends the flagged hold run by one following
+    /// measure before the grouping loop, so that measure also shares the
+    /// span map; the first plain measure after the extension rebuilds.
     #[test]
     fn reshuffle_shares_one_map_across_a_hold_span() {
         let mut reshuffle = MeasureReshuffle::default();
         assert!(reshuffle.should_rebuild_map(true));
         assert!(!reshuffle.should_rebuild_map(true));
         assert!(!reshuffle.should_rebuild_map(true));
-        assert!(reshuffle.should_rebuild_map(false));
+        assert!(
+            !reshuffle.should_rebuild_map(false),
+            "extended hold measure"
+        );
+        assert!(reshuffle.should_rebuild_map(false), "first plain measure");
     }
 }

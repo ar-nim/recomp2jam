@@ -32,7 +32,7 @@ Evidence legend (fresh reads this audit):
 |---|---|---|---|
 | `backing_onsets_name_the_song_music_at_its_chart_times` | `FUN_00571d60` stores kinds 9+ in `+0x504` (`EV_SCORER`); autoplay scan `FUN_005763d0` dispatches due backing records, file `0x1763d0`, ev_17a908d02cb74587e554d82ffad1f893f54e8cf53a00dcba0320c8b09e07cf39 | FIXED TEST | Assertion no longer compares `ms_at_tick` with itself; independent 2400 ms (240000/100) and sample 1 oracle, comment cites both exe reads. |
 | `build_level_chart_splits_lanes_from_backing` | `FUN_00571d60`: kind 2..8 lane arm, kind >=9 backing; payload low12-1, high word flags; `EV_SCORER` | CONFIRMED | Added exe-site comment. |
-| `tempo_map_applies_bpm_and_meter_overrides_in_order` | `FUN_00571d60` kind-1 slot / kind-0 float; `EV_SCORER`; kind-0 sets tick length `round(v*192+0.5)`, ev_60fab9f3923357051a15a66a11c300394aa60d9c85c60648b5fafd8c2a43e79b | CONFIRMED | Comment states the kind-0 tick-length fact; OPEN wording removed. |
+| `tempo_map_applies_bpm_and_meter_overrides_in_order` | `FUN_00571d60` kind-1 slots / kind-0 tick length `round(v*192+0.5)`; measure time `240000/BPM`, ev_60fab9f3923357051a15a66a11c300394aa60d9c85c60648b5fafd8c2a43e79b, `EV_SCORER` | FIXED CODE | Model changed: `MeterChange.tick_length`; kind-0 shifts next measure tick base only; measure time stays 240000/BPM. Test asserts `meter_tick_length_at(192)==Some(144)`, time at ticks 192/336. |
 | `ms_at_tick_accumulates_whole_measures_first` | `FUN_00571d60` `240000/BPM` measure and `240000/(BPM*192)` tick step; `EV_SCORER` | CONFIRMED | Added exe-site comment. |
 | `tick_at_ms_inverts_ms_at_tick_at_measure_and_half_measure` | seam pure inverse of `ms_at_tick`; `FUN_00571d60` constants `EV_SCORER` | CONFIRMED | Marked seam. |
 | `tick_fraction_at_ms_is_zero_on_a_tick_boundary_and_half_mid_tick` | `FUN_0056e170` case 8 height fraction; `EV_SCORER` | CONFIRMED | Comment cites case 8 and rounded-boundary model. |
@@ -72,14 +72,14 @@ Evidence legend (fresh reads this audit):
 | `mirror_is_its_own_inverse` | same reversal arm; `EV_LANE` | CONFIRMED | Added exe-site comment. |
 | `full_shuffle_keeps_a_permutation` | `file 0x173940` `FUN_00573940` identity + `rand%width` swaps; `EV_LANE` | CONFIRMED | Added exe-site comment. |
 | `full_shuffle_matches_fixed_draw_golden` | `FUN_00573940` golden draws; `EV_LANE` | CONFIRMED | Added exe-site comment. |
-| `narrow_shuffle_with_zero_width_stays_identity` | `FUN_00573a10` divides by width `+0x82c`, no zero guard `EV_LANE`, ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce | FIXED CODE | Removed zero-width identity guard; test pins divide-by-zero panic (historical name kept). |
+| `narrow_shuffle_zero_width_panics_on_width_division` | `FUN_00573a10` divides by width `+0x82c`, no zero guard `EV_LANE`, ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce | FIXED CODE | Renamed from `narrow_shuffle_with_zero_width_stays_identity`; zero-width guard removed; test asserts the panic message is the width remainder division. |
 | `narrow_shuffle_leaves_slot_one_untouched` | `FUN_00573a10` writes slots 0/2/3 only; `EV_LANE` | CONFIRMED | Comment notes exe slot 1 is unwritten caller memory; model identity placeholder unused. |
 | `narrow_shuffle_stays_a_permutation_of_four_slots` | `FUN_00573a10` swaps; `EV_LANE` | CONFIRMED | Added exe-site comment. |
 | `destination_returns_none_outside_the_table` | seam table lookup | CONFIRMED | Marked seam. |
 | `remapped_chart_moves_hits_through_the_map` | seam model of `FUN_00574330` reinsertion; `EV_LANE` | CONFIRMED | Marked seam. |
 | `remapped_chart_keeps_uncovered_lanes_in_place` | seam table lookup | CONFIRMED | Marked seam. |
 | `mirror_ring_reverses_without_randomness` | ring selection room-side OPEN; reversal arm `EV_LANE` | OPEN DEVIATION | Next step trace room ring byte into `DAT_007789e4`. |
-| `random_ring_shuffles_once_for_the_chart` | `FUN_00574330` rebuilds lane table each plain measure for byte 2 `FUN_00573940` and byte 0 `FUN_00573a10`, `EV_LANE`, ev_4f0fbcb0… | FIXED CODE | `SkillRing::Random.reshuffles_each_measure()` now true (same as Panic); test assertion follows exe; comment states exe over item text. |
+| `random_ring_shuffles_once_for_the_chart` | per-measure rebuild: `FUN_00574330` byte 2 `FUN_00573940` (`EV_LANE`, ev_4f0fbcb0…); ring->byte mapping untraced | OPEN DEVIATION | Per-measure assert follows exe (Random `reshuffles_each_measure` true), but golden map still assumes untraced Random->byte-2 mapping; same OPEN caveat as Panic. Next step room ring byte trace. |
 | `hidden_ring_leaves_lanes_straight_through` | ring mapping OPEN; `EV_LANE` | OPEN DEVIATION | Next step room ring byte trace. |
 | `sudden_ring_leaves_lanes_straight_through` | ring mapping OPEN; `EV_LANE` | OPEN DEVIATION | Next step room ring byte trace. |
 | `dark_ring_leaves_lanes_straight_through` | ring mapping OPEN; `EV_LANE` | OPEN DEVIATION | Next step room ring byte trace. |
@@ -91,7 +91,7 @@ Evidence legend (fresh reads this audit):
 | `every_ring_lists_exactly_once_in_catalog_order` | ring catalog from avatar data, not exe static; `EV_LANE` | OPEN DEVIATION | Next step read `Itemdata_Korea.dat` ring rows. |
 | `measure_index_groups_ticks_by_192` | `FUN_00571d60` 0xc0 ticks per measure; `EV_SCORER` | CONFIRMED | Marked seam with evidence. |
 | `reshuffle_rebuilds_every_plain_measure` | `FUN_00574330` zero-flag measure rebuild; `EV_LANE` | CONFIRMED | Added exe-site comment. |
-| `reshuffle_shares_one_map_across_a_hold_span` | `FUN_00574330` flagged-run shared map; flag builder extends hold run by one measure; `EV_LANE`, ev_4f0fbcb0… | CONFIRMED | Comment states the extension fact; OPEN wording removed. |
+| `reshuffle_shares_one_map_across_a_hold_span` | `FUN_00574330` flagged-run shared map; flag builder extends hold run by one measure (`EV_LANE`, ev_4f0fbcb0…, ev_90051fa1…) | FIXED CODE | `MeasureReshuffle` now models `effective = raw || previous_raw`; following plain-flag measure shares span map; next plain measure rebuilds. Test updated. |
 
 ## `lib.rs` (91)
 
@@ -211,9 +211,9 @@ Evidence legend (fresh reads this audit):
 | `good_level_up_reports_gateway_jam` | `FUN_00570510` + `FUN_0056e170`; `EV_SCORER`, `EV_DISP` | OPEN DEVIATION | Level-up routing confirmed; snapshot value word timing OPEN (same next step). |
 | `solo_cool_level_up_queues_locally_and_never_on_the_wire` | `FUN_0056e170` `DAT_00778a50==1` local queue; `EV_DISP` | CONFIRMED | Added exe-site comment. |
 | `bad_never_reports_jam_even_when_pill_saved_levels_up` | Bad arm ignores scorer return; pill Cool path grants; `EV_DISP`, `EV_SCORER` | FIXED CODE | Scenario now 25 Cools -> progress 50, saved Bad crosses to 52 (grants level 1) and still no report; Score pill path fixed. |
-| `miss_sounds_only_under_the_battle_arm` | Miss arm needs `*(this+0xb54)==0`, `0x77ee84==2`, tail clear (ev_25a7614d0dbde4b497c4c0427e09298be854a4fe2ecb9c168ad89d484ed02195) | CONFIRMED | Comment states pinned read condition; only writers of `+0xb54`/`0x77ee84` stay OPEN. |
+| `miss_sounds_only_under_the_battle_arm` | Miss arm needs `*(this+0xb54)==0`, `0x77ee84==2`, tail clear; read pinned at `0x16e92d`-`0x16e948`, ev_25a7614d0dbde4b497c4c0427e09298be854a4fe2ecb9c168ad89d484ed02195 | OPEN DEVIATION | Read condition and `+0xb54==1` suppression pinned; model `miss_sounds` has no `+0xb54` input and assumes 0 -> next step add input; writers of `+0xb54`/`0x77ee84` stay OPEN. |
 | `miss_never_reports_jam_and_resets_progress` | Miss scorer reset + no return; `EV_SCORER`, `EV_DISP` | CONFIRMED | Added exe-site comment. |
-| `sound_event_plays_its_payload_sample_and_reports_nothing` | case 9 -> `FUN_005703f0` sample low12-1, track lane+2; `EV_DISP` | CONFIRMED | Removed stale OPEN; added bit26/+0xb54 OPEN note in model comment. |
+| `sound_event_plays_its_payload_sample_and_reports_nothing` | case 9 -> `FUN_005703f0` sample low12-1, track lane+2; `EV_DISP` | CONFIRMED | Replaced stale OPEN marker with case-9 evidence doc; test assertions unchanged. The module-level sound note existed before this branch; helper doc now names the bit-26 branch. |
 | `dispatch_sound_code_reports_no_server_payload` | case 9 sound-only; `EV_DISP` | CONFIRMED | Removed stale OPEN. |
 | `hold_event_on_bad_or_miss_resets_combo_and_reports_nothing` | case 0xe clears `+0x3972` long combo only; `EV_DISP` | FIXED CODE | `handle_hold` now clears `long_combo`; test seeds helper and asserts plain combo untouched. |
 | `hold_event_on_cool_keeps_combo` | case 0xe keeps non-Bad/Miss long combo; `EV_DISP` | FIXED CODE | Added long-combo seed/assertion over new field. |
@@ -240,11 +240,11 @@ Evidence legend (fresh reads this audit):
 
 | test / code | OPEN behaviour | next evidence step |
 |---|---|---|
-| `SkillRing` tests (6: mirror/hidden/sudden/dark/reverse_dark/panic) + `every_ring_lists_exactly_once_in_catalog_order` | ring item -> modifier byte / catalog order is room/data side | trace room ring byte into `DAT_007789e4` and read `Itemdata_Korea.dat` ring rows |
+| `SkillRing` tests (7: mirror/random/hidden/sudden/dark/reverse_dark/panic) + `every_ring_lists_exactly_once_in_catalog_order` | ring item -> modifier byte / catalog order is room/data side | trace room ring byte into `DAT_007789e4` and read `Itemdata_Korea.dat` ring rows |
 | `lane_map_for_setup` mode2/3 unknown modifier arm | exe leaves caller buffer untouched | initialize/read the caller buffer in `FUN_00571d60`; then model that arm |
 | `tied_team_totals_fall_back_to_the_lowest_team_id` | tie-break assumption D26 | live relay capture of server win-flag byte with tied totals |
 | `vacated_seat_loses_team_and_total` | no room-leave handler read fresh | trace S->C leave/seat-clear into member table |
 | `jam_gauge_cool_and_good_fill_toward_the_first_threshold`, `jam_gauge_full_bar_grants_only_past_the_threshold` | `fill_milli` 0..1000 scale is model projection | find exe jam-gauge paint reader of `+0x396c`/`+0x396e` |
 | `cool_level_up_reports_gateway_jam`, `good_level_up_reports_gateway_jam`, `jam_report_carries_post_grant_score_and_sequence` | 4014 snapshot globals `0x77ee4e/60/58/80` and shared sequence cadence | stopped-state read of the four words at the grant send; trace life-tick 4014 site |
 | `rank_broadcast_delivers_each_byte_to_its_rank_holder` (`rank_rows`) | rank-row display storage is model-only | trace the rank-row widget consumer of holder `+0x217d` |
-| `+0xb54` / `0x77ee84` writers (Miss sound read is pinned; CONFIRMED test) | writer timing/source OPEN | trace writers of `+0xb54` and `0x77ee84` |
+| `miss_sounds_only_under_the_battle_arm` model input | read `+0xb54==0` and suppression pinned; model has no `+0xb54` input (assumes 0); writers of `+0xb54`/`0x77ee84` OPEN | add `+0xb54` input and trace writers of `+0xb54` and `0x77ee84` |

@@ -765,12 +765,14 @@ mod tests {
         assert_eq!(saved.jam_local, None);
     }
 
-    /// `FUN_0056e170` Miss arm (file `0x16e170`,
+    /// `FUN_0056e170` Miss arm (file `0x16e170`, `0x16e92d`-`0x16e948`,
     /// ev_25a7614d0dbde4b497c4c0427e09298be854a4fe2ecb9c168ad89d484ed02195):
     /// sound requires `*(int *)(this + 0xb54) == 0`, mode word
-    /// `0x77ee84 == 2`, and the tail bit clear. `miss_sounds` models
-    /// mode == 2 with `+0xb54 == 0`; only the writers of those words stay
-    /// OPEN (next step trace the mode/flag writers).
+    /// `0x77ee84 == 2`, and the tail bit clear. The `+0xb54 == 1`
+    /// suppression is pinned by that read.
+    /// OPEN: `miss_sounds` has no `+0xb54` input and always acts as
+    /// `+0xb54 == 0`; only the writers of `+0xb54` and `0x77ee84` are
+    /// untraced. Next step: trace the mode/flag writers.
     #[test]
     fn miss_sounds_only_under_the_battle_arm() {
         // Sink code-1 `0x80` arm (file `0x16e437` region): the payload
