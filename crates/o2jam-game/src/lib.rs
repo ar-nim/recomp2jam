@@ -292,6 +292,15 @@ impl JamState {
             .saturating_sub(u64::from(self.level) * JAM_PROGRESS_PER_LEVEL)
     }
 
+    /// Bar fill word the exe paints with: cumulative progress modulo the
+    /// 50-point level step (`FUN_004df5d0`/`FUN_004dfa90` read the word and
+    /// take `% 0x32`; analyse `ev_ab2b24a5…`, `ev_fff43e6f…`). At exactly
+    /// 50 cumulative progress this is 0 until the next feed grants.
+    #[must_use]
+    pub fn bar_progress(&self) -> u64 {
+        self.progress % JAM_PROGRESS_PER_LEVEL
+    }
+
     /// Feed one judgement into progress, granting levels while covered.
     pub fn note(&mut self, judgement: Judgement) {
         match judgement {
@@ -410,11 +419,25 @@ impl JamGauge {
         self.progress() == self.threshold()
     }
 
-    /// Bar fill in permille (`0..=1000`): in-level progress over the
-    /// verified [`JAM_PROGRESS_PER_LEVEL`] step.
+    /// Bar fill word the exe paints with: cumulative progress modulo the
+    /// 50-point level step. `FUN_004df5d0`/`FUN_004dfa90` (analysis
+    /// `ev_ab2b24a580b8b7904ea16269472ba7380f4d96a8a9f1414c2a92dc9eafa44efc`,
+    /// `ev_fff43e6f059f1a3aebb6d7d4fbc2ed52f6ce758d3111f269df3fd62a88d5d2e5`)
+    /// read CPlayerInfo `+0x214c` (play `+0x396c`) and take `% 0x32`
+    /// before dividing by the double 50.0 at `0x64ad80`
+    /// (`ev_811197d701d1be0f47fefa908eef3e366c363d2d12d2c7aabbef8b43afee72b3`).
+    /// At exactly 50 cumulative progress the bar therefore paints empty
+    /// until the next feed grants the level and leaves the remainder.
+    #[must_use]
+    pub fn bar_progress(&self) -> u64 {
+        self.state.bar_progress()
+    }
+
+    /// Bar fill in permille (`0..=1000`): the exe's `(progress % 50) / 50`
+    /// fraction (see [`JamGauge::bar_progress`]).
     #[must_use]
     pub fn fill_milli(&self) -> u32 {
-        let scaled = self.level_progress() * 1000;
+        let scaled = self.bar_progress() * 1000;
         let millis = scaled / JAM_PROGRESS_PER_LEVEL;
         u32::try_from(millis).unwrap_or(1000).min(1000)
     }
@@ -2456,11 +2479,10 @@ mod tests {
         assert!(!gauge.is_at_threshold());
     }
 
-    /// OPEN deviation: the counter values match `FUN_00570510`
-    /// (ev_d032553f…), but the 0..=1000 gauge fill scale is a model
-    /// projection — the exe painter that turns these words into bar pixels
-    /// was not traced fresh. Next evidence step: find the jam-gauge paint
-    /// reader of `+0x396c`/`+0x396e`.
+    /// The +2/+1 feed and strict-greater grant match `FUN_00570510`
+    /// (ev_d032553f…); the fill fraction is the exe's
+    /// `trunc(width * (progress % 50) / 50.0)` width from
+    /// `FUN_004df5d0`/`FUN_004dfa90` (`ev_ab2b24a5…`, `ev_fff43e6f…`).
     #[test]
     fn jam_gauge_cool_and_good_fill_toward_the_first_threshold() {
         let mut gauge = JamGauge::starting();
@@ -2468,26 +2490,31 @@ mod tests {
         gauge.apply(Judgement::Good);
         // Cool +2 and Good +1: 3 of 50 earned = 60 permille.
         assert_eq!((gauge.level(), gauge.progress()), (0, 3));
+        assert_eq!(gauge.bar_progress(), 3);
         assert_eq!(gauge.fill_milli(), 60);
         assert_eq!(gauge.threshold(), 50);
     }
 
-    /// OPEN deviation: grant and counter assertions match `FUN_00570510`
-    /// (ev_d032553f…); the `fill_milli` 1000/40 scale is a model
-    /// projection with the same untraced paint reader next step.
+    /// Grant and counter assertions match `FUN_00570510` (ev_d032553f…);
+    /// the exe bar word is cumulative progress `% 50`, so the bar paints
+    /// empty at exactly 50 and fills again from the remainder after the
+    /// next feed grants (`FUN_004df5d0`/`FUN_004dfa90`, `ev_ab2b24a5…`,
+    /// `ev_fff43e6f…`, double 50.0 at `0x64ad80`, `ev_811197d7…`).
     #[test]
-    fn jam_gauge_full_bar_grants_only_past_the_threshold() {
+    fn jam_gauge_bar_wraps_at_the_exact_threshold() {
         let mut gauge = JamGauge::starting();
         for _ in 0..25 {
             gauge.apply(Judgement::Cool);
         }
         assert_eq!((gauge.level(), gauge.progress()), (0, 50));
-        assert_eq!(gauge.fill_milli(), 1000);
+        assert_eq!(gauge.bar_progress(), 0);
+        assert_eq!(gauge.fill_milli(), 0);
         assert!(gauge.is_at_threshold());
         // One more Cool crosses it: level 1, 2 of the next 50 earned.
         gauge.apply(Judgement::Cool);
         assert_eq!((gauge.level(), gauge.progress()), (1, 52));
         assert_eq!(gauge.level_progress(), 2);
+        assert_eq!(gauge.bar_progress(), 2);
         assert_eq!(gauge.fill_milli(), 40);
         assert_eq!(gauge.threshold(), 100);
     }

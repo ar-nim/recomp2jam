@@ -161,16 +161,17 @@ mod tests {
         }
     }
 
-    // OPEN DEVIATION (JAM row): the BP row `0x1B500004` is exe-pinned:
-    // `FUN_004ed650` creates `BpPoint_Left_bar.ojs` at that code
-    // (ev_da4f4cc21bc03c7e034696d90764709700c880856d2364163c1ab37ba6230b5e)
+    // BP row `0x1B500004`: `FUN_004ed650` creates `BpPoint_Left_bar.ojs`
+    // at that code (ev_da4f4cc21bc03c7e034696d90764709700c880856d2364163c1ab37ba6230b5e)
     // and `FUN_004ef920` writes the rect top from the pill-stock word
     // times `bottom/5.0` (ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a).
-    // The JAM gauge row `0x1B50007F` has no immediate reference in
-    // the exe (ev_0c6460132bb117074aecbea0988272d75356d83ab24be6002176cbfdd8f78b19)
-    // and rests on the matched capture. Next evidence step: trace the
-    // jam gauge control's fill writer (pair it with the datum read by
-    // the pt 0x57 paint arm) or drop the row from exe parity.
+    // JAM row `0x1B50007F`: `ControlList_Playing.txt` (Playing1.opi)
+    // names it `Jamgauge_left_bar.ojs`, and the exe width fill is
+    // `FUN_004df5d0`/`FUN_004dfa90` (analysis
+    // `ev_ab2b24a580b8b7904ea16269472ba7380f4d96a8a9f1414c2a92dc9eafa44efc`,
+    // `ev_fff43e6f059f1a3aebb6d7d4fbc2ed52f6ce758d3111f269df3fd62a88d5d2e5`):
+    // rect width = `trunc(width * (jam progress % 50) / 50.0)`, double
+    // 50.0 at `0x64ad80` (`ev_811197d701d1be0f47fefa908eef3e366c363d2d12d2c7aabbef8b43afee72b3`).
     // Seam: pure constant-table assertion.
     #[test]
     fn gauge_rows_carry_their_fill_arms() {

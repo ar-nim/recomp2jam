@@ -7232,11 +7232,13 @@ impl ScreenGame {
 
     /// Rest/hover/active repaint over one open dialog's staged face.
     /// The state choice is pure; the painter only selects the record.
-    /// Blit one gauge art masked to its fill level: the bottom
-    /// `fill/max` of the art shows (bottom-up), the rest stays the
-    /// housing underneath. The exe masks its BP gauge column the same
-    /// way — the all-miss matched capture shows the empty gray
-    /// housing, the owner's mid-play frame the filled gradient.
+    /// Blit one JAM gauge art masked to its fill level: the left
+    /// `fill/max` of the art shows (left-to-right), the rest stays the
+    /// housing underneath. Exe `FUN_004df5d0`/`FUN_004dfa90` write the
+    /// JAM gauge rect width as `trunc(width * (progress % 50) / 50.0)`
+    /// (`ev_ab2b24a580b8b7904ea16269472ba7380f4d96a8a9f1414c2a92dc9eafa44efc`,
+    /// `ev_fff43e6f059f1a3aebb6d7d4fbc2ed52f6ce758d3111f269df3fd62a88d5d2e5`);
+    /// `fill` is the `% 50` word and `max` is 50.
     fn paint_gauge_fill(
         frame: &mut Frame<'_>,
         pinned: &[ScenePlacement],
@@ -7265,15 +7267,16 @@ impl ScreenGame {
         let (ox, oy) = (scaled.x + dx, scaled.y + dy);
         let art_w = i32::try_from(layer.image.w).unwrap_or(0);
         let art_h = i32::try_from(layer.image.h).unwrap_or(0);
-        let filled = art_h * i32::from(fill.min(max)) / i32::from(max);
+        let ratio = f64::from(fill.min(max)) / f64::from(max);
+        let filled = (ratio * f64::from(art_w)).trunc() as i32;
         if filled <= 0 {
             return;
         }
         let clip = o2jam_render::Rect {
             x: ox,
-            y: oy + (art_h - filled),
-            w: u32::try_from(art_w).unwrap_or(0),
-            h: u32::try_from(filled).unwrap_or(0),
+            y: oy,
+            w: u32::try_from(filled).unwrap_or(0),
+            h: u32::try_from(art_h).unwrap_or(0),
         };
         o2jam_render::blit_rgb555_clipped(
             frame,

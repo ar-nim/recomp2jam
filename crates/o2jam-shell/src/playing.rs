@@ -3829,16 +3829,21 @@ fn peer_bar_rects(frame_w: usize, frame_h: usize) -> Vec<Rect> {
         .collect()
 }
 
-/// Filled rows for `progress_in_level` (`0..50`) over a `bar_h`-row
-/// gauge interior. Integer math keeps the exe's cumulative-progress
-/// shape (each level spans [`JAM_PROGRESS_PER_LEVEL`]; no reset on
-/// grant).
-fn jam_fill_rows(progress_in_level: u64, bar_h: u32) -> u32 {
-    let filled = progress_in_level
-        .saturating_mul(u64::from(bar_h))
-        .checked_div(JAM_PROGRESS_PER_LEVEL)
-        .unwrap_or(0);
-    u32::try_from(filled).unwrap_or(u32::MAX).min(bar_h)
+/// Filled width for a `bar_w`-column jam gauge interior from cumulative
+/// progress. Exe `FUN_004df5d0`/`FUN_004dfa90` (analysis
+/// `ev_ab2b24a580b8b7904ea16269472ba7380f4d96a8a9f1414c2a92dc9eafa44efc`,
+/// `ev_fff43e6f059f1a3aebb6d7d4fbc2ed52f6ce758d3111f269df3fd62a88d5d2e5`) read
+/// the cumulative jam progress word (`+0x214c` = play `+0x396c`),
+/// take it `% 0x32` (50), divide by the double 50.0 at `0x64ad80`
+/// (`ev_811197d701d1be0f47fefa908eef3e366c363d2d12d2c7aabbef8b43afee72b3`),
+/// multiply by the sprite width (`FUN_0041e420`), and truncate. Both
+/// edge gauges fill left-to-right; the panel-bottom bar is not one of
+/// the two synthetic gauge controls and keeps an unfilled shell.
+fn jam_fill_width(progress: u64, bar_w: u32) -> u32 {
+    let within = progress % JAM_PROGRESS_PER_LEVEL;
+    let scaled = (within as f64 / JAM_PROGRESS_PER_LEVEL as f64) * f64::from(bar_w);
+    let filled = scaled.trunc() as i64;
+    filled.clamp(0, i64::from(bar_w)) as u32
 }
 
 /// Row for one onset at `now_ms` under the exe tick-space scroll
@@ -4972,11 +4977,12 @@ impl LivePlay {
     }
 
     /// Raw progress inside the current jam level (`0..JAM_PROGRESS_PER_LEVEL`):
-    /// the staged JAM bar art's fill word (exe IDC_IMAGE_SPLAY_JAMGAUGE
-    /// masks the green column to this).
+    /// the staged JAM bar art's fill word. The exe reads cumulative
+    /// progress `% 50` (`FUN_004df5d0`/`FUN_004dfa90`,
+    /// `ev_ab2b24a5…`, `ev_fff43e6f…`), so a bar at exactly 50 paints empty.
     #[must_use]
     pub fn jam_level_progress(&self) -> u64 {
-        self.score.jam.level_progress()
+        self.score.jam.bar_progress()
     }
 
     /// Live life word (`0..=LIFE_MAX`) behind the avatar gauge: the
@@ -5664,36 +5670,40 @@ impl LivePlay {
     /// for the `Note_JamNum.ojs` (`0x64c0fc` → `0x50d0ae`) art until
     /// staged figures bind (its `(0,0)` anchor is unbound).
     fn paint_jam_gauge(&self, frame: &mut Frame<'_>) {
-        let progress = self.score.jam.level_progress();
+        let progress = self.score.jam.progress();
         // The staged HUD path owns the bar: the housing is the staged
         // plate art and the fill is the masked `Jamgauge_left_bar.ojs`
         // blit (exe IDC_IMAGE_SPLAY_JAMGAUGE). The procedural
         // navy/orange bar paints only in the unstaged fallback — with
         // staged art it double-paints (the navy slab in the matched
-        // bottom-band crops).
+        // bottom-band crops). Only the two synthetic edge gauges carry
+        // the exe width fill; the panel-bottom bar keeps an empty shell.
         if self.hud.jam_bar.is_none() {
-            for bar in &jam_bar_rects(frame.w, frame.h) {
+            let bars = jam_bar_rects(frame.w, frame.h);
+            for bar in &bars[..2] {
                 Self::paint_jam_bar(frame, bar, progress);
             }
+            Self::paint_jam_bar(frame, &bars[2], 0);
         }
         self.paint_jam_word(frame);
         self.paint_jam_level(frame);
     }
 
-    /// One empty jam shell plus its progress fill, rising from the
-    /// bottom of the shell interior (one pixel in from each side).
+    /// One empty jam shell plus its progress fill, growing left-to-right
+    /// across the shell interior (one pixel in from each side) as
+    /// `FUN_004df5d0`/`FUN_004dfa90` write the gauge rect width.
     fn paint_jam_bar(frame: &mut Frame<'_>, bar: &Rect, progress: u64) {
         let interior = panel_content_rect(bar, GAUGE_FILL_INSET);
-        let filled = jam_fill_rows(progress, interior.h);
+        let filled = jam_fill_width(progress, interior.w);
         fill_rect(frame, bar, pack_xrgb(0x10, 0x10, 0x30));
         if filled > 0 {
             fill_rect(
                 frame,
                 &Rect {
                     x: interior.x,
-                    y: interior.y + (interior.h - filled) as i32,
-                    w: interior.w,
-                    h: filled,
+                    y: interior.y,
+                    w: filled,
+                    h: interior.h,
                 },
                 pack_xrgb(0xFF, 0x80, 0x00),
             );
@@ -7422,14 +7432,20 @@ mod live_play_tests {
         ));
     }
 
-    /// OPEN: the procedural JAM bar fill formula is not exe-traced. Next evidence step: trace the exe Jamgauge fill painter. Seam: pure integer scaling math.
+    /// Exe JAM bar fill `FUN_004df5d0`/`FUN_004dfa90` (analysis
+    /// `ev_ab2b24a580b8b7904ea16269472ba7380f4d96a8a9f1414c2a92dc9eafa44efc`,
+    /// `ev_fff43e6f059f1a3aebb6d7d4fbc2ed52f6ce758d3111f269df3fd62a88d5d2e5`):
+    /// width = `trunc(width * (progress % 50) / 50.0)`, double 50.0 at
+    /// `0x64ad80` (`ev_811197d7…`). Both edge gauges fill left-to-right,
+    /// so exactly 50 cumulative progress wraps to an empty width.
     #[test]
-    fn jam_fill_rows_scales_verified_progress_to_height() {
-        assert_eq!(jam_fill_rows(0, 24), 0);
-        assert_eq!(jam_fill_rows(2, 50), 2);
-        assert_eq!(jam_fill_rows(1, 50), 1);
-        assert_eq!(jam_fill_rows(50, 24), 24);
-        assert_eq!(jam_fill_rows(60, 24), 24);
+    fn jam_fill_width_scales_verified_progress_to_width() {
+        assert_eq!(jam_fill_width(0, 24), 0);
+        assert_eq!(jam_fill_width(2, 50), 2);
+        assert_eq!(jam_fill_width(1, 50), 1);
+        assert_eq!(jam_fill_width(49, 24), 23);
+        assert_eq!(jam_fill_width(50, 24), 0);
+        assert_eq!(jam_fill_width(60, 24), 4);
     }
 
     /// One row span of a synthetic `.oja` pixel plane:
@@ -7917,7 +7933,11 @@ mod live_play_tests {
         assert_eq!(scattered, 0, "the runs paste inside one centred body");
     }
 
-    /// OPEN: the no-archive procedural JAM gauge colours and geometry are not exe-static. Next evidence step: trace the exe Jamgauge control paint arms. Seam: shell fallback paint.
+    /// OPEN: the no-archive procedural JAM gauge colours and geometry are
+    /// not exe-static; the empty width at zero progress matches the exe
+    /// width fill (`ev_ab2b24a5…`). Next evidence step: trace the exe
+    /// Jamgauge control paint arms and fallback ink. Seam: shell fallback
+    /// paint.
     #[test]
     fn jam_gauge_empty_shows_shell_without_fill() {
         let mut live = LivePlay::default();
@@ -7939,18 +7959,20 @@ mod live_play_tests {
         assert!(!buf.contains(&fill));
     }
 
-    /// OPEN: the procedural edge-bar fill formula is not exe-traced (the +2/+1 jam feed is pinned in ev_9b04a523...). Next evidence step: trace the exe Jamgauge fill painter. Seam: shell fallback paint.
+    /// Edge-bar fill is the exe width fill (`FUN_004df5d0`/`FUN_004dfa90`,
+    /// `ev_ab2b24a5…`, `ev_fff43e6f…`; +2/+1 jam feed `ev_9b04a523...`).
+    /// Seam: shell fallback colours/anchors stay OPEN; the fill shape is
+    /// exe-pinned.
     #[test]
     fn jam_gauge_cool_and_good_fill_both_edge_bars() {
         let mut live = LivePlay::new(&[(0, 1000, 7), (0, 1100, 7)]);
         live.strike_lane(0, 1000);
         live.strike_lane(0, 1100);
         assert_eq!(live.score().jam.level_progress(), 4);
-        // Native frame: interiors fill one row per 50/14 progress —
-        // left bar interior x 24..228 rows 537..550, right 571..775.
-        // Progress 4 fills the single bottom interior row (550); the
-        // bottom bar interior (10 rows) shows no fill at progress 4
-        // (4 * 10 / 50 = 0).
+        // Native frame: interiors x 24..228 and 571..775, rows 537..550.
+        // Progress 4 fills width trunc(204 * 4 / 50) = 16 columns from
+        // the left of each edge bar (x 24..39 and 571..586) across the
+        // full interior height; the panel-bottom bar stays unfilled.
         let fill = pack_xrgb(0xFF, 0x80, 0x00);
         let shell = pack_xrgb(0x10, 0x10, 0x30);
         let geom = HighwayGeometry::centered(800, 600);
@@ -7965,14 +7987,22 @@ mod live_play_tests {
             1100,
         );
         assert_eq!(buf[550 * 800 + 24], fill);
+        assert_eq!(buf[550 * 800 + 39], fill);
+        assert_eq!(buf[550 * 800 + 40], shell);
         assert_eq!(buf[550 * 800 + 571], fill);
+        assert_eq!(buf[550 * 800 + 586], fill);
+        assert_eq!(buf[550 * 800 + 587], shell);
         assert_eq!(buf[550 * 800 + 23], shell);
         assert_eq!(buf[551 * 800 + 23], shell);
         assert_eq!(buf[536 * 800 + 23], shell);
         assert_eq!(buf[546 * 800 + 5], shell);
     }
 
-    /// OPEN: the no-archive JAM gauge paint anchors are not exe-static (level/progress +2 feed and strict-greater grant are pinned, ev_9b04a523...). Next evidence step: trace the exe Jamgauge/digit paint. Seam: shell fallback paint.
+    /// OPEN: the no-archive JAM gauge paint inks/anchors are not exe-static;
+    /// the fill width formula is exe-pinned (`ev_ab2b24a5…`,
+    /// `ev_fff43e6f…`), and the level/progress feed/grant is pinned
+    /// (`ev_9b04a523...`). Next evidence step: staged JAM word/digit anchors
+    /// and fallback ink. Seam: shell fallback paint.
     #[test]
     fn jam_gauge_grant_advances_level_digits_and_empties_fill() {
         // 26 Cools: 25 fill the 50-progress level exactly (no grant
@@ -8751,11 +8781,12 @@ mod live_play_tests {
         move || words.next().expect("stub randomness exhausted")
     }
 
-    /// Seam: ring setup maps to FUN_00571c30 reversal row 6-i (ev_933dfb1d...); the ring-item to selector mapping is room-side OPEN. No curtain is set by the lane-table path.
-    /// OPEN: this negative assertion is not yet exe-pinned.
-    /// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
+    /// Catalog row `+10` kind 2 (mirror) -> `FUN_0056ffa0` type-2 mode 1
+    /// -> `FUN_00571c30` 7KEY reversal `6 - i` (ev_933dfb1d...); no
+    /// curtain is set by the lane-table path.
     #[test]
     fn mirror_ring_flips_lanes_with_no_curtain() {
+        assert_eq!(SkillRing::Mirror.catalog_ring_kind(), 2);
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
         let mut never_called = || -> u32 { panic!("mirror draws no randomness") };
         live.apply_skill_ring(SkillRing::Mirror, &mut never_called);
@@ -8763,11 +8794,11 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(6, 1000), Some(Judgement::Cool));
     }
 
-    /// Seam: ring setup maps to full shuffle FUN_00573940 per-lane swap (ev_462df631...); the ring-item to modifier-byte mapping is room-side OPEN. No curtain is set by the lane-table path.
-    /// OPEN: this negative assertion is not yet exe-pinned.
-    /// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
+    /// Catalog row `+10` kind 3 (random) -> type-2 mode 2 -> full shuffle
+    /// `FUN_00573940` per-lane swap (ev_462df631...); no curtain.
     #[test]
     fn random_ring_shuffles_lanes_with_no_curtain() {
+        assert_eq!(SkillRing::Random.catalog_ring_kind(), 3);
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
         live.apply_skill_ring(
             SkillRing::Random,
@@ -8779,45 +8810,65 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(0, 1000), None);
     }
 
-    /// OPEN: seam only — SkillRing::Hidden -> LaneCurtain::Hidden and unchanged lanes; the ring item to exe code byte 5 link comes from data-side catalog byte +10, not FUN_0056f900 (ev_621327cb...). This test makes no band assert.
+    /// Catalog row `+10` kind 5 (hidden) -> `FUN_0056f900` mode 1
+    /// (ev_621327cb...); shell curtain selector + identity lanes. The
+    /// band cull itself is pinned by `hidden_curtain_keeps_notes_at_the_top`.
     #[test]
     fn hidden_ring_keeps_lanes_and_covers_the_bottom() {
+        assert_eq!(SkillRing::Hidden.catalog_ring_kind(), 5);
+        assert_eq!(SkillRing::Hidden.type3_mode(), Some(1));
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
         live.apply_skill_ring(SkillRing::Hidden, &mut stub_words(vec![]));
         assert_eq!(live.curtain, LaneCurtain::Hidden);
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
-    /// OPEN: seam only — SkillRing::Sudden -> LaneCurtain::Sudden and unchanged lanes; the ring item to exe code byte 6 link comes from data-side catalog byte +10, not FUN_0056f900 (ev_621327cb...). This test makes no band assert.
+    /// Catalog row `+10` kind 6 (sudden) -> `FUN_0056f900` mode 2
+    /// (ev_621327cb...); shell curtain selector + identity lanes. The
+    /// band cull is pinned by `sudden_curtain_shows_only_the_lower_half_from_the_240_line`.
     #[test]
     fn sudden_ring_keeps_lanes_and_shows_only_the_bottom() {
+        assert_eq!(SkillRing::Sudden.catalog_ring_kind(), 6);
+        assert_eq!(SkillRing::Sudden.type3_mode(), Some(2));
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
         live.apply_skill_ring(SkillRing::Sudden, &mut stub_words(vec![]));
         assert_eq!(live.curtain, LaneCurtain::Sudden);
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
-    /// OPEN: seam only — SkillRing::Dark -> LaneCurtain::Dark and unchanged lanes; the ring item to exe code byte 7 link comes from data-side catalog byte +10 (ev_621327cb...). This test makes no mode 3 band assert.
+    /// Catalog row `+10` kind 7 (dark) -> `FUN_0056f900` mode 3
+    /// (ev_621327cb...); shell curtain selector + identity lanes. The
+    /// band cull is pinned by `exe_curtain_admits` guards.
     #[test]
     fn dark_ring_keeps_lanes_and_shows_only_the_middle() {
+        assert_eq!(SkillRing::Dark.catalog_ring_kind(), 7);
+        assert_eq!(SkillRing::Dark.type3_mode(), Some(3));
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
         live.apply_skill_ring(SkillRing::Dark, &mut stub_words(vec![]));
         assert_eq!(live.curtain, LaneCurtain::Dark);
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
-    /// OPEN: reverse-dark geometry is untraced (FUN_0056f900 code bytes 9/10/11 map to modes 4/6/5, which feed the effect sub-object; ev_621327cb...). Next evidence step: trace the effect sub-object paint. Lanes stay unmapped.
+    /// OPEN: catalog row `+10` kind 9 (reverse-dark) maps to
+    /// `FUN_0056f900` code byte 9 -> mode 4 (ev_621327cb...); the mode
+    /// 4/6/5 effect sub-object paint is untraced. Next evidence step:
+    /// trace the effect sub-object paint. Lanes stay unmapped.
     #[test]
     fn reverse_dark_ring_keeps_lanes_and_covers_the_middle() {
+        assert_eq!(SkillRing::ReverseDark.catalog_ring_kind(), 9);
+        assert_eq!(SkillRing::ReverseDark.type3_mode(), Some(4));
         let mut live = LivePlay::new(&[(2, 1000, 7)]);
         live.apply_skill_ring(SkillRing::ReverseDark, &mut stub_words(vec![]));
         assert_eq!(live.curtain, LaneCurtain::ReverseDark);
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
     }
 
-    /// Seam: panic setup uses the full shuffle builder and the per-measure predicate; exe FUN_00574330 rebuilds the table per plain measure for shuffle bytes (ev_462df631...). The ring-item to modifier-byte mapping is room-side OPEN.
+    /// Catalog row `+10` kind 4 (panic/super-random) -> type-2 mode 3 ->
+    /// full shuffle per plain measure (ev_462df631...).
     #[test]
     fn panic_ring_shuffles_and_rebuilds_each_plain_measure() {
+        assert_eq!(SkillRing::Panic.catalog_ring_kind(), 4);
+        assert_eq!(SkillRing::Panic.type2_mode(), Some(3));
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
         live.apply_skill_ring(SkillRing::Panic, &mut stub_words(vec![3, 1, 4, 8, 5, 9, 6]));
         assert_eq!(live.curtain, LaneCurtain::Full);
@@ -12482,20 +12533,18 @@ mod highway_tests {
         assert_eq!(combo_digit_hide_origin(800, 600), (-1, 0));
     }
 
-    /// OPEN DEVIATION: tick feedback (+10/+1 hold bonus) is statically
-    /// anchored, and `FUN_004e21c0` (file `0xe21c0`, fresh decompile
-    /// ev_438c53c3cfa8e3c1d8c998b57116eb4484094481e0da9ca6b5970bdf92ac7393)
-    /// shows the four digit controls only while a lane chain flag
-    /// `+0xb2c` is armed and hides them via the `+0x1818` 1000 ms timer.
-    /// The paint origin/gap here (`NATIVE_LONG_COMBO_DIGITS` (110,304),
-    /// `LONG_COMBO_DIGIT_GAP` 4) is photo-measured, and the count word
-    /// source `in_stack_0000215e` / `shown_ticks` is not statically tied
-    /// to the exe score snapshot word. Next evidence step: pin the exe
-    /// digit-row origin and the `+0x215A`-derived count source from a
-    /// stopped-state read or the glyph table. Do not claim exe pixel
-    /// parity for this test. Seam: synthetic hold and synthetic font.
-    /// Every digit pixel of a lone paint of the current tick count must
-    /// appear in the over-art layer's frame.
+    /// OPEN DEVIATION (anchor only): the count source is statically tied
+    /// — `FUN_004e21c0` reads the by-value CPlayerInfo word `+0x2152`
+    /// (`[EBP+0x2162]`, `ev_f21790e0…`), copied from play `+0x3972` at
+    /// `0x4dffc9` (`ev_6b4a3988…`) and incremented by `FUN_00541620`
+    /// (`ev_ab06facf…`), and paints `word - 1` (`ev_7d334412…`); the lock
+    /// chain flag `+0xb2c` and the `+0x1818` 1000 ms hide timer are in
+    /// `ev_438c53c3…`. The paint origin/gap here
+    /// (`NATIVE_LONG_COMBO_DIGITS` (110,304), `LONG_COMBO_DIGIT_GAP` 4)
+    /// is still photo-measured. Next evidence step: pin the exe digit-row
+    /// origin from a stopped-state read or the glyph table. Do not claim
+    /// exe pixel parity for the anchor. Seam: synthetic hold and synthetic
+    /// font.
     #[test]
     fn hold_tick_count_paints_under_the_caption_plate() {
         // Tick feedback: the verified +10/+1 hold bonus ticks (B11)
