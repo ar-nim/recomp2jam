@@ -12,6 +12,8 @@ use crate::screens::side::{
     SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEMWON_FIRST_CODE, TUTORIAL_RECEPTOR_SPRITES,
 };
 
+/// Seam: pure block-name table; the `STATE_WAITING` string is the archive
+/// block spelling consumed by the ControlList parser (no exe runtime claim).
 #[test]
 fn states_key_by_their_block_names() {
     assert_eq!(State::Room.block_name(), "STATE_ROOM");
@@ -31,6 +33,8 @@ fn states_key_by_their_block_names() {
     assert_eq!(State::Tutorial.block_name(), "STATE_TUTORIAL");
 }
 
+/// Seam: pure enum/string round trip including `STATE_WAITING`; no exe
+/// runtime claim.
 #[test]
 fn block_name_round_trips_through_from_block() {
     for state in [
@@ -60,6 +64,7 @@ fn from_block_rejects_unknown_names() {
     assert_eq!(State::from_block(""), None);
 }
 
+/// Seam: pure staging table shape (15 rows, 11 bound); no exe runtime claim.
 #[test]
 fn declaration_holds_expected_rows_per_state() {
     assert_eq!(STAGE_TABLE.len(), 15);
@@ -93,6 +98,7 @@ fn declaration_holds_expected_rows_per_state() {
     }
 }
 
+/// Seam: pure archive-file routing table; no exe runtime claim.
 #[test]
 fn rows_read_their_own_control_list() {
     for row in STAGE_TABLE {
@@ -2349,6 +2355,7 @@ fn scrollbar_params_never_warn() {
         report.misses
     );
 }
+/// Seam: pure dialog table (SelectMusic host = Waiting); no exe runtime claim.
 #[test]
 fn dialog_rows_name_host_state_and_block() {
     assert_eq!(DIALOG_TABLE.len(), 10);
@@ -2358,6 +2365,8 @@ fn dialog_rows_name_host_state_and_block() {
     }
 }
 
+/// Seam: pure block-name table including `DAILOG_SELECTMUSIC`; no exe
+/// runtime claim.
 #[test]
 fn dialogs_key_by_their_block_names() {
     assert_eq!(Dialog::SelectMusic.block_name(), "DAILOG_SELECTMUSIC");
@@ -2374,6 +2383,8 @@ fn dialogs_key_by_their_block_names() {
     assert_eq!(Dialog::ChargeCash.block_name(), "DIALOG_CHARGECASH");
 }
 
+/// Seam: pure host-state mapping; SelectMusic is mounted over Waiting; no
+/// exe runtime claim.
 #[test]
 fn dialog_hosts_follow_the_mount() {
     assert_eq!(Dialog::SelectMusic.host(), State::Waiting);
@@ -2386,6 +2397,7 @@ fn dialog_hosts_follow_the_mount() {
     assert_eq!(Dialog::InputPassword.host(), State::Room);
 }
 
+/// Seam: pure dialog enum/string round trip; no exe runtime claim.
 #[test]
 fn dialog_block_name_round_trips_through_from_block() {
     for dialog in [
@@ -2441,6 +2453,8 @@ fn dialog_archive(block: &str, bind: &str, named: &[&str], unnamed: &[&str]) -> 
     o2jam_file::test_archive::build_archive(&files)
 }
 
+/// Seam: pure synthetic archive parse/stage (two named bodies spawn two
+/// placements); no exe runtime claim.
 #[test]
 fn select_music_stages_over_waiting() {
     let archive = dialog_archive(
@@ -2567,6 +2581,10 @@ fn table_driven_bodies_leave_the_select_bar_to_the_caller() {
         "the bar is code-mounted at the Dialog object, never table-driven"
     );
 }
+/// OPEN DEVIATION: diagnostic probe with no assertion (prints top-row
+/// placements/overlaps from install-root); no exe static claim and it skips
+/// without install-root. Next evidence step: assert the staged top-band rects
+/// against the bound `.bnd` records.
 #[test]
 fn probe_waiting_top_overlaps() {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -2603,6 +2621,9 @@ fn probe_waiting_top_overlaps() {
     }
 }
 
+/// OPEN DEVIATION: diagnostic probe with no assertion (prints Waiting
+/// buttons); no exe static claim and it skips without install-root. Next
+/// evidence step: replace with an asserted staging pin.
 #[test]
 fn probe_waiting_buttons_all() {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -2629,6 +2650,9 @@ fn probe_waiting_buttons_all() {
     }
 }
 
+/// OPEN DEVIATION: diagnostic probe with no assertion (prints right-side
+/// placements/overlaps); no exe static claim and it skips without install-root.
+/// Next evidence step: replace with an asserted staging pin.
 #[test]
 fn probe_waiting_right_side() {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -2982,6 +3006,10 @@ fn state_container_self_rows_take_no_rect_beside_their_sibling_buttons() {
 /// `stage_state(State::Room | State::Waiting)` -> `stage_bound_row_hiding`
 /// -> `stage_chat_strip_faces`. Install data is local-only: CI skips
 /// cleanly.
+/// OPEN DEVIATION: archive staging invariant for the Waiting/Room chat
+/// strips; the exe pairing write-back is not freshly traced here. Next
+/// evidence step: fresh REA of the SET clone write-back; skips without
+/// install-root.
 #[test]
 fn chat_strip_faces_stage_at_their_composite_origin() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");

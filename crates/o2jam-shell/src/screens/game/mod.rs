@@ -24641,14 +24641,16 @@ mod game_tests {
         //   paint_waiting_scene -> paint_waiting_staged ->
         //   paint_waiting_level_badge
         // Ticket #759, FUN_004b2e30 files `0x4b33d4`-`0x4b33e9`: a
-        // variant-flagged song ignores the difficulty family and stages
-        // `speed + 0x25`, so speed 2 paints cell 0x27 alone.
+        // variant-flagged song ignores the difficulty family and sets
+        // frame arg `speed + 0x25`; the setter FUN_0042f870 draws record
+        // `frame - 1`, so speed 2 paints layer 0x24 + 2 alone (fresh REA
+        // ev_eae6f2283941df39fe44eac132aeee0102a4501c4013ab33332e1a974d34fc94).
         let mut game = random_badge_game();
         let frame = paint_waiting_frame(&mut game, 800, 600);
         assert_eq!(
             level_badge_ink(&game, &frame),
-            vec![level_badge_cell_ink(0x25 + 2)],
-            "the AX family frame is staged for a random song"
+            vec![level_badge_cell_ink(0x24 + 2)],
+            "the AX family layer is staged for a random song"
         );
     }
 

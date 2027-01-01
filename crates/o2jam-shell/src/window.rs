@@ -2499,6 +2499,14 @@ mod tests {
         );
     }
 
+    /// Live chain (Tier 1): main.rs::run_play -> Shell::run ->
+    /// WindowHandler::window_event (Focused) -> route_focus_change ->
+    /// GameLoop::focus_changed -> ScreenGame::apply_focus_change ->
+    /// ScreenGame::enter_screen(Screen::Waiting). Exe FUN_005a4b90
+    /// (scene 10 Loading, bit 2 set) takes the non-empty room-title branch
+    /// and posts the caption at VA 0x650d08
+    /// (ev_b63546d23d8a4d4499201c549af3941b931a27b84cd33926a37119d95dbbf579,
+    /// ev_331745778a940f7ab1b6062c38e6f709c2856fb4af60ae47aff8c68087ac54f1).
     #[test]
     fn focus_return_from_loading_with_room_title_installs_waiting_with_caption() {
         // Live chain (Tier 1): `main.rs::run_play` -> `Shell::run` ->

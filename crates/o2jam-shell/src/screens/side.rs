@@ -2896,6 +2896,9 @@ mod shop_button_constructor_tests {
         assert_eq!(button.cleared_byte_offsets, &[0x6b]);
     }
 
+    /// Seam: pure constructor-field table; exe FUN_00526df0 installs the
+    /// SelectMusic vftable, sets +0x74 to 0xffffff and clears +0x78..+0x98
+    /// (ev_7f4320459938742ee6bcc893220ec8fe0b669ad4373f1242616d359e8e443714).
     #[test]
     fn select_music_button_uses_the_exe_class_defaults() {
         // seam: the constructor installs a vftable and writes its own
@@ -4351,19 +4354,18 @@ pub fn select_music_sprite_names(list: &ControlList) -> Vec<String> {
 /// exe selects per chart stays OPEN.
 pub const SELECT_DIFFICULTY_LETTERS: [&str; OJN_LEVEL_COUNT] = ["E", "N", "H"];
 
-/// Genre captions, top to bottom (reference column 발라드/락/댄스/
-/// 힙합,R&B/재즈,펑크/클래식/기타). No exe genre-name table is
-/// pinned, so these are reference-transcribed stand-ins; the filter
-/// itself tests pinned genre ids ([`SelectGenreFilter`]).
+/// Genre captions, top to bottom: the pointer table at `0x6455bc`
+/// (`전체`, `발라드`, `락`, `댄스`, `힙합/R&B`, `재즈/펑크`, `클래식`,
+/// `기타`; fresh REA `ev_282cae2f7a98d7f3f14387907ec94de4a3b9449665d9a308ea1bd45a2b16e85a`).
 pub const SELECT_GENRE_FILTERS: [&str; 8] = [
-    "ALL",
-    "BALLAD",
-    "ROCK",
-    "DANCE",
-    "HIPHOP/R&B",
-    "JAZZ/FUNK",
-    "CLASSIC",
-    "ETC",
+    "전체",
+    "발라드",
+    "락",
+    "댄스",
+    "힙합/R&B",
+    "재즈/펑크",
+    "클래식",
+    "기타",
 ];
 
 // --- Song-dialog filters (ticket #273, `docs/select-filters.md`) ---
@@ -6002,41 +6004,46 @@ pub fn select_chrome_family(id: &str) -> Option<&'static str> {
         .map(|(_, family)| *family)
 }
 
-/// Search-tab caption for the row count (reference `검색결과 (1608곡)`).
+/// Search-tab caption for the row count: the exe format
+/// `검색결과 (%d곡)` at VA `0x645ab8` (`FUN_00447e70`, fresh REA
+/// `ev_4541e85029772c697cada8eedcd0e4efcf29459a236cd03bd77ed7053b6b8aa2`,
+/// `ev_282cae2f7a98d7f3f14387907ec94de4a3b9449665d9a308ea1bd45a2b16e85a`).
 #[must_use]
 pub fn select_search_caption(row_count: usize) -> String {
-    format!("SEARCH RESULTS ({row_count})")
+    format!("검색결과 ({row_count}곡)")
 }
 
-/// Picked-tab caption (reference `선곡결과 (0곡)`): no picked list is
-/// staged, so the count stays zero.
+/// Picked-tab caption: the exe format `선곡결과 (%d곡)` at VA
+/// `0x645aa8`, with the shell's staged picked count zero (no picked
+/// list is modelled).
 #[must_use]
 pub fn select_picked_caption() -> &'static str {
-    "SELECTED (0)"
+    "선곡결과 (0곡)"
 }
 
-/// Status line under the rows: one of the exe's search banners
-/// (`%s 검색 결과입니다.` / `%s -> %s …` / `%s -> %s-> %s …`, VAs
-/// `0x645A50`/`0x645A64`/`0x645A80`, `docs/dialog-strings.md`). It still
-/// names the ALL path: the exe fills the slots from its STEP1/STEP2/
-/// STEP3 name rows (`0x645524`/`0x6455A0`/`0x6455BC`), and the STEP2
-/// row is off by one against its buttons (GOLD banners `신곡`,
-/// observed exe behavior kept OPEN) — wiring those names is the
-/// filter-banner ticket, not #273 (`docs/select-filters.md`).
+/// Status line under the rows: the exe's two-filter search banner
+/// `%s -> %s 검색 결과입니다.` (VA `0x645a64`, `FUN_00447050`), with
+/// both slots reading the ALL entry `전체` of the STEP1/STEP2 name
+/// tables (`0x645524`/`0x6455a0`; fresh REA
+/// `ev_84cfab6e127c8d22c2fec2ec266691e8d509563d852d9cce3d3aed9c580bd530`,
+/// `ev_282cae2f7a98d7f3f14387907ec94de4a3b9449665d9a308ea1bd45a2b16e85a`).
 #[must_use]
 pub fn select_status_line() -> &'static str {
-    "ALL -> ALL SEARCH RESULT."
+    "전체 -> 전체 검색 결과입니다."
 }
 
-/// Pager caption `page/pages` (reference `3/161`): ten rows per page.
-/// The exe keeps the page index beside the count in the pager arms
-/// (`dialog+0x6b4`/`+0x6b8`, VAs `0x43e3f7`/`0x43e40c`), so the caption
-/// follows the staged page. An empty table still names page 1.
+/// Pager caption `page/pages`: ten rows per page, formatted with the
+/// exe's `%3d/%3d` (VA `0x645aa0`, `FUN_00447e70`), so each field is
+/// right-aligned to width 3. The page index sits beside the count in
+/// `dialog+0x6b4`/`+0x6b8`, and an empty table still names page 1
+/// (fresh REA
+/// `ev_4541e85029772c697cada8eedcd0e4efcf29459a236cd03bd77ed7053b6b8aa2`,
+/// `ev_282cae2f7a98d7f3f14387907ec94de4a3b9449665d9a308ea1bd45a2b16e85a`).
 #[must_use]
 pub fn select_pager_caption(row_count: usize, page: usize) -> String {
     let pages = row_count.div_ceil(SELECT_VISIBLE_ROWS).max(1);
     let shown = page.saturating_add(1).min(pages);
-    format!("{shown}/{pages}")
+    format!("{shown:>3}/{pages:>3}")
 }
 
 /// Status line after a search (exe banner `%s 검색 결과입니다.`,
@@ -9556,6 +9563,8 @@ mod side_tests {
         }
     }
 
+    /// Seam: pure side-return table (lobby set includes Waiting); no exe
+    /// runtime claim.
     #[test]
     fn every_side_returns_to_any_lobby() {
         for side in ALL_SIDE_SCREENS {
@@ -9579,6 +9588,10 @@ mod side_tests {
         }
     }
 
+    /// Seam: pure code range; exe FUN_004b22d0 dispatch range is
+    /// 0x16201003 < code < 0x1620100c and FUN_0048c810 offsets the run
+    /// (ev_98ee4c505dfabb8350bfd7728ff7099122b93628cec9aea80cceb36682b237d4,
+    /// ev_cc639d0f6c8ae855d7051a57eddd561a0858f445dc6a8082d8936be48d47d731).
     #[test]
     fn waiting_team_codes_map_run_to_zero_through_seven() {
         assert_eq!(waiting_team_for_code(WAITING_TEAM_FIRST_CODE), Some(0));
@@ -11496,6 +11509,7 @@ mod side_tests {
         .join("\n")
     }
 
+    /// Seam: pure ControlList parser; no exe runtime claim.
     #[test]
     fn select_music_dialog_names_entries_in_block_order() {
         let list = o2jam_file::parse_control_list(&select_music_control_text()).unwrap();
@@ -11507,33 +11521,38 @@ mod side_tests {
         );
     }
 
+    /// Seam: pure name table; the eight strings are the exe pointer table at
+    /// 0x6455bc (ev_282cae2f7a98d7f3f14387907ec94de4a3b9449665d9a308ea1bd45a2b16e85a).
     #[test]
     fn select_genre_filters_name_the_reference_columns() {
-        // The genre table survives the #272 caption retirement: the
-        // lanking board still reads it as its genre cell stand-in.
+        // The genre names are the exe pointer table at `0x6455bc`
+        // (fresh REA `ev_282cae2f7a98d7f3f14387907ec94de4a3b9449665d9a308ea1bd45a2b16e85a`);
+        // the lanking board reads the same table.
         assert_eq!(
             SELECT_GENRE_FILTERS,
             [
-                "ALL",
-                "BALLAD",
-                "ROCK",
-                "DANCE",
-                "HIPHOP/R&B",
-                "JAZZ/FUNK",
-                "CLASSIC",
-                "ETC"
+                "전체",
+                "발라드",
+                "락",
+                "댄스",
+                "힙합/R&B",
+                "재즈/펑크",
+                "클래식",
+                "기타"
             ]
         );
     }
 
+    /// OPEN DEVIATION: negative parser case (a list without the DAILOG_SELECTMUSIC block names no sprites).
+    /// next evidence step: exe loader absence pin (statics pin, #916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn select_music_dialog_stays_empty_without_block() {
         let list = o2jam_file::parse_control_list(&side_control_text()).unwrap();
         assert!(select_music_sprite_names(&list).is_empty());
     }
 
+    /// Seam: pure OJNList catalog walk; exe row source FUN_004441f0
+    /// (ev_4541e85029772c697cada8eedcd0e4efcf29459a236cd03bd77ed7053b6b8aa2).
     #[test]
     fn select_songs_walk_catalog_skipping_dead_slots() {
         let blob = side_catalog();
@@ -11548,6 +11567,8 @@ mod side_tests {
         assert!(select_music_songs(&[], None).is_empty());
     }
 
+    /// Seam: pure row builder (three difficulty slots per song); exe row
+    /// source FUN_004441f0 (ev_4541e85029772c697cada8eedcd0e4efcf29459a236cd03bd77ed7053b6b8aa2).
     #[test]
     fn select_rows_repeat_each_song_per_difficulty_slot() {
         let blob = side_catalog();
@@ -11566,23 +11587,24 @@ mod side_tests {
         assert!(select_music_rows(&[], SelectMusicFilter::ALL).is_empty());
     }
 
-    // Evidence: O2Jam/Image/Interface1.opi defines IDC_BUTTON_DSMUSIC_EXTEND1..10
-    // (ten row bands) and IDC_BUTTON_DSMUSIC_STEP1/2/3 = 5/6/8 filter cells;
-    // geometry and docs: docs/select-chrome.md.
+    /// Seam: pure click-band math; the ten row bands are the archive
+    /// `IDC_BUTTON_DSMUSIC_EXTEND1..10` controls (no exe runtime claim).
     #[test]
     fn select_visible_rows_pin_the_exe_dialog_row_count() {
         assert_eq!(select_row_hit(344, 150 + 9 * 23, 100), Some(9));
         assert_eq!(select_row_hit(344, 150 + 10 * 23, 100), None);
     }
 
-    // Evidence: docs/select-chrome.md pins the row rects (331,150)-(762,173): pitch 23.
+    /// Seam: pure click-band math; rects are the archive row bands
+    /// (331,150)-(762,173), pitch 23 (no exe runtime claim).
     #[test]
     fn select_row_pitch_and_top_pin_the_exe_band_geometry() {
         assert_eq!(select_row_hit(344, 149, 100), None);
         assert_eq!(select_row_hit(344, 150, 100), Some(0));
     }
 
-    // Evidence: Interface1.opi IDC_BUTTON_DSMUSIC_STEP1/2/3 = 5/6/8; docs/select-chrome.md.
+    /// Seam: pure archive-inventory count; ControlList STEP1/2/3 buttons
+    /// are 5/6/8 (no exe runtime claim).
     #[test]
     fn select_filter_columns_pin_button_counts() {
         assert_eq!(SELECT_LEVEL_BUTTONS.len(), 5);
@@ -11590,15 +11612,18 @@ mod side_tests {
         assert_eq!(SELECT_GENRE_BUTTONS.len(), 8);
     }
 
-    // Evidence: pager LEFT/RIGHT guard page index against page count (docs/select-chrome.md).
+    // Exe: `%3d/%3d` at VA `0x645aa0` (`FUN_00447e70`), ten rows per
+    // page (fresh REA
+    // `ev_4541e85029772c697cada8eedcd0e4efcf29459a236cd03bd77ed7053b6b8aa2`).
     #[test]
     fn select_pager_caption_uses_ten_rows_per_page() {
-        assert_eq!(select_pager_caption(10, 0), "1/1");
-        assert_eq!(select_pager_caption(11, 0), "1/2");
-        assert_eq!(select_pager_caption(20, 1), "2/2");
+        assert_eq!(select_pager_caption(10, 0), "  1/  1");
+        assert_eq!(select_pager_caption(11, 0), "  1/  2");
+        assert_eq!(select_pager_caption(20, 1), "  2/  2");
     }
 
-    // Evidence: REA ev_212e3f02 (local OJNList row source) and ev_98d2cb23 (chart-bit stamp), cited in the body.
+    /// Seam: pure row filter model; exe rows come from the local OJNList
+    /// table (FUN_004441f0, ev_4541e85029772c697cada8eedcd0e4efcf29459a236cd03bd77ed7053b6b8aa2).
     #[test]
     fn no_owned_song_words_leave_the_local_catalog_rows_visible() {
         // Live chain: main.rs::run_play -> stage_session_catalog ->
@@ -11621,6 +11646,8 @@ mod side_tests {
         assert_eq!(rows[8].song.song_id, 103);
     }
 
+    /// Seam: pure click-band math (top inclusive, 23 px pitch, x band
+    /// 344..781); no exe runtime claim.
     #[test]
     fn select_row_hit_maps_the_search_table_bands() {
         // Row bands run at the audited pitch inside the table band;
@@ -11639,6 +11666,9 @@ mod side_tests {
         assert_eq!(select_row_hit(400, 380, 30), None);
     }
 
+    /// Seam: pure key matcher; exe FUN_00444630 filters title/artist by the
+    /// 2-byte key table at 0x6454d8 and the doubled-form tables at
+    /// 0x645498/94/90/8c/88 (ev_4541e85029772c697cada8eedcd0e4efcf29459a236cd03bd77ed7053b6b8aa2).
     #[test]
     fn index_keys_match_korean_initials_and_doubled_forms() {
         // `FUN_00444630` compares the key name's first two bytes with
@@ -11661,6 +11691,7 @@ mod side_tests {
         assert!(!select_index_matches(41, "Band"));
     }
 
+    /// Seam: pure row model on a zero-level fixture; no exe runtime claim.
     #[test]
     fn select_rows_leave_levels_and_grades_undrawn() {
         let blob = side_catalog();
@@ -11671,6 +11702,8 @@ mod side_tests {
         assert!(rows.iter().all(|row| row.grade().is_none()));
     }
 
+    /// Seam: pure catalog-word parse; exe row builder copies per-chart levels
+    /// (FUN_004441f0, ev_4541e85029772c697cada8eedcd0e4efcf29459a236cd03bd77ed7053b6b8aa2).
     #[test]
     fn select_rows_name_each_chart_level_from_the_catalog_record() {
         // The select-entry builder reads the level as `u16[difficulty]`
@@ -11690,6 +11723,7 @@ mod side_tests {
         assert!(rows.iter().all(|row| row.grade().is_none()));
     }
 
+    /// Seam: pure install-scan model over fixture files; no exe runtime claim.
     #[test]
     fn select_songs_take_their_availability_from_the_install_scan() {
         // §1: the install scan decides, not the catalog and not the
@@ -11723,6 +11757,8 @@ mod side_tests {
             .collect()
     }
 
+    /// Seam: pure predicate; exe FUN_00446950 level arms test 1..7,
+    /// 8..18, 19..26, >=27 (ev_1927ad6da3bb65801ff861dbb91260d8bec439fb4c1fd812198ef4c9decbbb94).
     #[test]
     fn level_bands_keep_their_pinned_edges() {
         // Ticket #273, STEP1 filter (VA 0x446950, 5-arm table VA
@@ -11740,6 +11776,8 @@ mod side_tests {
         assert!(!Highest.keeps(26));
     }
 
+    /// Seam: pure predicate; exe FUN_00447050 compares row +4 to 1..5
+    /// (ev_1927ad6da3bb65801ff861dbb91260d8bec439fb4c1fd812198ef4c9decbbb94).
     #[test]
     fn label_buttons_keep_their_own_bucket_only() {
         // STEP2 filter (VA 0x447050, 6-arm table VA 0x447718): button n
@@ -11754,6 +11792,9 @@ mod side_tests {
         assert!(All.keeps(Some(1)) && All.keeps(None));
     }
 
+    /// Seam: pure predicate; exe FUN_00447730 compares row +0x214 to
+    /// 0..10 with the 2/3/9, 4/5, 6/7 pairs
+    /// (ev_1927ad6da3bb65801ff861dbb91260d8bec439fb4c1fd812198ef4c9decbbb94).
     #[test]
     fn genre_buttons_keep_their_pinned_id_sets() {
         // STEP3 filter (VA 0x447730, 8-arm table VA 0x447e50): ballad 0,
@@ -11771,6 +11812,9 @@ mod side_tests {
         assert!(Etc.keeps(10) && !Etc.keeps(9));
     }
 
+    /// Seam: pure filter composition over the fixture; exe predicates are
+    /// FUN_00446950/FUN_00447050/FUN_00447730
+    /// (ev_1927ad6da3bb65801ff861dbb91260d8bec439fb4c1fd812198ef4c9decbbb94).
     #[test]
     fn select_music_rows_narrow_per_filter_column() {
         // Ticket #273: each column narrows the search table on its own.
@@ -11815,6 +11859,8 @@ mod side_tests {
         );
     }
 
+    /// Seam: pure filter state composition (level -> label -> genre); no exe
+    /// runtime claim.
     #[test]
     fn select_filters_compose_as_and_in_click_order() {
         // The chain runs level -> label -> genre (master +0x640 ->
@@ -11838,6 +11884,9 @@ mod side_tests {
         assert!(kept_song_ids(&songs, filter).is_empty());
     }
 
+    /// Seam: pure filter-state transition; the exe dispatcher writes 0 into
+    /// the later filter words before chaining (FUN_0043e9b0,
+    /// ev_2ff873c58bc07c681711f1f723f3cb5dcb0a2d6fa3d59501e0f49bb27f52e866).
     #[test]
     fn select_filter_click_clears_the_columns_chained_after_it() {
         // The exe click path stores 0 (ALL) into the later columns
@@ -11866,6 +11915,8 @@ mod side_tests {
         assert!(kept_song_ids(&songs, filter).is_empty());
     }
 
+    /// Seam: pure staged-rect hit map over synthetic placements; no exe
+    /// runtime claim.
     #[test]
     fn select_filter_choice_maps_the_staged_buttons() {
         // Every filter button of the staged dialog maps to its column
@@ -11903,21 +11954,31 @@ mod side_tests {
         assert_eq!(select_filter_choice_at(&[], 70, 160), None);
     }
 
+    /// Exe captions: search `검색결과 (%d곡)` (VA `0x645ab8`), picked
+    /// `선곡결과 (%d곡)` (VA `0x645aa8`), pager `%3d/%3d` (VA `0x645aa0`)
+    /// from `FUN_00447e70` (fresh REA
+    /// `ev_4541e85029772c697cada8eedcd0e4efcf29459a236cd03bd77ed7053b6b8aa2`,
+    /// `ev_282cae2f7a98d7f3f14387907ec94de4a3b9449665d9a308ea1bd45a2b16e85a`).
+    /// Seam: pure caption formatter.
     #[test]
     fn select_captions_count_rows_and_pages() {
-        assert_eq!(select_search_caption(1608), "SEARCH RESULTS (1608)");
-        assert_eq!(select_picked_caption(), "SELECTED (0)");
-        assert_eq!(select_pager_caption(1608, 0), "1/161");
-        assert_eq!(select_pager_caption(1608, 2), "3/161");
+        assert_eq!(select_search_caption(1608), "검색결과 (1608곡)");
+        assert_eq!(select_picked_caption(), "선곡결과 (0곡)");
+        assert_eq!(select_pager_caption(1608, 0), "  1/161");
+        assert_eq!(select_pager_caption(1608, 2), "  3/161");
         assert_eq!(select_pager_caption(1608, 999), "161/161");
-        assert_eq!(select_pager_caption(0, 0), "1/1");
-        assert_eq!(select_pager_caption(10, 0), "1/1");
-        assert_eq!(select_pager_caption(11, 1), "2/2");
+        assert_eq!(select_pager_caption(0, 0), "  1/  1");
+        assert_eq!(select_pager_caption(10, 0), "  1/  1");
+        assert_eq!(select_pager_caption(11, 1), "  2/  2");
     }
 
+    /// Exe banner `%s -> %s 검색 결과입니다.` (VA `0x645a64`,
+    /// `FUN_00447050`) with both slots on `전체` (fresh REA
+    /// `ev_84cfab6e127c8d22c2fec2ec266691e8d509563d852d9cce3d3aed9c580bd530`).
+    /// Seam: pure caption formatter.
     #[test]
     fn select_status_line_names_the_all_filter_path() {
-        assert_eq!(select_status_line(), "ALL -> ALL SEARCH RESULT.");
+        assert_eq!(select_status_line(), "전체 -> 전체 검색 결과입니다.");
     }
 
     /// Synthetic INDEX-button placements in the audited file shape:
@@ -11947,6 +12008,8 @@ mod side_tests {
         placements
     }
 
+    /// Seam: pure placement arithmetic over synthetic INDEX cells (27/15,
+    /// 15 px pitch); no exe runtime claim.
     #[test]
     fn select_chosung_layout_counts_the_index_button_inventory() {
         // FILE per the audit: the grid derives from the INDEX-button
@@ -11958,6 +12021,8 @@ mod side_tests {
         assert_eq!(layout.pitch, 15);
     }
 
+    /// Seam: pure placement arithmetic (smallest positive x-step); no exe
+    /// runtime claim.
     #[test]
     fn select_chosung_layout_uses_the_smallest_row_pitch() {
         // A divergent pitch must reach the painter: letters land by
@@ -12084,6 +12149,10 @@ mod side_tests {
         }
     }
 
+    /// OPEN DEVIATION: archive-data staging invariant (134 `DAILOG_SELECTMUSIC`
+    /// controls paired to `Dialog_SelectMusic.bnd`); the pairing wrapper is not
+    /// freshly traced here. Next evidence step: read the exe pairing wrapper
+    /// and pin from statics; test skips without install-root.
     #[test]
     fn song_dialog_controls_keep_their_ordinal_paired_rects() {
         // Ticket #404: every authored `DAILOG_SELECTMUSIC` control sits
@@ -12147,6 +12216,8 @@ mod side_tests {
         assert_set_clones_keep_their_origins(block, &authored, &staged_art);
     }
 
+    /// Seam: pure negative placement guard (no INDEX cells -> None); no exe
+    /// runtime claim.
     #[test]
     fn select_chosung_layout_falls_back_without_index_buttons() {
         assert_eq!(select_chosung_layout(&[]), None);
@@ -12165,6 +12236,9 @@ mod side_tests {
         assert_eq!(select_chosung_layout(&unrelated), None);
     }
 
+    /// OPEN DEVIATION: archive-data inventory check over the 134 installed
+    /// dialog controls; no fresh exe static. Next evidence step: pin the
+    /// control-class dispatch table; test skips without install-root.
     #[test]
     fn select_chrome_inventory_covers_every_bound_control() {
         // docs/select-chrome.md #285: every control in the installed
@@ -12198,6 +12272,8 @@ mod side_tests {
         assert!(unmapped.is_empty(), "unmapped controls: {unmapped:?}");
     }
 
+    /// Seam: pure catalog lookup; exe Waiting caption resolves the catalog
+    /// title in FUN_004b2e30 (ev_eae6f2283941df39fe44eac132aeee0102a4501c4013ab33332e1a974d34fc94).
     #[test]
     fn waiting_song_title_resolves_only_real_songs() {
         let blob = side_catalog();

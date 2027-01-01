@@ -577,8 +577,9 @@ mod skill_selector_tests {
     use super::*;
 
     // Guard: the selector's readiness branch needs the super-manager
-    // kind byte AND a nonzero 0x778a5c word (FUN_004b2540, file 0xb2540,
-    // REA ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826).
+    // kind byte AND a nonzero 0x778a5c word (FUN_004b2540, file 0xb2540;
+    // fresh batch ev_e384b6647183c1c48192753849a5be1ad1e5035904525f66687cf559f8386d78,
+    // earlier ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826).
     // Seam suffices: a pure two-input test; the tier-3 leg
     // `tier3_live_waiting_master_skillsel_posts_the_super_manager_notice_from_boot`
     // drives the same arm from boot.
@@ -655,6 +656,9 @@ mod tests {
         assert_eq!(channel_mode_for_code(0x8C20_1015 + 1), None);
     }
 
+    /// Seam: pure code-to-slot map; exe FUN_004b8b90 bounds
+    /// 0x16015022..0x16015029 and subtracts 0x16015022
+    /// (ev_e384b6647183c1c48192753849a5be1ad1e5035904525f66687cf559f8386d78).
     #[test]
     // Guard: waiting seat EXTEND3 maps to slot 2 by the exe's wrapped subtraction
     // (FUN_004b8b90, file 0xb8b90, REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559).
@@ -662,6 +666,8 @@ mod tests {
         assert_eq!(waiting_seat_index(0x1601_5024), Some(2));
     }
 
+    /// Seam: pure code-to-slot map; exe FUN_004b8b90 subtracts 0x16015022
+    /// (ev_e384b6647183c1c48192753849a5be1ad1e5035904525f66687cf559f8386d78).
     #[test]
     // Guard: waiting seat EXTEND4 maps to slot 3 (FUN_004b8b90, file 0xb8b90,
     // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559).
@@ -669,6 +675,8 @@ mod tests {
         assert_eq!(waiting_seat_index(0x1601_5025), Some(3));
     }
 
+    /// Seam: pure code-to-slot map; exe FUN_004b8b90 subtracts 0x16015022
+    /// (ev_e384b6647183c1c48192753849a5be1ad1e5035904525f66687cf559f8386d78).
     #[test]
     // Guard: waiting seat EXTEND6 maps to slot 5 (FUN_004b8b90, file 0xb8b90,
     // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559).
@@ -676,6 +684,8 @@ mod tests {
         assert_eq!(waiting_seat_index(0x1601_5027), Some(5));
     }
 
+    /// Seam: pure code-to-slot map; exe FUN_004b8b90 subtracts 0x16015022
+    /// (ev_e384b6647183c1c48192753849a5be1ad1e5035904525f66687cf559f8386d78).
     #[test]
     // Guard: waiting seat EXTEND7 maps to slot 6 (FUN_004b8b90, file 0xb8b90,
     // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559).
@@ -683,6 +693,8 @@ mod tests {
         assert_eq!(waiting_seat_index(0x1601_5028), Some(6));
     }
 
+    /// Seam: pure code-to-slot map; exe FUN_004b8b90 subtracts 0x16015022
+    /// (ev_e384b6647183c1c48192753849a5be1ad1e5035904525f66687cf559f8386d78).
     #[test]
     // Guard: waiting seat EXTEND8 maps to slot 7 (FUN_004b8b90, file 0xb8b90,
     // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559).
@@ -690,6 +702,9 @@ mod tests {
         assert_eq!(waiting_seat_index(0x1601_5029), Some(7));
     }
 
+    /// Seam: pure row check; exe FUN_004b7c60 copies <= 0x14 bytes and
+    /// rejects empty/self (strcmp with DAT_0077cd05); FUN_004b8b90 gates the
+    /// seat range (ev_e384b6647183c1c48192753849a5be1ad1e5035904525f66687cf559f8386d78).
     #[test]
     // Guard: a seat row with the local player's name or no occupant yields no target
     // (FUN_004b7c60 file 0xb7c60, FUN_004b8b90 file 0xb8b90,
@@ -745,6 +760,9 @@ mod tests {
         );
     }
 
+    /// Seam: pure notify gate; exe FUN_004b9a10 requires parent 0x1602102a,
+    /// notify 0x13 and list lookup 0x1680002b
+    /// (ev_4e9f0219aaf6f425d7fdb419faef87867eef96f8a11a92c572e1b4bcbcad0330).
     #[test]
     // Guard: waiting chat scroll notify 0x13 steps up on the staged parent/list pair
     // (FUN_004b9a10, file 0xb9a10, REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559).
@@ -763,6 +781,8 @@ mod tests {
         );
     }
 
+    /// Seam: pure notify gate; exe FUN_004b9a60 requires notify 0x14 on the
+    /// same parent/list pair (ev_4e9f0219aaf6f425d7fdb419faef87867eef96f8a11a92c572e1b4bcbcad0330).
     #[test]
     // Guard: waiting chat scroll notify 0x13 steps down (FUN_004b9a60, file 0xb9a60,
     // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559).
@@ -780,6 +800,8 @@ mod tests {
         assert_eq!(chat_scroll_top(7, ChatScroll::Down, 1, 12, 5), 7);
     }
 
+    /// Seam: pure step + store clamp; exe FUN_0050fcc0 adds the delta and
+    /// clamps to [rows-visible] (ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813).
     #[test]
     // Guard: two DOWN notifications step 0 -> 1 -> 2; the row store clamps
     // the offset to rows - visible (FUN_0050fcc0, file 0x10fcc0,
@@ -789,6 +811,9 @@ mod tests {
         assert_eq!(chat_scroll_top(1, ChatScroll::Down, 1, 12, 5), 2);
     }
 
+    /// Seam: pure notify words; exe FUN_0050ee50 sends kind 0xd/word 0x13
+    /// for positive and 0xe/word 0x14 for negative
+    /// (ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813).
     #[test]
     // Guard: the notify words are the class's, not the arrow's: a positive
     // step notifies 0x13 and a negative one 0x14, and the staged top arrow
@@ -800,6 +825,9 @@ mod tests {
         assert_eq!(CHAT_SCROLL_DOWN_NOTIFY, 0x13);
     }
 
+    /// Seam: pure parser; exe FUN_0050e320 parses `%s%d%d` into style,
+    /// +0xc0 page and +0xbc range
+    /// (ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813).
     #[test]
     // Guard: the scroll control parses its authored page and range out of the
     // quoted ControlList value (FUN_0050e320 VA 0x50e320 file 0x10e320:
@@ -835,6 +863,9 @@ mod tests {
         );
     }
 
+    /// Seam: pure height/0x11 arithmetic; exe FUN_00511ce0 divides the list
+    /// rect height by 0x11 (ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813)
+    /// and the staged heights are 119/98 px.
     #[test]
     // Guard: the shipped list boxes agree with their authored pages. The
     // list reset divides its own rect by `0x11` (`FUN_00511ce0`, VA
@@ -857,6 +888,9 @@ mod tests {
         );
     }
 
+    /// Seam: pure inverse math; exe offset +0x6a48 starts 0 (FUN_00511da0)
+    /// and clamps to rows-visible (FUN_0050fcc0,
+    /// ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813).
     #[test]
     // Guard: the exe names the FIRST visible row, our painters count rows
     // hidden below the newest one, so the two conversions must be exact
@@ -881,6 +915,9 @@ mod tests {
         assert_eq!(chat_hidden_from_offset(7, 12, 5), 0);
     }
 
+    /// Seam: pure double math; exe FUN_0050f030 seeds (track-thumb)/(range-page)
+    /// and FUN_0050ec20/50ebf0 steps trunc(pixels*lines)
+    /// (ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813).
     #[test]
     // Guard: one Waiting arrow press adds trunc(pixels per row) rows: the
     // `+0xc8` double is (track - thumb)/(range - page) = (69 - 18)/(12 - 5)
@@ -911,6 +948,9 @@ mod tests {
         assert_eq!(short.line_step(), 0);
     }
 
+    /// Seam: pure clamp/delta math; exe FUN_0050e7c0/FUN_0050ed00 clamp the
+    /// thumb to [0, +0xbc-+0xc0] and notify the delta
+    /// (ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813).
     #[test]
     // Guard: a track press absolute-sets the thumb to the cursor's pixel and
     // reports the delta as rows; the store re-derives the thumb from the row
@@ -971,6 +1011,9 @@ mod tests {
         assert_eq!(ring.thumb_for_top(99), 79, "100 - (120 - 99)");
     }
 
+    /// Seam: pure thumb travel math; exe FUN_0050ee50 multiplies the thumb
+    /// word by +0xc8 and truncates toward zero
+    /// (ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813).
     #[test]
     // Guard: the painted position is the lifted thumb pixel times the
     // `+0xc8` double, truncated toward zero (FUN_0050ee50 VA 0x50ee50 file
@@ -1015,6 +1058,9 @@ mod tests {
         assert_eq!(page.painted_thumb_travel(0), 0);
     }
 
+    /// Seam: pure clamp math; exe FUN_0050fcc0 clamps to rows-visible,
+    /// floors at rows-0x66 and 0
+    /// (ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813).
     #[test]
     // Guard: the store keeps the offset inside [rows - ring floor, rows -
     // visible] and never negative (FUN_0050fcc0 VA 0x50fcc0 file 0x10fcc0,

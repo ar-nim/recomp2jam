@@ -98,6 +98,12 @@ every record of one sprite; Rust callers still passing `|_| None` to
 `paint_scene_figures_selected` and hitting `paint_placed_figure`'s
 single-placement stack path deserve the same per-caller audit.
 
+## Caption and pager strings (fresh REA)
+
+| behaviour | exe site | reads | status | evidence |
+|---|---|---|---|---|
+| Dialog captions are the Korean rdata formats: search `검색결과 (%d곡)` (VA `0x645ab8`), picked `선곡결과 (%d곡)` (VA `0x645aa8`), pager `%3d/%3d` (VA `0x645aa0`); status banners are `%s 검색 결과입니다.` (`0x645a50`), `%s -> %s 검색 결과입니다.` (`0x645a64`), `%s -> %s-> %s 검색 결과입니다.` (`0x645a80`), with filter names from the `0x645524`/`0x6455a0`/`0x6455bc` pointer tables | `FUN_00447e70` file `0x47e70`, `FUN_00447050` file `0x47050`, `FUN_00447730` file `0x47730` | format VAs `0x645aa0`..`0x645ab8`, pointer tables `0x645524`/`0x6455a0`/`0x6455bc` | `ported` | `ev_4541e85029772c697cada8eedcd0e4efcf29459a236cd03bd77ed7053b6b8aa2`, `ev_282cae2f7a98d7f3f14387907ec94de4a3b9449665d9a308ea1bd45a2b16e85a`, `ev_84cfab6e127c8d22c2fec2ec266691e8d509563d852d9cce3d3aed9c580bd530`; guards `select_pager_caption_uses_ten_rows_per_page`, `select_captions_count_rows_and_pages`, `select_status_line_names_the_all_filter_path`, `select_genre_filters_name_the_reference_columns`; `docs/parity/audit-waiting-extra.md` |
+
 ## Shared notes
 
 The four difficulty buttons and the `STEP1_*` filter buttons share
