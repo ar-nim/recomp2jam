@@ -121,12 +121,18 @@ impl FrameSplitter {
 mod tests {
     use super::*;
 
+    /// Exe `CPacket_Str::SetID` (VA `0x5a0550`, EV_HDR `ev_8882cfbf…`)
+    /// writes the word at packet offset 2; `Reset`/`Insert` update the
+    /// length word (EV_I `ev_40876a97…`, EV_J `ev_5e38b195…`).
     #[test]
     fn encodes_id_at_offset_two_little_endian() {
         let bytes = encode_frame(1004, &[0x01, 0x00]);
         assert_eq!(bytes, vec![0x06, 0x00, 0xEC, 0x03, 0x01, 0x00]);
     }
 
+    /// Exe `Reset` sets length 4 (EV_I `ev_40876a97…`) and `Insert` adds
+    /// appended bytes (EV_J `ev_5e38b195…`), so an empty body frames as
+    /// four bytes; seam: pure frame codec.
     #[test]
     fn round_trips_empty_body() {
         let bytes = encode_frame(1002, &[]);
@@ -140,6 +146,8 @@ mod tests {
         );
     }
 
+    /// seam: strict framer guard, no exe read for a short prefix; wire
+    /// anchors EV_HDR `ev_8882cfbf…`.
     #[test]
     fn rejects_truncated_header() {
         assert_eq!(
@@ -148,6 +156,8 @@ mod tests {
         );
     }
 
+    /// seam: strict framer guard, no exe read for a short body; wire
+    /// anchors EV_HDR `ev_8882cfbf…`.
     #[test]
     fn rejects_truncated_body() {
         assert_eq!(
@@ -156,6 +166,8 @@ mod tests {
         );
     }
 
+    /// seam: strict framer guard, no exe read for lengths below the
+    /// header; header anchor EV_HDR `ev_8882cfbf…`.
     #[test]
     fn rejects_length_without_command() {
         assert_eq!(
@@ -164,6 +176,8 @@ mod tests {
         );
     }
 
+    /// seam: strict one-frame decoder, no exe counterpart; header anchor
+    /// EV_HDR `ev_8882cfbf…`.
     #[test]
     fn rejects_trailing_bytes() {
         let mut bytes = encode_frame(1002, &[]);
@@ -171,6 +185,8 @@ mod tests {
         assert_eq!(decode_frame(&bytes), Err(Error::TrailingBytes(1)));
     }
 
+    /// seam: TCP chunk splitter, transport helper; framing anchor EV_I
+    /// `ev_40876a97…` (length includes the 4-byte header).
     #[test]
     fn splitter_holds_partial_frame() {
         let mut splitter = FrameSplitter::default();
@@ -181,6 +197,8 @@ mod tests {
         assert_eq!(frames[0].id, 1004);
     }
 
+    /// seam: TCP chunk splitter, transport helper; framing anchor EV_I
+    /// `ev_40876a97…` (length includes the 4-byte header).
     #[test]
     fn splitter_yields_multiple_frames_in_one_feed() {
         let mut splitter = FrameSplitter::default();

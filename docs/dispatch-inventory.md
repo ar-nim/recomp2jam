@@ -119,7 +119,7 @@ wire evidence.
 | 4026 | game TCP | S→C | MemberStateChanged | OPEN: body layout of MemberStateChanged; next: capture or rewrite one gateway frame | `docs/net-protocol.md` §4b opcode list |
 | 4027 | game TCP | C→S | SetRoomAlbum | OPEN: room-album body; next: proxy rewrite of the 4027 frame | `docs/net-protocol.md` §4a |
 | 4028 | game TCP | S→C | WaitingEvent | OPEN: body layout of WaitingEvent; next: capture or rewrite one gateway frame | `docs/net-protocol.md` §4b opcode list |
-| 4029 | game TCP | S→C | WaitingEvent | OPEN: body layout of WaitingEvent; next: capture or rewrite one gateway frame | `docs/net-protocol.md` §4b opcode list |
+| 4029 | game TCP | S→C | WaitingEvent | `o2jam-net::message::WaitingMemberRows` | `docs/net-protocol.md` §4b; exe handler FUN_0055ff00 file `0x15ff00` |
 | 4030 | game TCP | C→S | GetMusicList | OPEN: wire body; next: capture or rewrite a frame on the local gateway | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::GetMusicList` |
 | 4031 | game TCP | S→C | MusicListAnswer | `o2jam-net::MusicListAnswer` | `docs/net-protocol.md` §4b; `o2jam-net` codec `MusicListAnswer` |
 | 4034 | game TCP | C→S | AcquireMusicRequest | OPEN: codec exists but no exe field-level builder proof; next: capture a master START notice | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::AcquireMusicRequest` |

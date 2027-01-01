@@ -551,11 +551,15 @@ fn check_output_room(current_len: usize, extra: usize) -> Result<(), Error> {
 mod stored_block_tests {
     use super::*;
 
+    /// seam: own RFC 1950 Adler-32 helper, no exe counterpart; exe zlib
+    /// frames ride the UDP relay (EV_G `ev_e86933e5…`).
     #[test]
     fn adler32_matches_reference_value() {
         assert_eq!(adler32(b"Wikipedia"), 0x11E6_0398);
     }
 
+    /// seam: own stored-block RFC 1950 encoder verified against Python
+    /// zlib; no exe static counterpart (EV_G `ev_e86933e5…`).
     #[test]
     fn stored_encoder_emits_byte_aligned_blocks() {
         let encoded = compress_zlib_stored(b"ABC");
@@ -568,12 +572,16 @@ mod stored_block_tests {
         assert_eq!(decompress_zlib(&encoded), Ok(b"ABC".to_vec()));
     }
 
+    /// seam: own stored-block encoder empty-input contract; no exe static
+    /// counterpart (EV_G `ev_e86933e5…`).
     #[test]
     fn stored_encoder_handles_empty_input() {
         let encoded = compress_zlib_stored(b"");
         assert_eq!(decompress_zlib(&encoded), Ok(Vec::new()));
     }
 
+    /// seam: own inflate complement guard; no exe static counterpart
+    /// (EV_G `ev_e86933e5…`).
     #[test]
     fn stored_decoder_rejects_complement_mismatch() {
         let mut encoded = compress_zlib_stored(b"ABC");
@@ -584,6 +592,8 @@ mod stored_block_tests {
         ));
     }
 
+    /// seam: own zlib header guard; no exe static counterpart (EV_G
+    /// `ev_e86933e5…`).
     #[test]
     fn decoder_rejects_bad_header_check_bits() {
         assert!(matches!(
@@ -592,6 +602,8 @@ mod stored_block_tests {
         ));
     }
 
+    /// seam: own zlib checksum guard; no exe static counterpart (EV_G
+    /// `ev_e86933e5…`).
     #[test]
     fn decoder_rejects_checksum_mismatch() {
         let mut encoded = compress_zlib_stored(b"ABC");
@@ -606,6 +618,8 @@ mod stored_block_tests {
         );
     }
 
+    /// seam: own zlib truncation guard; no exe static counterpart (EV_G
+    /// `ev_e86933e5…`).
     #[test]
     fn decoder_rejects_truncated_stream() {
         assert_eq!(

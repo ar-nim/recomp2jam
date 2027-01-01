@@ -408,6 +408,13 @@ pub fn mirror_token(gateway_address: &str, gateway_port: &str) -> String {
 mod tests {
     use super::*;
 
+    /// OPEN DEVIATION: live chain `main.rs::run_play` -> `assemble_online_session`
+    /// -> `GatewayConnection::exchange` -> `AuthorizeRequest` (1000) uses the
+    /// captured blob fields (ticket #265); the exe blob parser/decrypt is not
+    /// located statically (no P/Q/E/D immediates found). Exe 1000 body anchor
+    /// is the live tap only; next evidence step: read the argv parser and
+    /// RSA loop in `OTwo.exe` (search for USER_INDEX_ID at VA `0x651400`,
+    /// EV_K `ev_0e364d33…`).
     #[test]
     fn launch_blob_yields_the_exe_account_fields_for_the_1000_frame() {
         // Live caller chain: `recomp2jam connect --launch-blob BLOB`
@@ -431,6 +438,9 @@ mod tests {
         assert_eq!(identity.gender.as_code(), "1");
     }
 
+    /// seam: port RSA decoder lossy-UTF-8 fallback; live failure on
+    /// 2026-11-18; no exe static counterpart (identity EV_ID
+    /// `ev_ae7bfbe6…`).
     #[test]
     fn minted_account_blob_decodes_identity_when_cipher_yields_invalid_utf8() {
         // Live failure (2026-11-18): `connect --launch-blob` rejected a
@@ -455,6 +465,8 @@ mod tests {
         assert_ne!(decoded.email, params.email);
     }
 
+    /// seam: pure 19-field blob argv codec; external launcher contract,
+    /// no exe static counterpart (identity EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn minted_test_account_argv_round_trips_all_nineteen_fields() {
         let params = AuthParameters {
@@ -477,6 +489,9 @@ mod tests {
         assert_eq!(AuthParameters::decrypt(&argv[0]), Some(params));
     }
 
+    /// seam: pure codec/math consumed by the external OTwo process, not
+    /// recomp2jam's boot path; no exe static counterpart (EV_ID
+    /// `ev_ae7bfbe6…`).
     #[test]
     fn launch_blob_round_trips_through_rsa_cipher_and_carries_nineteen_fields() {
         // Live caller chain (or seam-suffices):

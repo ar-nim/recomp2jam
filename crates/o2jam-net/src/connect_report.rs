@@ -381,6 +381,8 @@ mod tests {
         }
     }
 
+    /// seam: recomp2jam CLI report formatting; the exe paints dialogs and
+    /// has no stdout report (binary identity EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn full_report_renders_the_golden_text() {
         let expected = concat!(
@@ -404,6 +406,8 @@ mod tests {
         assert_eq!(format_connect_report(&full_report()), expected);
     }
 
+    /// seam: recomp2jam CLI report formatting; the exe paints dialogs and
+    /// has no stdout report (binary identity EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn minimal_report_renders_the_golden_text() {
         let report = connect::ConnectReport {
@@ -423,6 +427,8 @@ mod tests {
         assert_eq!(format_connect_report(&report), expected);
     }
 
+    /// seam: recomp2jam CLI fallback lines; no exe text counterpart
+    /// (binary identity EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn quiet_room_covers_the_fallback_lines() {
         let report = connect::ConnectReport {

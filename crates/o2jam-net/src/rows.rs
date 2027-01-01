@@ -1,23 +1,23 @@
-//! Count-prefixed fixed-row blocks in their three pinned decodings.
+//! Count-prefixed fixed-row blocks in their three decodings.
 //!
-//! The 7.55 handlers bound their count loops three different ways, and
-//! each is pinned by exe evidence — the variants must never be
-//! unified:
+//! The exe handlers use signed count loops (`JGE` exits at 1003 file
+//! `0x15a020` and 4018 file `0x15fc83`), so a negative count skips the
+//! copy loop. The client keeps three helpers:
 //!
-//! - [`rows_reject_negative`]: a negative count is
-//!   `Error::InvalidField` (`message` channel list, `play` score
-//!   completed). Offered in an exact-length and a min-length form.
-//! - [`rows_zero_on_negative`]: a negative count trips the exe's
-//!   signed loop exit test, skipping the copy loops, so the client
-//!   decodes an empty list (`relay` peer list, member music ids).
+//! - [`rows_zero_on_negative_exact`]: mirrors that signed loop for the
+//!   relay peer list (`relay` 4045, file `0x18cfb7`).
+//! - [`rows_u16_count_min`]: the 4031 song list reads an unsigned `u16`
+//!   count (file `0x1593b0`) and a one-byte flag tail.
+//! - [`rows_reject_negative_exact`]: strict port policy for the 1003
+//!   channel list; the exe handler would skip a negative loop instead
+//!   of rejecting it, which is not a legal server body.
 //!
 //! Cursor-shaped copies (variable-length rows, `Reader`-driven
-//! decoders, unsigned counts) keep their hand-rolled loops: their
-//! truncation and trailing-byte error shapes are pinned per handler
-//! and do not fit the upfront-length plans below. `play` score
-//! completed also keeps its loop: the room-master byte sits between
-//! the count and the rows, so the rows do not start at the plans'
-//! `head + count` offset.
+//! decoders) keep their hand-rolled loops: their truncation and
+//! trailing-byte error shapes are pinned per handler and do not fit the
+//! upfront-length plans below. `play` score completed also keeps its
+//! hand-rolled loop: the room-master byte sits between the count and
+//! the rows and the active flag gates whether a row body follows.
 
 use super::error::Error;
 
@@ -28,14 +28,6 @@ enum NegativeCount {
     /// Clamp to zero rows: the exe's signed loop exit test skips the
     /// copy loops, so the client decodes an empty list.
     ZeroRows,
-}
-
-/// Whether bytes may follow the last row.
-enum Trailing {
-    /// `Error::TrailingBytes` on any byte past the plan length.
-    Reject,
-    /// The body legitimately continues after the rows.
-    Allow,
 }
 
 /// Decoded row count for one count-prefixed fixed-row block.
@@ -59,7 +51,6 @@ fn plan_rows(
     negative: NegativeCount,
     count_field: &'static str,
     overflow_reason: &'static str,
-    trailing: Trailing,
 ) -> Result<RowPlan, Error> {
     debug_assert!(min_len >= head_len + count_len);
     if body.len() < min_len {
@@ -106,10 +97,8 @@ fn plan_rows(
             have: body.len(),
         });
     }
-    if let Trailing::Reject = trailing {
-        if body.len() > need {
-            return Err(Error::TrailingBytes(body.len() - need));
-        }
+    if body.len() > need {
+        return Err(Error::TrailingBytes(body.len() - need));
     }
     Ok(RowPlan { count })
 }
@@ -135,7 +124,8 @@ fn take_rows<T>(
 /// Negative count is `InvalidField`; the body must end after the
 /// (optional) tail — any further byte is `TrailingBytes`.
 ///
-/// Pinned at `message` channel list and `play` score completed.
+/// Used by the `message` 1003 channel list; strict port policy (the exe
+/// handler's signed loop skips a negative count).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rows_reject_negative_exact<T>(
     body: &[u8],
@@ -159,41 +149,53 @@ pub(crate) fn rows_reject_negative_exact<T>(
         NegativeCount::Reject(count_field, negative_reason),
         count_field,
         overflow_reason,
-        Trailing::Reject,
     )?;
     take_rows(body, &plan, head_len, count_len, row_len, read_row)
 }
 
-/// Negative count is `InvalidField`; the body may legitimately
-/// continue after the rows (a flag byte, a wider message tail).
+/// Unsigned `u16` count; the body may legitimately continue after the
+/// rows (a flag byte, a wider message tail).
 ///
-/// Pinned at `play` music list answer.
+/// Used by the `play` 4031 music list answer (exe handler file
+/// `0x1593b0` reads a `ushort` count).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rows_reject_negative_min<T>(
+pub(crate) fn rows_u16_count_min<T>(
     body: &[u8],
     min_len: usize,
     head_len: usize,
-    count_len: usize,
     row_len: usize,
     tail_len: usize,
     count_field: &'static str,
-    negative_reason: &'static str,
     overflow_reason: &'static str,
     read_row: impl FnMut(&[u8]) -> Result<T, Error>,
 ) -> Result<Vec<T>, Error> {
-    let plan = plan_rows(
-        body,
-        min_len,
-        head_len,
-        count_len,
-        row_len,
-        tail_len,
-        NegativeCount::Reject(count_field, negative_reason),
-        count_field,
-        overflow_reason,
-        Trailing::Allow,
-    )?;
-    take_rows(body, &plan, head_len, count_len, row_len, read_row)
+    if body.len() < min_len {
+        return Err(Error::TruncatedMessage {
+            need: min_len,
+            have: body.len(),
+        });
+    }
+    let raw = u16::from_le_bytes([body[head_len], body[head_len + 1]]);
+    let count = usize::from(raw);
+    let rows_len = count.checked_mul(row_len).ok_or(Error::InvalidField {
+        field: count_field,
+        reason: overflow_reason,
+    })?;
+    let need = head_len
+        .checked_add(2)
+        .and_then(|base| base.checked_add(rows_len))
+        .and_then(|base| base.checked_add(tail_len))
+        .ok_or(Error::InvalidField {
+            field: count_field,
+            reason: overflow_reason,
+        })?;
+    if body.len() < need {
+        return Err(Error::TruncatedMessage {
+            need,
+            have: body.len(),
+        });
+    }
+    take_rows(body, &RowPlan { count }, head_len, 2, row_len, read_row)
 }
 
 /// Negative count decodes zero rows (the exe's signed loop exit
@@ -224,7 +226,6 @@ pub(crate) fn rows_zero_on_negative_exact<T>(
         NegativeCount::ZeroRows,
         count_field,
         overflow_reason,
-        Trailing::Reject,
     )?;
     take_rows(body, &plan, head_len, count_len, row_len, read_row)
 }
@@ -273,12 +274,16 @@ mod rows_tests {
             )
         }
 
+        /// seam: strict plan helper for the 1003 channel list; exe loop is
+        /// signed (EV_HDR `ev_8882cfbf…`, rows.rs note).
         #[test]
         fn decodes_rows_in_wire_order() {
             let body = body_with(2, &[row(7, 1), row(9, 0)], &[]);
             assert_eq!(decode(&body), Ok(vec![(7, 1), (9, 0)]));
         }
 
+        /// seam: strict port policy; exe 1003 loop skips a negative count
+        /// (signed JGE, EV_HDR `ev_8882cfbf…`), it does not reject.
         #[test]
         fn negative_count_is_invalid_field() {
             let body = body_with(-1, &[], &[]);
@@ -291,6 +296,8 @@ mod rows_tests {
             );
         }
 
+        /// seam: port truncation plan; exe reader `FUN_00555d20` has no
+        /// bounds check (EV_HDR `ev_8882cfbf…`).
         #[test]
         fn short_body_reports_full_row_need() {
             let body = body_with(2, &[row(1, 0)], &[]);
@@ -303,6 +310,8 @@ mod rows_tests {
             );
         }
 
+        /// seam: port minimum-length guard; exe reader anchor EV_HDR
+        /// `ev_8882cfbf…`.
         #[test]
         fn head_only_reports_min_len() {
             assert_eq!(
@@ -311,12 +320,16 @@ mod rows_tests {
             );
         }
 
+        /// seam: strict trailing policy; exe handler ignores leftover bytes
+        /// (EV_HDR `ev_8882cfbf…`).
         #[test]
         fn extra_byte_is_trailing() {
             let body = body_with(1, &[row(3, 1)], &[0xAA]);
             assert_eq!(decode(&body), Err(Error::TrailingBytes(1)));
         }
 
+        /// seam: port error propagation helper; no exe equivalent (EV_HDR
+        /// `ev_8882cfbf…`).
         #[test]
         fn row_error_propagates() {
             let body = body_with(1, &[row(3, 1)], &[]);
@@ -346,6 +359,8 @@ mod rows_tests {
             );
         }
 
+        /// seam: checked length arithmetic; exe loop bounds by count word
+        /// (EV_C `ev_23cfe671…` signed-loop pattern).
         #[test]
         fn huge_count_reports_full_row_need() {
             // Largest signed count: the plan rejects the body, it
@@ -360,6 +375,8 @@ mod rows_tests {
             );
         }
 
+        /// seam: checked overflow guard; no exe counterpart (EV_ID
+        /// `ev_ae7bfbe6…`).
         #[test]
         fn absurd_row_len_overflows_to_invalid_field() {
             // 32-bit hygiene: a row length that wraps the plan on a
@@ -387,27 +404,25 @@ mod rows_tests {
         }
     }
 
-    mod reject_negative_min {
+    mod u16_count_min {
         use super::*;
 
         const TAIL: &[u8] = &[0x01];
 
         fn decode(body: &[u8]) -> Result<Vec<(u16, u8)>, Error> {
-            rows_reject_negative_min(
+            rows_u16_count_min(
                 body,
                 2,
                 0,
-                2,
                 ROW_LEN,
                 TAIL.len(),
                 "test count",
-                "negative",
                 "overflow",
                 read_test_row,
             )
         }
 
-        fn min_body_with(count: i16, rows: &[[u8; ROW_LEN]], extra: &[u8]) -> Vec<u8> {
+        fn min_body_with(count: u16, rows: &[[u8; ROW_LEN]], extra: &[u8]) -> Vec<u8> {
             let mut body = count.to_le_bytes().to_vec();
             for bytes in rows {
                 body.extend_from_slice(bytes);
@@ -417,24 +432,30 @@ mod rows_tests {
             body
         }
 
+        /// seam: 4031 helper; exe handler reads ushort count plus rows and
+        /// ignores trailing bytes (EV_D `ev_dbceb0c0…`, 0x5593b0).
         #[test]
         fn decodes_rows_and_allows_continuation_bytes() {
             let body = min_body_with(1, &[row(5, 1)], &[0xBB, 0xCC]);
             assert_eq!(decode(&body), Ok(vec![(5, 1)]));
         }
 
+        /// seam: 4031 helper; exe count is unsigned u16 (EV_D
+        /// `ev_dbceb0c0…`, 0x5593b0), so 0xFFFF asks for 65535 rows.
         #[test]
-        fn negative_count_is_invalid_field() {
-            let body = min_body_with(-1, &[], &[]);
+        fn max_u16_count_reports_full_need() {
+            let body = min_body_with(u16::MAX, &[], &[]);
             assert_eq!(
                 decode(&body),
-                Err(Error::InvalidField {
-                    field: "test count",
-                    reason: "negative"
+                Err(Error::TruncatedMessage {
+                    need: 2 + usize::from(u16::MAX) * ROW_LEN + 1,
+                    have: 3,
                 })
             );
         }
 
+        /// seam: 4031 helper flag-tail width; exe reads one flag byte after
+        /// rows (EV_D `ev_dbceb0c0…`).
         #[test]
         fn missing_tail_byte_reports_full_need() {
             let mut body = 0i16.to_le_bytes().to_vec();
@@ -446,6 +467,8 @@ mod rows_tests {
             assert_eq!(decode(&body), Ok(vec![]));
         }
 
+        /// seam: 4031 helper truncation shape; exe reader has no bounds
+        /// check (EV_D `ev_dbceb0c0…`).
         #[test]
         fn truncated_rows_report_full_need() {
             let body = min_body_with(2, &[row(1, 0)], &[]);
@@ -476,30 +499,40 @@ mod rows_tests {
             )
         }
 
+        /// 4045 peer list: exe loop is signed (file 0x18cfb7, EV_L
+        /// `ev_785b765b…`), so a negative count yields zero peers.
         #[test]
         fn negative_count_decodes_zero_rows() {
             let body = body_with(-5, &[], &[]);
             assert_eq!(decode(&body), Ok(vec![]));
         }
 
+        /// 4045 peer list zero-count seam; exe reads count then no peers
+        /// (EV_L `ev_785b765b…`).
         #[test]
         fn zero_count_decodes_empty() {
             let body = body_with(0, &[], &[]);
             assert_eq!(decode(&body), Ok(vec![]));
         }
 
+        /// 4045 peer list row order seam; exe parser reads i32 member and
+        /// two 6-byte endpoints per peer (EV_L `ev_785b765b…`).
         #[test]
         fn decodes_rows_in_wire_order() {
             let body = body_with(2, &[row(4, 0), row(6, 1)], &[]);
             assert_eq!(decode(&body), Ok(vec![(4, 0), (6, 1)]));
         }
 
+        /// seam: strict trailing policy; exe 4045 parser ignores leftovers
+        /// (EV_L `ev_785b765b…`).
         #[test]
         fn extra_byte_is_trailing() {
             let body = body_with(0, &[], &[0xAA]);
             assert_eq!(decode(&body), Err(Error::TrailingBytes(1)));
         }
 
+        /// seam: checked overflow guard; no exe counterpart (EV_ID
+        /// `ev_ae7bfbe6…`).
         #[test]
         fn overflowing_count_is_invalid_field() {
             // 32-bit hygiene: an absurd row length wraps the plan on
@@ -525,6 +558,8 @@ mod rows_tests {
             );
         }
 
+        /// seam: 4045 truncation plan; exe reader has no bounds check (EV_L
+        /// `ev_785b765b…`).
         #[test]
         fn short_body_reports_full_row_need() {
             let body = body_with(1, &[], &[]);

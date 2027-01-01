@@ -218,6 +218,8 @@ impl UdpRelayFrame {
 mod udp_frame_tests {
     use super::*;
 
+    /// Exe relay selector `FUN_0058c6c0` (VA `0x58c6c0`, EV_L
+    /// `ev_785b765b…`) stages port immediates `0x998f`/`0x9990`.
     #[test]
     fn relay_udp_ports_match_exe_selector_immediates() {
         assert_eq!(RELAY_UDP_PORTS, [0x998F, 0x9990]);
@@ -226,6 +228,10 @@ mod udp_frame_tests {
         assert_ne!(RELAY_UDP_PORTS[0], RELAY_UDP_PORTS[1]);
     }
 
+    /// OPEN DEVIATION: type values 1/2/3 are Memoryer `UdpRelayPacketType`;
+    /// no exe UDP envelope parser read is pinned. Next step: decompile the
+    /// exe UDP send/recv at file `0x1b1ad2`/`0x1b19cd` (VA `0x5b1ad2`).
+    /// Port anchor EV_L `ev_785b765b…`.
     #[test]
     fn udp_packet_type_names_all_types() {
         assert_eq!(UdpPacketType::from_u8(1), Ok(UdpPacketType::Unreliable));
@@ -234,6 +240,9 @@ mod udp_frame_tests {
         assert_eq!(UdpPacketType::Reliable.as_u8(), 2);
     }
 
+    /// OPEN DEVIATION: strict enum set 1..3 is Memoryer-derived; exe UDP
+    /// type dispatch still unread (EV_L `ev_785b765b…`). Next step:
+    /// decompile exe UDP recv at file `0x1b19cd`.
     #[test]
     fn udp_packet_type_rejects_unknown_type() {
         assert_eq!(
@@ -245,11 +254,16 @@ mod udp_frame_tests {
         );
     }
 
+    /// OPEN DEVIATION: bare 4-byte ack shape is Memoryer `UdpRelayFrameCodec`;
+    /// exe UDP envelope unread (EV_L `ev_785b765b…`). Next step: exe UDP
+    /// send site file `0x1b1ad2`.
     #[test]
     fn ack_encodes_bare_four_bytes() {
         assert_eq!(UdpRelayFrame::encode_ack(0x2A), [0x03, 0x2A, 0x00, 0x00]);
     }
 
+    /// OPEN DEVIATION: bare ack decode is Memoryer-shaped; exe UDP recv
+    /// unread (EV_L `ev_785b765b…`). Next step: decompile file `0x1b19cd`.
     #[test]
     fn ack_decodes_without_zlib() {
         let frame = UdpRelayFrame::decode_datagram(&[0x03, 0x2A, 0x00, 0x00]).unwrap();
@@ -270,6 +284,9 @@ mod udp_frame_tests {
         ]
     }
 
+    /// OPEN DEVIATION: datagram envelope is Memoryer-shaped and the zlib
+    /// block vector is Python-built; exe UDP envelope unread (EV_L
+    /// `ev_785b765b…`). Next step: decompile file `0x1b19cd`.
     #[test]
     fn datagram_decodes_fixed_huffman_block() {
         let frame = UdpRelayFrame::decode_datagram(&fixed_datagram()).unwrap();
@@ -289,6 +306,8 @@ mod udp_frame_tests {
         ]
     }
 
+    /// OPEN DEVIATION: datagram envelope is Memoryer-shaped; exe UDP
+    /// parser unread (EV_L `ev_785b765b…`). Next step: file `0x1b19cd`.
     #[test]
     fn datagram_decodes_stored_block() {
         let frame = UdpRelayFrame::decode_datagram(&stored_datagram()).unwrap();
@@ -338,6 +357,8 @@ mod udp_frame_tests {
         text
     }
 
+    /// OPEN DEVIATION: datagram envelope is Memoryer-shaped; exe UDP
+    /// parser unread (EV_L `ev_785b765b…`). Next step: file `0x1b19cd`.
     #[test]
     fn datagram_decodes_dynamic_huffman_block() {
         let frame = UdpRelayFrame::decode_datagram(&dynamic_datagram()).unwrap();
@@ -349,6 +370,8 @@ mod udp_frame_tests {
         assert_eq!(frame.payload, payload);
     }
 
+    /// OPEN DEVIATION: datagram encode/decode is Memoryer-shaped; exe UDP
+    /// envelope unread (EV_L `ev_785b765b…`). Next step: file `0x1b1ad2`.
     #[test]
     fn datagram_round_trips_through_stored_encoder() {
         let body = vec![0xAA, 0xBB, 0xCC, 0xDD];
@@ -360,6 +383,9 @@ mod udp_frame_tests {
         assert_eq!(frame.body(), &body);
     }
 
+    /// OPEN DEVIATION: length-prefix validation is stricter than Memoryer;
+    /// exe UDP parser unread (EV_L `ev_785b765b…`). Next step: file
+    /// `0x1b19cd`.
     #[test]
     fn datagram_rejects_length_prefix_mismatch() {
         let mut datagram = fixed_datagram();
@@ -370,6 +396,8 @@ mod udp_frame_tests {
         );
     }
 
+    /// OPEN DEVIATION: own zlib checksum check; exe UDP parser unread
+    /// (EV_L `ev_785b765b…`). Next step: file `0x1b19cd`.
     #[test]
     fn datagram_rejects_bad_checksum() {
         let mut datagram = stored_datagram();
@@ -384,6 +412,8 @@ mod udp_frame_tests {
         );
     }
 
+    /// OPEN DEVIATION: own short-datagram guard; exe UDP parser unread
+    /// (EV_L `ev_785b765b…`). Next step: file `0x1b19cd`.
     #[test]
     fn datagram_rejects_tiny_input() {
         assert_eq!(

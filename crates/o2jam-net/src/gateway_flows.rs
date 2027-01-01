@@ -273,6 +273,12 @@ mod gateway_flow_tests {
         );
     }
 
+    /// Tier-2 scripted gateway (ADR-0014): live chain
+    /// `main.rs::run_online` -> `connect::connect_and_login_with_transport`
+    /// -> `GatewayConnection::exchange` uses the same framing/codecs; the
+    /// 14 flows mirror `docs/net-protocol.md` §4f. Frame anchors: EV_HDR
+    /// `ev_8882cfbf…`, EV_I `ev_40876a97…`; codec anchors EV_A
+    /// `ev_d2fdd795…`, EV_D `ev_dbceb0c0…`, EV_B `ev_792c43be…`.
     #[test]
     fn every_named_flow_round_trips_through_the_scripted_gateway() {
         // Live chain (tier 2): `GatewayConnection::exchange` is the same

@@ -150,6 +150,8 @@ mod reader_tests {
         Reader::new(bytes)
     }
 
+    /// seam: x86 little-endian reader over the exe `FUN_00555d20` memcpy
+    /// cursor (EV_HDR `ev_8882cfbf…`); no exe validation layer.
     #[test]
     fn reads_little_endian_scalars_in_order() {
         let mut reader = reader_of(&[
@@ -163,6 +165,8 @@ mod reader_tests {
         reader.finish().unwrap();
     }
 
+    /// seam: port bounds-check (exe `FUN_00555d20` does not bounds-check,
+    /// EV_HDR `ev_8882cfbf…`).
     #[test]
     fn truncated_take_reports_need_and_have() {
         let mut reader = reader_of(&[0x01]);
@@ -172,6 +176,8 @@ mod reader_tests {
         );
     }
 
+    /// seam: strict crc/flag policy; exe handlers read raw bytes (EV_HDR
+    /// `ev_8882cfbf…`).
     #[test]
     fn flag_rejects_bytes_other_than_zero_or_one() {
         let mut reader = reader_of(&[0x02]);
@@ -184,6 +190,8 @@ mod reader_tests {
         );
     }
 
+    /// seam: strict flag policy; exe compares raw words (1005 handler
+    /// EV_HDR `ev_8882cfbf…`).
     #[test]
     fn int_flag_rejects_words_other_than_zero_or_one() {
         let word = 2i32.to_le_bytes();
@@ -197,6 +205,8 @@ mod reader_tests {
         );
     }
 
+    /// seam: little-endian i16 bool reader; exe frames use u16 fields
+    /// (EV_A `ev_d2fdd795…`).
     #[test]
     fn short_flag_reads_zero_and_one_words() {
         let words = [0i16.to_le_bytes(), 1i16.to_le_bytes()].concat();
@@ -206,6 +216,8 @@ mod reader_tests {
         reader.finish().unwrap();
     }
 
+    /// seam: strict i16 bool policy; exe stores the raw word (EV_A
+    /// `ev_d2fdd795…`).
     #[test]
     fn short_flag_rejects_words_other_than_zero_or_one() {
         let word = 2i16.to_le_bytes();
@@ -219,6 +231,8 @@ mod reader_tests {
         );
     }
 
+    /// seam: strict count policy for the 1003 channel list; exe handler
+    /// loops signed (EV_HDR `ev_8882cfbf…`, see rows.rs note).
     #[test]
     fn count_rejects_negative_prefix() {
         let mut reader = reader_of(&[0xFF, 0xFF]);
@@ -231,12 +245,16 @@ mod reader_tests {
         );
     }
 
+    /// seam: strict codec width policy; exe handlers do not check leftover
+    /// bytes (EV_HDR `ev_8882cfbf…`).
     #[test]
     fn finish_rejects_trailing_bytes() {
         let reader = reader_of(&[0x01, 0x02]);
         assert_eq!(reader.finish(), Err(Error::TrailingBytes(2)));
     }
 
+    /// seam: room-title `maxLength: 21` cap is Memoryer-derived; exe
+    /// string reader copies strlen+1 uncapped (EV_HDR `ev_8882cfbf…`).
     #[test]
     fn title_uses_room_title_cap() {
         // 21 content bytes with no terminator: fills the cap exactly.

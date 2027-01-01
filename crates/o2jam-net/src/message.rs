@@ -478,17 +478,11 @@ impl WireMessage for ChannelLoginResponse {
                 body.len() - CHANNEL_LOGIN_RESPONSE_MIN_LEN,
             ));
         }
+        // Exe handler FUN_0055a110 (file 0x15a110, EV_HDR) reads the second
+        // word for results 0 and 1 only; a value other than 1 is stored as 0
+        // rather than rejected. The codec therefore clamps to bool.
         let restricted = if body.len() == CHANNEL_LOGIN_RESPONSE_MAX_LEN {
-            match i32::from_le_bytes([body[4], body[5], body[6], body[7]]) {
-                0 => Some(false),
-                1 => Some(true),
-                _ => {
-                    return Err(Error::InvalidField {
-                        field: "channel restriction flag",
-                        reason: "not 0 or 1",
-                    });
-                }
-            }
+            Some(i32::from_le_bytes([body[4], body[5], body[6], body[7]]) == 1)
         } else {
             None
         };
@@ -724,16 +718,10 @@ impl WireMessage for ChannelList {
             "negative",
             "row bytes overflow address space",
             |row| {
-                let active = match row[12] {
-                    0 => false,
-                    1 => true,
-                    _ => {
-                        return Err(Error::InvalidField {
-                            field: "channel active flag",
-                            reason: "not 0 or 1",
-                        })
-                    }
-                };
+                // Exe join path FUN_00475260 (file 0x75260, EV_JOIN) tests the
+                // staged active byte for zero only: any nonzero byte admits the
+                // channel, including 2..255.
+                let active = row[12] != 0;
                 Ok(ChannelState {
                     gateway_id: u16::from_le_bytes([row[0], row[1]]),
                     channel_id: u16::from_le_bytes([row[2], row[3]]),
@@ -894,7 +882,15 @@ impl WireMessage for CreateRoom {
         body.push(self.key_mode.as_u8());
         body.push(self.game_mode.as_u8());
         body.push(u8::from(self.has_password));
-        body.extend_from_slice(&encode_null_terminated(&self.password, ROOM_PASSWORD_CAP));
+        // Exe CREATE arm FUN_00436360 (file 0x436360, EV_CREATE) writes '1'
+        // into the password buffer when the lock flag is zero; the wire
+        // password string is the one-byte placeholder "1".
+        let password = if self.has_password {
+            self.password.as_str()
+        } else {
+            "1"
+        };
+        body.extend_from_slice(&encode_null_terminated(password, ROOM_PASSWORD_CAP));
         body.push(self.min_level);
         body.push(self.max_level);
         encode_short_flag(self.premium, &mut body);
@@ -1375,11 +1371,11 @@ impl WireMessage for ExitWaitingAnswer {
 /// StartGame answer 4011: zero enters state 10; 1..4 and a state
 /// mismatch refuse (VA `0x55f630`).
 ///
-/// Memoryer's `StartGameEventData` writes `Result` first and an optional
-/// `SkillsSeed` word second. The live 2026-11-30 capture carries that
-/// seed on success (`0000000000000000`) and omits it on a generic-error
-/// answer (`04000000`). The exe reads the result word only, so both
-/// body widths name the same result field.
+/// Exe `FUN_0055f630` reads the i32 result word first (file `0x15f630`);
+/// the result-0 arm calls `FUN_00541440`, which reads a second 4-byte
+/// word into slot `+0x2178` (VA `0x541440`, fresh batch
+/// `ev_d1cd9c25…`). Success bodies are therefore 8 bytes; refusal
+/// results 1..4 read no second word and are 4 bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StartGameAnswer {
     /// Zero enters state 10; 1..4 and a state mismatch refuse.
@@ -1390,16 +1386,31 @@ impl WireMessage for StartGameAnswer {
     const COMMAND: u16 = 4011;
 
     fn encode_body(&self) -> Vec<u8> {
-        self.result.to_le_bytes().to_vec()
+        let mut body = self.result.to_le_bytes().to_vec();
+        if self.result == 0 {
+            body.extend_from_slice(&0u32.to_le_bytes());
+        }
+        body
     }
 
     fn decode_body(body: &[u8]) -> Result<Self, Error> {
-        let mut reader = Reader::new(body);
-        let result = reader.read_i32()?;
-        if reader.remaining() == 4 {
-            let _skills_seed = reader.read_i32()?;
+        if body.len() < 4 {
+            return Err(Error::TruncatedMessage {
+                need: 4,
+                have: body.len(),
+            });
         }
-        reader.finish()?;
+        let result = i32::from_le_bytes([body[0], body[1], body[2], body[3]]);
+        let expected = if result == 0 { 8 } else { 4 };
+        if body.len() < expected {
+            return Err(Error::TruncatedMessage {
+                need: expected,
+                have: body.len(),
+            });
+        }
+        if body.len() > expected {
+            return Err(Error::TrailingBytes(body.len() - expected));
+        }
         Ok(Self { result })
     }
 }
@@ -1684,36 +1695,48 @@ impl WireMessage for MusicLoaded {
 }
 
 /// One counted member/value row from WaitingEvent 4029 (`0x55ff00`).
-/// A value of `1` carries one more state byte; other values do not.
+/// The handler reads `u8` member, `i32` value; an in-range member with
+/// value == 1 then consumes one 40-byte member record plus one state
+/// byte, an out-of-range member consumes the 40-byte record only, and
+/// every other row ends after the value word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WaitingMemberRow {
     /// Seat index named by the row.
     pub member_id: u8,
     /// Row value; `1` selects the local-record copy arm.
-    pub value: u8,
-    /// Extra byte read only by the value-1 arm.
+    pub value: u32,
+    /// Extra state byte read only by the in-range value-1 arm.
     pub state: Option<u8>,
 }
 
-/// WaitingEvent 4029: a wide count followed by member/value rows.
+/// WaitingEvent 4029: a signed count followed by member/value rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitingMemberRows {
     /// Rows in wire order.
     pub rows: Vec<WaitingMemberRow>,
 }
 
+/// Wire size of the member record the 4029 value-1 arm drains through
+/// `FUN_005411a0` (15 reads: 6 u16 + u32 + u16 + 2 u32 + u8 + 2 u32 +
+/// u8 + u32 = 40 bytes; the 4018 row adds member/active outside it).
+const WAITING_MEMBER_RECORD_LEN: usize = 40;
+
 impl WireMessage for WaitingMemberRows {
     const COMMAND: u16 = 4029;
 
     fn encode_body(&self) -> Vec<u8> {
-        let mut body = u32::try_from(self.rows.len())
-            .unwrap_or(u32::MAX)
+        let mut body = i32::try_from(self.rows.len())
+            .unwrap_or(i32::MAX)
             .to_le_bytes()
             .to_vec();
         for row in &self.rows {
-            body.extend_from_slice(&[row.member_id, row.value]);
-            if let Some(state) = row.state {
-                body.push(state);
+            body.push(row.member_id);
+            body.extend_from_slice(&row.value.to_le_bytes());
+            if row.member_id >= 8 || row.value == 1 {
+                body.extend_from_slice(&[0u8; WAITING_MEMBER_RECORD_LEN]);
+            }
+            if row.member_id < 8 && row.value == 1 {
+                body.push(row.state.unwrap_or(0));
             }
         }
         body
@@ -1721,12 +1744,16 @@ impl WireMessage for WaitingMemberRows {
 
     fn decode_body(body: &[u8]) -> Result<Self, Error> {
         let mut reader = Reader::new(body);
-        let count = reader.read_u32()?;
-        let mut rows = Vec::with_capacity(usize::try_from(count).unwrap_or(usize::MAX).min(64));
+        let count = reader.read_i32()?;
+        let count = usize::try_from(count).unwrap_or(0);
+        let mut rows = Vec::with_capacity(count.min(64));
         for _ in 0..count {
             let member_id = reader.read_u8()?;
-            let value = reader.read_u8()?;
-            let state = if value == 1 {
+            let value = reader.read_u32()?;
+            if member_id >= 8 || value == 1 {
+                reader.take(WAITING_MEMBER_RECORD_LEN)?;
+            }
+            let state = if member_id < 8 && value == 1 {
                 Some(reader.read_u8()?)
             } else {
                 None
@@ -1920,12 +1947,16 @@ mod command_consistency_tests {
     use super::*;
     use crate::command::{Event, Generic, Request, Response};
 
+    /// seam: enum/codec consistency; 2024 builder EV_K `ev_0e364d33…`,
+    /// room-stage ids from the opcode census (EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn room_stage_messages_match_their_opcodes() {
         assert_eq!(GetUserList::COMMAND, Request::GetUserList as u16);
         assert_eq!(SendMusicList::COMMAND, Request::SendMusicList as u16);
     }
 
+    /// seam: enum/codec consistency; handlers EV_HDR `ev_8882cfbf…`, EV_A
+    /// `ev_d2fdd795…`, EV_D `ev_dbceb0c0…`, EV_C `ev_23cfe671…`.
     #[test]
     fn command_ids_match_message_types() {
         assert_eq!(AuthorizeRequest::COMMAND, Request::Authorize as u16);
@@ -2004,6 +2035,9 @@ mod tests {
     use super::*;
     use crate::frame::decode_frame;
 
+    /// Exe 2024 builder `FUN_00492980` (VA `0x492980`, EV_K
+    /// `ev_0e364d33…`) appends i32 count then u16 ids; live tap body
+    /// matches the 13-id frame. CONFIRMED.
     #[test]
     fn send_music_list_encodes_the_exe_thirteen_id_body() {
         // Live exe tap (#339): `C2S 2024 len=30` with a 13-word list.
@@ -2022,6 +2056,10 @@ mod tests {
             .collect()
     }
 
+    /// OPEN DEVIATION: field order is Memoryer `AuthRequest` corroborated by
+    /// the 2026-11-18 live exe tap; the 1000 builder call site is not
+    /// located statically (EV_ID `ev_ae7bfbe6…`). Next evidence step: name
+    /// the 1000 builder in the net-init district.
     #[test]
     fn authorize_encodes_memoryer_field_order() {
         use std::net::{Ipv4Addr, SocketAddrV4};
@@ -2044,6 +2082,8 @@ mod tests {
         assert_eq!(request.encode_body(), expected);
     }
 
+    /// seam: pure codec round trip; field-order source is OPEN as in
+    /// `authorize_encodes_memoryer_field_order` (EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn authorize_round_trips_through_frame() {
         use std::net::{Ipv4Addr, SocketAddrV4};
@@ -2061,6 +2101,10 @@ mod tests {
         assert_eq!(AuthorizeRequest::decode_frame(&frame), Ok(request));
     }
 
+    /// OPEN DEVIATION: `m`/`1`/`f`/`0` gender spellings are Memoryer
+    /// `AuthGenderCodec`; the exe tap only shows `"1"` sent verbatim.
+    /// Next evidence step: find the exe gender decode/encode site
+    /// (EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn gender_accepts_memoryer_spellings() {
         assert_eq!(Gender::from_code("m"), Gender::Male);
@@ -2074,6 +2118,8 @@ mod tests {
         assert_eq!(Gender::Female.as_code(), "0");
     }
 
+    /// seam: strict codec minimum-length guard; shape source OPEN (EV_ID
+    /// `ev_ae7bfbe6…`).
     #[test]
     fn authorize_rejects_short_body() {
         assert_eq!(
@@ -2082,6 +2128,10 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: 1004 body width is Memoryer i16/i16; the exe
+    /// channel-entry arm sends opcode 0x3ec with the channel word (VA
+    /// `0x475260`, EV_K `ev_0e364d33…`), gateway id not traced. Next step:
+    /// decompile the 0x3ec packet builder.
     #[test]
     fn channel_login_encodes_little_endian_shorts() {
         let message = ChannelLogin {
@@ -2094,6 +2144,8 @@ mod tests {
         );
     }
 
+    /// seam: pure i16 codec round trip; wire shape source OPEN (EV_ID
+    /// `ev_ae7bfbe6…`).
     #[test]
     fn channel_login_round_trips_negative_ids() {
         let message = ChannelLogin {
@@ -2104,6 +2156,8 @@ mod tests {
         assert_eq!(ChannelLogin::decode_frame(&frame), Ok(message));
     }
 
+    /// seam: frame-id check in the codec; exe dispatch ids anchor EV_ID
+    /// `ev_ae7bfbe6…`.
     #[test]
     fn channel_login_rejects_wrong_command() {
         let frame = decode_frame(&GetChannelList.encode()).unwrap();
@@ -2113,6 +2167,8 @@ mod tests {
         );
     }
 
+    /// seam: strict 4-byte decoder guard; frame/reader anchor EV_HDR
+    /// `ev_8882cfbf…`.
     #[test]
     fn channel_login_rejects_short_body() {
         assert_eq!(
@@ -2121,6 +2177,8 @@ mod tests {
         );
     }
 
+    /// seam: empty-body frame encoders; exe frame length/id anchors EV_HDR
+    /// `ev_8882cfbf…`, EV_I `ev_40876a97…`.
     #[test]
     fn empty_messages_encode_bare_frames() {
         assert_eq!(GetChannelList.encode(), vec![0x04, 0x00, 0xEA, 0x03]);
@@ -2128,6 +2186,9 @@ mod tests {
         assert_eq!(Terminate.encode(), vec![0x04, 0x00, 0xF0, 0xFF]);
     }
 
+    /// OPEN DEVIATION: 4-byte success tolerance is Memoryer nullable-field
+    /// behaviour; exe FUN_0055a110 reads a second word for result 0/1
+    /// (EV_HDR `ev_8882cfbf…`). Next step: capture a 4-byte 1005 body.
     #[test]
     fn channel_login_response_decodes_success_without_flag() {
         let response = ChannelLoginResponse::decode_body(&[0x00, 0x00, 0x00, 0x00]).unwrap();
@@ -2139,6 +2200,9 @@ mod tests {
         );
     }
 
+    /// Exe FUN_0055a110 (file 0x15a110, EV_HDR `ev_8882cfbf…`) reads the
+    /// second i32 for result 0 and stores 1 as restricted; 8-byte round
+    /// trip matches.
     #[test]
     fn channel_login_response_round_trips_restricted_flag() {
         let response = ChannelLoginResponse {
@@ -2154,6 +2218,8 @@ mod tests {
     // `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`)
     // reads exactly one four-byte result word; the other body bytes are
     // never touched by this handler.
+    /// Exe FUN_0055c660 (file 0x15c660, EV_HDR `ev_8882cfbf…`) reads one
+    /// i32 result word and posts 2022.
     #[test]
     fn channel_logout_answer_reads_one_result_word() {
         let answer = ChannelLogoutResponse::decode_body(&[0x00, 0x00, 0x00, 0x00]).unwrap();
@@ -2165,6 +2231,8 @@ mod tests {
 
     // Same handler (file `0x15c660`): only the first four bytes are read,
     // so words after the result must not make a legal frame invalid.
+    /// Exe FUN_0055c660 reads only the first i32 (EV_HDR `ev_8882cfbf…`),
+    /// so later bytes stay opaque.
     #[test]
     fn channel_logout_answer_keeps_bytes_after_the_result() {
         let answer =
@@ -2176,6 +2244,8 @@ mod tests {
 
     // Same handler (file `0x15c660`): a body with fewer than four bytes
     // cannot supply the single result word the reader demands.
+    /// seam: strict result-word width guard over FUN_0055c660 (EV_HDR
+    /// `ev_8882cfbf…`).
     #[test]
     fn channel_logout_answer_rejects_a_short_result_word() {
         assert_eq!(
@@ -2184,6 +2254,8 @@ mod tests {
         );
     }
 
+    /// Exe FUN_0055a110 switch covers 0, 1, 6, 7 and default (EV_HDR
+    /// `ev_8882cfbf…`); code names are Memoryer `ChannelLoginResult`.
     #[test]
     fn channel_login_response_names_all_result_codes() {
         assert_eq!(
@@ -2201,17 +2273,23 @@ mod tests {
         assert_eq!(ChannelLoginResult::from_code(2), None);
     }
 
+    // Exe FUN_0055a110 (file 0x15a110, EV_HDR): result 0 reads the second
+    // word and stores 0 unless it equals 1; other values never reject.
+    /// Exe FUN_0055a110 stores 0 unless the second word equals 1 (EV_HDR
+    /// `ev_8882cfbf…`); the codec clamps the same way.
     #[test]
-    fn channel_login_response_rejects_bad_flag_value() {
-        assert_eq!(
-            ChannelLoginResponse::decode_body(&[0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00]),
-            Err(Error::InvalidField {
-                field: "channel restriction flag",
-                reason: "not 0 or 1"
-            })
-        );
+    fn channel_login_response_clamps_a_non_one_word_to_false() {
+        let clamped = ChannelLoginResponse::decode_body(&[0, 0, 0, 0, 2, 0, 0, 0]).unwrap();
+        assert_eq!(clamped.restricted, Some(false));
+        let one = ChannelLoginResponse::decode_body(&[0, 0, 0, 0, 1, 0, 0, 0]).unwrap();
+        assert_eq!(one.restricted, Some(true));
+        let negative =
+            ChannelLoginResponse::decode_body(&[0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF]).unwrap();
+        assert_eq!(negative.restricted, Some(false));
     }
 
+    /// seam: strict result-word width guard; exe reader anchor EV_HDR
+    /// `ev_8882cfbf…`.
     #[test]
     fn channel_login_response_rejects_short_body() {
         assert_eq!(
@@ -2220,6 +2298,8 @@ mod tests {
         );
     }
 
+    /// seam: strict codec width guard (4 or 8 bytes); exe reads fixed
+    /// words without a length check (EV_HDR `ev_8882cfbf…`).
     #[test]
     fn channel_login_response_rejects_partial_flag() {
         assert_eq!(
@@ -2232,6 +2312,8 @@ mod tests {
     // `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`):
     // result 0 and result 1 both read a second `i32`; results 6, 7 and
     // unknown codes read none. The word's meaning differs by result.
+    /// Exe FUN_0055a110 reads a second i32 for results 0 and 1 only
+    /// (EV_HDR `ev_8882cfbf…`); result 6 reads no second word.
     #[test]
     fn channel_login_response_pins_the_second_word_for_result_one() {
         let answer = ChannelLoginResponse::decode_body(&[1, 0, 0, 0, 0, 0, 0, 0]).unwrap();
@@ -2243,6 +2325,8 @@ mod tests {
 
     // Same handler (file `0x15a110`): the result word is four bytes and
     // the optional word is a further four, never a partial word.
+    /// seam: strict word-width guard; exe reader anchor EV_HDR
+    /// `ev_8882cfbf…`.
     #[test]
     fn channel_login_response_rejects_wrong_body_lengths() {
         assert_eq!(
@@ -2255,6 +2339,8 @@ mod tests {
         );
     }
 
+    /// seam: empty-body alert encoders; ids 50/51/52 are Memoryer classes
+    /// with no located exe handler (EV_ID `ev_ae7bfbe6…`).
     #[test]
     fn session_alerts_encode_bare_frames() {
         assert_eq!(SubscriptionAlert.encode(), vec![0x04, 0x00, 0x32, 0x00]);
@@ -2262,6 +2348,10 @@ mod tests {
         assert_eq!(MultiSessionError.encode(), vec![0x04, 0x00, 0x34, 0x00]);
     }
 
+    /// OPEN DEVIATION: 4-byte success tolerance is Memoryer nullable-tail
+    /// behaviour; exe FUN_00559020 success arm reads i32/string/i32/u16/
+    /// optional string/i32/string (EV_HDR `ev_8882cfbf…`). Next step:
+    /// capture a live 1001 success tail and name its fields.
     #[test]
     fn auth_response_decodes_success_without_tail() {
         let response = AuthResponse::decode_body(&[0x00, 0x00, 0x00, 0x00]).unwrap();
@@ -2278,6 +2368,8 @@ mod tests {
     // every arm reads one `i32` result at `+0`. Success then reads an
     // `i32`, a string, an `i32`, a `u16`, an optional string, an `i32`
     // and a string; the pass-info tail stays opaque in this codec.
+    /// Exe FUN_00559020 (file 0x159020, EV_HDR `ev_8882cfbf…`) reads the
+    /// i32 result first for every arm; failure tails stay opaque here.
     #[test]
     fn auth_response_pins_the_result_word_and_opaque_tail() {
         let response = AuthResponse::decode_body(&hex_body("feffffff2a000000")).unwrap();
@@ -2288,6 +2380,8 @@ mod tests {
 
     // Same handler (file `0x159020`): a short body cannot supply the
     // result word, even when no pass-info tail follows it.
+    /// seam: strict result-word width guard; exe reader anchor EV_HDR
+    /// `ev_8882cfbf…`.
     #[test]
     fn auth_response_rejects_a_short_result_word() {
         assert_eq!(
@@ -2296,6 +2390,8 @@ mod tests {
         );
     }
 
+    /// Exe FUN_00559020 switch arms match results 0, -1..-6 and -101
+    /// (EV_HDR `ev_8882cfbf…`); names are Memoryer `AuthResult`.
     #[test]
     fn auth_response_names_failure_codes() {
         assert_eq!(
@@ -2326,6 +2422,8 @@ mod tests {
         assert_eq!(AuthResult::from_code(42), None);
     }
 
+    /// seam: codec preserves bytes after the result word; exe result read
+    /// anchored at EV_HDR `ev_8882cfbf…`.
     #[test]
     fn auth_response_preserves_opaque_tail() {
         let response = AuthResponse {
@@ -2337,6 +2435,8 @@ mod tests {
         assert_eq!(AuthResponse::decode_frame(&frame), Ok(response));
     }
 
+    /// seam: strict result-word guard; exe reader anchor EV_HDR
+    /// `ev_8882cfbf…`.
     #[test]
     fn auth_response_rejects_short_body() {
         assert_eq!(
@@ -2345,6 +2445,8 @@ mod tests {
         );
     }
 
+    /// seam: frame-id check in the codec; dispatch ids anchor EV_ID
+    /// `ev_ae7bfbe6…`.
     #[test]
     fn empty_message_rejects_payload() {
         let frame = decode_frame(
@@ -2366,6 +2468,10 @@ mod tests {
         body
     }
 
+    /// OPEN DEVIATION: 51-byte SessionKeys 1008 layout is Memoryer-only;
+    /// no 1008 handler in the 82-id opcode census (EV_ID
+    /// `ev_ae7bfbe6…`). Next evidence step: locate the 1008 handler or a
+    /// live capture.
     #[test]
     fn session_keys_decodes_fixed_layout() {
         let body = synthetic_session_keys_body();
@@ -2376,6 +2482,8 @@ mod tests {
         assert_eq!(keys.secondary_key, [0xBB; 16]);
     }
 
+    /// OPEN DEVIATION: 1008 shape Memoryer-only (EV_ID `ev_ae7bfbe6…`);
+    /// next step locate the exe 1008 handler or capture.
     #[test]
     fn session_keys_round_trips_through_frame() {
         let keys = SessionKeys {
@@ -2389,6 +2497,8 @@ mod tests {
         assert_eq!(SessionKeys::decode_frame(&frame), Ok(keys));
     }
 
+    /// OPEN DEVIATION: strict 51-byte guard over an untraced 1008 shape
+    /// (EV_ID `ev_ae7bfbe6…`). Next step: exe 1008 handler read.
     #[test]
     fn session_keys_rejects_short_body() {
         assert_eq!(
@@ -2409,6 +2519,8 @@ mod tests {
         body
     }
 
+    /// Exe FUN_00559ff0 (file 0x159ff0, EV_HDR `ev_8882cfbf…`) reads i32
+    /// count then 13-byte rows (u16 gw, u16 channel, i32 cap, i32 pop, u8).
     #[test]
     fn channel_list_decodes_count_prefixed_rows() {
         // Named decoder #898: `docs/net-protocol.md` §4c 1003 —
@@ -2429,12 +2541,16 @@ mod tests {
         assert!(!list.channels[1].active);
     }
 
+    /// Exe FUN_00559ff0 loops count times with no skip (EV_HDR
+    /// `ev_8882cfbf…`); zero count yields no rows.
     #[test]
     fn channel_list_decodes_empty_list() {
         let list = ChannelList::decode_body(&[0x00, 0x00, 0x00, 0x00]).unwrap();
         assert!(list.channels.is_empty());
     }
 
+    /// seam: strict port policy; exe FUN_00559ff0's signed loop skips a
+    /// negative count (EV_HDR `ev_8882cfbf…`).
     #[test]
     fn channel_list_rejects_negative_count() {
         assert_eq!(
@@ -2446,19 +2562,25 @@ mod tests {
         );
     }
 
+    // Exe handler FUN_00559ff0 (file 0x159ff0, EV_HDR) stores the raw
+    // active byte and the join path FUN_00475260 (file 0x75260, EV_JOIN)
+    // tests only for zero: any nonzero byte is joinable.
+    /// Exe FUN_00559ff0 stores the raw active byte (EV_HDR
+    /// `ev_8882cfbf…`) and FUN_00475260 admits any nonzero byte (VA
+    /// 0x475260, EV_K `ev_0e364d33…`).
     #[test]
-    fn channel_list_rejects_bad_active_flag() {
+    fn channel_list_treats_any_nonzero_active_byte_as_active() {
         let mut body = synthetic_channel_list_body();
         body[4 + 12] = 0x02;
-        assert_eq!(
-            ChannelList::decode_body(&body),
-            Err(Error::InvalidField {
-                field: "channel active flag",
-                reason: "not 0 or 1"
-            })
-        );
+        let list = ChannelList::decode_body(&body).unwrap();
+        assert!(list.channels[0].active);
+        assert!(!list.channels[1].active);
     }
 
+    /// Exe join path FUN_00475260 (file 0x75260, EV_K
+    /// `ev_0e364d33…`) reads only the staged active byte at slot +0xc;
+    /// capacity is never consulted. Handler read anchor EV_HDR
+    /// `ev_8882cfbf…`.
     #[test]
     fn channel_joinability_keys_on_active_byte_not_capacity() {
         // Wire contract (exe handler VA 0x475260): joinability is the
@@ -2493,6 +2615,8 @@ mod tests {
         );
     }
 
+    /// seam: strict row-width plan; exe reader has no bounds check
+    /// (EV_HDR `ev_8882cfbf…`).
     #[test]
     fn channel_list_rejects_truncated_row() {
         let body = vec![0x01, 0x00, 0x00, 0x00, 0x01, 0x00];
@@ -2515,43 +2639,58 @@ mod tests {
         }
     }
 
-    /// Exe CREATE wire, ticket #603: `~/scratch/evidence-room/
-    /// create-fields-2/exe/wire/room-stage.log` 02:27:01 captured `C2S
-    /// opcode=2004 len=17 hex=454d505459505300020000310000000000`
-    /// beside `pass-02-empty-password-frame.png` (sha256
-    /// `70318790067b14ba91b45cec4ecd47df14ba7aad5bc54fbefef6147db3db671d`),
-    /// the qualified CREATE sheet with the password field untouched.
-    /// The zero password byte follows the key/game/lock bytes; the other
-    /// string field is also variable-length, not a padded slot.
+    /// Exe CREATE arm `FUN_00436360` (file `0x436360`, EV_CREATE) appends
+    /// title string, key, mode, lock flag, password string with the
+    /// one-byte "1" placeholder when the lock flag is zero, min, max,
+    /// then the 2-byte premium word. The 2026-11-28 exe capture
+    /// `~/scratch/evidence-room/create-fields-2/exe/wire/room-stage.log`
+    /// carries that placeholder (`31 00`) after the zero flag.
+    /// Exe CREATE arm FUN_00436360 (file 0x436360, EV_I `ev_40876a97…`)
+    /// appends title, key, mode, lock flag, "1" password placeholder when
+    /// unlocked, min, max, premium u16; packer EV_J `ev_5e38b195…`.
     #[test]
-    fn create_room_empty_password_body_matches_the_exe_capture() {
+    fn create_room_unlocked_body_matches_the_exe_capture() {
         let exe_body = b"EMPTYPS\x00\x02\x00\x00\x31\x00\x00\x00\x00\x00";
         let request = CreateRoom::decode_body(exe_body).unwrap();
         assert_eq!(request.title, "EMPTYPS");
         assert_eq!(request.key_mode, KeyMode::SevenKeys);
         assert_eq!(request.game_mode, GameMode::Normal);
         assert!(!request.has_password);
+        assert_eq!(request.password, "1");
         assert_eq!(request.encode_body(), exe_body);
     }
 
-    /// Interop tail pin (ticket #527): the creator socket tap
-    /// `~/scratch/close-wr/full01/tap.log` 15:43:30 carries
-    /// `C2S 2004 len=17 hex=5332393146554c4c000100000001630000`; the
-    /// byte after the lock flag is the empty password's terminator, not
-    /// a padded 12-byte field. The exe CREATE frame
-    /// `~/scratch/evidence-room/create-fields-2/exe/wire/room-stage.log`
-    /// 02:27:01 shows the same one-byte flag and variable string layout.
+    /// Same exe CREATE arm (file `0x436360`, EV_CREATE, EV_PACKET): an
+    /// unlocked request always carries the "1" password placeholder, so a
+    /// 7-byte title makes an 18-byte frame. The older creator tap body
+    /// (`...00 00 00 01 63 00 00`) put an empty string there and is not an
+    /// exe-produced body.
+    /// Exe CREATE arm writes '1' into the password buffer when the lock
+    /// flag is zero (VA 0x436360, EV_I `ev_40876a97…`, packer EV_J
+    /// `ev_5e38b195…`); unlocked bodies always carry "1".
     #[test]
-    fn create_room_zero_password_byte_matches_the_creator_tap() {
-        let tapped = b"S291FULL\x00\x01\x00\x00\x00\x01\x63\x00\x00";
-        let create = CreateRoom::decode_body(tapped).unwrap();
-        assert!(!create.has_password);
-        assert_eq!(create.password, "");
-        assert_eq!(create.min_level, 1);
-        assert_eq!(create.max_level, 99);
-        assert_eq!(create.encode_body(), tapped);
+    fn create_room_unlocked_encodes_the_exe_one_placeholder_password() {
+        let create = CreateRoom {
+            title: "S291FULL".to_owned(),
+            key_mode: KeyMode::FiveKeys,
+            game_mode: GameMode::Normal,
+            has_password: false,
+            password: String::new(),
+            min_level: 1,
+            max_level: 99,
+            premium: false,
+        };
+        let expected = b"S291FULL\x00\x01\x00\x00\x31\x00\x01\x63\x00\x00";
+        assert_eq!(create.encode_body(), expected);
+        let decoded = CreateRoom::decode_body(expected).unwrap();
+        assert!(!decoded.has_password);
+        assert_eq!(decoded.password, "1");
+        assert_eq!(decoded.min_level, 1);
+        assert_eq!(decoded.max_level, 99);
     }
 
+    /// Exe CREATE body order pinned by FUN_00436360 (EV_I
+    /// `ev_40876a97…`) and NUL-string packer EV_J `ev_5e38b195…`.
     #[test]
     fn create_room_round_trips() {
         let request = room_request();
@@ -2560,6 +2699,10 @@ mod tests {
         assert_eq!(CreateRoom::decode_frame(&frame), Ok(request));
     }
 
+    /// OPEN DEVIATION: 21-byte title cap is Memoryer maxLength; exe
+    /// FUN_00436360 writes the edit buffer string with strlen+1 uncapped
+    /// (EV_I `ev_40876a97…`, EV_J `ev_5e38b195…`). Next step: sheet edit
+    /// control length limit (BND/REA).
     #[test]
     fn create_room_truncates_long_title() {
         let mut request = room_request();
@@ -2573,6 +2716,9 @@ mod tests {
         assert_eq!(back.title, "A".repeat(21));
     }
 
+    /// OPEN DEVIATION: 11-byte password cap is Memoryer maxLength; exe
+    /// FUN_00436360 appends the buffer string with strlen+1 (EV_I
+    /// `ev_40876a97…`, EV_J `ev_5e38b195…`). Next step: edit control limit.
     #[test]
     fn create_room_truncates_long_password() {
         let mut request = room_request();
@@ -2581,6 +2727,8 @@ mod tests {
         assert_eq!(back.password, "B".repeat(11));
     }
 
+    /// seam: strict enum guard; exe builder copies the sheet key byte
+    /// raw (EV_I `ev_40876a97…`).
     #[test]
     fn create_room_rejects_bad_key_mode() {
         assert_eq!(
@@ -2592,6 +2740,8 @@ mod tests {
         );
     }
 
+    /// seam: strict enum guard; exe builder copies the sheet mode byte
+    /// raw (EV_I `ev_40876a97…`).
     #[test]
     fn create_room_rejects_bad_game_mode() {
         assert_eq!(
@@ -2608,6 +2758,9 @@ mod tests {
     /// and ends with the whole room-info dword from `0x7789d8` instead
     /// of the 2-byte premium word: title, key, mode, password flag,
     /// password, level pair, then four bytes.
+    /// Exe change-room arm FUN_00436360 case 0x24200002 sheet mode 8
+    /// (file 0x436360, EV_I `ev_40876a97…`) appends title, key, mode,
+    /// flag, password string, min, max then the 4-byte DAT_7789d8 word.
     #[test]
     fn set_room_params_3000_body_ends_with_the_four_byte_room_info_word() {
         let request = SetRoomParams {
@@ -2629,6 +2782,9 @@ mod tests {
         assert_eq!(SetRoomParams::decode_body(&body), Ok(request));
     }
 
+    /// Exe 2004 arm ends with the 2-byte premium word and 3000 arm ends
+    /// with the 4-byte room-info dword (VA 0x436360, EV_I
+    /// `ev_40876a97…`).
     #[test]
     fn set_room_params_3000_body_is_two_bytes_longer_than_the_2004_tail() {
         let create = room_request();
@@ -2649,6 +2805,8 @@ mod tests {
         );
     }
 
+    /// Exe 3000 body order and 4-byte tail pinned by FUN_00436360 (EV_I
+    /// `ev_40876a97…`).
     #[test]
     fn set_room_params_3000_round_trips_through_a_frame() {
         let request = SetRoomParams {
@@ -2666,6 +2824,8 @@ mod tests {
         assert_eq!(SetRoomParams::decode_frame(&frame), Ok(request));
     }
 
+    /// seam: strict 4-byte tail guard over the FUN_00436360 body (EV_I
+    /// `ev_40876a97…`).
     #[test]
     fn set_room_params_3000_rejects_a_short_room_info_word() {
         let body = b"A\x00\x00\x00\x00\x00\x00\x00\x11\x22".to_vec();
@@ -2675,6 +2835,8 @@ mod tests {
         );
     }
 
+    /// seam: strict width guard; exe builder writes no byte after the
+    /// room-info dword (EV_I `ev_40876a97…`).
     #[test]
     fn set_room_params_3000_rejects_trailing_bytes() {
         let body = b"A\x00\x00\x00\x00\x00\x00\x00\x11\x22\x33\x44\x55".to_vec();
@@ -2695,6 +2857,8 @@ mod tests {
         }
     }
 
+    /// Exe FUN_0055bb40 (file 0x15bb40, EV_A `ev_d2fdd795…`) reads the
+    /// room-info fields only when result == 0; nonzero reads nothing.
     #[test]
     fn create_response_without_info_decodes() {
         let response = CreateRoomResponse {
@@ -2706,6 +2870,8 @@ mod tests {
         assert_eq!(CreateRoomResponse::decode_frame(&frame), Ok(response));
     }
 
+    /// Exe FUN_0055bb40 reads i32 number, u16 premium, NUL string, three
+    /// bytes on result 0 (EV_A `ev_d2fdd795…`).
     #[test]
     fn create_response_with_info_round_trips() {
         let response = CreateRoomResponse {
@@ -2716,6 +2882,8 @@ mod tests {
         assert_eq!(CreateRoomResponse::decode_frame(&frame), Ok(response));
     }
 
+    /// seam: strict enum guard for the 2006 result word; exe
+    /// FUN_0055bb40 only tests result == 0 (EV_A `ev_d2fdd795…`).
     #[test]
     fn create_response_rejects_bad_result() {
         let mut body = vec![0x02, 0x00, 0x00, 0x00];
@@ -2733,6 +2901,8 @@ mod tests {
         );
     }
 
+    /// Exe FUN_0055bc60 (file 0x15bc60, EV_A `ev_d2fdd795…`) reads one
+    /// i32 room number; live probe `0x07D7` matches.
     #[test]
     fn room_removed_decodes_the_live_disband_broadcast() {
         // Named decoder #898: `docs/net-protocol.md` §4b opcode `0x07D7`.
@@ -2750,6 +2920,8 @@ mod tests {
         );
     }
 
+    /// Opcode 2005 maps to handler FUN_0055b9a0 (EV_A `ev_d2fdd795…`);
+    /// live 2005/2007 captures corroborate.
     #[test]
     fn room_created_uses_the_server_broadcast_opcode() {
         // docs/net-protocol.md §4b and the live Memoryer push in
@@ -2759,6 +2931,8 @@ mod tests {
         assert_eq!(RoomCreated::COMMAND, 2005);
     }
 
+    /// Exe FUN_0055b9a0 (file 0x15b9a0, EV_A `ev_d2fdd795…`) reads i32
+    /// number, NUL title, u8 key/mode/lock/min/max, u16 premium, u8 type.
     #[test]
     fn room_created_decodes_the_live_twenty_one_byte_broadcast() {
         // Named decoder #898: `docs/net-protocol.md` §4b opcode `0x07D5`
@@ -2771,6 +2945,7 @@ mod tests {
         assert_eq!(event.max_level, 99);
     }
 
+    /// Exe FUN_0055b9a0 field order and widths (EV_A `ev_d2fdd795…`).
     #[test]
     fn room_created_round_trips() {
         let event = RoomCreated {
@@ -2789,6 +2964,8 @@ mod tests {
         assert_eq!(RoomCreated::decode_frame(&frame), Ok(event));
     }
 
+    /// seam: strict width guard; exe handler ignores leftover bytes
+    /// (EV_A `ev_d2fdd795…`).
     #[test]
     fn room_created_rejects_trailing_bytes() {
         let mut event = RoomCreated {
@@ -2811,6 +2988,11 @@ mod tests {
         event.title = "x".to_owned();
     }
 
+    /// OPEN DEVIATION: raw zero-based channel id is claimed from
+    /// FUN_0048e280 (file 0x48e2fb); that handler was not re-read this pass
+    /// and the 1004 body builder is open (EV_K `ev_0e364d33…` only pins
+    /// the 0x3ec send with the channel word). Next step: fresh REA read of
+    /// 0x48e280 and the 0x3ec body builder.
     #[test]
     fn channel_login_encodes_gateway_then_raw_channel_id() {
         // Exe FUN_0048e280 emblem handler -> ChannelLogin 1004 carries
@@ -2836,6 +3018,8 @@ mod waiting_wire_codec_tests {
     use super::*;
     use crate::frame::decode_frame;
 
+    /// Exe FUN_0055b6d0 (file 0x15b6d0, EV_D `ev_dbceb0c0…`) reads the
+    /// i32 result then one cap byte only when result == 0.
     #[test]
     fn free_music_status_reads_the_level_cap_only_after_a_zero_result() {
         // seam: pure codec; the 2035 handler is pinned at VA 0x55b6d0.
@@ -2859,6 +3043,8 @@ mod waiting_wire_codec_tests {
     // seam: pure codec; the handler skips the cap byte when the result
     // word is non-zero (VA 0x55b6d0,
     // ev_2a4a9653505cecfa56fb762db6b71d87fa79a2340ca688f713cca043832fae3d).
+    /// Exe FUN_0055b6d0 skips the cap byte on a nonzero result (EV_D
+    /// `ev_dbceb0c0…`).
     #[test]
     fn free_music_status_with_a_nonzero_result_carries_no_cap_byte() {
         let frame = decode_frame(
@@ -2877,6 +3063,8 @@ mod waiting_wire_codec_tests {
         );
     }
 
+    /// seam: strict width policy; exe FUN_0055b6d0 stops reading after a
+    /// nonzero result (EV_D `ev_dbceb0c0…`).
     #[test]
     fn free_music_status_rejects_a_cap_after_a_nonzero_result() {
         // seam: pure codec; an extra byte is not part of the pinned body.
@@ -2888,6 +3076,8 @@ mod waiting_wire_codec_tests {
         );
     }
 
+    /// Exe FUN_0055d700 (file 0x15d700, EV_A `ev_d2fdd795…`) clears
+    /// Waiting state only when the result word is zero.
     #[test]
     fn exit_waiting_answer_keeps_a_nonzero_result_without_clearing() {
         // seam: pure codec; the 3006 handler gates its reset on zero.
@@ -2899,19 +3089,26 @@ mod waiting_wire_codec_tests {
         assert_eq!(ExitWaitingAnswer::decode_frame(&frame), Ok(answer));
     }
 
+    /// Exe FUN_0055f630 result-0 arm calls FUN_00541440 (VA 0x541440,
+    /// fresh batch EV_QA `ev_d1cd9c25…`) which reads a second 4-byte word
+    /// into slot +0x2178; a 4-byte result-0 body is short.
     #[test]
     fn start_answer_accepts_the_live_eight_byte_success_body() {
         // #1183, live wire 2026-11-30 14:05:17 +08:00: S2C 4011
-        // `len=8 hex=0000000000000000`. Memoryer's StartGameEventData
-        // appends a skills-seed word; the exe's 0x55f630 reads the
-        // result word and ignores the tail.
+        // `len=8 hex=0000000000000000`.
         let frame = decode_frame(&encode_frame(4011, &[0u8; 8])).unwrap();
         assert_eq!(
             StartGameAnswer::decode_frame(&frame),
             Ok(StartGameAnswer { result: 0 })
         );
+        assert_eq!(
+            StartGameAnswer::decode_body(&[0, 0, 0, 0]),
+            Err(Error::TruncatedMessage { need: 8, have: 4 })
+        );
     }
 
+    /// Exe FUN_0055f630 reads the i32 result word (EV_B
+    /// `ev_792c43be…`); result 4 posts the server-info refusal caption.
     #[test]
     fn start_answer_reads_the_live_four_byte_generic_error_body() {
         // #1183, live wire 2026-11-30 14:05:17 +08:00: the second START
@@ -2924,6 +3121,8 @@ mod waiting_wire_codec_tests {
         );
     }
 
+    /// Exe FUN_0055f630 has refusal arms for results 1..4 (EV_B
+    /// `ev_792c43be…`); codec round trip over result 2.
     #[test]
     fn start_game_answer_decodes_each_pinned_refusal_code() {
         // seam: pure codec; result 1..4 and a state mismatch select
@@ -2936,6 +3135,8 @@ mod waiting_wire_codec_tests {
     // seam: pure codec; both handlers read no body field (3010 VA
     // 0x55e2f0 ev_e91089f51d6c959161da81f01b5c1d6f51f00bfe10c69998b9629b659941cce8;
     // 3014 VA 0x55f210 ev_5d9c48f9d8fe27887b34e15b4bc11ec313a9527b93b07a15b70db96c178672ee).
+    /// Exe FUN_0055e2f0 (3010) and FUN_0055f210 (3014) read no packet
+    /// field (EV_A `ev_d2fdd795…`).
     #[test]
     fn room_closed_and_disappeared_events_carry_no_fields() {
         assert_eq!(
@@ -2948,6 +3149,8 @@ mod waiting_wire_codec_tests {
         );
     }
 
+    /// Exe FUN_0055e2f0 reads no body (EV_A `ev_d2fdd795…`), so bytes
+    /// stay opaque.
     #[test]
     fn room_closed_event_carries_an_invented_body() {
         // seam: pure codec; 3010 handler reads no body, so trailing bytes
@@ -2958,6 +3161,8 @@ mod waiting_wire_codec_tests {
         );
     }
 
+    /// Exe FUN_0055f3f0 (file 0x15f3f0, EV_B `ev_792c43be…`) reads one
+    /// seat byte and forwards only when it is below 8.
     #[test]
     fn music_pick_echo_accepts_only_seats_below_eight() {
         // seam: pure codec; the 4005 handler guards slot < 8.
@@ -2979,6 +3184,8 @@ mod waiting_wire_codec_tests {
         assert!(SetRoomMusicEcho::decode_body(&[8]).is_err());
     }
 
+    /// Exe FUN_0055f950 (file 0x15f950, EV_B `ev_792c43be…`) reads seat
+    /// byte then state byte.
     #[test]
     fn music_loaded_pairs_a_seat_with_its_state_byte() {
         // seam: pure codec; the 4013 handler reads exactly two bytes.
@@ -2999,6 +3206,9 @@ mod waiting_wire_codec_tests {
         );
     }
 
+    /// Exe FUN_00560960 (file 0x160960, EV_C `ev_23cfe671…`) reads one
+    /// member byte then calls helpers reading +0x2130 and +0x217c one
+    /// byte each (EV_F `ev_85b5c26e…`).
     #[test]
     fn member_state_changed_guards_the_three_byte_state_body() {
         // seam: pure codec; the 4026 handler reads the member plus two
@@ -3015,6 +3225,8 @@ mod waiting_wire_codec_tests {
         assert!(MemberStateChanged::decode_body(&[9, 1, 4]).is_err());
     }
 
+    /// Exe FUN_00560160 (file 0x160160, EV_D `ev_dbceb0c0…`) reads one
+    /// seat byte and guards it below 8; later bytes stay opaque.
     #[test]
     fn exit_playing_answer_decodes_the_seat_byte_and_carries_the_tail() {
         // seam: pure codec; the 4022 handler (`0x560160`) reads only the
@@ -3030,6 +3242,8 @@ mod waiting_wire_codec_tests {
         assert!(ExitPlayingAnswer::decode_body(&[8]).is_err());
     }
 
+    /// Exe FUN_0055d700 (file 0x15d700, EV_A `ev_d2fdd795…`) reads one
+    /// i32 result word; tail is opaque.
     #[test]
     fn exit_waiting_answer_decodes_result_and_carries_tail() {
         // seam: pure codec; 3006 handler (`0x55d700`) reads only the
@@ -3043,6 +3257,7 @@ mod waiting_wire_codec_tests {
         assert!(ExitWaitingAnswer::decode_body(&[0, 0, 0]).is_err());
     }
 
+    /// Exe FUN_0055e2f0 reads no body field (EV_A `ev_d2fdd795…`).
     #[test]
     fn room_closed_notice_carries_trailing_bytes() {
         // seam: pure codec; 3010 handler (`0x55e2f0`) reads no body.
@@ -3052,6 +3267,7 @@ mod waiting_wire_codec_tests {
         assert_eq!(wide.tail, vec![1, 2, 3]);
     }
 
+    /// Exe FUN_0055f210 reads no body field (EV_A `ev_d2fdd795…`).
     #[test]
     fn room_disappeared_notice_carries_trailing_bytes() {
         // seam: pure codec; 3014 handler (`0x55f210`) reads no body.
@@ -3061,6 +3277,8 @@ mod waiting_wire_codec_tests {
         assert_eq!(wide.tail, vec![4, 5]);
     }
 
+    /// Exe FUN_0055f3f0 reads one seat byte guarded below 8 (EV_B
+    /// `ev_792c43be…`); tail opaque.
     #[test]
     fn set_room_music_echo_decodes_seat_and_carries_tail() {
         // seam: pure codec; 4005 handler (`0x55f3f0`) reads one seat byte.
@@ -3074,6 +3292,8 @@ mod waiting_wire_codec_tests {
         assert!(SetRoomMusicEcho::decode_body(&[8]).is_err());
     }
 
+    /// Exe FUN_00560a00 (file 0x160a00, EV_C `ev_23cfe671…`) reads a
+    /// 4-byte value then one member byte; no guard.
     #[test]
     fn waiting_value_member_event_decodes_and_carries_tail() {
         // seam: pure codec; 4028 handler (`0x560a00`) reads 4+1 bytes.
@@ -3086,6 +3306,9 @@ mod waiting_wire_codec_tests {
         assert!(WaitingValueMemberEvent::decode_body(&[1, 0, 0, 0]).is_err());
     }
 
+    /// Exe FUN_00563880 (file 0x163880, EV_D `ev_dbceb0c0…`) reads the
+    /// seat byte then FUN_00540db0 (EV_F `ev_85b5c26e…`) count i32 +
+    /// u16 words split low 12 / high 4.
     #[test]
     fn sync_member_music_list_splits_each_word_and_guards_the_seat() {
         // seam: pure codec; the 5027 handler (`0x563880`) reads a seat
@@ -3109,10 +3332,14 @@ mod waiting_wire_codec_tests {
         assert!(SyncMemberMusicList::decode_body(&[1, 1, 0, 0, 0]).is_err());
     }
 
+    /// Exe FUN_0055ff00 (file 0x15ff00, EV_C `ev_23cfe671…`, EV_QA
+    /// `ev_d1cd9c25…`): signed count, rows of u8 member + i32 value.
+    /// In-range value-1 rows read the 40-byte record (FUN_005411a0) plus
+    /// one state byte (1+4+40+1 = 46 B); member >= 8 rows read the
+    /// 40-byte record only (1+4+40 = 45 B, no state byte); all other rows
+    /// end after the value word (5 B).
     #[test]
-    fn counted_waiting_rows_read_an_extra_byte_only_for_value_one() {
-        // seam: pure codec; the 4029 loop reads one more byte on the
-        // value-1 arm (VA 0x55ff00).
+    fn counted_waiting_rows_read_the_record_and_state_only_on_value_one() {
         let rows = WaitingMemberRows {
             rows: vec![
                 WaitingMemberRow {
@@ -3125,12 +3352,29 @@ mod waiting_wire_codec_tests {
                     value: 2,
                     state: None,
                 },
+                WaitingMemberRow {
+                    member_id: 8,
+                    value: 0,
+                    state: None,
+                },
             ],
         };
+        let body = rows.encode_body();
+        // head 4 + row1 (1+4+40+1) + row2 (1+4) + row3 (1+4+40)
+        assert_eq!(body.len(), 4 + 46 + 5 + 45);
+        assert_eq!(&body[4..5], &[1]);
+        assert_eq!(&body[5..9], &[1, 0, 0, 0]);
+        assert_eq!(&body[49..50], &[4]);
+        assert_eq!(&body[50..51], &[2]);
+        assert_eq!(&body[51..55], &[2, 0, 0, 0]);
+        assert_eq!(&body[55..56], &[8]);
+        assert_eq!(&body[56..60], &[0, 0, 0, 0]);
         let frame = decode_frame(&rows.encode()).unwrap();
         assert_eq!(WaitingMemberRows::decode_frame(&frame), Ok(rows));
     }
 
+    /// Exe FUN_00560a00 has no member bounds guard (EV_C
+    /// `ev_23cfe671…`).
     #[test]
     fn waiting_value_member_event_keeps_an_unchecked_member_byte() {
         // seam: pure codec; the 4028 handler has no bounds check.
@@ -3143,6 +3387,8 @@ mod waiting_wire_codec_tests {
         assert_eq!(WaitingValueMemberEvent::decode_frame(&frame), Ok(event));
     }
 
+    /// Exe FUN_005602a0 (4024) / FUN_00560600 (4058) read u32 count,
+    /// u32 ids, u32 value, u8 member (EV_C `ev_23cfe671…`).
     #[test]
     fn skill_lists_round_trip_their_counted_ids_and_seat_value() {
         // seam: pure codec; 4024 and 4058 share the pinned shape.
@@ -3172,6 +3418,8 @@ mod waiting_wire_codec_tests {
         );
     }
 
+    /// Exe FUN_0055ca00 (file 0x15ca00, EV_A `ev_d2fdd795…`) reads two
+    /// NUL strings, five raw bytes, then one u16 flag word.
     #[test]
     fn key_mode_descriptor_3001_round_trips_the_pinned_body_shape() {
         // seam: pure codec; 0x55ca00 is a wire parser with no UI caller
@@ -3190,6 +3438,8 @@ mod waiting_wire_codec_tests {
         assert_eq!(KeyModeDescriptorChanged::decode_body(&expected), Ok(change));
     }
 
+    /// seam: strict u16 flag width guard; exe reader anchor EV_A
+    /// `ev_d2fdd795…`.
     #[test]
     fn key_mode_descriptor_3001_rejects_a_truncated_flag_word() {
         // seam: pure codec; the reader must not invent the second byte.
@@ -3200,6 +3450,8 @@ mod waiting_wire_codec_tests {
         ));
     }
 
+    /// seam: strict width guard; exe handler reads fixed fields and
+    /// ignores tail (EV_A `ev_d2fdd795…`).
     #[test]
     fn key_mode_descriptor_3001_rejects_trailing_bytes() {
         // seam: pure codec; the exe reads exactly one u16 flag word.
@@ -3212,6 +3464,8 @@ mod waiting_wire_codec_tests {
         );
     }
 
+    /// seam: frame-id guard in the codec; dispatch anchor EV_ID
+    /// `ev_ae7bfbe6…`.
     #[test]
     fn key_mode_descriptor_3001_rejects_a_foreign_command() {
         // seam: pure codec; the frame id check belongs to the codec.
@@ -3230,6 +3484,8 @@ mod row_four_wire_codec_tests {
     use super::*;
     use crate::{JoinRoomResponse, WaitingMusicChanged};
 
+    /// Exe FUN_0055cad0 (file 0x15cad0, EV_A `ev_d2fdd795…`) reads the
+    /// i32 result first; only the zero arm reads room fields.
     #[test]
     fn join_response_3003_reads_a_result_word_before_the_room() {
         // FUN_0055cad0 file `0x15cad0`, REA
@@ -3242,6 +3498,8 @@ mod row_four_wire_codec_tests {
         assert!(JoinRoomResponse::decode_body(&[0, 0, 0]).is_err());
     }
 
+    /// Exe FUN_0055d700 (file 0x15d700, EV_A `ev_d2fdd795…`) reads one
+    /// i32 result word only.
     #[test]
     fn exit_waiting_3006_reads_one_result_word_and_tolerates_a_tail() {
         // FUN_0055d700 file `0x15d700`, REA
@@ -3257,6 +3515,8 @@ mod row_four_wire_codec_tests {
         ));
     }
 
+    /// Exe FUN_0055e2f0 (file 0x15e2f0, EV_A `ev_d2fdd795…`) makes no
+    /// packet-reader call; captions come from globals.
     #[test]
     fn room_closed_3010_carries_bytes_the_handler_never_reads() {
         // FUN_0055e2f0 file `0x15e2f0`, REA
@@ -3267,6 +3527,8 @@ mod row_four_wire_codec_tests {
         assert_eq!(RoomClosedNotice::COMMAND, 3010);
     }
 
+    /// Exe FUN_0055f210 (file 0x15f210, EV_A `ev_d2fdd795…`) makes no
+    /// packet-reader call; one fixed caption follows seat cleanup.
     #[test]
     fn room_disappeared_3014_carries_bytes_the_handler_never_reads() {
         // FUN_0055f210 file `0x15f210`, REA
@@ -3277,6 +3539,8 @@ mod row_four_wire_codec_tests {
         assert_eq!(RoomDisappearedNotice::COMMAND, 3014);
     }
 
+    /// Exe FUN_0055f2d0 (file 0x15f2d0, EV_B `ev_792c43be…`) reads u16
+    /// music id, u8 difficulty, u8 speed.
     #[test]
     fn waiting_music_changed_4001_reads_id_difficulty_then_speed() {
         // FUN_0055f2d0 file `0x15f2d0`, REA
@@ -3289,6 +3553,8 @@ mod row_four_wire_codec_tests {
         assert!(WaitingMusicChanged::decode_body(&[0xF5, 0x02, 0x02]).is_err());
     }
 
+    /// Exe FUN_0055f3f0 (file 0x15f3f0, EV_B `ev_792c43be…`) reads one
+    /// seat byte and forwards only when below 8.
     #[test]
     fn room_music_echo_4005_reads_one_seat_byte_below_eight() {
         // FUN_0055f3f0 file `0x15f3f0`, REA
@@ -3301,6 +3567,8 @@ mod row_four_wire_codec_tests {
         assert!(SetRoomMusicEcho::decode_body(&[8]).is_err());
     }
 
+    /// Exe FUN_005602a0 (file 0x1602a0, EV_C `ev_23cfe671…`) reads u32
+    /// count, that many u32 ids, u32 value, u8 member.
     #[test]
     fn waiting_skill_4024_pins_counted_u32_ids_value_and_member() {
         // FUN_005602a0 file `0x1602a0`, REA
@@ -3321,6 +3589,8 @@ mod row_four_wire_codec_tests {
         ));
     }
 
+    /// Exe FUN_00560600 (file 0x160600, EV_C `ev_23cfe671…`) reads the
+    /// same widths as 4024 and stops after the member byte.
     #[test]
     fn waiting_skill_4058_tolerates_bytes_after_the_member_byte() {
         // FUN_00560600 file `0x160600`, REA
