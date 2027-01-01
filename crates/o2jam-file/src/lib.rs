@@ -1318,6 +1318,10 @@ mod tests {
         assert!(parse_avatar_item_table(&blob).is_err());
     }
 
+    // OPEN: FUN_0052cff0 ignores the byte count returned by
+    // FUN_004069b0 (0 at EOF) and continues reading zeros/stale bytes
+    // (ev_f64efff4…, ev_8a60e75c…). This rejection is our strict parser
+    // seam; next evidence step: probe exe on a truncated row (#916).
     #[test]
     fn avatar_items_reject_truncated_row() {
         let mut blob = avatar_item_blob(2, &[avatar_item_row(1, b"a", &forty_two_sprites())]);
@@ -1978,42 +1982,37 @@ mod tests {
 
     #[test]
     fn exe_frame_index_word_reads_its_pinned_state_slot() {
-        // seam: FUN_0041e120 returns the 32-bit frame index at state
-        // +0x134 (ev_1527e377…); the Tier 3 leg uses it as the oracle
-        // for the staged Playing frame.
+        // seam: FUN_0041e120 (ev_1527e377…) returns the 32-bit dword
+        // at exact offset +0x134; a value above 0xffff pins the width.
+        assert_eq!(IMAGE_FRAME_INDEX_OFFSET, 0x134);
         let mut state = vec![0u8; 0x150];
-        state[IMAGE_FRAME_COUNT_OFFSET..IMAGE_FRAME_COUNT_OFFSET + 2]
-            .copy_from_slice(&7u16.to_le_bytes());
-        state[IMAGE_FRAME_INDEX_OFFSET..IMAGE_FRAME_INDEX_OFFSET + 4]
-            .copy_from_slice(&2u32.to_le_bytes());
-        assert_eq!(state_dword_at(&state, IMAGE_FRAME_INDEX_OFFSET), Some(2));
+        let index = 0x0001_0002u32;
+        state[0x134..0x138].copy_from_slice(&index.to_le_bytes());
+        assert_eq!(state_dword_at(&state, 0x134), Some(index));
+        assert_eq!(state_word_at(&state, 0x134), Some(0x0002));
     }
 
     #[test]
     fn frame_count_word_reads_its_pinned_state_slot() {
-        // seam: FUN_0041e140 returns the 16-bit frame count at state
-        // +0x11c (ev_3c47bbb6…); the Tier 3 leg stages the bounds.
+        // seam: FUN_0041e140 (ev_3c47bbb6…) reads the 16-bit word at
+        // exact offset +0x11c; bytes above it are a separate slot.
+        assert_eq!(IMAGE_FRAME_COUNT_OFFSET, 0x11c);
         let mut state = vec![0u8; 0x150];
-        state[IMAGE_FRAME_COUNT_OFFSET..IMAGE_FRAME_COUNT_OFFSET + 2]
-            .copy_from_slice(&5u16.to_le_bytes());
-        assert_eq!(state_word_at(&state, IMAGE_FRAME_COUNT_OFFSET), Some(5));
+        state[0x11c..0x120].copy_from_slice(&0x0007_0005u32.to_le_bytes());
+        assert_eq!(state_word_at(&state, 0x11c), Some(0x0005));
+        assert_eq!(state_word_at(&state, 0x11c + 2), Some(0x0007));
     }
 
     #[test]
     fn control_count_word_reads_its_pinned_state_slot() {
-        // seam: the control count setter FUN_0042f760 stores a 32-bit
-        // int at state +0x148 (ev_f03f603c…); the Tier 3 leg stages
-        // the same count from the installed figure.
+        // seam: FUN_0042f760 (ev_f03f603c…) stores a 32-bit dword at
+        // exact offset +0x148; a value above 0xffff pins the width.
+        assert_eq!(CONTROL_FRAME_COUNT_OFFSET, 0x148);
         let mut state = vec![0u8; 0x150];
-        state[CONTROL_FRAME_COUNT_OFFSET..CONTROL_FRAME_COUNT_OFFSET + 4]
-            .copy_from_slice(&3u32.to_le_bytes());
-        assert_eq!(state_dword_at(&state, CONTROL_FRAME_COUNT_OFFSET), Some(3));
-        assert_eq!(
-            state_dword_at(
-                &state[..CONTROL_FRAME_COUNT_OFFSET],
-                CONTROL_FRAME_COUNT_OFFSET
-            ),
-            None
-        );
+        let count = 0x0001_0003u32;
+        state[0x148..0x14c].copy_from_slice(&count.to_le_bytes());
+        assert_eq!(state_dword_at(&state, 0x148), Some(count));
+        assert_eq!(state_word_at(&state, 0x148), Some(0x0003));
+        assert_eq!(state_dword_at(&state[..0x148], 0x148), None);
     }
 }

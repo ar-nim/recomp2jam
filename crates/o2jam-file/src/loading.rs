@@ -35,12 +35,14 @@ pub const EXE_OLD_FORMAT_VERSION_FLOOR: u16 = 0x1b;
 /// Which of the exe's two validation arms a select lands in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExeSelectVersion {
-    /// The derived version passed FUN_005758e0's key check; the
-    /// validator sets its slice index without walking the song table.
-    Current,
-    /// The exe walks its `0x6d`-stride song table: either the derived
-    /// version is below `0x1b` or `FUN_005758e0` rejected the key
-    /// field. Our caller has no copy of that table, so this stays OPEN.
+    /// `FUN_005718b0` returns 1 (refusal): derived >= `0x1b` and
+    /// `FUN_005758e0` accepted the key field. `FUN_00571d60` frees the
+    /// chart on this arm.
+    Refused,
+    /// `FUN_005718b0` takes its `0x6d`-stride song-table/Tutorial walk
+    /// (the only arm that stores `+0x830` and returns 0): either the
+    /// derived word is below `0x1b` or `FUN_005758e0` rejected the key
+    /// field. Our caller has no copy of that table, so it stays OPEN.
     TableCheckOpen,
 }
 
@@ -52,7 +54,7 @@ const EXE_KEY_CHECK_TABLE: [u16; 8] = [
 
 /// Replay `FUN_005758e0` (ev_7777e704…, assembly ev_fa9db9df…): the
 /// key field at +76 must agree with the derived version word and the
-/// id-indexed table xor. True means the validator skips its table walk.
+/// id-indexed table xor. True makes `FUN_005718b0` return 1 (refusal).
 fn exe_key_check_passes(bytes: &[u8], derived: u16) -> Result<bool, FileError> {
     let key = super::read_u32le(bytes, 76)?;
     let low = (key & 0xffff) as u16;
@@ -74,11 +76,14 @@ fn exe_key_check_passes(bytes: &[u8], derived: u16) -> Result<bool, FileError> {
 /// Fresh exe read: the validator rejects a short header, a tag at +4
 /// that is not `"ojn"`, an id mismatch (it masks the REQUESTED id only
 /// and compares the stored id raw), or a last measure at or past
-/// `0x12d`. It derives the version word by x87 FISTP under a truncating
-/// control word (`trunc(version*10 - 0.9)`) and walks its song table
-/// when that word is below `0x1b` or `FUN_005758e0` fails (ev_7777e704…).
-/// The refusal dialog itself is not reached from this call on the pinned
-/// chain (`docs/parity/loading-statics-dossier.md`).
+/// `0x12d`. It derives `ceil(version*10 - 0.9)` (FUN_005f7b40,
+/// ev_da428251…; FISTP then truncates an already-integer value) and
+/// walks its song table when that word is below `0x1b` or
+/// `FUN_005758e0` fails. When derived >= `0x1b` and the key check
+/// passes, `FUN_005718b0` returns 1 (refusal; `FUN_00571d60` frees the
+/// chart) — the keyed arm is not a success arm (ev_e2c24017…,
+/// ev_f6c96b0e…). The refusal dialog itself is not reached from this
+/// call on the pinned chain (`docs/parity/loading-statics-dossier.md`).
 ///
 /// # Errors
 ///
@@ -124,11 +129,11 @@ pub fn check_exe_select_header(
         });
     }
     let version = super::read_f32le(bytes, 8)?;
-    let derived = (f64::from(version) * 10.0 - 0.9).trunc() as i64 as i32 as u16;
+    let derived = (f64::from(version) * 10.0 - 0.9).ceil() as i64 as i32 as u16;
     if derived < EXE_OLD_FORMAT_VERSION_FLOOR || !exe_key_check_passes(bytes, derived)? {
         Ok(ExeSelectVersion::TableCheckOpen)
     } else {
-        Ok(ExeSelectVersion::Current)
+        Ok(ExeSelectVersion::Refused)
     }
 }
 
@@ -301,21 +306,32 @@ mod tests {
             check_exe_select_header(&exe_select_header(), 757, 0).unwrap(),
             ExeSelectVersion::TableCheckOpen
         );
-        // 2.9-derived word 0x1c accepts key low 0x1b and checksum
-        // 0x6bcc ^ table[757 % 8] == 0x1b.
+        // ceil(2.9*10 - 0.9) = ceil(28.1) = 29 = 0x1d, so a key low of
+        // 0x1b no longer passes the key check and the validator takes
+        // the table walk.
+        let mut old_word = exe_select_header();
+        old_word[76..80].copy_from_slice(&0x6bcc_001bu32.to_le_bytes());
+        assert_eq!(
+            check_exe_select_header(&old_word, 757, 0).unwrap(),
+            ExeSelectVersion::TableCheckOpen
+        );
+        // A header that really passes FUN_005758e0: derived 0x1d,
+        // key low 0x1d, high 0x6bd7 ^ 0x1d = 0x6bca. The validator
+        // returns 1 (refusal), not a slice-index store.
         let mut keyed = exe_select_header();
-        keyed[76..80].copy_from_slice(&0x6bcc_001bu32.to_le_bytes());
+        keyed[76..80].copy_from_slice(&0x6bca_001du32.to_le_bytes());
         assert_eq!(
             check_exe_select_header(&keyed, 757, 0).unwrap(),
-            ExeSelectVersion::Current
+            ExeSelectVersion::Refused
         );
-        // FISTP runs with a truncating control word: 2.95 * 10 - 0.9 =
-        // 28.6 truncates to 0x1c (the keyed header), not rounds to 0x1d.
-        let mut truncated = keyed.clone();
+        // ceil(2.95*10 - 0.9) = ceil(28.6) = 29 = 0x1d too; the 0x1c-keyed
+        // header (which truncation would have accepted) fails the key
+        // check and takes the table walk.
+        let mut truncated = old_word.clone();
         truncated[8..12].copy_from_slice(&2.95f32.to_le_bytes());
         assert_eq!(
             check_exe_select_header(&truncated, 757, 0).unwrap(),
-            ExeSelectVersion::Current
+            ExeSelectVersion::TableCheckOpen
         );
 
         let mut old = exe_select_header();

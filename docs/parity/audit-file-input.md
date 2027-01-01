@@ -142,15 +142,28 @@ including `tables/`) and `crates/input-drive/src` (`backend.rs`, `lib.rs`,
 - `E31` `ev_f3dc1dde79128c88c5a83f975a0ef404c5abb0e3e4f99ca1b6a039213dd9f164`
   — `0x680724` chart-mask table `[1,2,4]`.
 - `E32` `ev_db70117e…`/`ev_96ba577d…` — local music seat setters.
+- `E33` QA follow-up evidence:
+  `ev_da42825180d060f874c8decaff991535adcccc9419c525534d948fffd3a35daf`
+  + `ev_4a6df93b24c8e0da4222953b1253d9e311c6b288553be109836748bbc1039a05`
+  (`FUN_005f7b40` ceil), `ev_e2c240178e55eead1af96e0581c5794d4e5a608daf5e99c940e67a81d1df3d27`
+  + `ev_f6c96b0e6651b0f30f0f383eb3660ed39829b44950d083b286484442fed391b6`
+  (`FUN_005718b0` returns 1 on key-check pass; table walk is success),
+  `ev_f64efff40199ba239222aaf004fb18ce3452e513f44870c0ee25a238ed372cf3`
+  + `ev_8a60e75cd36c0a96ed3523aa1fca24f7009e1ffd2b5a83531273d6de94101374`
+  (Itemdata loader ignores short-read count), `ev_0865e602b210b973843443a38b4dac0dc8034cc14dd8c09bef25b49bf52511e0`
+  (date parser ignores tail), `ev_b08d678f2fa03695c44c8dce96ebb769e8a3e15b4abb4388121fed2d684355a6`
+  (music scan strip-4 + `_atol`),
+  `ev_869d40c04cd8efa9717b776d55a94d9617fe280129edd8a6947acc636cbe74c5`
+  (OPI first name match must have kind 1).
 
 ## Counts
 
 | verdict | count |
 |---|---:|
-| CONFIRMED | 91 |
+| CONFIRMED | 90 |
 | WRONG TEST | 5 |
 | WRONG CODE | 31 |
-| OPEN DEVIATION | 121 |
+| OPEN DEVIATION | 122 |
 | **total** | **248** |
 
 ## `crates/input-drive/src` (26 tests — all harness/OS adapter)
@@ -279,7 +292,7 @@ compare of album-art/cover decode against the exe panel.
 | `set_info_stops_at_id_break` | no fresh SetInfo loader read | OPEN DEVIATION | Next: locate SetInfodata reader. |
 | `avatar_items_parse_with_sprite_slots` | E24 row walk, 42 slots | CONFIRMED | No change. |
 | `avatar_items_reject_count_mismatch` | E24 header count read | OPEN DEVIATION | Strict rows+1 check not exe-verified; next probe. |
-| `avatar_items_reject_truncated_row` | E24 stream reads fail at EOF | CONFIRMED | No change. |
+| `avatar_items_reject_truncated_row` | E24/E33 loader ignores `FUN_004069b0` byte count | OPEN DEVIATION | Comment added: strict parser rejection, not exe; next exe truncated-row probe (#916). |
 | `set_info_rejects_empty_table` | no fresh loader read | OPEN DEVIATION | Strict parser seam; next loader probe. |
 | `sprite55_accepts_tag_zero_and_non_raw_sizes` | E29 tag/magic readers | CONFIRMED | No change. |
 | `sprite55_rejects_broken_directories` | E29 reads records bulk; no pad/chain check | OPEN DEVIATION | Strict parser checks; next malformed sprite probe. |
@@ -306,9 +319,9 @@ compare of album-art/cover decode against the exe panel.
 | `ojn_level_events_decode_measure_kind_and_values` | E19c event framing | CONFIRMED | No change. |
 | `deinterleave_round_trips_synthetic_layouts` | E5/E6 scatter | CONFIRMED | No change. |
 | `deinterleave_rejects_unknown_lane_counts` | E5/E6 only 16/17 | CONFIRMED | No change. |
-| `exe_frame_index_word_reads_its_pinned_state_slot` | E30 `+0x134` dword | WRONG TEST | Reads dword via new helper; ev pinned. |
+| `exe_frame_index_word_reads_its_pinned_state_slot` | E30/E33 `+0x134` dword | WRONG TEST | Pins literal 0x134 and a >0xffff dword value; proves dword width. |
 | `frame_count_word_reads_its_pinned_state_slot` | E30 `+0x11c` word | CONFIRMED | No change. |
-| `control_count_word_reads_its_pinned_state_slot` | E30 `+0x148` dword setter | WRONG TEST | Reads dword; comment corrected. |
+| `control_count_word_reads_its_pinned_state_slot` | E30/E33 `+0x148` dword setter | WRONG TEST | Pins literal 0x148 and a >0xffff dword value; proves dword width. |
 
 ## `crates/o2jam-file/src/ojn.rs` (17 tests)
 
@@ -336,7 +349,7 @@ compare of album-art/cover decode against the exe panel.
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `loading_refusal_comes_from_the_pinned_chart_gate` | E9/E10 mask stored raw, FISTP trunc, `0x680104` key check | WRONG CODE | Fixed stored-id compare, truncation, key check; test rewritten. |
+| `loading_refusal_comes_from_the_pinned_chart_gate` | E9/E10/E33 stored raw-id compare, ceil-derived word, key pass = refusal, table walk = only success | WRONG CODE | Fixed ceil, keyed-refusal semantics, ids; test updated (2.9/2.95 -> 0x1d; keyed -> Refused). |
 | `validation_accepts_a_known_song_and_slot` | E9 table walk checks id/title/counts; our wrapper simplified | OPEN DEVIATION | Next: port full validator row check. |
 | `validation_rejects_a_bad_difficulty_slot` | E19c parser range check (not validator) | OPEN DEVIATION | Next: move range gate to parser seam/caller. |
 | `validation_rejects_an_unknown_song_id` | E9 table walk; our simplified catalog | OPEN DEVIATION | Next: full validator table walk. |
@@ -351,7 +364,7 @@ compare of album-art/cover decode against the exe panel.
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `scan_pattern_names_pack_the_installed_seat` | E18 scan range/min-max/`0x8000` <=887 | WRONG CODE | Range gate added; listing fixture in range. |
+| `scan_pattern_names_pack_the_installed_seat` | E18/E33 scan strip-4 + `_atol`, range args, `0x8000` | WRONG CODE | Removed hardcoded 100..887 constants; explicit range API; strip-4/atol pinned. |
 | `non_chart_names_stay_out_of_the_seat` | E18 pattern `\music\*.ojn` | CONFIRMED | No change. |
 | `variant_suffix_and_directory_prefix_keep_the_same_id` | E18 strtol leading digits; range gate | WRONG CODE | Fixtures moved in range. |
 | `seat_holds_one_entry_per_file_and_masks_the_id_to_twelve_bits` | E18/E32 append duplicates; `0x4fff` mask | WRONG CODE | Out-of-range skipped; mask pinned directly. |
@@ -383,7 +396,7 @@ compare of album-art/cover decode against the exe panel.
 | `pairing_gives_missed_ordinals_the_all_zero_rect` | E12 zero rect on miss | CONFIRMED | No change. |
 | `pairing_maps_zero_low_word_to_the_all_zero_rect` | E12 wrapped miss | CONFIRMED | No change. |
 | `pairing_gives_entries_past_the_table_the_all_zero_rect` | E12 bounds | CONFIRMED | No change. |
-| `lookup_matches_case_insensitively_in_archive_order` (was `lookup_prefers_exact_spelling_over_case_fallback`) | E14 first-table `__stricmp` | WRONG CODE | Removed exact-first pass; renamed/rewritten. |
+| `lookup_matches_case_insensitively_in_archive_order` (was `lookup_prefers_exact_spelling_over_case_fallback`) | E14/E33 first-table `__stricmp`, kind must be 1 | WRONG CODE | Removed exact-first pass; first match with kind!=1 now fails; test updated. |
 | `entry_without_sprite_draws_no_art` | no fresh static arm | OPEN DEVIATION | Existing OPEN note. |
 | `scrollbar_params_never_hit_the_archive` | scrollbar name rule not static here | OPEN DEVIATION | Next: locate scrollbar-name consumer. |
 | `underscore_prefix_defers_before_missing` | E13 `_` arm needs stage | OPEN DEVIATION | Next: wire stage/variant caller. |
@@ -495,7 +508,7 @@ and all 10 tests were rewritten to the exe layout.
 | `patch_section_mirrors_real_record_shape` | E19 real t9 562×28B | WRONG CODE | Rewritten to 562 date records. |
 | `patch_section_rejects_count_mismatch` | E19 count loop | WRONG CODE | Strict count/length check rewritten. |
 | `patch_section_reads_tail_magic_and_const` (was `patch_section_rejects_bad_record_magic`) | E19; FUN_0047b370 ignores tail | WRONG CODE | Renamed; asserts preserved tail bytes. |
-| `patch_section_preserves_non_constant_words` (was `patch_section_rejects_bad_const_word`) | E19 | WRONG CODE | Renamed/rewritten. |
+| `patch_section_preserves_non_constant_words` (was `patch_section_rejects_bad_const_word`) | E19/E33 date parser ignores tail | WRONG CODE | Rewritten to mutate tail to 0x1234_5678 and assert it parses/preserves. |
 | `patch_section_preserves_date_and_tag_text` (was `patch_section_rejects_bad_date_and_tag`) | E19/E31 | WRONG CODE | Renamed; asserts raw date/tag preserved. |
 
 ## `crates/o2jam-file/src/tables/shop.rs` (5 tests)
@@ -564,8 +577,16 @@ and all 10 tests were rewritten to the exe layout.
 - `check_exe_select_header`: exe tag compare, requested-id-only mask,
   FISTP truncation, `FUN_005758e0` key checksum (`E9`, `E10`).
 - `stage_extract_name`: `MUSIC\Temp\o2ma{id}[_{v}]` (`E15`).
-- `installed_music`: song-table range 100..=887 gate, Tutorial id
-  excluded (`E18`); packer mask/unpack unchanged.
+- `installed_music`: removed hardcoded 100..887 constants; added
+  `installed_music_in_song_range` and shell range from `OJNList.dat`
+  min/max; exe stem strip-4 + `_atol` parsing (`E18`, `E33`).
+- `loading` validator: ceil-derived version (not trunc), key-check pass
+  returns refusal (not Current), table walk is the only success arm
+  (`E33`).
+- `find_opi_entry`: first table-order case-insensitive match; kind!=1
+  fails without continuing (`E33`).
+- State slot tests pin literal offsets 0x134/0x11c/0x148 and dword vs
+  word width (`E30`).
 - `find_opi_entry`: table-order case-insensitive first match (`E14`).
 - `parse_bnd`: trailing bytes ignored like `FUN_00548450` (`E20`).
 - `parse_ojn_mid_region`/tables: count-prefixed exe layout, no fake

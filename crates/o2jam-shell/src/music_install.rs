@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use o2jam_file::data_root::install_root;
-use o2jam_file::{installed_music, InstalledMusic};
+use o2jam_file::{installed_music, installed_music_in_song_range, InstalledMusic};
 
 /// Folder under the install root the chart files live in (`Music\`,
 /// §1).
@@ -33,6 +33,17 @@ pub fn scan_installed_music() -> Option<InstalledMusic> {
     installed_music_in(&install_music_dir())
 }
 
+/// Song-table id range computed from the loaded `OJNList.dat` song
+/// table (`FUN_0047c510` min/max, ev_06489cc9…). Absent catalog keeps
+/// the un-ranged packing fallback for synthetic folders.
+fn song_table_range() -> Option<(u32, u32)> {
+    let bytes = std::fs::read(install_root().join("O2Jam/Image/OJNList.dat")).ok()?;
+    let entries = o2jam_file::parse_ojn_list(&bytes).ok()?;
+    let min = entries.iter().map(|entry| entry.song_id).min()?;
+    let max = entries.iter().map(|entry| entry.song_id).max()?;
+    Some((min, max))
+}
+
 /// Scan one `Music` folder (`None` when it cannot be listed).
 #[must_use]
 pub fn installed_music_in(dir: &Path) -> Option<InstalledMusic> {
@@ -41,7 +52,10 @@ pub fn installed_music_in(dir: &Path) -> Option<InstalledMusic> {
         .filter_map(Result::ok)
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect::<Vec<_>>();
-    Some(installed_music(names))
+    Some(match song_table_range() {
+        Some((min, max)) => installed_music_in_song_range(names, min, max),
+        None => installed_music(names),
+    })
 }
 
 #[cfg(test)]

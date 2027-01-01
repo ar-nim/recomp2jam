@@ -309,10 +309,15 @@ mod tests {
 
     #[test]
     fn patch_section_preserves_non_constant_words() {
-        let blob = date_table_blob(&[(100, "2004-04-09")]);
+        // FUN_0047b370 tokenizes the date only and ignores the tail
+        // (ev_0865e602…), so a non-constant tail word must parse and be
+        // preserved rather than rejected.
+        let mut blob = 1u32.to_le_bytes().to_vec();
+        let mut record = patch_record_bytes(100, "2004-04-09");
+        record[24..28].copy_from_slice(&0x1234_5678u32.to_le_bytes());
+        blob.extend_from_slice(&record);
         let section = parse_ojn_patch_section(&blob).unwrap();
-        assert_eq!(section.records[0].tail_magic, OJN_PATCH_TAIL_MAGIC);
-        assert_eq!(section.records[0].tail_const, OJN_PATCH_TAIL_CONST);
+        assert_eq!(section.records[0].tail_const, 0x1234_5678);
     }
 
     #[test]

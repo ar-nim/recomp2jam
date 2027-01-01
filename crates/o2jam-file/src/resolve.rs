@@ -85,14 +85,16 @@ pub enum SpriteResolution<'a> {
 }
 
 /// Find an archive entry by name in table order, case-insensitively:
-/// the exe walker (`FUN_0040a9c0`, ev_aaf44b46…) compares each table
-/// row with `__stricmp` and returns the first match, so an archive
-/// holding two case variants resolves to the earlier row.
+/// the exe walker (`FUN_0040a9c0`, ev_aaf44b46…, ev_869d40c0…) compares
+/// each table row with `__stricmp`, stops at the first name match, and
+/// returns failure when that row's kind is not 1 (it does not continue
+/// to a later row).
 #[must_use]
 pub fn find_opi_entry<'a>(directory: &'a [OpiEntry], wanted: &str) -> Option<&'a OpiEntry> {
     directory
         .iter()
         .find(|entry| entry.name.eq_ignore_ascii_case(wanted))
+        .filter(|entry| entry.kind == 1)
 }
 
 /// Resolve the block's `BOUND "stem.bnd"` line against the same
@@ -469,6 +471,11 @@ STATE_ROOM 0x02\n\
             0
         );
         assert!(find_opi_entry(&directory, "Absent.ojs").is_none());
+        // The exe stops at the first name match and fails if its kind is
+        // not 1; a later kind-1 duplicate does not rescue the lookup.
+        let mut with_free = for_entry(["head.ojs", "head.ojs"]);
+        with_free[0].kind = 0;
+        assert!(find_opi_entry(&with_free, "head.ojs").is_none());
     }
 
     // OPEN: our Classify variant for a sprite-less entry; the exe

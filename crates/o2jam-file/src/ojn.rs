@@ -374,10 +374,14 @@ fn read_ojn_list_record<'a>(
 
 /// Parse an `OJNList.dat` song index: the exe layout is a leading
 /// `u32` record count then that many 300-byte records in `.ojn`
-/// header layout (`FUN_00479f90`, ev_4f54f38f…). A legacy
-/// record-only synthetic blob (first word zero or count out of range,
-/// magic at +8) still parses through the older shifted-record seam so
-/// existing fixtures stay readable; real 7.55 files take the exe path.
+/// header layout (`FUN_00479f90`, ev_4f54f38f…).
+///
+/// OPEN compatibility arm: when the first word is not a usable count,
+/// this function still accepts the older synthetic record-only layout
+/// (magic at +8) used by existing fixture builders in other crates.
+/// That layout is not accepted by the exe; real 7.55 files always take
+/// the count path above. Next step: migrate those fixtures and remove
+/// this arm (see `docs/parity/audit-file-input.md`).
 ///
 /// # Errors
 ///
@@ -994,8 +998,10 @@ pub fn decode_note_value(raw: u32) -> Option<OjnNoteValue> {
 }
 
 /// Position of payload index `i` of `count` within its measure, in
-/// [`OJN_TICKS_PER_MEASURE`]ths. Returns `None` for empty events
-/// (`count == 0`) or grids that do not divide 192 exactly.
+/// [`OJN_TICKS_PER_MEASURE`]ths. Returns `None` only for an empty
+/// event (`count == 0`). FUN_00571d60 (ev_f6c96b0e…) uses the integer
+/// per-slot step `192 / count`, so non-divisor counts truncate
+/// (`1,7` is 27 at slot 1).
 #[must_use]
 pub fn ojn_sub_position(sub_index: usize, sub_count: usize) -> Option<u32> {
     if sub_count == 0 {
