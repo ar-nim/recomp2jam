@@ -234,14 +234,15 @@ no such live capture exists, so the staged word is never inferred here.
 
 ## Gift pager wrap/clamp (ticket #806, 2026-11-22)
 
-`FUN_004a3ee0` cases `0x15200048/49` (file `0xa3ee0`,
-EV `ev_aa8752511eb19d9d34701592a529586e5808751c2b8169e2b5009cdeb3b66c20`)
-read the dialog's page/count words at `+0xac/+0xb0`: LEFT wraps from page
-0 to the last page, RIGHT clamps at the last page, and both clear the
-gift selection. `FUN_004a8dc0` derives the count as gift-vector length / 5
-rounded up. The bag pager still clamps both ends — the two pagers differ.
-Guards: `myroom_gift_pager_wraps_left_clamps_right_and_clears_selection`
-and `myroom_gift_left_click_wraps_to_the_last_staged_page` (staged rects,
+`FUN_004a3ee0` cases `0x15200048/49` (VA `0x4a3ee0`,
+`ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`)
+read the dialog's page/count words at `+0xac/+0xb0`: LEFT writes
+`(page - 1 + count) % count` only while page != 0 (so page 0 holds),
+RIGHT clamps at the last page, and both clear the gift selection.
+`FUN_004a8dc0` derives the count as gift-vector length / 5 rounded up
+(0 for an empty box). The bag pager clamps both ends with count =
+capacity/10. Guards: `myroom_gift_pager_holds_left_clamps_right_and_clears_selection`
+and `myroom_gift_left_click_holds_the_first_staged_page` (staged rects,
 6 gifts → 2 pages). No exe account with >5 gifts was captured; that live
 pixel leg stays OPEN.
 
@@ -299,7 +300,7 @@ rasterization is presentation, not gameplay). The control-value writer is
 still untraced: `ScreenGame::set_myroom_notice_text` stages content
 without inventing a caption. Guards:
 `myroom_staged_notice_text_inks_its_bnd_rect` and
-`myroom_notice_board_selects_frame_two_when_the_body_has_it`.
+`myroom_notice_board_selects_initial_record_zero` (`FUN_0042f5a0(2)` sets frame word 1, which paints record 0).
 
 ## FREEINFO lines and skill rows (ticket #800, 2026-11-22)
 
@@ -393,7 +394,7 @@ its source, never to "the data":
   `myroom_equip_queues_5004_with_derived_slot`.
 - Bag pager: 10 cells/page over owned inventory (zero/unknown
   skip), page turns clamp, names paint into staged MYBAGITEM
-  rects. Guards: `myroom_bag_pages_hold_ten_owned_rows`,
+  rects. Guards: `myroom_bag_cells_read_fixed_inventory_slots`,
   `myroom_bag_pager_turns_over_staged_inventory`.
 - Gift flows: no side-entry fetch. The 7.55 5017 builder exists
   (VA `0x491190` / file `0x91974`, case `0x1399`) but has no call

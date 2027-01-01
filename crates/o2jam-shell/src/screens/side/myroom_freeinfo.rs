@@ -1,13 +1,22 @@
 //! FREEINFO captions driven by the exe's pass word (#800).
 //!
-//! `FUN_004a8010` (VA `0x4a8010`, file `0xa8010`, EV
-//! `ev_bf4287e718ef7c085b5513838dc663397805504008bfd6e740c4e1eb4031d3d2`)
-//! picks two FREEINFO lines and up to four skill rows from the word at
-//! `0x768b34`. The wire writer of that word is not traced, so our
-//! staged [`MyRoomPassInfo`] supplies it explicitly; the source stays
-//! OPEN. No browser or purchase claim is made here.
+//! `FUN_004a8010` (VA `0x4a8010`, file `0xa8010`,
+//! `ev_e69412bf0fccd22b7c48e2a47bbd72746845e6d8029d58ee92a78d04e3905449`)
+//! picks two FREEINFO lines and skill rows from the word at `0x768b34`.
+//! The wire writer of that word is not traced, so our staged
+//! [`MyRoomPassInfo`] supplies it explicitly; the source stays OPEN. No
+//! browser or purchase claim is made here. OPEN: the word-0 and
+//! word-0x20/0x800 branches also read globals `DAT_007795bc`,
+//! `DAT_00768b80`, `DAT_00768b84`, `DAT_0077959c`; this model stages the
+//! simple no-extra-globals branch only. Next step: stage those globals
+//! from their writers.
 
 use super::{MYROOM_FREEINFO_COUNT, MYROOM_FREEINFO_FIRST_CODE};
+
+/// Second FREEINFO code (`0x15400042`); the common branch writes the
+/// skill rows from this code (overwriting the detail line). File
+/// `0xa8010`, `ev_e69412bf0fccd22b7c48e2a47bbd72746845e6d8029d58ee92a78d04e3905449`.
+const SKILL_ROWS_FROM_SECOND: u32 = MYROOM_FREEINFO_FIRST_CODE + 1;
 
 /// Staged pass state for MyRoom's status face. Every field starts
 /// empty, so the exe's blank case is the default.
@@ -29,69 +38,78 @@ const FIRST_SKILL_ROW_CODE: u32 = MYROOM_FREEINFO_FIRST_CODE + 2;
 /// Number of skill rows the exe loop can reach.
 const SKILL_ROW_COUNT: usize = MYROOM_FREEINFO_COUNT;
 
-/// The two fixed lines for one pass word, plus the extra date line the
-/// 0x100 branch writes. `None` leaves every cell blank, like an
-/// unstaged word.
-fn pass_copy(word: u32) -> Option<(&'static str, &'static str, Option<&'static str>)> {
-    match word {
-        0 => Some((
-            "'무한반지 이용중'",
-            "모든 스킬반지를 사용 할 수 있습니다.",
-            None,
-        )),
-        1 => Some((
-            "오투잼 PC방 이용 중",
-            "전곡을 자유롭게 연주 할 수 있습니다.",
-            None,
-        )),
-        0x20 | 0x800 => Some((
-            "'전곡 무료 이용중'",
-            "모든 곡을 자유롭게 연주 할 수 있습니다.",
-            None,
-        )),
-        0x100 => Some((
-            "자유이용제",
-            "모든 곡을 자유롭게 연주 할 수 있습니다.",
-            Some("until"),
-        )),
-        0x2 | 0x4 | 0x8 | 0x10 | 0x40 | 0x80 | 0x200 | 0x400 | 0x420 => Some((
-            "자유이용제",
-            "모든 곡을 자유롭게 연주 할 수 있습니다.",
-            None,
-        )),
-        _ => None,
-    }
-}
-
-/// FREEINFO lines and skill rows for the staged pass state. Codes are
-/// painted in order; a later skill row replaces an earlier line at the
-/// same code, matching the exe's two write passes (file `0xa8010`).
+/// FREEINFO lines and skill rows for the staged pass state. Each arm
+/// follows the exe format strings read from `FUN_004a8010` (the CP949
+/// bytes sit at files `0x2494a4`, `0x24947c`, `0x249530`, `0x24951c`,
+/// `0x2494b8`, `0x2494cc`, `0x249548`, `0x249628`); later skill rows
+/// replace an earlier line at the same code, matching the exe's two
+/// write passes (file `0xa8010`).
 #[must_use]
 pub fn myroom_freeinfo_captions(pass: &MyRoomPassInfo) -> Vec<(u32, String)> {
     let Some(word) = pass.word else {
         return Vec::new();
     };
-    let Some((headline, detail, extra)) = pass_copy(word) else {
-        return Vec::new();
-    };
-    let mut captions = vec![
-        (
-            MYROOM_FREEINFO_FIRST_CODE,
-            format!("{headline} ({})", pass.until),
-        ),
-        (MYROOM_FREEINFO_FIRST_CODE + 1, detail.to_owned()),
-    ];
-    if extra == Some("until") {
-        captions.push((
-            MYROOM_FREEINFO_FIRST_CODE + 2,
-            format!("{} 까지", pass.until),
-        ));
+    let detail = "모든 곡을 자유롭게 연주 할 수 있습니다.";
+    let mut captions: Vec<(u32, String)>;
+    let skill_base: u32;
+    match word {
+        1 => {
+            captions = vec![
+                (MYROOM_FREEINFO_FIRST_CODE, "오투잼 PC방 이용 중".to_owned()),
+                (
+                    MYROOM_FREEINFO_FIRST_CODE + 1,
+                    "전곡을 자유롭게 연주 할 수 있습니다.".to_owned(),
+                ),
+            ];
+            skill_base = SKILL_ROWS_FROM_SECOND;
+        }
+        0x100 => {
+            captions = vec![
+                (
+                    MYROOM_FREEINFO_FIRST_CODE,
+                    "'자유이용제'을 이용 중 입니다.".to_owned(),
+                ),
+                (
+                    MYROOM_FREEINFO_FIRST_CODE + 1,
+                    format!("{} 까지", pass.until),
+                ),
+            ];
+            skill_base = FIRST_SKILL_ROW_CODE;
+        }
+        2 | 4 | 8 | 0x10 | 0x40 | 0x80 | 0x200 | 0x400 | 0x420 => {
+            captions = vec![
+                (
+                    MYROOM_FREEINFO_FIRST_CODE,
+                    format!("자유이용제 ({})", pass.until),
+                ),
+                (MYROOM_FREEINFO_FIRST_CODE + 1, detail.to_owned()),
+            ];
+            skill_base = SKILL_ROWS_FROM_SECOND;
+        }
+        0x20 | 0x800 => {
+            captions = vec![
+                (MYROOM_FREEINFO_FIRST_CODE, "'전곡 무료 이용중'".to_owned()),
+                (MYROOM_FREEINFO_FIRST_CODE + 1, detail.to_owned()),
+            ];
+            skill_base = SKILL_ROWS_FROM_SECOND;
+        }
+        0 => {
+            captions = vec![
+                (MYROOM_FREEINFO_FIRST_CODE, "'무한반지 이용중'".to_owned()),
+                (
+                    MYROOM_FREEINFO_FIRST_CODE + 1,
+                    "모든 스킬반지를 사용 할 수 있습니다.".to_owned(),
+                ),
+            ];
+            skill_base = SKILL_ROWS_FROM_SECOND;
+        }
+        _ => return Vec::new(),
     }
     for (index, name) in pass.skills.iter().take(SKILL_ROW_COUNT).enumerate() {
         if name.is_empty() {
             continue;
         }
-        let code = FIRST_SKILL_ROW_CODE + u32::try_from(index).unwrap_or(u32::MAX);
+        let code = skill_base + u32::try_from(index).unwrap_or(u32::MAX);
         captions.push((code, name.clone()));
     }
     let mut deduped: Vec<(u32, String)> = Vec::with_capacity(captions.len());
@@ -109,6 +127,12 @@ pub fn myroom_freeinfo_captions(pass: &MyRoomPassInfo) -> Vec<(u32, String)> {
 mod tests {
     use super::*;
 
+    /// `FUN_004a8010` word 1 writes the two fixed literals at file
+    /// `0x2494a4`/`0x24947c` and no date suffix
+    /// (`ev_e69412bf0fccd22b7c48e2a47bbd72746845e6d8029d58ee92a78d04e3905449`).
+    /// Seam: pure freeinfo
+    /// caption selector from the staged pass word; live paint path
+    /// `paint_side -> paint_myroom_overlay -> paint_myroom_data`.
     #[test]
     fn picroom_pass_inks_its_pinned_two_lines() {
         let pass = MyRoomPassInfo {
@@ -117,10 +141,15 @@ mod tests {
             skills: Vec::new(),
         };
         let captions = myroom_freeinfo_captions(&pass);
-        assert_eq!(captions[0].1, "오투잼 PC방 이용 중 (2026-12-31)");
+        assert_eq!(captions[0].1, "오투잼 PC방 이용 중");
         assert_eq!(captions[1].1, "전곡을 자유롭게 연주 할 수 있습니다.");
     }
 
+    /// `FUN_004a8010` word 0x100 writes FREEINFO1 from the format at
+    /// file `0x249530` and FREEINFO2 (`0x15400042`) from the date format
+    /// at file `0x24951c`, then skill rows start at `0x15400043`
+    /// (`ev_e69412bf0fccd22b7c48e2a47bbd72746845e6d8029d58ee92a78d04e3905449`).
+    /// Seam: pure freeinfo caption selector from staged pass state.
     #[test]
     fn long_pass_adds_the_date_line_and_four_skill_rows() {
         let pass = MyRoomPassInfo {
@@ -130,14 +159,17 @@ mod tests {
         };
         let captions = myroom_freeinfo_captions(&pass);
         assert_eq!(captions.len(), 6);
+        assert_eq!(captions[0].1, "'자유이용제'을 이용 중 입니다.");
+        assert_eq!(captions[1].1, "2027-01-01 까지");
         assert_eq!(captions[2].0, FIRST_SKILL_ROW_CODE);
-        assert_eq!(
-            captions[2].1, "Skill1",
-            "the first row overwrites the date cell"
-        );
+        assert_eq!(captions[2].1, "Skill1");
         assert_eq!(captions[5].1, "Skill4");
     }
 
+    /// The 0x100 branch keeps the date at FREEINFO2 (`0x15400042`)
+    /// when no skill records follow
+    /// (`ev_e69412bf0fccd22b7c48e2a47bbd72746845e6d8029d58ee92a78d04e3905449`).
+    /// Seam: pure freeinfo caption selector.
     #[test]
     fn long_pass_without_skill_rows_keeps_its_extra_date_line() {
         let pass = MyRoomPassInfo {
@@ -146,7 +178,9 @@ mod tests {
             skills: Vec::new(),
         };
         let captions = myroom_freeinfo_captions(&pass);
-        assert_eq!(captions[2].1, "2027-01-01 까지");
+        assert_eq!(captions.len(), 2);
+        assert_eq!(captions[1].0, MYROOM_FREEINFO_FIRST_CODE + 1);
+        assert_eq!(captions[1].1, "2027-01-01 까지");
     }
 
     #[test]
@@ -159,6 +193,14 @@ mod tests {
         assert!(myroom_freeinfo_captions(&unknown).is_empty());
     }
 
+    /// Common branch (`word 4`): FREEINFO1 then skill rows starting at
+    /// FREEINFO2 (`0x15400042`) overwrite the detail line
+    /// (`ev_e69412bf0fccd22b7c48e2a47bbd72746845e6d8029d58ee92a78d04e3905449`).
+    /// OPEN DEVIATION: the exe loops over the parsed record vector with
+    /// no literal four cap; the four-record limit is our staged-input
+    /// bound. Next evidence step: decode the `FUN_00514410` input
+    /// format and read the shipped pass record count.
+    /// Seam: pure freeinfo caption selector from staged pass state.
     #[test]
     fn skill_rows_never_exceed_the_exe_four_record_loop() {
         let pass = MyRoomPassInfo {
@@ -166,6 +208,9 @@ mod tests {
             skills: (1..=8).map(|index| format!("Skill{index}")).collect(),
             ..MyRoomPassInfo::default()
         };
-        assert_eq!(myroom_freeinfo_captions(&pass).len(), 6);
+        let captions = myroom_freeinfo_captions(&pass);
+        assert_eq!(captions.len(), 5, "headline + four skill rows");
+        assert_eq!(captions[1].0, MYROOM_FREEINFO_FIRST_CODE + 1);
+        assert_eq!(captions[1].1, "Skill1");
     }
 }

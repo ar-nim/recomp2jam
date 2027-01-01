@@ -1,10 +1,13 @@
 //! Note-row dispatch, ported from file `0x61500` in 7.55.
 //!
-//! The arm runs only while object byte `+0x144` is one (the note tab). It
-//! walks eight 16-byte hit rects at `+0xa0`, `+0x60` and `+0x80`. A press
-//! on the first array calls the parent with event `0x35 + row`; the other
-//! two arrays post event 24 with subtype 4 or 6 and text read from the
-//! control's `+0x9c` data word. Batch evidence: `ev_53972dba…`.
+//! The arm runs only while object dword `+0x144` is one (the note tab).
+//! It walks eight 16-byte hit rects at byte `0x280` (dword `0xa0`),
+//! `0x180` (dword `0x60`) and `0x200` (dword `0x80`) (`FUN_00461500`,
+//! VA `0x461500`,
+//! `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
+//! A press on the first array calls the parent with event code `0x35`
+//! and data `row + note_page*8`; the other two arrays post event 24 with
+//! subtype 4 or 6 and text read from the control's `+0x9c` data word.
 
 use super::SheetEvent;
 
@@ -14,18 +17,19 @@ pub const FIRST_CODE: u32 = 0x8604_2012;
 pub const LAST_CODE: u32 = 0x8604_2019;
 /// The note list has eight rows. File `0x61500`, ev `ev_53972dba…`.
 pub const ROW_COUNT: u32 = 8;
-/// Object byte `+0x144` must equal one. File `0x61500`, ev `ev_53972dba…`.
+/// Object dword `+0x144` must equal one. `FUN_00461500`, VA `0x461500`,
+/// `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
 pub const NOTE_TAB_WORD: u32 = 1;
-/// Parent event for the first row; later rows add their index. File `0x61500`, ev `ev_53972dba…`.
+/// Parent event code posted by the first note-row array. Same batch.
 pub const ROW_EVENT_FIRST: u32 = 0x35;
-/// Hit rect arrays advance one `tagRECT` per row. File `0x61500`, ev `ev_53972dba…`.
+/// Hit rect arrays advance one `tagRECT` per row. Same batch.
 pub const RECT_STRIDE: u32 = 0x10;
-/// First rect array. File `0x61500`, ev `ev_53972dba…`.
-pub const BODY_RECT_BASE: u32 = 0xa0;
-/// Second rect array. File `0x61500`, ev `ev_53972dba…`.
-pub const NAME_RECT_BASE: u32 = 0x60;
-/// Third rect array. File `0x61500`, ev `ev_53972dba…`.
-pub const DATE_RECT_BASE: u32 = 0x80;
+/// First rect array byte offset (dword `0xa0`). Same batch.
+pub const BODY_RECT_BASE: u32 = 0x280;
+/// Second rect array byte offset (dword `0x60`). Same batch.
+pub const NAME_RECT_BASE: u32 = 0x180;
+/// Third rect array byte offset (dword `0x80`). Same batch.
+pub const DATE_RECT_BASE: u32 = 0x200;
 /// Event used by the second and third arrays. File `0x61500`, ev `ev_53972dba…`.
 pub const TEXT_EVENT: u32 = 0x18;
 /// Subtype from the second array. File `0x61500`, ev `ev_53972dba…`.
@@ -44,22 +48,26 @@ pub enum NoteRowHit {
     Date,
 }
 
-/// State word tested before the note-row loop.
+/// State words read before the note-row loop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct NoteRowState {
     /// Object dword `+0x144`: one while the note tab is shown.
     pub tab_word: u32,
+    /// Object dword `+0x14d`: active note page.
+    pub note_page: u32,
 }
 
 /// One note-row arm's outcome.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoteRowAction {
-    /// Parent event `0x35 + row` for the pressed note.
+    /// Parent event 0x35 for the pressed note.
     Select {
         /// Zero-based note row.
         row: u32,
-        /// Event code passed to the parent.
+        /// Event code passed to the parent (always 0x35).
         event: u32,
+        /// Second argument: `row + note_page * 8`.
+        argument: u32,
     },
     /// Event 24 with the formatted text of the pressed row.
     ShowText {
@@ -82,7 +90,8 @@ pub fn action_for(code: u32, hit: NoteRowHit, state: NoteRowState) -> Option<Not
     match hit {
         NoteRowHit::Body => Some(NoteRowAction::Select {
             row,
-            event: ROW_EVENT_FIRST + row,
+            event: ROW_EVENT_FIRST,
+            argument: row + state.note_page.saturating_mul(8),
         }),
         NoteRowHit::Name => Some(NoteRowAction::ShowText {
             row,
@@ -119,11 +128,12 @@ mod tests {
 
     const NOTE_TAB: NoteRowState = NoteRowState {
         tab_word: NOTE_TAB_WORD,
+        note_page: 0,
     };
 
     // tier 0 seam: no live Messenger sheet mount (ADR-0012); the eight
-    // rows are pinned at file 0x61500,
-    // ev_53972dba56ef0659711d2986a4f68352bbf250e17684718ac1bb8db2319b84b2.
+    // rows are `0x86042012..19` in `FUN_00461500`, VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
     #[test]
     fn all_eight_note_rows_share_one_contiguous_dispatch_range() {
         for row in 0..ROW_COUNT {
@@ -133,28 +143,45 @@ mod tests {
         assert_eq!(row_for_code(LAST_CODE + 1), None);
     }
 
-    // tier 0 seam: no live sheet mount; the first rect calls the parent
-    // with 0x35 + row. Exe file 0x61500, ev_53972dba… .
+    // tier 0 seam: no live sheet mount; the body rect posts parent
+    // event code 0x35 with argument `row + note_page*8`. `FUN_00461500`,
+    // VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
     #[test]
-    fn note_body_press_calls_the_parent_with_53_plus_the_row_index() {
+    fn note_body_press_posts_parent_event_53_with_the_row_and_page_argument() {
         assert_eq!(
             action_for(FIRST_CODE, NoteRowHit::Body, NOTE_TAB),
             Some(NoteRowAction::Select {
                 row: 0,
                 event: 0x35,
+                argument: 0,
             })
         );
         assert_eq!(
             action_for(LAST_CODE, NoteRowHit::Body, NOTE_TAB),
             Some(NoteRowAction::Select {
                 row: 7,
-                event: 0x3c,
+                event: 0x35,
+                argument: 7,
+            })
+        );
+        let page_one = NoteRowState {
+            tab_word: NOTE_TAB_WORD,
+            note_page: 1,
+        };
+        assert_eq!(
+            action_for(FIRST_CODE + 2, NoteRowHit::Body, page_one),
+            Some(NoteRowAction::Select {
+                row: 2,
+                event: 0x35,
+                argument: 10,
             })
         );
     }
 
     // tier 0 seam: no live sheet mount; the other two rects post event 24
-    // with subtypes 4 and 6. Exe file 0x61500, ev_53972dba… .
+    // with subtypes 4 and 6. `FUN_00461500`, VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
     #[test]
     fn note_name_and_date_presses_post_event_24_with_subtypes_four_and_six() {
         assert_eq!(
@@ -175,8 +202,9 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; the loop is gated by byte +0x144.
-    // Exe file 0x61500, ev_53972dba… .
+    // tier 0 seam: no live sheet mount; the loop is gated by dword
+    // +0x144 == 1. `FUN_00461500`, VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
     #[test]
     fn note_rows_have_no_arm_outside_the_note_tab() {
         assert_eq!(
@@ -184,17 +212,28 @@ mod tests {
             None
         );
         assert_eq!(
-            action_for(LAST_CODE, NoteRowHit::Date, NoteRowState { tab_word: 2 }),
+            action_for(
+                LAST_CODE,
+                NoteRowHit::Date,
+                NoteRowState {
+                    tab_word: 2,
+                    note_page: 0
+                }
+            ),
             None
         );
     }
 
-    // tier 0 seam: no live sheet mount; the three arrays use a 16-byte
-    // row stride. Exe file 0x61500, ev_53972dba… .
+    // tier 0 seam: no live sheet mount; the three byte-offset arrays
+    // use a 16-byte row stride. `FUN_00461500`, VA `0x461500`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
     #[test]
     fn note_row_rect_arrays_have_sixteen_byte_rows() {
-        assert_eq!(rect_offset(BODY_RECT_BASE, 5), 0xa0 + 0x50);
-        assert_eq!(rect_offset(NAME_RECT_BASE, 5), 0x60 + 0x50);
-        assert_eq!(rect_offset(DATE_RECT_BASE, 5), 0x80 + 0x50);
+        assert_eq!(BODY_RECT_BASE, 0xa0 * 4);
+        assert_eq!(NAME_RECT_BASE, 0x60 * 4);
+        assert_eq!(DATE_RECT_BASE, 0x80 * 4);
+        assert_eq!(rect_offset(BODY_RECT_BASE, 5), 0x280 + 0x50);
+        assert_eq!(rect_offset(NAME_RECT_BASE, 5), 0x180 + 0x50);
+        assert_eq!(rect_offset(DATE_RECT_BASE, 5), 0x200 + 0x50);
     }
 }

@@ -3,7 +3,8 @@
 //! CLOSE posts event 100 and asks the parent to hide the sheet. LEFT sets
 //! dword `+0x184` to `(index - 1 + page_count) % page_count`; RIGHT sets it
 //! to `(index + 1) % page_count`. Both then refresh the five page labels.
-//! Batch evidence: `ev_2f5cc7b2…`.
+//! `FUN_00459e60`/`FUN_00459fb0`, VA `0x459e60`/`0x459fb0`,
+//! `ev_18d80274ae6f051ac3bc73b570646ce1e6f133a3abe7f977137f8f40e4dbe7e5`.
 
 use super::SheetEvent;
 
@@ -77,8 +78,8 @@ mod tests {
     use super::*;
 
     // tier 0 seam: no live Emotion sheet mount (ADR-0012); the close arm
-    // is pinned at file 0x59e60,
-    // ev_2f5cc7b2749ef7e58db2681e14be11481b23ad9575a4bc30d859452ceefb5cd7.
+    // is `FUN_00459e60`, VA `0x459e60`,
+    // `ev_18d80274ae6f051ac3bc73b570646ce1e6f133a3abe7f977137f8f40e4dbe7e5`.
     #[test]
     fn emotion_close_posts_event_100_and_hides_the_sheet() {
         assert_eq!(
@@ -90,8 +91,9 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; LEFT wraps from page zero to the
-    // last page. File 0x59e60, ev_2f5cc7b2… .
+    // tier 0 seam: no live sheet mount; LEFT formula at `FUN_00459e60`,
+    // VA `0x459e60`,
+    // `ev_18d80274ae6f051ac3bc73b570646ce1e6f133a3abe7f977137f8f40e4dbe7e5`.
     #[test]
     fn emotion_left_wraps_from_the_first_page_to_the_last() {
         let pager = EmotionPager {
@@ -108,8 +110,9 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; RIGHT wraps from the last page.
-    // File 0x59e60, ev_2f5cc7b2… .
+    // tier 0 seam: no live sheet mount; RIGHT formula at `FUN_00459e60`,
+    // VA `0x459e60`,
+    // `ev_18d80274ae6f051ac3bc73b570646ce1e6f133a3abe7f977137f8f40e4dbe7e5`.
     #[test]
     fn emotion_right_wraps_from_the_last_page_to_the_first() {
         let pager = EmotionPager {
@@ -126,8 +129,12 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; the page refresh writes five
-    // labels at file 0x59fb0, ev_2f5cc7b2… .
+    // tier 0 seam: no live sheet mount; the refresh loop in
+    // `FUN_00459fb0` writes five page labels
+    // (`ev_18d80274ae6f051ac3bc73b570646ce1e6f133a3abe7f977137f8f40e4dbe7e5`).
+    // OPEN DEVIATION: the exe has no zero-count guard and divides by
+    // `+0x180`; the shell's `None` is a defensive rule. Next evidence
+    // step: confirm a zero-page sheet cannot exist (or stage one).
     #[test]
     fn emotion_pager_requires_at_least_one_page() {
         assert_eq!(action_for(LEFT_CODE, EmotionPager::default()), None);

@@ -8011,6 +8011,8 @@ mod paint_tests {
         assert_eq!(buf[0], pack_xrgb(255, 0, 0));
     }
 
+    /// Seam: synthetic staged figure (red pixel); `paint_myroom_scene`
+    /// paints art at its anchor without a `.bnd`. No exe geometry claim.
     #[test]
     fn myroom_staged_art_paints_at_anchor() {
         // Synthetic staged figure (red pixel): anchor placements put
@@ -8029,6 +8031,9 @@ mod paint_tests {
         assert_eq!(buf[0], pack_xrgb(255, 0, 0));
     }
 
+    /// Seam: synthetic staged figure (red pixel); `paint_lanking_scene`
+    /// paints art behind the data-less list view. Lanking entry stays
+    /// OPEN (`docs/parity/lanking-statics.md`).
     #[test]
     fn lanking_staged_art_paints_at_anchor() {
         // Synthetic staged figure (red pixel): the scene painter puts
@@ -15601,6 +15606,12 @@ mod paint_tests {
         );
     }
 
+    /// `FUN_004c0690(0)` stops the two lamp animations
+    /// (`FUN_0042f4f0`); a non-zero argument starts
+    /// `FUN_0042f400(0, 800, 0, 0)` when the lamp is idle
+    /// (`ev_e69412bf0fccd22b7c48e2a47bbd72746845e6d8029d58ee92a78d04e3905449`,
+    /// `ev_560bbf0787657b5583f36d94bb1fe27229102e622b6249bc0c823598caf02b0e`).
+    /// Seam: staged lamp paint only.
     #[test]
     fn messenger_lamps_hide_at_rest_and_ink_only_on_an_alert() {
         // Statics: `FUN_004c0690(0)` stops the two lamp animations

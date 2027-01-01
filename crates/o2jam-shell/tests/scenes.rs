@@ -441,6 +441,11 @@ fn unfinished_chart_stays_in_playing() {
 // verdict fill `FUN_004c3120` (same batch). Next evidence step: trace
 // the exe state-change call sites (state factory/exit commands) and
 // re-pin every `can_enter` row. Seam: pure state-machine table.
+/// OPEN DEVIATION: the rejected transition list comes from
+/// `docs/lifecycle.md`, not from fresh exe state-change reads; the list
+/// includes MyRoom/Lanking edges. Next evidence step: trace each exe
+/// state-change call site and re-pin every `can_enter` row.
+/// Seam: pure state-machine table.
 #[test]
 fn flow_rejects_jumps_the_client_never_makes() {
     let illegal = [

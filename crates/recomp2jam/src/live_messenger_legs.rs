@@ -701,8 +701,16 @@ mod live_messenger_leg_tests {
                 .game_mut()
                 .messenger_control_state()
                 .last_event_code(),
-            Some(0x37),
-            "note row 2 posts 0x35 + 2"
+            Some(0x35),
+            "note row 2 posts parent event 0x35"
+        );
+        assert_eq!(
+            session
+                .game_mut()
+                .messenger_control_state()
+                .last_note_argument(),
+            Some(2),
+            "note row 2 passes row 2 + page 0 * 8 as the event data"
         );
         assert_ne!(before, after, "the note event must repaint the boot frame");
         finish(session, gateway.server);

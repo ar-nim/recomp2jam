@@ -101,9 +101,9 @@ use super::paint::{
     battle_verdict, dialog_button_has_hover_face, dialog_control_code, dialog_origin,
     dialog_rect_hit, edit_caret_blink_visible, has_room_panels, information_cancel_fallback_rect,
     information_ok_fallback_rect, is_dialog_backdrop, list_row_hit, myroom_button_hover_frame,
-    myroom_notice_board_frame, myroom_page_number_frame, myroom_pc_room_mark_frame,
-    myroom_pc_room_mark_kept, paint_avi_scene, paint_billing_failure_notice,
-    paint_cash_charge_frame, paint_channel_button_pair, paint_channel_chat, paint_cp949_into_rect,
+    myroom_notice_board_frame, myroom_pc_room_mark_frame, myroom_pc_room_mark_kept,
+    paint_avi_scene, paint_billing_failure_notice, paint_cash_charge_frame,
+    paint_channel_button_pair, paint_channel_chat, paint_cp949_into_rect,
     paint_dialog_frame_record, paint_dialog_frame_record_at_anchor_of, paint_dialog_scene,
     paint_dialog_scene_filtered, paint_information_message, paint_lanking_board,
     paint_lanking_scene, paint_loading_scene, paint_loading_scene_with_status,
@@ -3780,8 +3780,12 @@ impl ScreenGame {
                 self.outbox.queue_myroom_send(5034, body);
             }
             0x26 => {
-                // Send-builder case 0xa540f: opcode + length only.
-                self.outbox.queue_myroom_send(5036, Vec::new());
+                // Send-builder case 0x13ac: two fixed 4-byte words
+                // (selected bag index then its item id).
+                let mut body = Vec::with_capacity(8);
+                body.extend_from_slice(&selection.to_le_bytes());
+                body.extend_from_slice(&entry.to_le_bytes());
+                self.outbox.queue_myroom_send(5036, body);
             }
             _ => {}
         }
@@ -14131,6 +14135,7 @@ impl ScreenGame {
             let panel = self.myroom.panel();
             let tab = self.myroom.lower_tab();
             let pass_word = self.myroom_pass.word;
+            let (gift_page, gift_pages, gift_empty) = self.myroom_gift_digit_state();
             paint_scene_figures_selected(
                 frame,
                 &self.side_placements,
@@ -14153,7 +14158,14 @@ impl ScreenGame {
                 },
                 |placed| {
                     myroom_notice_board_frame(placed, &self.side_figures)
-                        .or_else(|| myroom_page_number_frame(placed, tab, &self.side_figures))
+                        .or_else(|| {
+                            crate::screens::side::myroom_gift_page_digit(
+                                placed.code,
+                                gift_page,
+                                gift_pages,
+                                gift_empty,
+                            )
+                        })
                         .or_else(|| {
                             myroom_bag_page_digit(
                                 placed.code,
@@ -26647,8 +26659,8 @@ mod game_tests {
         (game, page_rect)
     }
 
-    /// Page-number body with layer 0 unused, layer 1 inked blue and
-    /// layer 2 inked green, so the tab frame choice is visible.
+    /// Page-number body with layer 0 red, layer 1 blue and layer 2 green,
+    /// so the selected digit record is visible.
     fn myroom_three_layer_page_figure() -> AvatarFigure {
         use crate::avatar::FigureLayer;
         let layer = |word: u16| FigureLayer {
@@ -26670,43 +26682,47 @@ mod game_tests {
         figure
     }
 
+    /// Live chain: main.rs::run_play -> OnlineSession::ingest_snapshot
+    /// -> ScreenGame::click_myroom_side -> ShowGiftTab -> paint_side ->
+    /// paint_scene_figures_selected -> tab chrome filter and
+    /// `myroom_gift_page_digit`. `FUN_004a8ba0` (VA `0x4a8ba0`,
+    /// `ev_40c9febc25d0b5f0865e018b1ff0613e135b84b7e03e699d787af6fb93103a61`)
+    /// enables the bag set at tab word 0 and the gift set at non-zero;
+    /// `FUN_004a94b0` (VA `0x4a94b0`,
+    /// `ev_4409ec68b644d38b0cfa8769163a8d2fd3f2a94e7ae53c9c999154de0eee81e5`)
+    /// writes the gift page/count digit frames (current ones at `0x54`,
+    /// tens `0x55`, count ones `0x56`, tens `0x57`). With no gift rows
+    /// and page 0 the four digits select record 0 (frame word 1).
+    /// OPEN: no live frame pair pins the rendered gift digits; the
+    /// selector is statically pinned.
     #[test]
     fn myroom_gift_tab_switches_the_enabled_controls_and_page_frame() {
-        // Live caller chain (#807, PINNED grade):
-        //   main.rs::run_play -> OnlineSession::ingest_snapshot
-        //   -> ScreenGame::click_myroom_side -> ShowGiftTab
-        //   -> paint_side -> paint_scene_figures_selected -> tab chrome
-        //   filter and myroom_page_number_frame.
-        // FUN_004a8ba0 (file `0xa8ba0`, EV `ev_c1d8c405…`) enables the
-        // bag set at tab word 0 and the gift set at non-zero. The gift
-        // digits are hidden at word 0 but still stage frame 1 there;
-        // frame 2 is staged and shown at word non-zero. Live chrome/digit
-        // frame pair stays OPEN; this guard pins the static control set.
-        // seam: frame 1 is staged while hidden, so the frame index is
-        // checked at its pure selector, not through painted pixels.
-        use super::super::paint::myroom_page_number_frame;
-        use super::super::side::MYROOM_GIFT_PAGE_FIRST_CODE;
-        let page_placement = ScenePlacement {
-            role: PlacementRole::Single,
-            id: String::new(),
-            sprite: Some("PageNum.ojs".to_owned()),
-            code: MYROOM_GIFT_PAGE_FIRST_CODE,
-            rect: Rect {
-                x: 0,
-                y: 0,
-                w: 20,
-                h: 20,
-            },
-        };
-        let page_figures =
-            HashMap::from([("PageNum.ojs".to_owned(), myroom_three_layer_page_figure())]);
+        use super::super::side::{myroom_gift_page_digit, MYROOM_GIFT_PAGE_FIRST_CODE};
         assert_eq!(
-            myroom_page_number_frame(&page_placement, MyRoomLowerTab::Bag, &page_figures),
-            Some(1)
+            myroom_gift_page_digit(MYROOM_GIFT_PAGE_FIRST_CODE, 0, 0, true),
+            Some(0)
         );
         assert_eq!(
-            myroom_page_number_frame(&page_placement, MyRoomLowerTab::Gifts, &page_figures),
-            Some(2)
+            myroom_gift_page_digit(MYROOM_GIFT_PAGE_FIRST_CODE + 1, 0, 0, true),
+            Some(0)
+        );
+        assert_eq!(
+            myroom_gift_page_digit(MYROOM_GIFT_PAGE_FIRST_CODE + 2, 0, 0, true),
+            Some(0)
+        );
+        assert_eq!(
+            myroom_gift_page_digit(MYROOM_GIFT_PAGE_FIRST_CODE + 3, 0, 0, true),
+            Some(0)
+        );
+        assert_eq!(
+            myroom_gift_page_digit(MYROOM_GIFT_PAGE_FIRST_CODE, 2, 3, false),
+            Some(3),
+            "page 2 shows ones digit 3"
+        );
+        assert_eq!(
+            myroom_gift_page_digit(MYROOM_GIFT_PAGE_FIRST_CODE + 2, 2, 3, false),
+            Some(3),
+            "count 3 shows ones digit 3"
         );
 
         let (mut game, page_rect) = myroom_tab_chrome_overlay();
@@ -26781,8 +26797,8 @@ mod game_tests {
         );
         assert_eq!(
             ink(&after, page_rect.x + 5, page_rect.y + 5),
-            pack_xrgb(0, 255, 0),
-            "page frame 2 on the gift tab"
+            pack_xrgb(255, 0, 0),
+            "gift page digit record 0 on the gift tab"
         );
 
         game.ingest_snapshot(&InputSnapshot::click_at(115, 55));
@@ -27085,18 +27101,24 @@ mod game_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> OnlineSession::ingest_snapshot ->
+    /// ScreenGame::click_myroom_side -> apply_myroom_action(BagPage) ->
+    /// turn_bag_page. `FUN_004a3ee0` cases `0x1520002d/2e` (VA `0x4a3ee0`,
+    /// `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`)
+    /// read `+0x354` page and `+0x358` page count; the count is the
+    /// capacity divided by ten (30 slots -> 3 pages, 01/03 frame).
+    /// Seam: synthetic inventory only.
     #[test]
     fn myroom_bag_pager_turns_over_staged_inventory() {
-        // Live caller chain:
-        //   main.rs::run_play -> OnlineSession::ingest_snapshot
-        //   -> ScreenGame::click_myroom_side -> apply_myroom_action(BagPage)
-        //   -> myroom_bag_page_count (2001 inventory) -> turn_bag_page.
-        // Archives absent -> N/A (synthetic inventory, no install-root read).
         let mut game = myroom_open_overlay();
         assert_eq!(game.myroom().bag_page(), 0);
         game.ingest_snapshot(&InputSnapshot::click_at(151, 11));
         assert_eq!(game.myroom().bag_page(), 1);
         game.ingest_snapshot(&InputSnapshot::click_at(151, 11));
+        assert_eq!(game.myroom().bag_page(), 2);
+        game.ingest_snapshot(&InputSnapshot::click_at(151, 11));
+        assert_eq!(game.myroom().bag_page(), 2, "RIGHT clamps at 3 pages");
+        game.ingest_snapshot(&InputSnapshot::click_at(101, 11));
         assert_eq!(game.myroom().bag_page(), 1);
         game.ingest_snapshot(&InputSnapshot::click_at(101, 11));
         assert_eq!(game.myroom().bag_page(), 0);
@@ -27151,6 +27173,13 @@ mod game_tests {
         assert_eq!(game.myroom_counts()[0], 999, "999 cap on the vector");
     }
 
+    /// Live chain: main.rs::run_play -> OnlineSession::ingest_snapshot ->
+    /// ScreenGame::click_myroom_side -> apply_myroom_action(ApplyEquip) ->
+    /// apply_myroom_equip -> session bridge take_equip_send (5004).
+    /// OPEN DEVIATION: the apply button `0x15203035` and its local
+    /// mirror are ours-by-design (the exe has no apply control; slot
+    /// derivation `FUN_004a49f0` is pinned in `EV_MY_A`). Next evidence
+    /// step: rig walk of the exe apply gesture. Seam: synthetic table.
     #[test]
     fn myroom_equip_queues_5004_with_derived_slot() {
         // Live caller chain:
@@ -27228,6 +27257,7 @@ mod game_tests {
                 myroom_hit_placement(MYROOM_BAG_FIRST_CODE + 1, 250, 10),
                 myroom_hit_placement(MYROOM_BAG_FIRST_CODE + 2, 300, 10),
                 myroom_hit_placement(MYROOM_BAG_FIRST_CODE + 3, 350, 10),
+                myroom_hit_placement(MYROOM_BAG_FIRST_CODE + 4, 400, 10),
                 myroom_hit_placement(MYROOM_EQUIP_APPLY_CODE, 450, 10),
                 myroom_hit_placement(MYROOM_BAG_LEFT_CODE, 100, 10),
                 myroom_hit_placement(MYROOM_BAG_RIGHT_CODE, 150, 10),
@@ -27235,11 +27265,15 @@ mod game_tests {
             HashMap::new(),
         );
         assert!(game.visit_side(SideScreen::MyRoom));
-        // Three owned rows only: the pager holds on the single page.
+        // Pager: the exe count is capacity/10 = 3; page 1 is reachable
+        // and stepping back returns to page 0.
         game.ingest_snapshot(&InputSnapshot::click_at(151, 11));
+        assert_eq!(game.myroom().bag_page(), 1);
+        game.ingest_snapshot(&InputSnapshot::click_at(101, 11));
         assert_eq!(game.myroom().bag_page(), 0);
-        // Cells follow the filtered run in server order, skipping the
-        // zero gaps and the unknown id.
+        // Cells map directly to inventory slots page*10+cell: cell 0
+        // holds 376, cell 2 holds 383, cell 4 holds 35; cells 1 and 3
+        // are blank and leave the selection alone.
         game.ingest_snapshot(&InputSnapshot::click_at(201, 11));
         game.ingest_snapshot(&InputSnapshot::click_at(451, 11));
         assert_eq!(
@@ -27247,27 +27281,46 @@ mod game_tests {
             Some((0, 376))
         );
         game.ingest_snapshot(&InputSnapshot::click_at(251, 11));
+        assert_eq!(game.take_equip_send(), None, "blank cell 1 queues nothing");
+        assert_eq!(
+            game.myroom().bag_cell(),
+            Some(0),
+            "blank cell keeps the cursor"
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(301, 11));
+        assert_eq!(game.myroom().bag_cell(), Some(2));
         game.ingest_snapshot(&InputSnapshot::click_at(451, 11));
         assert_eq!(
             game.take_equip_send().map(|send| (send.slot, send.item_id)),
             Some((1, 383))
         );
-        game.ingest_snapshot(&InputSnapshot::click_at(301, 11));
+        game.ingest_snapshot(&InputSnapshot::click_at(351, 11));
+        assert_eq!(
+            game.take_equip_send(),
+            None,
+            "unknown id cell queues nothing"
+        );
+        assert_eq!(game.myroom().bag_cell(), Some(2));
+        game.ingest_snapshot(&InputSnapshot::click_at(401, 11));
+        assert_eq!(game.myroom().bag_cell(), Some(4));
         game.ingest_snapshot(&InputSnapshot::click_at(451, 11));
         assert_eq!(
             game.take_equip_send().map(|send| (send.slot, send.item_id)),
             Some((11, 35))
         );
-        // Past the filtered run the fourth cell equips nothing.
-        game.ingest_snapshot(&InputSnapshot::click_at(351, 11));
-        assert_eq!(game.myroom().bag_cell(), Some(3));
-        game.ingest_snapshot(&InputSnapshot::click_at(451, 11));
-        assert_eq!(game.take_equip_send(), None);
     }
 
     /// Ticket #200: VACATE clears the selected worn slot and restages
     /// the figure through the #193 hook — the portrait loses the
     /// vacated part instead of pinning it stale (ticket #30 shape).
+    /// Live chain: main.rs::run_play -> OnlineSession::ingest_snapshot ->
+    /// ScreenGame::click_myroom_side -> apply_myroom_action(VacateSlot) ->
+    /// apply_myroom_vacate -> confirm OK -> restage_worn_figure.
+    /// OPEN DEVIATION: the exe `0x15200004` confirm OK reaches
+    /// `FUN_004a4c50` case 4 -> `FUN_004a4df0(0x138a,0,0)`, which
+    /// builds a 5002 sell body (DAT_0077ccc0 selection + pair id); the
+    /// shell clears locally and queues nothing. Next evidence step: port
+    /// the 5002 body and 5003 reply. Seam: synthetic archive only.
     #[test]
     fn myroom_vacate_clears_the_selected_slot_and_restages() {
         // Live caller chain:
@@ -27332,6 +27385,11 @@ mod game_tests {
         );
     }
 
+    /// Live chain: boot -> MyRoom side -> staged ITEMSELL ->
+    /// click_myroom_side -> `FUN_004a3ee0` case `0x15200004` notice/
+    /// confirm arms (`EV_MY_A`). OPEN DEVIATION: the OK clears locally;
+    /// the exe OK arm (`FUN_004a4c50` case 4) builds 5002. Next evidence
+    /// step: port 5002 body + 5003 reply. Seam: synthetic character.
     #[test]
     fn myroom_vacate_refuses_empty_and_default_items_before_confirming() {
         // Live caller chain: boot -> MyRoom side -> staged VACATE ->
@@ -27400,9 +27458,12 @@ mod game_tests {
     /// Ticket #200: VACATE queues no wire send — the vacate send shape
     /// is unpinned (OPEN), so the press only clears the staged worn
     /// set and restages.
+    /// Live chain: same as `myroom_vacate_clears_the_selected_slot_and_restages`.
+    /// OPEN DEVIATION: exe confirm OK sends 5002 (`FUN_004a4c50` case
+    /// 4 -> `FUN_004a4df0(0x138a,0,0)`); no wire is pinned in the shell
+    /// model yet. Next evidence step: port the 5002 body and 5003 reply.
+    /// (`ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`)
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn myroom_vacate_queues_no_wire_send() {
         // Live caller chain: same ingest path as
         // `myroom_vacate_clears_the_selected_slot_and_restages`;
@@ -27665,6 +27726,12 @@ mod game_tests {
         }
     }
 
+    /// Live chain: MyRoom bag cell -> confirm sheet -> OK ->
+    /// confirm_myroom_action -> queue_myroom_dialog_send -> session
+    /// flush. `FUN_004a4c50`/`FUN_004a4df0` (`EV_MY_A`, `EV_ASM`) pin
+    /// 5034 and 5036 two-word bodies and 5002; OPEN: 5030's new-name
+    /// bytes (object `+0xb8`) are not staged. Next evidence step: live
+    /// nickname-item OK + tap. Seam: synthetic rows.
     #[test]
     fn myroom_special_item_confirm_ok_queues_the_exe_request() {
         // Live caller chain: MyRoom bag cell -> confirm sheet -> OK ->
@@ -27714,9 +27781,9 @@ mod game_tests {
             assert_eq!(
                 sends[0].body.len(),
                 match command {
-                    5030 => 9, // null-terminated (empty) name + two words
-                    5034 => 8, // two words
-                    _ => 0,    // header only
+                    5030 => 9,        // null-terminated (empty) name + two words
+                    5034 | 5036 => 8, // two fixed words
+                    _ => 0,
                 }
             );
         }
@@ -27821,6 +27888,11 @@ mod game_tests {
         assert_eq!(game.take_equip_send(), None, "a miss sends no equip");
     }
 
+    /// Live chain: boot -> MyRoom side -> staged gift cell -> click.
+    /// OPEN DEVIATION: the gift cell press itself queues 5023
+    /// (`FUN_004a3ee0` `0x1501c04a..4e` branch, `EV_MY_A`); the MOVE
+    /// control `0x15500053` is ours-by-design. Next evidence step: rig
+    /// walk of the exe claim gesture. Seam: synthetic gift row.
     #[test]
     fn myroom_gift_claim_queues_5023_for_the_picked_cell() {
         use super::super::side::MYROOM_GIFT_FIRST_CODE;
@@ -27847,9 +27919,12 @@ mod game_tests {
         let _ = MYROOM_GIFT_FIRST_CODE;
     }
 
+    /// Negative static pin: `FUN_004a3730` (VA `0x4a3730`,
+    /// `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`)
+    /// stages no send and `FUN_004a4df0` has no 5017/5018 case; entry
+    /// queues no gift-list fetch. Live chain: main.rs::run_play ->
+    /// visit_side(MyRoom) -> outbox seams.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn myroom_entry_queues_no_wire_call() {
         // The exe's paired MyRoom tap sends only 5006 on entry, and
         // no 5017/5018 (#857). The shell stages the side without a
@@ -28229,6 +28304,18 @@ mod game_tests {
         );
     }
 
+    /// Live chain (feed): main.rs::run_play -> setup_online ->
+    /// stage_online_identity -> ScreenGame::set_myroom_character ->
+    /// WalletState::apply_character_cash. Read: OnlineSession::paint ->
+    /// ScreenGame::paint_myroom_overlay -> myroom_wallet_captions.
+    /// OPEN DEVIATION: MGAME/O2JAM are exe-pinned from the 5029 words
+    /// (`FUN_004a3400`, VA `0x4a3400`,
+    /// `ev_c1001054fb1cb9b28d65c8a6fb76b105f76040cfee0de887663b874cf2f16fab`),
+    /// but no exe writer literal exists for `0x15400059..5B` (full-image
+    /// searches `ev_26a54f16b32b03a6d51aa40f63e533c69539fa9bae54871b854af49d2bf8aa49`,
+    /// `ev_fc9fdf3a2c9b8d03ca0249b46ee1f7110e0f283bda51b4f376b12c9146661bbe`).
+    /// Next evidence step: computed-reference sweep or live capture.
+    /// Seam: pure caption map from WalletState.
     #[test]
     fn myroom_money_captions_read_the_single_wallet() {
         // Live caller chain (feed):
@@ -28327,17 +28414,20 @@ mod game_tests {
         assert!(!captions.is_empty(), "wallet captions still staged");
     }
 
+    /// Live chain (feed): main.rs::run_play -> setup_online ->
+    /// connect::connect_and_login_with_transport -> fetch_character ->
+    /// stage_online_identity -> ScreenGame::set_myroom_character;
+    /// read: OnlineSession::paint -> ScreenGame::paint_myroom_overlay ->
+    /// myroom_identity_captions -> myroom_win_rate_text.
+    /// OPEN DEVIATION: `FUN_004a7a80` (VA `0x4a7a80`,
+    /// `ev_e69412bf0fccd22b7c48e2a47bbd72746845e6d8029d58ee92a78d04e3905449`)
+    /// writes no `0x1540003c` (WINRATION) caption, and a full-image
+    /// search finds no literal reference (`ev_5a7b7453a0984670654caf2eb5e46ce30f3177dbaa9fe9a6ae4b8ecbee1f8fd4`).
+    /// The win-rate formula is shell-side presentation; next evidence
+    /// step: computed-reference sweep for `0x1540003c` or a live capture.
+    /// Seam: pure caption formatter.
     #[test]
     fn myroom_info_plate_paints_win_rate_from_staged_battles() {
-        // Live caller chain (feed):
-        //   main.rs::run_play -> setup_online
-        //   -> connect::connect_and_login_with_transport -> fetch_character
-        //   (GetCharacterInfo 2001) -> stage_online_identity
-        //   -> ScreenGame::set_myroom_character.
-        // Live caller chain (read):
-        //   OnlineSession::paint (GameLoop) -> ScreenGame::paint_myroom_overlay
-        //   -> myroom_identity_captions -> myroom_win_rate_text.
-        // Pure shell state: no archives read, so no CI skip.
         use super::super::side::{myroom_identity_captions, MYROOM_WINRATE_CODE};
         let character = CharacterInfo {
             wins: 3,
@@ -28358,6 +28448,14 @@ mod game_tests {
         assert_eq!(idle_rate, Some("0%"));
     }
 
+    /// Live chain: OnlineSession::paint -> ScreenGame::paint_myroom_overlay
+    /// -> myroom_identity_captions -> myroom_next_up_exp_text.
+    /// `FUN_004a7a80` (VA `0x4a7a80`,
+    /// `ev_e69412bf0fccd22b7c48e2a47bbd72746845e6d8029d58ee92a78d04e3905449`)
+    /// reads the 99-entry table at file `0x24776c` for level < 99
+    /// (`ev_cdf44fbac27266921e6f1d0f0040c1ead3f67f986ed81c8daab78854f122f9bc`;
+    /// first values 884, 1819, 2839, last 5 667 783).
+    /// Seam: pure format from staged level.
     #[test]
     fn myroom_info_plate_paints_next_up_exp_from_the_level_threshold() {
         // Live caller chain (feed): same 2001 staging as
@@ -28387,6 +28485,13 @@ mod game_tests {
         assert_eq!(caption(MYROOM_NEXTUPEXP_CODE), Some(" 884"));
     }
 
+    /// Live chain: GameLoop::paint -> ScreenGame::paint_side ->
+    /// paint_myroom_overlay -> myroom_rank_caption -> paint_myroom_data.
+    /// `FUN_004a7a80` (VA `0x4a7a80`,
+    /// `ev_e69412bf0fccd22b7c48e2a47bbd72746845e6d8029d58ee92a78d04e3905449`)
+    /// writes `0x1540003d` as `" %d 등"` only for nonzero
+    /// `0x768b78` (format bytes at file `0x249474`). OPEN: the writer of
+    /// `0x768b78` is untraced, so callers stage the word.
     #[test]
     fn myroom_status_inks_the_staged_rank_word_in_its_bnd_rect() {
         // Live caller chain (paint):
@@ -28511,22 +28616,25 @@ mod game_tests {
         (at(rect.x + 10), at(rect.x + 30))
     }
 
+    /// Live chain: GameLoop::paint -> ScreenGame::paint_side ->
+    /// paint_scene_figures_selected -> myroom_pc_room_mark_kept /
+    /// myroom_pc_room_mark_frame. `FUN_004a3730` (VA `0x4a3730`,
+    /// `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`)
+    /// calls `FUN_0042f870(1, 0)` on `0x1550006a` only for
+    /// `0x768b34 == 1 || == 0x800`; frame word 1 paints record 0
+    /// (`FUN_0042fff0`, `ev_560bbf0787657b5583f36d94bb1fe27229102e622b6249bc0c823598caf02b0e`).
+    /// Every other word paints no mark. Pure synthetic paint.
+    /// The 0xF800 RGB555 layer expands to (247,0,0).
     #[test]
     fn myroom_pc_room_mark_stages_frame_one_only_for_the_exe_pass_words() {
-        // Live caller chain: GameLoop::paint -> ScreenGame::paint_side
-        // -> paint_scene_figures_selected -> myroom_pc_room_mark_kept /
-        // myroom_pc_room_mark_frame. The same staged pass word feeds
-        // FREEINFO (#800); its wire writer stays OPEN.
-        // Static oracle: FUN_004a3730 (file `0xa3730`, EV
-        // `ev_1b8cb135…`) looks up `0x1550006a` and stages frame 1 for
-        // `0x768b34 == 1 || == 0x800` only; every other word paints
-        // no mark. Pure synthetic paint, so no install-root skip.
-        // The green RGB555 layer expands to (8,255,0) in XRGB8888.
-        let green = pack_xrgb(8, 255, 0);
+        let red = pack_xrgb(247, 0, 0);
         for word in [Some(1), Some(0x800)] {
-            let (frame_zero, frame_one) = myroom_pc_room_pixels(word);
-            assert_eq!(frame_one, green, "word {word:?} stages frame 1");
-            assert_eq!(frame_zero, 0, "frame 0 must not stack beneath frame 1");
+            let (record_zero, record_one) = myroom_pc_room_pixels(word);
+            assert_eq!(
+                record_zero, red,
+                "word {word:?} stages frame word 1 (record 0)"
+            );
+            assert_eq!(record_one, 0, "record 1 must not stack beneath record 0");
         }
         for word in [None, Some(0), Some(2), Some(0x7FF)] {
             assert_eq!(
@@ -28722,10 +28830,14 @@ mod game_tests {
         );
     }
 
+    /// `FUN_004a9890` (VA `0x4a9890`,
+    /// `ev_e69412bf0fccd22b7c48e2a47bbd72746845e6d8029d58ee92a78d04e3905449`)
+    /// calls `FUN_0042f5a0(2)` on NOTICEBOARD (`0x15500069`), which sets
+    /// current frame word 1 (`ev_560bbf0787657b5583f36d94bb1fe27229102e622b6249bc0c823598caf02b0e`),
+    /// and the draw path subtracts one (`FUN_0042fff0`), so record 0
+    /// paints. Seam: pure frame selector; geometry stays in the .bnd.
     #[test]
-    fn myroom_notice_board_selects_frame_two_when_the_body_has_it() {
-        // Static pin: FUN_004a9890 stages NOTICEBOARD (0x15500069)
-        // frame 2. Frame choice is pure; geometry stays in the .bnd.
+    fn myroom_notice_board_selects_initial_record_zero() {
         use super::super::paint::myroom_notice_board_frame;
         use super::super::side::MYROOM_NOTICEBOARD_CODE;
         use crate::avatar::{FigureLayer, PlacementRole};
@@ -28761,9 +28873,9 @@ mod game_tests {
             },
         };
         let figures = HashMap::from([("Notice.ojs".to_owned(), board)]);
-        assert_eq!(myroom_notice_board_frame(&placement, &figures), Some(2));
-        let two_frames = HashMap::from([("Notice.ojs".to_owned(), figure(0x7C00))]);
-        assert_eq!(myroom_notice_board_frame(&placement, &two_frames), None);
+        assert_eq!(myroom_notice_board_frame(&placement, &figures), Some(0));
+        let one_frame = HashMap::from([("Notice.ojs".to_owned(), figure(0x7C00))]);
+        assert_eq!(myroom_notice_board_frame(&placement, &one_frame), Some(0));
     }
 
     #[test]
@@ -28803,12 +28915,15 @@ mod game_tests {
         );
     }
 
+    /// Live chain: boot -> Waiting -> MyRoom side -> staged GIFT_LEFT
+    /// rect -> click_myroom_side -> apply_myroom_action ->
+    /// MyRoomState::turn_gift_page. `FUN_004a3ee0` case `0x15200048`
+    /// (VA `0x4a3ee0`,
+    /// `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`)
+    /// only changes the page while it is non-zero, so the first page
+    /// holds. Page count comes from 6 gifts / 5 cells rounded up (= 2).
     #[test]
-    fn myroom_gift_left_click_wraps_to_the_last_staged_page() {
-        // Live caller chain: boot -> Waiting -> MyRoom side -> staged
-        // GIFT_LEFT rect -> click_myroom_side -> apply_myroom_action ->
-        // MyRoomState::turn_gift_page -> painter shows last-page rows.
-        // Page count comes from 6 gifts / 5 cells rounded up (= 2).
+    fn myroom_gift_left_click_holds_the_first_staged_page() {
         use super::super::side::{
             MYROOM_GIFT_FIRST_CODE, MYROOM_GIFT_LEFT_CODE, MYROOM_GIFT_TAB_CODE,
         };
@@ -28839,10 +28954,20 @@ mod game_tests {
         assert_eq!(game.myroom().gift_cell(), Some(0));
 
         game.ingest_snapshot(&InputSnapshot::click_at(110, 20));
-        assert_eq!(game.myroom().gift_page(), 1, "LEFT wraps on the click path");
+        assert_eq!(game.myroom().gift_page(), 0, "LEFT holds on the first page");
         assert_eq!(game.myroom().gift_cell(), None, "selection was cleared");
     }
 
+    /// Live chain: click_myroom_side -> myroom_action_at(WEBAVATAR) ->
+    /// one-OK sheet with the pinned file `0x2491e0` copy.
+    /// `FUN_004a3eb0` (VA `0x4a3eb0`) plays cue 13; `FUN_004a4960` (VA
+    /// `0x4a4960`) copies the string with flag `0xfff9`; `FUN_004a7010`
+    /// (VA `0x4a7010`) runs an avatar upload whose result posts a notice
+    /// (`ev_8c5e57f18c07dce930cbb8abd69dbc0f7ae8caee7fc1ae0cca5a21669cba663b`,
+    /// `ev_dca831cfcf6db192b0af78e8528a98b5d597ffb6c4824b2082bef63411103cdc`).
+    /// OPEN DEVIATION: whether the helper shows this notice or the upload
+    /// result/browser stays OPEN; next evidence step is a live press
+    /// capture. Seam: synthetic staged rect, no wire.
     #[test]
     fn myroom_webavatar_posts_the_exe_register_notice_without_a_browser_claim() {
         // Live caller chain: click_myroom_side -> myroom_action_at
@@ -29092,9 +29217,13 @@ mod game_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> OnlineSession::ingest_snapshot ->
+    /// ScreenGame::click_myroom_side -> myroom_action_at; image-only
+    /// codes dispatch nothing. Static: `FUN_004a3ee0` (VA `0x4a3ee0`,
+    /// `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`)
+    /// has the BAGSORT/CONFERENCE/MESSENGER/WEBAVATAR cases and no case
+    /// for the alarm/notice images. Seam: outbox emptiness check.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn myroom_p0_controls_answer_nothing_and_queue_no_wire() {
         // Live caller chain:
         //   main.rs::run_play -> OnlineSession::ingest_snapshot
@@ -32048,6 +32177,10 @@ mod game_tests {
         assert!(!near_xrgb(pixel(&mut game), cover));
     }
 
+    /// OPEN DEVIATION: Messenger sheets have no qualified exe mount
+    /// capture (`N-MOUNT`, ADR-0012), so the hover record pair is a
+    /// labelled stand-in. Next evidence step: pin one mount capture per
+    /// sheet. Seam: pure painter double-blit guard.
     #[test]
     fn messenger_hover_repaints_the_parent_relative_staged_record() {
         // Spec #315 M20. seam: no exe mount pin exists for a Messenger
@@ -37896,6 +38029,11 @@ mod game_tests {
         assert_eq!(game.scene_bgm_selection().map(|sel| sel.record), Some(9));
     }
 
+    /// OPEN DEVIATION: exe BGM coexistence is a resolved-call negative
+    /// only (`N-AUDIO`, docs/parity/messenger-open-statics.md); this is
+    /// a client-side coexistence invariant. Live chain: main.rs::run_play
+    /// -> OnlineSession::ingest_snapshot -> click_dispatch ->
+    /// MyRoomAction::MessengerLiveness -> paint_relay_down_dialog.
     #[test]
     fn messenger_sheet_keeps_the_host_bgm_while_it_blocks_host_clicks() {
         // Spec #315 story 20, messenger side: the qualified B8 sheet
@@ -38096,6 +38234,10 @@ mod game_tests {
         game
     }
 
+    /// OPEN DEVIATION: Lanking has no exe painter/control handler/state
+    /// class (`docs/parity/lanking-statics.md`); this sort behavior is
+    /// shell-side design. Next evidence step: live Lanking entry capture.
+    /// Seam: pure staged-rect dispatch.
     #[test]
     fn lanking_sort_click_resorts_the_staged_board() {
         // Catalog order first (Zulu before Alpha); the TITLE sort
@@ -38111,6 +38253,9 @@ mod game_tests {
         assert_eq!(titles, vec!["Song000", "Song001"]);
     }
 
+    /// OPEN DEVIATION: Lanking sort order is shell design; no exe sort
+    /// handler exists. Next evidence step: live Lanking capture.
+    /// Seam: pure staged-rect dispatch.
     #[test]
     fn lanking_sort_title_orders_out_of_sequence_catalogs() {
         let mut game = ScreenGame::new();
@@ -38127,6 +38272,9 @@ mod game_tests {
         assert_eq!(titles, vec!["Alpha", "Zulu"]);
     }
 
+    /// OPEN DEVIATION: Lanking five-row paging is shell design; no exe
+    /// pager handler exists. Next evidence step: live Lanking capture.
+    /// Seam: pure page slice.
     #[test]
     fn lanking_pager_turns_five_row_pages() {
         // Twelve songs: pages show 5/5/2, NEXT holds past the end,
@@ -38146,6 +38294,9 @@ mod game_tests {
         assert_eq!(game.lanking_visible_songs().len(), 5);
     }
 
+    /// OPEN DEVIATION: Lanking row pick/caption is shell design; no exe
+    /// handler exists. Next evidence step: live Lanking capture.
+    /// Seam: pure staged-rect paint.
     #[test]
     fn lanking_row_pick_names_the_musicname_caption() {
         // The first-row hit area picks Song000; the overlay inks
@@ -38176,6 +38327,12 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION: the 2028 handler fills rows
+    /// (`FUN_0055b230`, VA `0x55b230`,
+    /// `ev_dca831cfcf6db192b0af78e8528a98b5d597ffb6c4824b2082bef63411103cdc`),
+    /// but no exe painter maps them to cells and no Lanking state class
+    /// exists. Next evidence step: live Lanking capture. Seam: synthetic
+    /// staged board.
     #[test]
     fn lanking_rview_renders_the_staged_2028_board() {
         // The scripted 2028 stub answers the right list: nicknames
@@ -38226,6 +38383,9 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION: Lanking hand session is a shell-only flow; no exe
+    /// entry path or handler exists (`docs/parity/lanking-statics.md`).
+    /// Next evidence step: live Lanking capture. Seam: scripted local steps.
     #[test]
     fn lanking_hand_session_sorts_pages_picks_and_renders() {
         // Offline hand-driven rankings session (no gateway): the
@@ -39489,6 +39649,9 @@ mod game_tests {
         assert_eq!(game.music_shop_visible_rows()[0].song.title, "First");
     }
 
+    /// OPEN DEVIATION: Lanking left list is shell catalog mapping; no exe
+    /// painter exists. Next evidence step: live Lanking capture.
+    /// Seam: pure catalog staging.
     #[test]
     fn lanking_board_stages_songs_from_catalog() {
         // Live caller chain:
@@ -44740,9 +44903,10 @@ mod game_tests {
         println!("music shop hand session: {entered:016x} -> {sorted:016x} -> {paged:016x} -> {picked:016x} -> {staged:016x}");
     }
 
+    /// OPEN DEVIATION: Lanking has no exe control handler; unstaged
+    /// clicks are a shell seam (empty placements). next evidence step: live Lanking entry capture (#916).
+    /// Seam: pure staged-rect dispatch.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn lanking_unstaged_clicks_land_nowhere() {
         // No placements and no catalog: every click is a no-op and
         // every view reads empty.
@@ -44888,6 +45052,9 @@ mod game_tests {
         assert_eq!(game.side(), Some(SideScreen::Shop));
     }
 
+    /// OPEN DEVIATION: Lanking chrome sweep is shell-side; the exe has
+    /// zero refs to these authored control codes. Next evidence step:
+    /// live Lanking entry and sweep. Seam: pure staged-rect dispatch.
     #[test]
     fn lanking_chrome_sweep_presses_every_staged_control() {
         // Ticket #163 (lanking leg, CLICK): press+release through the
@@ -45243,7 +45410,11 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(151, 11));
         assert_eq!(game.myroom().bag_page(), 1);
         game.ingest_snapshot(&InputSnapshot::click_at(151, 11));
-        assert_eq!(game.myroom().bag_page(), 1, "bag NEXT holds past the end");
+        assert_eq!(game.myroom().bag_page(), 2);
+        game.ingest_snapshot(&InputSnapshot::click_at(151, 11));
+        assert_eq!(game.myroom().bag_page(), 2, "bag NEXT holds past 3 pages");
+        game.ingest_snapshot(&InputSnapshot::click_at(101, 11));
+        assert_eq!(game.myroom().bag_page(), 1);
         game.ingest_snapshot(&InputSnapshot::click_at(101, 11));
         assert_eq!(game.myroom().bag_page(), 0);
         game.ingest_snapshot(&InputSnapshot::click_at(101, 11));

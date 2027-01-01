@@ -137,6 +137,7 @@ pub struct MessengerControlState {
     nickname: nickname::NicknameRequest,
     last_event: Option<SheetEvent>,
     last_event_code: Option<u32>,
+    last_note_argument: Option<u32>,
     nickname_post: Option<u32>,
     selected_row_offset: Option<u32>,
 }
@@ -152,6 +153,7 @@ impl Default for MessengerControlState {
             friend: friend_rows::FriendRowState::default(),
             note: note_rows::NoteRowState {
                 tab_word: note_rows::NOTE_TAB_WORD,
+                note_page: 0,
             },
             pager: emotion::EmotionPager {
                 page_count: 10,
@@ -161,6 +163,7 @@ impl Default for MessengerControlState {
             nickname: nickname::NicknameRequest::default(),
             last_event: None,
             last_event_code: None,
+            last_note_argument: None,
             nickname_post: None,
             selected_row_offset: None,
         }
@@ -192,10 +195,17 @@ impl MessengerControlState {
         self.last_event
     }
 
-    /// Last bare event code (note rows post `0x35 + row`).
+    /// Last bare event code (note rows post `0x35`).
     #[must_use]
     pub const fn last_event_code(&self) -> Option<u32> {
         self.last_event_code
+    }
+
+    /// Second argument of the last note-row parent call
+    /// (`row + note_page * 8`).
+    #[must_use]
+    pub const fn last_note_argument(&self) -> Option<u32> {
+        self.last_note_argument
     }
 
     /// Nickname lookup event staged by a valid search press.
@@ -245,6 +255,7 @@ impl MessengerControlState {
             Action::Close { event, .. } => self.last_event = Some(event),
             Action::TurnNotePage(delta) => {
                 self.chrome.note_page = add_page(self.chrome.note_page, delta);
+                self.note.note_page = self.chrome.note_page;
             }
             Action::StepChatPage(delta) => {
                 self.chrome.friend_page = add_page(self.chrome.friend_page, delta);
@@ -254,7 +265,10 @@ impl MessengerControlState {
                 self.chrome.chat_tab = friend_index % main_chrome::CHAT_TAB_COUNT;
             }
             Action::SelectFriendList => self.note.tab_word = 0,
-            Action::SelectNoteList => self.note.tab_word = note_rows::NOTE_TAB_WORD,
+            Action::SelectNoteList => {
+                self.note.tab_word = note_rows::NOTE_TAB_WORD;
+                self.note.note_page = self.chrome.note_page;
+            }
             Action::SelectChatTab(tab) => self.chrome.chat_tab = tab,
         }
     }
@@ -293,8 +307,13 @@ impl MessengerControlState {
 
     fn apply_note_row(&mut self, action: note_rows::NoteRowAction) {
         match action {
-            note_rows::NoteRowAction::Select { row, event } => {
+            note_rows::NoteRowAction::Select {
+                row,
+                event,
+                argument,
+            } => {
                 self.last_event_code = Some(event);
+                self.last_note_argument = Some(argument);
                 self.selected_row_offset = Some(
                     o2jam_shell::screens::messenger_controls::note_rows::rect_offset(
                         note_rows::BODY_RECT_BASE,
@@ -328,7 +347,11 @@ impl MessengerControlState {
             Action::Close => self.last_event = Some(note_dialog::CLOSE_EVENT),
             Action::FocusSearch { event } => self.last_event = Some(event),
             Action::Reply { .. } => {}
-            Action::Save { event, .. } => self.last_event = Some(event),
+            Action::Save { event, .. } => {
+                if let Some(event) = event {
+                    self.last_event = Some(event);
+                }
+            }
         }
     }
 

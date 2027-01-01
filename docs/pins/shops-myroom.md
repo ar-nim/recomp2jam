@@ -220,7 +220,7 @@ select-music dialog), `docs/pins/room-waiting.md` (shared byte-vector family),
   was observed in this static lane.
 - **Our client**: no native button object. Gift rows are staged and painted
   from `myroom_gift_views` (`crates/o2jam-shell/src/screens/side/myroom.rs:846`)
-  with the pager guard `myroom_gift_pager_wraps_left_clamps_right_and_clears_selection`
+  with the pager guard `myroom_gift_pager_holds_left_clamps_right_and_clears_selection`
   (`crates/o2jam-shell/src/screens/side.rs:8783`, Tier 0).
 - **Evidence**: analysis ev
   89b2.ec7d.8804.6581.3e62.b445.a7cd.f37d.a423.ae06.1ffe.70d1.05e9.1257.3bb1.3e11;

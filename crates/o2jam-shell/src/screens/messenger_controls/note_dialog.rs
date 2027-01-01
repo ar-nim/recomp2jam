@@ -3,9 +3,10 @@
 //! CLOSE posts event 100; SEARCH asks the parent for focus event 9; REPLY
 //! copies a 0x34-byte note body into the draft, sets the reply flag at
 //! `+0x370` and refreshes the caption. SAVE posts event 57 followed by
-//! event 100 unless byte `+0x352` forbids saving a stored note, in which
-//! case the exe shows its already-saved notice for 3000 ms. Batch
-//! evidence: `ev_53972dba…`.
+//! event 100 unless byte `+0x352` is non-zero (stored note), in which
+//! case the exe shows its already-saved notice for 3000 ms and posts no
+//! parent event. `FUN_00471430`, VA `0x471430`,
+//! `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
 
 use super::SheetEvent;
 
@@ -66,8 +67,8 @@ pub enum NoteDialogAction {
     },
     /// Post the save event, then close or show the storage notice.
     Save {
-        /// Parent event 57.
-        event: SheetEvent,
+        /// Parent event 57, `None` on the already-stored branch.
+        event: Option<SheetEvent>,
         /// Whether the exe takes the already-stored branch.
         already_stored: bool,
         /// Notice lifetime in milliseconds.
@@ -90,7 +91,7 @@ pub fn action_for(code: u32, state: NoteDialogState) -> Option<NoteDialogAction>
             destination_offset: REPLY_DESTINATION_OFFSET,
         }),
         SAVE_CODE => Some(NoteDialogAction::Save {
-            event: SAVE_EVENT,
+            event: (!state.already_stored).then_some(SAVE_EVENT),
             already_stored: state.already_stored,
             notice_ms: SAVE_NOTICE_MS,
         }),
@@ -103,8 +104,8 @@ mod tests {
     use super::*;
 
     // tier 0 seam: no live Note dialog mount (ADR-0012); close and search
-    // are pinned at file 0x71430,
-    // ev_53972dba56ef0659711d2986a4f68352bbf250e17684718ac1bb8db2319b84b2.
+    // are pinned at `FUN_00471430`, VA `0x471430`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
     #[test]
     fn note_close_and_search_post_events_100_and_9() {
         assert_eq!(
@@ -125,8 +126,10 @@ mod tests {
         assert_eq!(SEARCH_EVENT, SheetEvent::new(9, 0));
     }
 
-    // tier 0 seam: no live sheet mount; reply copies 0x34 bytes into the
-    // draft and sets its flag. File 0x71430, ev_53972dba… .
+    // tier 0 seam: no live sheet mount; reply copies 0x34 bytes from
+    // `+0x209` to `+0x191` and sets its flag. `FUN_00471430`, VA
+    // `0x471430`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
     #[test]
     fn note_reply_copies_the_stored_body_into_the_reply_draft() {
         assert_eq!(
@@ -140,22 +143,28 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; a new note posts event 57 then 100.
-    // File 0x71430, ev_53972dba… .
+    // tier 0 seam: no live sheet mount; a new note posts parent event
+    // 0x39 and the close event 100. The model records the 0x39 event; the
+    // sheet close side effect stays OPEN (next evidence step: mounted
+    // note sheet close path). `FUN_00471430`, VA `0x471430`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
+    // OPEN DEVIATION: close 100 is not represented in the action.
     #[test]
     fn note_save_posts_event_57_and_closes_a_new_note() {
         assert_eq!(
             action_for(SAVE_CODE, NoteDialogState::default()),
             Some(NoteDialogAction::Save {
-                event: SheetEvent::new(0x39, 0),
+                event: Some(SheetEvent::new(0x39, 0)),
                 already_stored: false,
                 notice_ms: 3000,
             })
         );
     }
 
-    // tier 0 seam: no live sheet mount; byte +0x352 selects the notice
-    // branch. File 0x71430, ev_53972dba… .
+    // tier 0 seam: no live sheet mount; byte `+0x352` selects the
+    // already-saved branch, which posts no parent event and shows the
+    // notice for 3000 ms. `FUN_00471430`, VA `0x471430`,
+    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
     #[test]
     fn note_save_of_a_stored_note_shows_the_three_second_notice() {
         let state = NoteDialogState {
@@ -165,7 +174,7 @@ mod tests {
         assert_eq!(
             action_for(SAVE_CODE, state),
             Some(NoteDialogAction::Save {
-                event: SAVE_EVENT,
+                event: None,
                 already_stored: true,
                 notice_ms: 3000,
             })

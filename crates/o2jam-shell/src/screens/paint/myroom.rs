@@ -17,10 +17,9 @@ use crate::screens::sheet_controls::gift_view::{
 };
 use crate::screens::side::{
     myroom_action_for_code, MyRoomAction, MyRoomLowerTab, MyRoomState, MYROOM_AVATAR_CODE,
-    MYROOM_BAG_FIRST_CODE, MYROOM_GIFT_FIRST_CODE, MYROOM_GIFT_PAGE_DIGITS,
-    MYROOM_GIFT_PAGE_FIRST_CODE, MYROOM_ITEMCASH_CODE, MYROOM_MGAME_MONEY_CODE,
+    MYROOM_BAG_FIRST_CODE, MYROOM_GIFT_FIRST_CODE, MYROOM_ITEMCASH_CODE, MYROOM_MGAME_MONEY_CODE,
     MYROOM_MUSICCASH_CODE, MYROOM_NOTICEBOARD_CODE, MYROOM_O2CASH_CODE, MYROOM_O2JAM_MONEY_CODE,
-    MYROOM_PCROOMMARK_CODE, MYROOM_SELECT_CODE, MYROOM_SLOT_IMAGE_FIRST_CODE,
+    MYROOM_PCROOMMARK_CODE, MYROOM_SELECT_CODE,
 };
 use o2jam_net::gift::GiftMessage;
 use o2jam_render::{scale_rect_to_frame, Frame, Rect};
@@ -88,10 +87,14 @@ fn gift_view_plate_frame(code: u32, digits: PageDigits) -> Option<usize> {
     usize::try_from(frame.checked_sub(1)?).ok()
 }
 
-/// NOTICEBOARD frame selected by the exe's notice writer
-/// (`FUN_004a9890`, file `0xa9890`, EV `ev_f3b4a8b0…`): frame 2 when
-/// the staged body carries it, otherwise the normal all-layer stack.
-/// No geometry lives here — the `.bnd` placement still owns the rect.
+/// NOTICEBOARD record selected by the exe's notice writer
+/// (`FUN_004a9890`, VA `0x4a9890`,
+/// `ev_e69412bf0fccd22b7c48e2a47bbd72746845e6d8029d58ee92a78d04e3905449`):
+/// it calls `FUN_0042f5a0(2)`, which sets current frame word 1
+/// (`ev_560bbf0787657b5583f36d94bb1fe27229102e622b6249bc0c823598caf02b0e`),
+/// and the draw path subtracts one (`FUN_0042fff0`, same batch), so
+/// the image control paints record 0 only. None for other placements
+/// or a body with no record 0.
 #[must_use]
 pub fn myroom_notice_board_frame(
     placed: &ScenePlacement,
@@ -101,35 +104,7 @@ pub fn myroom_notice_board_frame(
         return None;
     }
     let sprite = placed.sprite.as_deref()?;
-    figures.get(sprite)?.layer(2).map(|_| 2)
-}
-
-/// Lower-panel page-number frame staged by the exe's tab painter
-/// (`FUN_004a8ba0`, file `0xa8ba0`, EV `ev_c1d8c405…`): frame 1 for
-/// MY BAG and frame 2 for PRESENT BOX on the four `0x15500054..57`
-/// digits. `None` for every other placement and when that body has no
-/// such layer, so the normal staged stack still paints. The bag pager's
-/// own digit run `0x1550002F..32` is untouched by that function; the exe
-/// stamps it from the page word and page count in `FUN_004a9050` (VA
-/// `0x4a9050`, file `0xa9050`, ev_f4a4d8d79069cda853fe8a315618d544a6aa499a7486c225987bf5d62710d06c),
-/// whose frames our `myroom_bag_page_digit` selects. OPEN: no live frame
-/// pair pins this tab selection yet; only its static reading is claimed.
-#[must_use]
-pub fn myroom_page_number_frame(
-    placed: &ScenePlacement,
-    tab: MyRoomLowerTab,
-    figures: &HashMap<String, AvatarFigure>,
-) -> Option<usize> {
-    let offset = placed.code.checked_sub(MYROOM_GIFT_PAGE_FIRST_CODE)?;
-    if offset >= MYROOM_GIFT_PAGE_DIGITS {
-        return None;
-    }
-    let index = match tab {
-        MyRoomLowerTab::Bag => 1,
-        MyRoomLowerTab::Gifts => 2,
-    };
-    let sprite = placed.sprite.as_deref()?;
-    figures.get(sprite)?.layer(index).map(|_| index)
+    figures.get(sprite)?.layer(0).map(|_| 0)
 }
 
 /// PC-room mark liveness for one staged placement. `FUN_004a3730`
@@ -155,12 +130,16 @@ pub fn myroom_pc_room_mark_frame(
     pass_word: Option<u32>,
     figures: &HashMap<String, AvatarFigure>,
 ) -> Option<usize> {
-    const MARK_FRAME: usize = 1;
+    // `FUN_0042f870(1, 0)` sets current frame word 1; the draw path
+    // subtracts one (record 0). VA `0x4a3730` / `0x42f870`,
+    // `ev_90a2ae1e7e5e8fb8ed6e15e7dd14bd47131ff0c0dab458eb7877bd781a5cc891`,
+    // `ev_560bbf0787657b5583f36d94bb1fe27229102e622b6249bc0c823598caf02b0e`.
+    const MARK_RECORD: usize = 0;
     if placed.code != MYROOM_PCROOMMARK_CODE || !myroom_pc_room_mark_kept(placed, pass_word) {
         return None;
     }
     let sprite = placed.sprite.as_deref()?;
-    figures.get(sprite)?.layer(MARK_FRAME).map(|_| MARK_FRAME)
+    figures.get(sprite)?.layer(MARK_RECORD).map(|_| MARK_RECORD)
 }
 
 /// Hover face of a multi-frame MyRoom button body: record 0, the
@@ -215,7 +194,9 @@ pub fn paint_myroom_slot_icons(
         let Some(portrait) = portraits.get(item_id) else {
             continue;
         };
-        let code = MYROOM_SLOT_IMAGE_FIRST_CODE + u32::from(*well);
+        let Some(code) = crate::screens::side::myroom_well_code_for_slot(*well) else {
+            continue;
+        };
         let Some(placed) = placements.iter().find(|placed| placed.code == code) else {
             continue;
         };
@@ -442,14 +423,15 @@ pub fn paint_myroom_figure(
 mod myroom_paint_tests {
     use super::*;
 
+    /// `FUN_004f6fd0` calls `FUN_0042f850` on hover, setting current
+    /// frame word to rest+1 (`FUN_0042fff0` paints record word-1).
+    /// `EV_HOVER` (`ev_4cd5b8bcb434b1e3b695922136c6e4282873325dc4a07a6b78bd8de2f36db731`),
+    /// `EV_FRAME` (`ev_560bbf0787657b5583f36d94bb1fe27229102e622b6249bc0c823598caf02b0e`).
+    /// Seam: pure frame selector for both MyRoom backdrop arms; a
+    /// two-frame body resolves record 0, single-frame/missing keep the
+    /// normal stack.
     #[test]
     fn myroom_button_hover_frame_selects_record_zero_only_for_multi_frame_bodies() {
-        // Synthetic seam for the selector both MyRoom backdrop arms
-        // ride (`paint_side` and the flow-screen `paint_myroom`):
-        // a two-frame button body (rest + hover, the live
-        // `Myroom_GoShop.ojs` shape) resolves to record 0, a
-        // single-frame backdrop body and a missing sprite resolve
-        // to no selection so the normal stack still paints.
         let layer = |word: u16| crate::avatar::FigureLayer {
             image: o2jam_render::Rgb555Image::decode(
                 &[word.to_le_bytes(), word.to_le_bytes()].concat(),
@@ -507,6 +489,15 @@ mod myroom_paint_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> setup_online ->
+    /// stage_online_identity -> ScreenGame::set_myroom_character /
+    /// set_myroom_items -> OnlineSession::paint -> ScreenGame::paint_at
+    /// -> paint_side -> paint_myroom_overlay -> paint_myroom_data ->
+    /// paint_wallet_numeral_digits -> paint_measured_text_cell.
+    /// OPEN DEVIATION: the height/first-row numbers are capture-pinned
+    /// from the v3 exe pair (`~/scratch/paired-shots-v3/states/myroom/exe.png`),
+    /// not a static text-metric read. Next evidence step: pin the exe
+    /// GDI text-metric cell or a qualified capture.
     #[test]
     fn myroom_wallet_digits_ink_height_and_first_row_match_the_exe() {
         // Live caller chain: main.rs::run_play -> setup_online ->
@@ -588,12 +579,14 @@ mod myroom_paint_tests {
         );
     }
 
+    /// Live chain: `paint_side` -> `paint_myroom_overlay` ->
+    /// `paint_myroom_data`. OPEN DEVIATION: the right-aligned ink and
+    /// blank zero cash cells are capture-pinned from the v3 exe pair
+    /// (`(685,421,95,13)` and `(705,478/500/522,74,12)`); no static
+    /// layout rule is read. Next evidence step: exe text-layout read or
+    /// qualified capture.
     #[test]
     fn wallet_values_right_align_and_zero_cash_cells_stay_blank() {
-        // Live caller chain: `paint_side` -> `paint_myroom_overlay`
-        // -> `paint_myroom_data`. Oracle: the v3 exe pair inks 15533
-        // at the right edge of the G cell (685,421,95,13) and leaves
-        // the three cash cells (705,478/500/522,74,12) blank.
         let placements = [
             ScenePlacement {
                 role: crate::avatar::PlacementRole::Single,
