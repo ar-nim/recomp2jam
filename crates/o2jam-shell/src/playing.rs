@@ -4830,10 +4830,13 @@ impl LivePlay {
     }
 
     /// Queue every backing sample whose time has come. Each entry fires
-    /// once, so a re-paint at one instant queues nothing new.
+    /// once, so a re-paint at one instant queues nothing new. The exe
+    /// autoplay scan (`FUN_005763d0`, file 0x1763d0) dispatches when
+    /// `now_ms + 4 >= event_time` (4 ms scheduling lead; evidence
+    /// ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316).
     pub fn fire_backing_due(&mut self, now_ms: u64) {
         while let Some(&(at_ms, sample, flags)) = self.backing.get(self.backing_played) {
-            if at_ms > now_ms {
+            if at_ms > now_ms.saturating_add(4) {
                 break;
             }
             self.backing_sounds.push(QueuedSound { sample, flags });

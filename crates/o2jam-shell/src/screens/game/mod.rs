@@ -16606,6 +16606,12 @@ mod game_tests {
         assert!(!game.dialog_owns_input(), "the wire OK clears ownership");
     }
 
+    /// OPEN DEVIATION: the 70x60 scaling and the 2000 ms lookahead are
+    /// shell fallbacks; the exe paints 800x600 with tick-space scroll
+    /// (`FUN_0056e170` case 5/8, ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440;
+    /// lane x row 1 from `0x680038`, ev_85201694ecf569a84f9c3d29375ab66ef2ab279ea585001e11d1b62e512f061f).
+    /// Live chain: ScreenGame::paint_at -> paint_playing -> sync_scroll (no scroll staged).
+    /// Next evidence step: stage a tempo map + speed pick and pin the native 800x600 tick row.
     #[test]
     fn loaded_chart_scales_notes_down_the_highway() {
         let mut game = ScreenGame::new();
@@ -16639,6 +16645,12 @@ mod game_tests {
         assert_eq!(buf[0], pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
+    /// Exe strike helper `FUN_005703f0` (file 0x1703f0) plays the decoded
+    /// bank sample through the mixer (ev_9bb41d1e684adaa5e7cbcd6c7acf7704d994cf8f261edee88b124c9821d0d241).
+    /// Live chain: main.rs::run_play -> GameLoop::lane_key -> ScreenGame::lane_key
+    /// -> LivePlay::strike_lane -> pump_sounds -> AudioBackend::play_key.
+    /// Seam: NullBackend drains the queue; backend dispatch is pinned by
+    /// `key_strikes_play_at_the_game_effect_gain`.
     #[test]
     fn strikes_play_banked_samples() {
         use o2jam_audio::{NullBackend, PcmSamples};
@@ -16723,6 +16735,12 @@ mod game_tests {
         assert_eq!(rows.len(), 3, "only occupied seats feed rows");
     }
 
+    /// Exe row painter `FUN_004c3b40` (file 0xc3b40) picks a constant
+    /// image-less portrait slot per row; no worn figure joins on Result
+    /// (ev_d850d55bf2e3736cb9678c39eace0c17639367877ae5ca2ef1f7ad99e4728f73,
+    /// ev_e37179015777daa023f031001ef2ddcfeb82c473eb7eeb9242f948b69135839d).
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_result -> paint_result_rank_row.
+    /// Seam note: the flat pixels are the no-art Result fallback; the guarded rule is the absent avatar.
     #[test]
     fn result_screen_ignores_the_worn_figure_per_the_exe_convention() {
         // The exe attaches a constant slot object for EVERY row and
@@ -16805,6 +16823,11 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Playing);
     }
 
+    /// Exe state manager `FUN_00477990` (file 0x77990) mounts the scene
+    /// states in sequence (ev_25bb6557b76be899e16313c0e15b8f8856eef2a61fc92ea81220aee9021d3ef5);
+    /// Loading validation is `FUN_005718b0` (ev_9bbb45c50f0e18d9a60904335e9b667fe64d72186fb01ed037cb1b80d3745a57).
+    /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot -> ScreenGame::menu_key -> enter_screen.
+    /// Seam: the menu-edge walk is the tier-0 drive of the pinned state graph.
     #[test]
     fn menu_walks_lobbies_to_playing() {
         use MenuKey;
@@ -16832,6 +16855,10 @@ mod game_tests {
     /// `ScreenGame::now_ms` → `elapsed_ms_since(playing_entered_wall)`.
     /// The tier-0 walk takes the verified menu edges; no wall sleep, only
     /// a short condition poll (the #52 flake lesson).
+    /// Fresh: `FUN_00575d70` (file 0x175d70) keeps the song clock on
+    /// `timeGetTime` and `FUN_00571060` is its caller
+    /// (ev_0f7f237e26c9266fd279acd8e6101cd55827a399dddfc09af6c08efa56b0391d,
+    /// ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440).
     #[test]
     fn playing_song_position_advances_at_wall_rate_with_no_audio_staged() {
         let mut game = ScreenGame::new();
@@ -16881,6 +16908,9 @@ mod game_tests {
     /// `main.rs::run_play` → `OnlineSession::paint` → `ScreenGame::paint`
     /// → `ScreenGame::now_ms`; and `OnlineSession::lane_key` →
     /// `ScreenGame::lane_key` → `ScreenGame::now_ms`.
+    /// Fresh: `FUN_00576540` (file 0x176540) rates on `|record_ms - now|`
+    /// with the 6/18/25 ms windows; `FUN_00575d70` supplies the wall clock
+    /// (ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440).
     #[test]
     fn lane_judgement_reads_the_same_playing_clock_as_the_highway_paint() {
         let mut game = ScreenGame::new();
@@ -16914,6 +16944,11 @@ mod game_tests {
     /// `ScreenGame::paint` -> `ScreenGame::paint_playing` ->
     /// `LivePlay::paint_hit_bursts` -> `paint_lane_flash`; the
     /// stamp comes from `ScreenGame::lane_key` -> `LivePlay::strike_record`.
+    /// OPEN DEVIATION: the 150 ms burst lifetime and white `HIT_BURST`
+    /// column are shell stand-ins; `FUN_004e7850` stages the lane-coded
+    /// `Note_Click.ojt` burst (ev_322134d28c57ff1307a4e73cd46e626790b1bf5f22de73268e564dccb6946fec).
+    /// Live chain: lane_key -> LivePlay::strike_record -> paint_playing -> paint_hit_bursts.
+    /// Next evidence step: read the Note_Click view interval/end frame and pin the staged burst lifetime.
     #[test]
     fn judged_lane_effect_appears_then_expires_on_the_playing_clock() {
         let mut game = ScreenGame::new();
@@ -16963,6 +16998,10 @@ mod game_tests {
     /// exactly as it was before the neighbour was struck.
     /// Evidence: `ev_cb6196161561a450741841bfb258643ebb307626bcf0990c48974278e2a8ba36`
     /// (the lane-coded `KEYEFFECT1..7` binding), docs/playing-effect-paints-1216.md.
+    /// Exe `FUN_004e7850` stages the lane-coded `Note_Click.ojt` burst per
+    /// lane (ev_322134d28c57ff1307a4e73cd46e626790b1bf5f22de73268e564dccb6946fec).
+    /// Live chain: lane_key -> LivePlay::strike_record -> paint_playing -> paint_hit_bursts.
+    /// Seam note: the probe colour is the unstaged fallback ink; the guarded rule is lane scoping.
     #[test]
     fn empty_lane_paints_no_hit_effect_while_its_neighbour_flashes() {
         let mut game = ScreenGame::new();
@@ -17002,6 +17041,11 @@ mod game_tests {
         assert_eq!(hit[probe], rest[probe], "the empty lane stayed unlit");
     }
 
+    /// OPEN DEVIATION (ADR-0011): the exe song clock is the wall clock
+    /// (`FUN_00575d70` timeGetTime, ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440);
+    /// the shell keeps this device-sample position probe for menus only.
+    /// Live chain: OnlineSession::paint -> ScreenGame::audio_position_ms.
+    /// Next evidence step: the live-device divergence rig comparing a wall trace with sample position.
     #[test]
     fn audio_position_totals_backend_samples_not_wall_time() {
         use o2jam_audio::{NullBackend, PcmSamples};
@@ -17030,6 +17074,9 @@ mod game_tests {
         assert_eq!(game.audio_position_ms(), 0);
     }
 
+    /// Exe `FUN_00575d70` drives the wall clock and `FUN_00576540`
+    /// rates with the 6/18/25 ms windows (ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440).
+    /// Live chain: main.rs::run_play -> OnlineSession::lane_key -> ScreenGame::lane_key.
     #[test]
     fn live_lane_key_rates_on_the_playing_wall_clock() {
         use o2jam_audio::NullBackend;
@@ -17043,6 +17090,10 @@ mod game_tests {
         assert_eq!(game.live_play().score().counts, [1, 0, 0, 0]);
     }
 
+    /// Exe `FUN_00576540` key-up branch reads the armed `+0x864[lane]`
+    /// tail cursor and rates it with the same windows
+    /// (ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440).
+    /// Live chain: main.rs::run_play -> OnlineSession::lane_key(down=false) -> ScreenGame::lane_key -> release_lane.
     #[test]
     fn live_lane_key_up_judges_hold_tail_through_production() {
         use o2jam_audio::NullBackend;
@@ -17060,7 +17111,11 @@ mod game_tests {
         assert_eq!(game.live_play().score().counts, [2, 0, 0, 0]);
     }
 
-    /// Evidence: docs/parity/coverage/loading.md.
+    /// OPEN DEVIATION: the input-latency budget (claim B53, issue #100)
+    /// is a rig measurement, not a static exe constant; the judge windows are
+    /// `FUN_00576540` (ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440).
+    /// Live chain: main.rs::run_play -> window::route_key -> measure_input_latency.
+    /// Next evidence step: the live SendInput key-up sweep on the highway.
     #[test]
     fn input_latency_gate_holds_the_dispatch_budget() {
         use crate::input_latency::{
@@ -17129,6 +17184,11 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Planet);
     }
 
+    /// Exe `FUN_00577630` emits sink code 10 when the note queue empties,
+    /// `FUN_004ea8b0` reads phase 4 and `FUN_004eb0e0` posts 4016/phase 7
+    /// (ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316).
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_playing.
+    /// Seam note: the non-native frame skips GDI digits by shell `frame_is_native`.
     #[test]
     fn chart_end_moves_to_result_with_score() {
         let mut game = ScreenGame::new();
@@ -17151,6 +17211,12 @@ mod game_tests {
         assert_ne!(buf[16 * 70 + 16], pack_xrgb(0xFF, 0xFF, 0xFF));
     }
 
+    /// OPEN DEVIATION: the scorer frees the tally once life is zero
+    /// (`FUN_00570510`, ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440),
+    /// but no life-zero state transition was found in the exe; the shell's
+    /// early Result arm is OPEN (next evidence step: stopped-state watch on
+    /// game `+0x3970`/`+0x3c` through an unattended drain).
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> should_leave_playing_for_result.
     #[test]
     fn life_empty_ends_song_into_result() {
         // Exe `FUN_00570510` (file `0x170510`): a bar drained to 0
@@ -17177,9 +17243,12 @@ mod game_tests {
         assert_eq!(game.life(), 0);
     }
 
+    /// OPEN: the negative assertion is not yet exe-pinned; `FUN_00577630`
+    /// only emits song end after the queue drains
+    /// (ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316).
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at.
+    /// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn unfinished_chart_stays_playing() {
         let mut game = ScreenGame::new();
         game.load_chart(vec![(2, 5000, 7)]);
@@ -17260,6 +17329,11 @@ mod game_tests {
     // its own nickname row gains ink and the other seat stays clear.
     // Evidence: `FUN_004da630` file `0xda630` (`ev_c1b3104f…`) and
     // `FUN_004e0350` file `0xe0350` (`ev_36c779bb…`).
+    /// Fresh: `FUN_004da630` (file 0xda630) gates seats on `0x778a16`
+    /// presence plus member `0xff0000`, offsets by the packed Map_Avatar
+    /// rect, and `FUN_004e0350` paints nickname/plate at the shifted
+    /// Avatar_Info rect (ev_322134d28c57ff1307a4e73cd46e626790b1bf5f22de73268e564dccb6946fec,
+    /// ev_81556726dc5e912aff0ca57f99caac28b786de1c4c968253066de68d728a389d).
     #[test]
     fn playing_slot_chrome_follows_live_4015_seat_echo() {
         let mut game = ScreenGame::new();
@@ -17425,6 +17499,12 @@ mod game_tests {
         assert_eq!(game.live_play().peers().rank_row(2), Some(0));
     }
 
+    /// OPEN DEVIATION: `FUN_0055fa20` folds the 4015 slot/rank echo into
+    /// the member slots (ev_2ea43fd24fd33ea9ab9fb396842e9297d54e5feea895cf22bc8e4826bf55e3bd),
+    /// but the exe per-seat life-gauge painter/fill reader is not located;
+    /// the green fill and its rect are shell fallback ink.
+    /// Live chain: main.rs::run_play -> OnlineSession::poll_stats -> apply_peer_echo -> paint_at -> paint_playing.
+    /// Next evidence step: locate the exe peer gauge control painter and pin the fill rect/ink.
     #[test]
     fn peer_echo_seats_a_gauge_in_playing_paint() {
         // Session-mirror wiring: one Life echo seats slot 0 (queue
@@ -19995,6 +20075,15 @@ mod game_tests {
         assert_eq!(room_pixel(&mut game, 752, 581), rest);
     }
 
+    /// Exe BP fill: `FUN_004ef920` (file 0xef920) writes
+    /// `rect.top = trunc(bottom - word*(bottom/5.0))` with the double 5.0 at
+    /// `0x64b310` and word `0x77ee6c`; creator `FUN_004ed650` loads
+    /// `BpPoint_Left_bar.ojs` at index 2 (code 0x1b500004, mode 2)
+    /// (ev_5c5adbd9996927a056f8c5d71c965853b41886f041754dc07bccddc88189582c,
+    /// ev_23a9afc3e16b3a970fbbb63b9421a6924b175da3803e58cda6f3ea340b2c0ac8,
+    /// ev_322134d28c57ff1307a4e73cd46e626790b1bf5f22de73268e564dccb6946fec).
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_playing -> paint_bp_gauge_fill.
+    /// Data-gated: skips cleanly when install-root is absent.
     #[test]
     fn bp_edge_gauge_masks_to_the_pill_fill() {
         // The BP edge gauge is a FILL by pill stock: at 0 pills (the
@@ -21933,6 +22022,14 @@ mod game_tests {
         assert_eq!(buf[562 * 800 + 493], pack_xrgb(255, 0, 0));
     }
 
+    /// Exe `FUN_004c0690` (file 0xc0690) stores its argument at `+0x50c`,
+    /// stops both lamps with `FUN_0042f4f0` on zero, or starts
+    /// `FUN_0042f400(0, 800, 0, 0)` when the lamp `+0x15c` is idle; MESSENGER
+    /// press `0x1620006a` calls it with 0 (`FUN_004b81e0`)
+    /// (ev_2ea43fd24fd33ea9ab9fb396842e9297d54e5feea895cf22bc8e4826bf55e3bd,
+    /// ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f).
+    /// Live chain: route_key -> ingest_snapshot -> click_waiting; the on-edge pulse
+    /// is the named seam (no messenger backend), the reset rides the live press.
     #[test]
     fn messenger_lamp_alert_fades_and_the_messenger_button_resets_it() {
         // `FUN_004c0690` stores its argument at dialog `+0x50c` and
@@ -22601,6 +22698,11 @@ mod game_tests {
         }
     }
 
+    /// OPEN DEVIATION: the dialog-first click order comes from the ticket #163
+    /// sweep, not an exe static hit-priority read (Waiting state id in
+    /// `FUN_00477990`, ev_25bb6557b76be899e16313c0e15b8f8856eef2a61fc92ea81220aee9021d3ef5).
+    /// Live chain: main.rs::run_play -> OnlineSession::ingest_snapshot -> click_waiting.
+    /// Next evidence step: trace the exe Waiting/SelectMusic click owner order (or pin a qualified click capture).
     #[test]
     fn waiting_dialog_up_routes_rows_and_holds_chrome() {
         // Ticket #163 (waiting leg, CLICK dialog-up arm): with the
@@ -23778,6 +23880,12 @@ mod game_tests {
         assert!(game.song_cover().is_none());
     }
 
+    /// OPEN DEVIATION: the archive is absent here, and the catalog token ->
+    /// `Music/o2ma757.ojn` -> OJN cover 800x600 mapping is a shell/parser
+    /// contract not re-derived from the exe this audit (validator/table check
+    /// `FUN_005718b0`, ev_9bbb45c50f0e18d9a60904335e9b667fe64d72186fb01ed037cb1b80d3745a57).
+    /// Live chain: main.rs::run_play -> setup -> set_song_catalog/set_selected_music -> resolve_song_cover.
+    /// Next evidence step: run with install-root and trace the exe catalog/cover reader.
     #[test]
     fn staged_catalog_and_selection_load_the_walked_cover() {
         // End to end on a real install: the 757 token maps to
@@ -29190,6 +29298,10 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION: the 60 Hz loop idle policy is shell design; the exe
+    /// song clock is wall time (`FUN_00575d70`, ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440).
+    /// Live chain: main.rs::run_play -> GameLoop::idle_repaint_interval.
+    /// Next evidence step: pin the exe repaint cadence from a timed capture or accept the shell loop in an ADR.
     #[test]
     fn playing_scene_holds_the_sixty_hertz_tick() {
         // Song scroll, receptor flash, and the end-of-song Result edge
@@ -29495,6 +29607,11 @@ mod game_tests {
         }
     }
 
+    /// OPEN DEVIATION: the side-screen origin check is a shell state-machine
+    /// guard; no exe side-entry caller static is traced here (scene ids in
+    /// `FUN_00477990`, ev_25bb6557b76be899e16313c0e15b8f8856eef2a61fc92ea81220aee9021d3ef5).
+    /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot -> visit_side.
+    /// Next evidence step: trace every exe side-screen opener and prove its origin states.
     #[test]
     fn side_screens_reject_main_flow_origins() {
         use super::super::side::ALL_SIDE_SCREENS;
@@ -29584,6 +29701,11 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Channel);
     }
 
+    /// OPEN DEVIATION: the side-slot art mount is the shell's staged SceneArt
+    /// contract; the exe's side-state staging is not traced here (side state id
+    /// in `FUN_00477990`, ev_25bb6557b76be899e16313c0e15b8f8856eef2a61fc92ea81220aee9021d3ef5).
+    /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot -> visit_side -> paint_side.
+    /// Next evidence step: REA trace of the exe side-state art staging and a mounted side capture.
     #[test]
     fn side_visit_mounts_staged_scene_art_and_keeps_walk_only_sides() {
         // Ticket #136: the live boot stages each Interface State
@@ -33264,6 +33386,11 @@ mod game_tests {
         assert_eq!(DEFAULT_LONGNOTE_MODE, 3);
     }
 
+    /// Exe SAVE `FUN_0043ab00` (file 0xab00) copies the working triplet
+    /// `+0x194/+0x198/+0x19c` into runtime `+0xa34/+0xa38/+0xa3c`; song setup
+    /// `FUN_0056f900` (file 0x16f900) loads `LongnoteMode` from the saved ini
+    /// into play `+0x17d8` (ev_25bb6557b76be899e16313c0e15b8f8856eef2a61fc92ea81220aee9021d3ef5).
+    /// Live chain: main.rs::run_play -> ScreenGame::enter_screen(Playing) snapshots the runtime word.
     #[test]
     fn longnote_mode_snapshots_at_playing_entry() {
         let mut game = ScreenGame::new();
@@ -33285,6 +33412,12 @@ mod game_tests {
         );
     }
 
+    /// Exe `FUN_0056e170` case 6 compares play `+0x17d8` with 1; setup
+    /// `FUN_0056f900` reads the SAVE-written Option.ini value and SAVE
+    /// `FUN_0043ab00` writes both ini and runtime
+    /// (ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440,
+    /// ev_25bb6557b76be899e16313c0e15b8f8856eef2a61fc92ea81220aee9021d3ef5).
+    /// Live chain: main.rs::run_play -> gear/Game tab/Save -> exit -> Playing entry -> song paint.
     #[test]
     fn running_song_keeps_the_longnote_mode_from_the_options_tab() {
         // Live chain: boot -> gear disc -> Game tab -> Longnote Used click
@@ -33442,6 +33575,11 @@ mod game_tests {
         );
     }
 
+    /// Exe `FUN_00551b20` (file 0x151b20) computes
+    /// `(100 - word*step/255*6.25) * -30` hundredths dB and routes slots
+    /// `<1000` to NoteKeyVolume and `>=1000` to NoteBGVolume; `FUN_005703f0`
+    /// (file 0x1703f0) supplies the step bits (ev_9bb41d1e684adaa5e7cbcd6c7acf7704d994cf8f261edee88b124c9821d0d241).
+    /// Live chain: main.rs::run_online -> route_key -> lane_key -> strike_at -> pump_sounds.
     #[test]
     fn key_strikes_play_at_the_game_effect_gain() {
         use o2jam_audio::{AudioBackend, AudioError, PcmSamples};
@@ -33552,6 +33690,12 @@ mod game_tests {
         game
     }
 
+    /// Exe `FUN_00551b20` splits the volume word at slot 1000;
+    /// `FUN_0056e170` case 2 skips the strike play when payload bit 24 is set;
+    /// `FUN_005703f0` adds 999 to the masked id on bit 26
+    /// (ev_9bb41d1e684adaa5e7cbcd6c7acf7704d994cf8f261edee88b124c9821d0d241,
+    /// ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440).
+    /// Live chain: chart load -> strike_at/paint -> pump_sounds/pump_backing_sounds -> play_key.
     #[test]
     fn song_cues_route_gain_by_played_slot_not_by_pump() {
         // Live chain: chart load -> strike_at / Playing paint ->
@@ -33600,6 +33744,10 @@ mod game_tests {
     // Exe pin: strike helper `FUN_005703f0` (file `0x170431`) adds
     // `0x3e8` to the decoded id on payload bit 26, so decoded id 0
     // lands on slot 1000 and reads the NoteBG volume word.
+    /// Fresh: `FUN_005703f0` adds `0x3e8` to the decoded id on payload bit 26
+    /// (flags bit 10), and `FUN_00551b20` reads NoteBGVolume for slots >=1000
+    /// (ev_9bb41d1e684adaa5e7cbcd6c7acf7704d994cf8f261edee88b124c9821d0d241).
+    /// Live chain: chart load -> strike_at -> pump_sounds -> AudioBackend::play_key.
     #[test]
     fn high_bank_decoded_id_zero_reads_the_note_bg_word() {
         // Live chain: chart load -> strike_at -> Playing paint ->
@@ -33689,6 +33837,11 @@ mod game_tests {
     // setters; the high-bank arm forces steps 8 / 16. Evidence
     // ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180,
     // assembly ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a.
+    /// Fresh: `FUN_005703f0` reads pan bits 16-19 (default 8) and volume
+    /// bits 20-23 (default 16), forcing 16/8 on the high-bank arm;
+    /// `FUN_00551b20` shapes pan as `(100 - step*12.5) * -30`
+    /// (ev_9bb41d1e684adaa5e7cbcd6c7acf7704d994cf8f261edee88b124c9821d0d241).
+    /// Live chain: flagged chart load -> strike_at/paint -> pump_sounds/pump_backing_sounds.
     #[test]
     fn pan_stepped_strikes_reach_the_backend_beside_their_gain() {
         // Live chain: flagged chart load -> strike_at strikes and
@@ -35857,6 +36010,14 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION: `FUN_00456ee0` sends opcode 0xbba (3002) with the
+    /// password text and posts close event 100; CANCEL only closes;
+    /// `FUN_00433840` routes event 1/2 code 10 to the empty/OK vtable arms
+    /// (ev_2ea43fd24fd33ea9ab9fb396842e9297d54e5feea895cf22bc8e4826bf55e3bd).
+    /// The immediate local Waiting entry is the shell walk seam; the exe Waiting
+    /// edge belongs to the join-answer path (not traced here).
+    /// Live chain: main.rs::run_play -> ingest_snapshot -> click_room_dialog -> pending_join.
+    /// Next evidence step: trace the exe join-answer state change and stage Waiting there.
     #[test]
     fn password_dialog_commits_join_and_enters_waiting() {
         let mut game = ScreenGame::new();
@@ -36308,6 +36469,12 @@ mod game_tests {
     /// reaches the mixer on the Playing clock with no key press. Before the
     /// fix the backing notes stopped at the parser, the play object held
     /// no schedule, and sounds only left the queue from a strike.
+    /// FIXED CODE: exe autoplay scan `FUN_005763d0` emits event 2 when
+    /// `now + 4 >= event_time` (4 ms scheduling lead), and `FUN_0056e170`
+    /// case 2 strikes the sample; `FUN_00575d70` passes elapsed song ms
+    /// (ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316,
+    /// ev_170cabe344ef5db1a9508993f5d8955e813274435f571231423de583254f536e).
+    /// Live chain: main.rs::run_play -> paint -> advance_song_audio -> fire_backing_due.
     #[test]
     fn song_music_plays_on_the_song_clock_without_a_key_press() {
         let pushes = Rc::new(RefCell::new(Vec::new()));
@@ -36327,18 +36494,19 @@ mod game_tests {
             w: 70,
             h: 60,
         };
-        game.paint_at(&mut frame, 999);
+        // Exe autoplay scan fires when now + 4 >= event time (4 ms lead).
+        game.paint_at(&mut frame, 995);
         assert!(
             effects.borrow().is_empty(),
-            "no sample may play before its own time"
+            "no sample may play before the 4 ms lookahead"
         );
-        game.paint_at(&mut frame, 1_000);
+        game.paint_at(&mut frame, 996);
         assert_eq!(
             *effects.borrow(),
             vec![81],
-            "sample 981 plays at 1 000 ms with no key press"
+            "sample 981 cues at 996 ms (4 ms before its 1 000 ms time)"
         );
-        game.paint_at(&mut frame, 1_000);
+        game.paint_at(&mut frame, 996);
         assert_eq!(
             *effects.borrow(),
             vec![81],
@@ -36357,6 +36525,9 @@ mod game_tests {
     /// `main.rs::run_play` → `OnlineSession::paint` → `ScreenGame::paint`
     /// → `ScreenGame::paint_playing` → `advance_song_audio` →
     /// `LivePlay::fire_backing_due`.
+    /// FIXED CODE: the exe autoplay scan has the 4 ms lead
+    /// (`FUN_005763d0`, ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316,
+    /// caller `FUN_00575d70` ev_170cabe344ef5db1a9508993f5d8955e813274435f571231423de583254f536e).
     #[test]
     fn chart_music_cues_follow_the_playing_wall_clock() {
         let pushes = Rc::new(RefCell::new(Vec::new()));
@@ -36373,18 +36544,18 @@ mod game_tests {
             w: 16,
             h: 12,
         };
-        game.set_playing_wall_elapsed(std::time::Duration::from_millis(999));
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(995));
         game.paint(&mut frame);
         assert!(
             effects.borrow().is_empty(),
-            "no backing sample before its chart time"
+            "no backing sample before the 4 ms lookahead"
         );
-        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(996));
         game.paint(&mut frame);
         assert_eq!(
             *effects.borrow(),
             vec![81],
-            "the backing sample fires at its chart time on the live clock"
+            "the backing sample fires at now+4 >= chart time on the live clock"
         );
     }
 
@@ -36394,6 +36565,11 @@ mod game_tests {
     /// → `ScreenGame::enter_screen(Result)` → `stop_playing_audio` →
     /// `AudioBackend::stop_song_audio`. The probe reads the sink's own
     /// stop counter and cue log, never a flag inside the shell.
+    /// OPEN DEVIATION on the trigger: no life-zero state transition was found
+    /// in the exe (scorer `FUN_00570510` freezes, ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440).
+    /// The shared Playing-exit teardown is pinned: `FUN_00477990` release ->
+    /// `FUN_004d9070` -> `FUN_0048a190` scene stop (ev_439290feff83d888f73620a129691163c9b64755bbcf0500631e1511968bc86d).
+    /// Next evidence step: stopped-state watch on game `+0x3970`/`+0x3c` during an unattended chart drain.
     #[test]
     fn lifebar_zero_fail_stops_the_song_voice_from_the_playing_seam() {
         let pushes = Rc::new(RefCell::new(Vec::new()));
@@ -36448,6 +36624,11 @@ mod game_tests {
     /// Live chain: boot staging → `walk_to_playing` → window raw key →
     /// `ScreenGame::menu_key(Back)` → `give_up_playing` → `enter_screen` →
     /// `stop_playing_audio` → `AudioBackend::stop_song_audio`.
+    /// OPEN DEVIATION on the trigger: the exe give-up host/wire body stays
+    /// untraced; the shared exit teardown is pinned (`FUN_004d9070` ->
+    /// `FUN_0048a190`, ev_439290feff83d888f73620a129691163c9b64755bbcf0500631e1511968bc86d).
+    /// Live chain: main.rs::run_play -> route_key -> menu_key(Back) -> give_up_playing -> enter_screen.
+    /// Next evidence step: pin the exe give-up host and its wire body.
     #[test]
     fn give_up_from_playing_stops_the_song_voice() {
         let pushes = Rc::new(RefCell::new(Vec::new()));
@@ -36491,6 +36672,10 @@ mod game_tests {
     /// Live chain: window Focused(false) → `GameLoop::focus_changed` →
     /// `ScreenGame::focus_changed` → `apply_focus_change` →
     /// `install_focus_exit` → `enter_screen(Room)` → `stop_playing_audio`.
+    /// Exe focus deactivation `FUN_005a4b90` (file 0x1a4b90) calls `0x551850(0)`
+    /// and every state change runs the `FUN_00477990` release -> `FUN_004d9070`
+    /// -> `FUN_0048a190` teardown (ev_439290feff83d888f73620a129691163c9b64755bbcf0500631e1511968bc86d).
+    /// Live chain: window Focused(false) -> GameLoop::focus_changed -> apply_focus_change -> enter_screen(Room).
     #[test]
     fn disconnect_exit_stops_the_song_voice() {
         let pushes = Rc::new(RefCell::new(Vec::new()));
@@ -40612,6 +40797,10 @@ mod game_tests {
         }
     }
 
+    /// Exe `FUN_004c2cf0` (file 0xc2cf0) BACK 0x17200005 and RETRY 0x17202006
+    /// both reach `FUN_00551870(0x23, 0)` before the 0xfb5/0xfaa send
+    /// (ev_d850d55bf2e3736cb9678c39eace0c17639367877ae5ca2ef1f7ad99e4728f73).
+    /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot -> click_result_button -> cue_ui_effect -> AudioBackend::play_key.
     #[test]
     fn result_back_and_retry_cue_slot_0x23() {
         // Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
@@ -44549,6 +44738,12 @@ mod game_tests {
         }
     }
 
+    /// Exe Result entry `FUN_004c1b90` (file 0xc1b90) cues scene music 0x13
+    /// once (`FUN_00551820`); no Playing entry selector call was found
+    /// (ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316,
+    /// ev_e37179015777daa023f031001ef2ddcfeb82c473eb7eeb9242f948b69135839d).
+    /// Live chain: main.rs::run_play -> paint_at -> enter_screen(Result) -> apply_scene_bgm.
+    /// Seam note: the synthetic 10-slot bank models the shipped BGM.ojm record layout.
     #[test]
     fn finished_song_enters_result_and_cues_silence_until_its_bank_is_found() {
         // Null backend only (containment): playing track 3 cues
@@ -44627,6 +44822,11 @@ mod game_tests {
         assert!(buf.contains(&pack_xrgb(0x30, 0xE0, 0x30)));
     }
 
+    /// Exe backdrop `FUN_004dc750` stages the NormalBG control before the
+    /// highway/gauges and `FUN_0048c570` paints the control vector in order
+    /// (ev_322134d28c57ff1307a4e73cd46e626790b1bf5f22de73268e564dccb6946fec,
+    /// ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f).
+    /// Live chain: main.rs::run_play -> paint_at -> paint_playing.
     #[test]
     fn scene_art_overlays_playing_without_hiding_notes() {
         let (placements, figures) = corner_scene_art("Playing_Panel.ojs");
@@ -44648,6 +44848,11 @@ mod game_tests {
         assert!(buf.contains(&crate::playing::lane_note_ink(2).core));
     }
 
+    /// Exe backdrop-first order (`FUN_004dc750`, `FUN_0048c570`:
+    /// ev_322134d28c57ff1307a4e73cd46e626790b1bf5f22de73268e564dccb6946fec,
+    /// ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f)
+    /// replaces the shell ADR-0003 flat fallback when staged art exists.
+    /// Live chain: main.rs::run_play -> paint_at -> paint_playing.
     #[test]
     fn staged_backdrop_replaces_the_loop_placeholder_fill() {
         // A44: the staged scene set blits through the game loop —
@@ -44676,6 +44881,11 @@ mod game_tests {
         );
     }
 
+    /// Exe Result composition `FUN_004c2390`/`FUN_004c3120`
+    /// (ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316,
+    /// ev_e37179015777daa023f031001ef2ddcfeb82c473eb7eeb9242f948b69135839d)
+    /// paints staged panels; the shell skips fixed GDI digits on a non-native frame
+    /// (seam: presentational scale guard; native digits pinned by result shot guards).
     #[test]
     fn scene_art_backs_result_without_small_frame_digits() {
         let (placements, figures) = corner_scene_art("Result_WinLose.ojs");
@@ -44700,6 +44910,10 @@ mod game_tests {
         assert_ne!(buf[16 * 70 + 16], pack_xrgb(0xFF, 0xFF, 0xFF));
     }
 
+    /// Seam: staged Loading art paints alone; the old 64x48 green bar is a
+    /// shell stand-in with no exe source. Live chain: main.rs::run_play ->
+    /// paint_at -> paint_loading_scene.
+    /// (Loading state id from `FUN_00477990`, ev_25bb6557b76be899e16313c0e15b8f8856eef2a61fc92ea81220aee9021d3ef5)
     #[test]
     fn scene_art_backs_loading_without_the_open_bar() {
         use MenuKey;
@@ -44945,6 +45159,13 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION: `FUN_004c3b40` prints the rank only with 2+ players
+    /// (`DAT_00778a50 > 1`), but always prints the local record speed byte
+    /// `+0x2168`; the shell lacks the local member-record writer
+    /// (ev_d850d55bf2e3736cb9678c39eace0c17639367877ae5ca2ef1f7ad99e4728f73,
+    /// ev_e37179015777daa023f031001ef2ddcfeb82c473eb7eeb9242f948b69135839d).
+    /// Live chain: main.rs::run_play -> paint_result -> result_rank_rows.
+    /// Next evidence step: pin the local member record writer and paint its speed.
     #[test]
     fn result_rows_carry_local_score_solo_without_rank_or_speed() {
         // Solo offline: one local row only. The rank hides (2+
@@ -45091,6 +45312,12 @@ mod game_tests {
         assert_eq!(rows[7].name, Some("peer6".to_owned()));
     }
 
+    /// OPEN DEVIATION: the exe grade reference `FUN_004c22c0` subtracts 26
+    /// from the note-count word and wraps unsigned below 27 records; the
+    /// shell's None floor below 27 is an untraced guard
+    /// (ev_d850d55bf2e3736cb9678c39eace0c17639367877ae5ca2ef1f7ad99e4728f73).
+    /// Live chain: main.rs::run_play -> paint_result -> result_grade_frame.
+    /// Next evidence step: pin the exe guard/caller behavior for a <27-note chart.
     #[test]
     fn grade_runs_the_pinned_table_on_the_chart() {
         // One-note chart fully Cool: the reference word holds a single
@@ -45105,9 +45332,11 @@ mod game_tests {
         assert_eq!(game.playing.score().points, 200);
     }
 
+    /// OPEN: the <27-note None floor is shell-side; timeout Miss rating is
+    /// `FUN_00576540` and `FUN_00570510` (ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440).
+    /// Live chain: main.rs::run_play -> paint_at -> paint_playing.
+    /// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn grade_stays_below_the_lowest_threshold_on_a_miss() {
         // The timeout miss floors the points at zero: ratio 0 stays
         // under 0.30, the plate's empty state.
@@ -45212,6 +45441,11 @@ mod game_tests {
     /// first fix only re-applied the difficulty, so the finished
     /// chart's points, combo and judged counts survived into the
     /// restart and only the life bar looked right.
+    /// Exe `FUN_004c2cf0` RETRY arm calls `FUN_0053fd30(1)`, zeroing the
+    /// member tally words and setting life 1000, and `FUN_00540110(0)`
+    /// (ev_d850d55bf2e3736cb9678c39eace0c17639367877ae5ca2ef1f7ad99e4728f73,
+    /// ev_81556726dc5e912aff0ca57f99caac28b786de1c4c968253066de68d728a389d).
+    /// Live chain: main.rs::run_play -> ingest_snapshot -> click_result_button -> restart_result_song.
     #[test]
     fn result_retry_resets_every_play_stat_not_just_the_life_bar() {
         let mut game = ScreenGame::new();
@@ -45286,6 +45520,10 @@ mod game_tests {
     // the master's RETRY sends 0xfaa even with a sibling in the room.
     // Live caller chain: main.rs::run_play -> ScreenGame::click_result ->
     // retry_blocked_by_ready_sibling (false) -> take_result_retry.
+    /// Exe `FUN_004c2cf0` retry gate runs only when the game-mode global
+    /// `DAT_0077cd30 != 0`; outside team play it skips the seat scan and
+    /// sends 0xfaa (ev_d850d55bf2e3736cb9678c39eace0c17639367877ae5ca2ef1f7ad99e4728f73).
+    /// Live chain: main.rs::run_play -> ingest_snapshot -> click_result_button -> take_result_retry.
     #[test]
     fn solo_retry_with_a_present_sibling_still_sends_the_start() {
         let mut game = ScreenGame::new();
@@ -45369,6 +45607,10 @@ mod game_tests {
         assert!(game.take_result_back().is_none(), "one take sends once");
     }
 
+    /// Exe `FUN_004c2b20` drains settled Result input and maps class-2 key
+    /// codes 8/9 (Backspace/Tab) to BACK arm 0x17200005; Enter has no arm
+    /// (ev_d850d55bf2e3736cb9678c39eace0c17639367877ae5ca2ef1f7ad99e4728f73).
+    /// Live chain: main.rs::run_play -> window::route_key -> route_key_event -> capture_raw_key.
     #[test]
     fn result_backspace_and_tab_take_the_settled_back_arm_and_confirm_is_idle() {
         // Tier 1 window-input seam (#1079). Live chain:
@@ -45421,6 +45663,10 @@ mod game_tests {
     /// -> `OnlineSession::paint` -> `ScreenGame::paint_result` ->
     /// `ResultPaint.grade` -> `paint_result_body_frame`; the control
     /// id comes from the same staged `STATE_RESULT` block.
+    /// Fresh: `FUN_004c22c0` reference, `FUN_004c4dd0` chooser and
+    /// `FUN_004c56a0` set control 0x17500007 to frame grade
+    /// (ev_d850d55bf2e3736cb9678c39eace0c17639367877ae5ca2ef1f7ad99e4728f73,
+    /// ev_e37179015777daa023f031001ef2ddcfeb82c473eb7eeb9242f948b69135839d).
     #[test]
     fn result_computed_badge_resolves_the_staged_control_and_inks_the_cursor_position() {
         use crate::avatar::{AvatarFigure, FigureLayer, PlacementRole, ScenePlacement};
@@ -45509,28 +45755,48 @@ mod game_tests {
         );
     }
 
+    /// Exe `FUN_004c2cf0` buttons queue empty 4010/4021; `FUN_004c2b20` maps
+    /// only settled class-2 codes 8/9 (Backspace/Tab) to the BACK arm and
+    /// Enter has no Result arm (ev_d850d55bf2e3736cb9678c39eace0c17639367877ae5ca2ef1f7ad99e4728f73).
+    /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
+    /// click_result_button / route_key_event -> capture_raw_key -> pending_result_*.
     #[test]
     fn result_retry_and_back_queue_the_pinned_relay_bodies() {
-        // The keyboard arms queue the same pinned bodies as the
-        // buttons: Confirm on Result queues `StartGame` 4010
-        // (`0xfaa`, empty — the exe's result RETRY relay event,
-        // `FUN_004c2f00` range, `ev_77ce98f1…`), Back queues
-        // `ExitPlaying` 4021 (`0xfb5`, empty — `ev_77ce98f1…`).
-        use MenuKey;
-        let mut game = ScreenGame::new();
-        finish_song(&mut game);
-        paint_result_frame(&mut game);
-        game.menu_key(MenuKey::Confirm, true);
-        assert_eq!(game.screen(), Screen::Waiting);
-        assert!(game.take_result_retry().is_some());
-        assert!(game.take_result_back().is_none());
+        let mut retry = ScreenGame::new();
+        stage_result_button(&mut retry, RESULT_RETRY_ID, RESULT_RETRY_RECT);
+        finish_song(&mut retry);
+        paint_result_frame(&mut retry);
+        retry.ingest_snapshot(&InputSnapshot::click_at(666, 581));
+        assert_eq!(retry.screen(), Screen::Waiting);
+        assert!(retry.take_result_retry().is_some());
+        assert!(retry.take_result_back().is_none());
+
         let mut back = ScreenGame::new();
+        stage_result_button(&mut back, RESULT_BACK_ID, RESULT_BACK_RECT);
         finish_song(&mut back);
         paint_result_frame(&mut back);
-        back.menu_key(MenuKey::Back, true);
-        assert_eq!(back.screen(), Screen::Room);
+        back.ingest_snapshot(&InputSnapshot::click_at(752, 581));
+        assert_eq!(back.screen(), Screen::Result, "BACK holds for its answer");
         assert!(back.take_result_back().is_some());
         assert!(back.take_result_retry().is_none());
+
+        use crate::{route_key_event, Keymap};
+        use winit::keyboard::KeyCode;
+        let mut keymap = Keymap::new();
+        let route = route_key_event(&mut back, &mut keymap, KeyCode::Tab, true, None);
+        assert!(route.captured, "settled Result owns Tab");
+        assert!(route.edges.is_empty(), "Tab reaches no menu edge");
+        assert!(
+            back.take_result_back().is_some(),
+            "Tab queues the back relay"
+        );
+        assert_eq!(back.screen(), Screen::Result);
+        let route = route_key_event(&mut back, &mut keymap, KeyCode::Enter, true, None);
+        assert!(
+            route.captured && route.edges.is_empty(),
+            "Confirm has no exe Result arm"
+        );
+        assert!(back.take_result_retry().is_none(), "no keyboard RETRY");
     }
 
     /// Evidence: docs/parity/coverage/loading.md.
@@ -46215,6 +46481,15 @@ mod game_tests {
         buf
     }
 
+    /// Exe speed setter `FUN_00570a70` (file 0x170a70) maps code 6 to 3.5
+    /// (rate 7 px/tick); `FUN_0056e170` cases 5/8 compute
+    /// `y480 = 480 - (onset_tick - now_tick)*rate + height` with
+    /// `height = trunc(frac*rate + 0.5) - 6`; lane x row 1 from `0x680038`
+    /// is `[3,33,57,87,124,154,178]` with widths `28/22/28/32/28/22/28`
+    /// (ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f,
+    /// ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440,
+    /// ev_85201694ecf569a84f9c3d29375ab66ef2ab279ea585001e11d1b62e512f061f).
+    /// Live chain: main.rs::run_play -> paint_playing -> sync_scroll -> LivePlay::set_scroll.
     #[test]
     fn playing_paint_scrolls_by_staged_room_speed_x35() {
         // Live chain: `set_selected_music` (speed 6 = X3.5) +
@@ -46319,6 +46594,13 @@ mod game_tests {
         game
     }
 
+    /// OPEN DEVIATION: the figure offset is pinned (`FUN_0052b9b0` blits at
+    /// stored Map origin +1x; `FUN_0041df80` adds the surface anchor,
+    /// ev_81556726dc5e912aff0ca57f99caac28b786de1c4c968253066de68d728a389d), but the
+    /// captions, amber life ink, tally grid and fallback seat coordinate are
+    /// shell presentation with no archive staged.
+    /// Live chain: main.rs::run_play -> paint_playing -> paint_avatar_scene_with_placements.
+    /// Next evidence step: stage real Playing1.opi/Map_Avatar.bnd/Avatar_Info.bnd and compare the matched frame.
     #[test]
     fn playing_paints_avatar_scene_with_captions_and_tally() {
         use crate::playing::AvatarLayout;
@@ -46356,6 +46638,11 @@ mod game_tests {
         assert_eq!(game.playing.score().counts[0], 1);
     }
 
+    /// OPEN DEVIATION: flat backdrop `0x0A0A0A` and white level text are
+    /// shell no-art presentation (ADR-0003; staged seat offset
+    /// `FUN_0052b9b0`/`FUN_0041df80`, ev_81556726dc5e912aff0ca57f99caac28b786de1c4c968253066de68d728a389d).
+    /// Live chain: main.rs::run_play -> paint_playing -> paint_avatar_scene_with_placements.
+    /// Next evidence step: stage real Playing1.opi and pin the figureless frame against the reference.
     #[test]
     fn playing_without_figure_paints_scene_without_avatar() {
         use crate::playing::AvatarLayout;
@@ -46376,6 +46663,11 @@ mod game_tests {
         assert!(white_near(&buf, 800, 600, (lx, ly)));
     }
 
+    /// OPEN DEVIATION: caption origins and white TTF ink are shell
+    /// presentation; the waiting selection is synced by `sync_song_caption`
+    /// (`FUN_004c3b40` speed/chrome context, ev_e37179015777daa023f031001ef2ddcfeb82c473eb7eeb9242f948b69135839d).
+    /// Live chain: main.rs::run_play -> paint_playing -> sync_song_caption -> paint_avatar_scene.
+    /// Next evidence step: pin the exe IDC_TEXT_SPLAY_SPEED/TITLE text controls and staged font.
     #[test]
     fn playing_syncs_song_line_from_waiting_choice() {
         use crate::playing::AvatarLayout;
@@ -46409,6 +46701,11 @@ mod game_tests {
         buf
     }
 
+    /// Exe `FUN_00570f90` (file 0x170f90) selects per-difficulty life
+    /// deltas (difficulty 2: Cool +1, Good 0, Bad -5, Miss -30); the bar
+    /// pixels are the no-archive fill proxy
+    /// (ev_95f5804b1fa8d8549ddfc250ab86afa661f5c0d58e3ddfc6cde0a20c0c35c17e).
+    /// Live chain: main.rs::run_play -> set_selected_music -> load_chart -> paint_at.
     #[test]
     fn selected_chart_difficulty_drains_the_avatar_life_bar() {
         use crate::playing::AvatarLayout;
@@ -46432,6 +46729,10 @@ mod game_tests {
         );
     }
 
+    /// Exe `FUN_00570f90` selects the life-delta set from the difficulty
+    /// byte; order of selection vs chart load is the shell seam
+    /// (ev_95f5804b1fa8d8549ddfc250ab86afa661f5c0d58e3ddfc6cde0a20c0c35c17e).
+    /// Live chain: main.rs::run_play -> set_selected_music -> load_chart -> paint_at.
     #[test]
     fn selection_before_chart_load_still_sets_life_difficulty() {
         let mut game = ScreenGame::new();
@@ -46442,6 +46743,11 @@ mod game_tests {
         assert_eq!(game.playing.score().life.life(), 1000 - 30);
     }
 
+    /// Exe difficulty byte init is 0 (Easy) at `0x49515c`
+    /// (ev_333ea3d673fa6866d7cc757210dc7f029af41c1b60c8ed609d2bc613e1a85114);
+    /// Easy Miss drains 50 via `FUN_00570f90`
+    /// (ev_95f5804b1fa8d8549ddfc250ab86afa661f5c0d58e3ddfc6cde0a20c0c35c17e).
+    /// Live chain: main.rs::run_play -> load_chart -> paint_at.
     #[test]
     fn unselected_charts_drain_on_the_easy_default() {
         let mut game = ScreenGame::new();
@@ -46534,6 +46840,10 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Planet);
     }
 
+    /// Seam/affordance: the shell fixed clock drives `paint_at`; the Result
+    /// edge is the exe queue-empty code 10 path (`FUN_00577630`/`FUN_004eb0e0`,
+    /// ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316).
+    /// Live chain: main.rs::run_play -> GameLoop::paint -> paint_at -> enter_screen(Result).
     #[test]
     fn fixed_clock_runs_a_loaded_song_to_result() {
         // The same affordance drives Playing: notes auto-miss on the
@@ -46703,6 +47013,11 @@ mod game_tests {
         assert!(!game.loading_chart_refused());
     }
 
+    /// Exe Loading gate: 25 s timeout `FUN_004ead50` (file 0xead50) and
+    /// validator `FUN_005718b0`
+    /// (ev_25bb6557b76be899e16313c0e15b8f8856eef2a61fc92ea81220aee9021d3ef5,
+    /// ev_9bbb45c50f0e18d9a60904335e9b667fe64d72186fb01ed037cb1b80d3745a57).
+    /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot -> menu_key(Confirm) -> enter_screen(Playing).
     #[test]
     fn loading_gate_hands_off_when_it_completes_before_the_deadline() {
         use MenuKey;
@@ -46843,6 +47158,11 @@ mod game_tests {
         assert!(game.loading_gate_ready());
     }
 
+    /// OPEN DEVIATION (ADR-0011): the audio-sample anchor is the shell
+    /// device probe; the exe song clock uses timeGetTime (`FUN_00575d70`,
+    /// ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440).
+    /// Live chain: main.rs::run_play -> enter_screen(Playing) records song_anchor_sample.
+    /// Next evidence step: live rig wall trace vs sample position.
     #[test]
     fn armed_loading_handoff_anchors_the_audio_clock() {
         use o2jam_audio::PcmSamples;
@@ -46872,6 +47192,12 @@ mod game_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::menu_key -> loading_key -> enter_screen.
+    /// Seam: tier-0 hand drive of the Loading gate (25 s timeout `FUN_004ead50`,
+    /// validator `FUN_005718b0`,
+    /// ev_25bb6557b76be899e16313c0e15b8f8856eef2a61fc92ea81220aee9021d3ef5,
+    /// ev_9bbb45c50f0e18d9a60904335e9b667fe64d72186fb01ed037cb1b80d3745a57);
+    /// phase timings stay OPEN in docs/loading-gate.md.
     #[test]
     fn loading_hand_session_holds_then_arms_and_hands_off() {
         // Hand-driven loading passage through the real window
@@ -48402,6 +48728,11 @@ mod game_tests {
         );
     }
 
+    /// Exe state manager `FUN_00477990` releases/destroys the mounted state on
+    /// every change; the Loading 25 s timer lives in `FUN_004ead50`; FIRSTSTEP
+    /// `FUN_00495110` posts pending state 0xb with no loading check
+    /// (ev_25bb6557b76be899e16313c0e15b8f8856eef2a61fc92ea81220aee9021d3ef5).
+    /// Live chain: main.rs::run_play -> enter_screen chain -> click_room_control -> visit_side(Tutorial).
     #[test]
     fn finished_song_retires_the_loading_gate_before_the_tutorial_press() {
         // #1316 owner flow: create room -> select music -> play ->
@@ -48777,6 +49108,16 @@ mod game_tests {
     /// record `page - 1` (zero-based) at `+0x134`. Evidence
     /// ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180,
     /// ev_03e2cbf76118d7c4c28eebcf657b875623acd1b6828e7b33953cfd1e5a613b17.
+    /// OPEN DEVIATION: bank-slot selection is static (`FUN_00430130` on a fresh
+    /// player whose `+0x148` is 0 via `FUN_0042ee70`; `FUN_0042f870` stores the
+    /// frame and selects image frame-1,
+    /// ev_4b1cdf6e378e9cba10098bd8e48c7b97677a8e0518a333961b59a60763a6fab1),
+    /// but the exe holds 1000 ms after crossing a page deadline before selecting
+    /// the new record (`FUN_004f19e0`,
+    /// ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316);
+    /// the shell cues directly at the deadline table.
+    /// Live chain: boot -> Room FIRSTSTEP -> visit_side -> tutorial paint -> advance_tutorial_page.
+    /// Next evidence step: port the 1000 ms hold timer or pin it with an owned-sink capture.
     #[test]
     fn tutorial_swapped_records_sound_by_bank_slot_not_by_marker() {
         // Live chain: boot -> Planet -> Channel -> Room -> staged
@@ -49508,6 +49849,15 @@ mod game_tests {
         assert_eq!(ink(&released, 2, 520), ink(&rest, 2, 520));
     }
 
+    /// OPEN DEVIATION (owner ruling #1317): the exe tutorial update
+    /// `FUN_004f19e0` never calls the judge `FUN_00576540`
+    /// (ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316,
+    /// ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440);
+    /// the shell deliberately judges tutorial strikes into `tutorial_play` and
+    /// never the Playing tally; the room-chat gate follows active state 0xb
+    /// (`FUN_00495110`, ev_25bb6557b76be899e16313c0e15b8f8856eef2a61fc92ea81220aee9021d3ef5).
+    /// Live chain: window route_key -> route_key_event -> ingest_snapshot -> lane_key.
+    /// Next evidence step: owner re-decision if strict exe parity is required; capture a live tutorial key.
     #[test]
     fn tutorial_lane_key_through_route_is_judged_and_never_reaches_room_chat() {
         // #1317 shipped path: window `route_key` -> `route_key_event`
@@ -50544,6 +50894,10 @@ mod game_tests {
     /// (0x493a50 / file 0x93a50, docs/pins/room-waiting.md).
     /// seam: the shell half only proves that no local caption is staged;
     /// the wire half cannot be observed from `ScreenGame`.
+    /// Fresh: `FUN_00493a50` (file 0x93a50) has no started-room state gate;
+    /// the state-byte refusal checks `+0x04 == 3` (loading), and the press
+    /// falls through to the join path
+    /// (ev_011a297b5a25935c81fab411bef50a54fadf82f4a32c1196bcb837cd88376fea).
     #[test]
     fn started_room_row_press_has_no_local_refusal_arm() {
         let mut game = room_lobby_with_controls(&[]);
