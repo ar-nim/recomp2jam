@@ -105,9 +105,14 @@ impl TempoMap {
             .map(|meter| meter.tick_length)
     }
 
-    /// Per-tick f32 step active at an absolute tick.
+    /// Per-tick f32 step active at an absolute tick. The exe multiplies
+    /// the float BPM by double 192.0 and divides double 240000 by it,
+    /// then stores f32 (FLD/FMUL double/FDIVR double/FSTP float,
+    /// `0x572219`-`0x57222b`,
+    /// ev_c008f77ee08d23644ab39734925f0f0c8f6710717a96cffb048a723b3c3e9c13),
+    /// so the product stays exact until the final f32 store.
     fn tick_step(&self, tick: u64) -> f32 {
-        240_000.0f32 / (self.bpm_at(tick) * DEFAULT_MEASURE_TICKS as f32)
+        (240_000.0f64 / (f64::from(self.bpm_at(tick)) * 192.0f64)) as f32
     }
 
     /// Exe next-measure base: no tempo event in the measure uses the exact
@@ -132,7 +137,7 @@ impl TempoMap {
             }
             base + (cur - base)
         } else {
-            base + 240_000.0f32 / bpm
+            base + (240_000.0f64 / f64::from(bpm)) as f32
         }
     }
 
@@ -666,6 +671,22 @@ mod tests {
         assert_eq!(chart.tempo.ms_at_tick(96), 749);
         assert_eq!(chart.tempo.tick_at_ms(749), 96);
         assert_eq!(chart.tempo.tick_at_ms(750), 96);
+    }
+
+    /// Non-dyadic BPM step stays exact in double before the f32 store
+    /// (`0x572219`-`0x57222b`): `f32(102.3)` gives step f32
+    /// `12.218963623046875` (bits `0x414380e0`), so tick 137 = 1674 ms
+    /// (f32 product path would give 1673).
+    #[test]
+    fn tick_step_uses_double_product_for_f32_bpm() {
+        let tempo = TempoMap {
+            base_bpm: 102.3,
+            changes: Vec::new(),
+            meters: Vec::new(),
+        };
+        assert_eq!(tempo.tick_step(0).to_bits(), 0x4143_80e0);
+        assert_eq!(tempo.ms_at_tick(137), 1_674);
+        assert_eq!(tempo.tick_at_ms(1_674), 137);
     }
 
     /// Exe f32 accumulation and floor (`FADD float` + floor helper):
