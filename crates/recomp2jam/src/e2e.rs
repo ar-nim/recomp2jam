@@ -612,11 +612,17 @@ mod tests {
         std::fs::read(install_root().join("O2Jam/Image/OJNList.dat")).is_ok()
     }
 
-    /// The live input path is a press snapshot plus a release
-    /// snapshot (the #115 press split), not `click_planet`. With real
-    /// staged art, the down/up pair must open the gear dialog exactly
-    /// like the direct call — this is the headless reproduction of
-    /// "clicks route but the game never acts" (#118 no-input leg).
+    /// Press and release pointer snapshots at the gear aim `(729,580)`
+    /// open the `Options` modal (`planet_modal() == Some(Options)`), the
+    /// #115 press/release split. Exe window mouse messages enter via
+    /// `FUN_005a5190` (VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`),
+    /// and push buttons act on press/release inside their rect.
+    /// Live chain: `main.rs::run_play` -> `GameLoop::ingest_snapshot` ->
+    /// `ScreenGame::apply_pointer_down` / `apply_pointer_up` ->
+    /// `ScreenGame::click_planet` -> `PlanetBoardState::open_modal(Options)`.
+    /// The exact `(729,580)` gear point is shot-recipe pinned.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn press_gesture_opens_gear_dialog_like_the_direct_click() {
         let mut e2e = E2eWalker::seeded(None).expect("seeded walker");
@@ -627,9 +633,10 @@ mod tests {
             E2E_GEAR_CLICK.0,
             E2E_GEAR_CLICK.1,
         ));
-        assert!(
-            e2e.game.planet_modal().is_some(),
-            "press gesture (down+up) must open the gear dialog like click_planet does"
+        assert_eq!(
+            e2e.game.planet_modal(),
+            Some(o2jam_shell::screens::game::PlanetModal::Options),
+            "press gesture (down+up) must open the gear Options dialog"
         );
     }
 
@@ -640,15 +647,23 @@ mod tests {
     use o2jam_render::Rect;
     use o2jam_shell::{AvatarFigure, FigureLayer, InputSnapshot};
 
-    /// The tutorial's own chart drives the rated sink without a key
-    /// press: B22 pins autoplay BGM markers to the rating-event sink
-    /// (`docs/claims/30-gameplay.md`, ev `292d6cf2…`); `S-PLAY-B3`
-    /// pins FIRSTSTEP's song id 8888. Live chain: boot → Planet →
-    /// Channel → Room with its real `.bnd` chrome → FIRSTSTEP click →
-    /// Tutorial → `Tutorial.ojn` load → `Sequencer` → scoring. Only
-    /// the Room state is staged, so this guard does not add the
-    /// full-walk load that races the fake-gateway tests in parallel.
-    /// Install-guarded: no game data leaves the seam unclaimed.
+    /// OPEN DEVIATION: song id 8888 (`0x22b8`) is exe-pinned (`FUN_00495110`
+    /// writes `0x7789d8 = 0x22b8`, VA `0x495110` / file `0x95110`,
+    /// `ev_5eab56a5395be35d7c5552b311620496c929dc7db082183bb0a79eec3e5efcde`),
+    /// but the scoring loop here builds a LOCAL `Sequencer`/`Score` and
+    /// calls `score.apply_rated(Cool)` itself — it does not drive any
+    /// production tutorial autoplay path. Exe tutorial update
+    /// `FUN_004f19e0` (VA `0x4f19e0` / file `0xf19e0`,
+    /// `ev_011fef0754f5768f7b0051456cde925064b1a8a5ab598c19316849ef7c65058d`)
+    /// only advances guide pages and never calls a note judge, so
+    /// unkeyed note tallying in Tutorial has no exe basis. The 51-payload
+    /// count is `Tutorial.ojn` Easy chart data. `main.rs::run_play` is
+    /// not reached (direct `ScreenGame` calls after staged Room art).
+    /// seam: local `Sequencer`/`Score` math only (no production autoplay
+    /// caller beyond this test loop).
+    /// next evidence step: either delete the synthetic Cool loop or pin
+    /// a real owner-approved tutorial scoring path against a recorded
+    /// session (#916).
     #[test]
     fn firststep_tutorial_chart_autoplay_judges_every_note_without_key_input() {
         let chart_path = install_root().join("O2Jam/Music/Tutorial.ojn");
@@ -775,14 +790,21 @@ mod tests {
         (placements, figures)
     }
 
-    /// #516: an off-note press in the Tutorial lights its key cap and
-    /// leaves COOL/BAD/GOOD/MISS at zero. Live chain: boot -> Channel ->
-    /// Room with its B7 FIRSTSTEP rect -> staged FIRSTSTEP click ->
-    /// Tutorial -> chart-timed note frame -> snapshot lane press ->
-    /// painter and tally. The REA boundary is `docs/captures/n-judge.md`:
-    /// only the Playing update reaches the judgement scheduler; the
-    /// Tutorial update cannot tally a key. Boot-2 key frames pin the
-    /// lit cap with a zero HUD.
+    /// OPEN DEVIATION: Tutorial key-cap judgment is owner ruling #1317,
+    /// an explicit divergence from exe tutorial update `FUN_004f19e0`
+    /// (VA `0x4f19e0` / file `0xf19e0`,
+    /// `ev_011fef0754f5768f7b0051456cde925064b1a8a5ab598c19316849ef7c65058d`),
+    /// which never calls the Playing judge. FIRSTSTEP song id 8888 comes
+    /// from `FUN_00495110` (`ev_5eab56a5395be35d7c5552b311620496c929dc7db082183bb0a79eec3e5efcde`).
+    /// Cap pixels use a synthetic white/rest red/press `tutorial_key_kit`
+    /// and synthetic FIRSTSTEP rect `(660,1,60,32)`, not shipped art.
+    /// The tally check reads `tutorial_play()` (the Tutorial tally that
+    /// `lane_key` strikes into), not the untouched Playing tally.
+    /// Live chain: `ScreenGame::ingest_snapshot` (FIRSTSTEP click) ->
+    /// Tutorial side -> `ScreenGame::lane_key` -> `tutorial_play` judge.
+    /// next evidence step: drive key cap frames from installed
+    /// `KeyEffect_Tutorial_*.ojs` via shipped Room `.bnd` FIRSTSTEP rect
+    /// and pin #1317 tally behavior on that live chain (#916).
     #[test]
     fn firststep_tutorial_off_note_press_lights_the_cap_without_tallying() {
         let onsets = tutorial_replay_onsets();
@@ -849,7 +871,7 @@ mod tests {
             with_notes, without_notes,
             "the staged note must be in flight"
         );
-        assert_eq!(game.live_play().score().counts, [0, 0, 0, 0]);
+        assert_eq!(game.tutorial_play().score().counts, [0, 0, 0, 0]);
 
         game.stage_tutorial_chart(&onsets);
         let lane = usize::from(onsets[0].0);
@@ -861,15 +883,15 @@ mod tests {
             "key cap lights"
         );
         assert_eq!(
-            game.live_play().score().counts,
+            game.tutorial_play().score().counts,
             [0, 0, 0, 0],
-            "off-note key art never tallies"
+            "off-note key press adds no tutorial judgement tally"
         );
 
         game.ingest_snapshot(&InputSnapshot::lane_key(lane, false));
         let released = paint(game, 30);
         assert_eq!(released[cap_pixel], without_notes[cap_pixel], "cap clears");
-        assert_eq!(game.live_play().score().counts, [0, 0, 0, 0]);
+        assert_eq!(game.tutorial_play().score().counts, [0, 0, 0, 0]);
     }
 
     /// The one walk fixture: a primary trace and its replay proof.
@@ -892,14 +914,46 @@ mod tests {
         &walk_fixture().walk
     }
 
+    /// OPEN DEVIATION: pins the shared test `OnceLock` walk fixture
+    /// against a second independent `drive_e2e_walk()` run (per-step
+    /// sequence/action/screen/side/`state_hash`, plus result/final
+    /// hashes). The earlier `ptr::eq` on two calls to a `&'static`
+    /// accessor was unfalsifiable; this checks cache equivalence and
+    /// determinism, still a harness walk model with no exe counterpart
+    /// (exe state transitions via `FUN_00478c50` in `FUN_00495110`,
+    /// `ev_5eab56a5395be35d7c5552b311620496c929dc7db082183bb0a79eec3e5efcde`).
+    /// Live chain: `main.rs::run_play` flow model -> `drive_e2e_walk` ->
+    /// `ScreenGame` steps (harness script, direct `menu_key`/`visit_side`).
+    /// next evidence step: compare the shared trace hash sequence against
+    /// a live pointer-snapshot boot walk (#916).
     #[test]
     fn e2e_snapshot_reuses_one_walk_when_guards_share_it() {
-        let first = shared_e2e_report();
-        let second = shared_e2e_report();
-        assert!(
-            std::ptr::eq(first.steps.as_ptr(), second.steps.as_ptr()),
-            "every guard must read the same immutable trace"
-        );
+        let shared = shared_e2e_report();
+        let fresh = drive_e2e_walk().expect("fresh scripted walk");
+        assert_eq!(shared.steps.len(), fresh.steps.len());
+        for (cached, run) in shared.steps.iter().zip(&fresh.steps) {
+            assert_eq!(
+                (
+                    cached.sequence,
+                    &cached.action,
+                    &cached.screen,
+                    &cached.side,
+                    cached.state_hash,
+                ),
+                (
+                    run.sequence,
+                    &run.action,
+                    &run.screen,
+                    &run.side,
+                    run.state_hash,
+                ),
+                "cached step {} must equal a fresh run's step",
+                run.sequence
+            );
+        }
+        assert_eq!(shared.result_hash, fresh.result_hash);
+        assert_eq!(shared.final_hash, fresh.final_hash);
+        assert_eq!(shared.final_screen, fresh.final_screen);
     }
 
     /// Screens the walk must show, in player order.
@@ -918,6 +972,18 @@ mod tests {
         screens
     }
 
+    /// OPEN DEVIATION: checks that `E2eWalker`'s scripted trace contains
+    /// the eight lobby names (`screens.contains`, NOT player order),
+    /// the six `E2E_SIDE_TOUR` side visits (driven by direct `visit_side`
+    /// calls in `tour_side_states`, not pointer input), options steps,
+    /// varied frames, and `final_screen == "room"`. That is our
+    /// `drive_with_evidence` walk script contract, not an exe static
+    /// sequence (exe state ids switch via `FUN_00478c50`,
+    /// `ev_5eab56a5395be35d7c5552b311620496c929dc7db082183bb0a79eec3e5efcde`).
+    /// seam: behavior defined entirely by a seam contract (scripted
+    /// `E2eWalker` scenario). next evidence step: drive the same state
+    /// tour through `ingest_snapshot` pointer/key edges and assert
+    /// subsequence order against a Wine session tap (#916).
     #[test]
     fn e2e_walk_boots_from_splash_to_result_through_every_landed_state() {
         let report = shared_e2e_report();
@@ -958,6 +1024,18 @@ mod tests {
         assert_eq!(report.final_screen, "room");
     }
 
+    /// OPEN DEVIATION: `E2eWalker::seeded` stages avatar figures from
+    /// `avatar.opa` into self seat 0, peer seat 1 and the room plate and
+    /// checks non-empty `AvatarFigure`s. Non-empty figure staging is an
+    /// archive/stacker composition property (equip stack rules from
+    /// `avatar.opa` + item table), not an exe static constant; chain is
+    /// staging-only (`E2eWalker::seeded` -> `stage_avatar_figures` ->
+    /// `ScreenGame::set_avatar_source` / `load_room_avatar`, not a live
+    /// `run_play` boot). seam: staging-only avatar composition seam.
+    /// Scene loader `FUN_0048a060` evidence
+    /// `ev_5e237010372adcb71d9d8d571fff215a6867199fc2e9d13119d143eb08f91a06`.
+    /// next evidence step: stage real 2001/3003 equipment rows through
+    /// `stage_online_identity` and check the worn kits from boot (#916).
     #[test]
     fn e2e_seeds_item_figures_for_the_waiting_seats_and_room_plate() {
         // Live caller chain: recomp2jam e2e -> write_e2e_evidence ->
@@ -983,6 +1061,14 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: two runs of our scripted `drive_e2e_walk` produce
+    /// equal `result_hash`/`final_hash` and screen sequences — a
+    /// determinism property of our `ScreenGame::state_hash` FNV model,
+    /// not exe code (exe hash is our harness concept; window loop
+    /// `FUN_005a5190` `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (deterministic
+    /// scripted replay). next evidence step: verify repeat Wine runs
+    /// produce identical judgement and scene traces (#916).
     #[test]
     fn e2e_walk_replays_to_the_same_final_hash() {
         let fixture = walk_fixture();
@@ -1002,6 +1088,16 @@ mod tests {
         assert_eq!(first_path, second_path);
     }
 
+    /// OPEN DEVIATION: `tour_side_states` calls `visit_side`/`leave_side`
+    /// directly for `E2E_SIDE_TOUR` (`[Shop, MusicShop, MyRoom, Lanking,
+    /// Payment, Tutorial]`) and records action strings; this test checks
+    /// those strings' index order — a harness trace label contract, not
+    /// live pointer navigation (`ScreenGame::visit_side` called directly,
+    /// no `ingest_snapshot`; exe scene manager switches via `FUN_00478c50`
+    /// / state transitions, `ev_5eab56a5395be35d7c5552b311620496c929dc7db082183bb0a79eec3e5efcde`).
+    /// seam: behavior defined entirely by a seam contract (scripted walk
+    /// step order). next evidence step: tour side screens via staged
+    /// pointer snapshots instead of `visit_side` (#916).
     #[test]
     fn e2e_walk_side_states_open_and_return_to_waiting() {
         let report = shared_e2e_report();
@@ -1021,6 +1117,16 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: checks index order of two recorded trace strings
+    /// (`gear-disc-opens-options` before `escape-closes-options`) on
+    /// `screen == "planet"`. Those steps call `game.click_planet` and
+    /// `game.menu_key(MenuKey::Back)` directly in `E2eWalker`, so this is
+    /// a walk-script bookkeeping check rather than a live input guard
+    /// (exe window input enters `FUN_005a5190` / menu key dispatch,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (recorded
+    /// walk step labels). next evidence step: verify gear press/release
+    /// snapshot plus Escape key edge on the live modal path (#916).
     #[test]
     fn e2e_walk_options_opens_and_closes_on_the_board() {
         let report = shared_e2e_report();
@@ -1039,14 +1145,19 @@ mod tests {
         assert_eq!(report.steps[closed].screen, "planet");
     }
 
-    /// Live caller chain from boot:
-    ///   E2eWalker::seeded -> stage_installed_song_catalog ->
-    ///   pick_host_song -> ScreenGame::set_selected_music ->
-    ///   resolve_song_cover -> stage_loading_cover ->
-    ///   paint_loading_scene_with_status -> paint_loading_cover.
-    /// The paint seam is separately pinned in `paint.rs`; this guard
-    /// pins the real OJN bytes reaching the loading frame's pixels.
-    /// Install data is local-only: absent files skip cleanly in CI.
+    /// OPEN DEVIATION: checks Loading frame pixels at `[0..3]` (top-left
+    /// pixel `(0,0)`) match the decoded `o2ma757.ojn` cover's first pixel
+    /// within ±8 per channel. The JPEG cover decode (`ojn_cover_jpeg`)
+    /// and loading cover staging chain are real (`E2eWalker::pick_host_song`
+    /// -> `set_selected_music` -> `stage_loading_cover` -> `paint_at` ->
+    /// `paint_loading_cover`), but top-left exact-pixel placement with
+    /// ±8 tolerance is composition/fixture pinned, not a fresh exe
+    /// painter read (scene loader `FUN_0048a060` ev
+    /// `ev_5e237010372adcb71d9d8d571fff215a6867199fc2e9d13119d143eb08f91a06`).
+    /// Live chain: `E2eWalker` (staging seam, `menu_key` shortcut) ->
+    /// `pick_host_song` -> `ScreenGame::paint_at` -> `paint_loading_cover`.
+    /// next evidence step: read the exe Loading cover blit origin and
+    /// stretch rect from statics and compare cover corner pixels (#916).
     #[test]
     fn song_pick_paints_the_installed_ojn_cover_on_the_loading_gate() {
         let catalog_path = install_root().join("O2Jam/Image/OJNList.dat");

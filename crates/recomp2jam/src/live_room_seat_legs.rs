@@ -137,18 +137,31 @@ fn count_ink(frame: &[u32], rect: Rect, ink: u32) -> usize {
         .count()
 }
 
-/// #290 seats 949/950/952/953/954/959/960: fields of the 3003 member
-/// records must reach the same staged seats the Waiting painter reads.
-///
-/// Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> stage_live_art
-///   -> GameLoop::ingest_snapshot (splash, emblem, row, join)
-///   -> OnlineSession::poll_wire (3003) -> ScreenGame::set_joined_room
-///   -> ScreenGame::staged_waiting_member -> GameLoop::paint_at.
-/// One leg covers the sibling member-record stories because they all
-/// ride the one 3003 tail into the one staged seat table.
-/// Archives absent -> skip cleanly (CI has no data).
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `assemble_online_session` -> `GameLoop::ingest_snapshot` (splash, emblem,
+/// row, join) -> `OnlineSession::poll_wire_at` (3003) ->
+/// `ScreenGame::set_joined_room` -> `ScreenGame::staged_waiting_member` ->
+/// `GameLoop::paint_at`. Exe 3003 `FUN_0055cad0` (VA `0x55cad0`, ev
+/// `ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`)
+/// for each state-1 slot calls 15 field readers plus one trailing dword
+/// in exact wire order and width: `0x540bf0` NUL string nickname
+/// (`strncpy` `+5` max `0x17`), `0x540c50` i32 level `+0x20`, `0x540c90`
+/// u8 gender (`0x53fe50` `+0x28`), `0x540cc0` i32 gem `+0x2c`, `0x540d20`
+/// u8 master `+0x30`, `0x540d40` u8 team (`+0x31` then `+1`), `0x540d70`
+/// u8 ready `+0x32`, `0x541480` u8 music state `+0x217c`, `0x540e40`
+/// 17 i32 equipment slots, `0x540db0` i32 count + u16 music ids,
+/// `0x540ce0` i32 `+0x2128`, `0x5415a0` i32 `+0x212c`, `0x541670` u8
+/// `+0x2130` playing state, `0x541690` u8 `+0x2131`, and final i32 to
+/// `0x780fc4 + seat*0x2190` (`ev_c9333a2a9969b1b2833f0233370c7664e537f83998f6aa57ceb6b21e7ae17b53`,
+/// `ev_2f33caac723caf3aa0c6f40a05fa98aaf41e36414e3aee06f5cf1655f9f49344`,
+/// `ev_35da6ed8f6fbe490634808b6994e3c6fe9842208937afc8462cab02fe012a9d4`,
+/// `ev_69724e9788d538825562a6c5427d8dc942821a38419645b33f25086ca3383dbc`).
+/// Codec `decode_room_member`/`decode_member_profile` field widths and
+/// order match that sequence 1:1. Field names `cash_point`/`free_pass`
+/// label the two i32s at `+0x2128`/`+0x212c`; `RoomMember` stores raw
+/// team byte and wire-order equipment while exe stores `team+1` and
+/// permuted equipment slots. Archives absent -> skip cleanly.
+/// CONFIRMED
 #[test]
 fn live_room_3003_member_fields_stage_the_roster_and_readouts() {
     if !archives_present() {
@@ -184,14 +197,17 @@ fn live_room_3003_member_fields_stage_the_roster_and_readouts() {
     finish(session, gateway.server);
 }
 
-/// #290 seats 951: the gender byte rides the same 3003 tail, and the
-/// paired control-id choice is pinned by the sibling Tier 0 guard.
-///
-/// Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> OnlineSession::poll_wire (3003)
-///   -> ScreenGame::set_joined_room -> staged_waiting_member.
-/// Archives absent -> skip cleanly (CI has no data).
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `assemble_online_session` -> `OnlineSession::poll_wire_at` (3003)
+/// -> `ScreenGame::set_joined_room` -> `ScreenGame::staged_waiting_member`.
+/// Exe `FUN_00540c90` (ev
+/// `ev_2f33caac723caf3aa0c6f40a05fa98aaf41e36414e3aee06f5cf1655f9f49344`)
+/// reads one u8 and calls `FUN_0053fe50` (`ev_35da6ed8f6fbe490634808b6994e3c6fe9842208937afc8462cab02fe012a9d4`),
+/// which stores the raw gender byte at member `+0x28` (so `0` and `1`
+/// stay `0` and `1` on the staged record) from the 3003 loop
+/// (`ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`).
+/// Archives absent -> skip cleanly.
+/// CONFIRMED
 #[test]
 fn live_room_gender_byte_from_3003_reaches_the_staged_seat() {
     if !archives_present() {
@@ -215,15 +231,23 @@ fn live_room_gender_byte_from_3003_reaches_the_staged_seat() {
     finish(session, gateway.server);
 }
 
-/// #290 seats 955/956/957/958: team, ready and master marks come from
-/// the staged seat, and READY changes the ink of the staged cover dot.
-///
-/// Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> OnlineSession::poll_wire (3003)
-///   -> ScreenGame::set_joined_room -> ScreenGame::paint_at
-///   -> paint_waiting_scene_with_confirm -> paint_cover_ready_dot.
-/// Archives absent -> skip cleanly (CI has no data).
+/// OPEN DEVIATION: the painted assertion samples `paint_cover_ready_dot`,
+/// a 3x5 filled rectangle at `(cover.x - 6, cover.y)` in shell-chosen
+/// `ready_dot_color` inks `0x30E030`/`0x505050` — a shell stand-in dot
+/// beside the `Wait_ReadyText.ojs` plate, not an exe image control. Exe
+/// ready mark `FUN_0052ab40` and team plate `FUN_0052acf0` (ev
+/// `ev_35da6ed8f6fbe490634808b6994e3c6fe9842208937afc8462cab02fe012a9d4`)
+/// set fields `+0x84`/`+0xa0` on the seat panel object and run `0x52a2b0`,
+/// called by seat refresh `0x4b2e30` (ev
+/// `ev_19ace17ddb0580096eab0864db531f5e47790a37ad276f6bbe690259f9fba7d4`);
+/// master star path is `FUN_0052aba0` there, and team byte is stored
+/// `wire + 1` by `0x540d40` (ev
+/// `ev_69724e9788d538825562a6c5427d8dc942821a38419645b33f25086ca3383dbc`)
+/// while `RoomMember.team` keeps raw wire 3. next evidence step: pin
+/// `FUN_0052a2b0` child-control image/frame mapping for team plate, ready
+/// mark and master star (and `0x52abd0` child index map) and replace the
+/// 3x5 dot overlay assertions with staged exe child-control sprite checks
+/// (#916). Archives absent -> skip cleanly.
 #[test]
 fn live_room_team_ready_and_master_marks_paint_from_the_wire_seat() {
     if !archives_present() {
@@ -270,15 +294,25 @@ fn live_room_team_ready_and_master_marks_paint_from_the_wire_seat() {
     finish(idle_session, idle_gateway.server);
 }
 
-/// #290 seat 961: the champion streak from 3003 inks the Wins well;
-/// without a streak the well stays unpainted.
-///
-/// Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> OnlineSession::poll_wire (3003)
-///   -> ScreenGame::set_joined_room -> ScreenGame::paint_at
-///   -> paint_waiting_staged -> paint_waiting_wins.
-/// Archives absent -> skip cleanly (CI has no data).
+/// OPEN DEVIATION: `paint_waiting_wins` decimal streak text in
+/// `IDC_TEXT_SWAIT_WINNERSCROE` (`WINNERSCORE`) is an unpainted/unverified
+/// exe consumer stand-in, and codec `champion`/`champion_streak` tail
+/// parse diverges from exe outside Live mode. Exe 3003 `FUN_0055cad0`
+/// after the 7 slot records reads an i32 skill count and i32 skill ids,
+/// then a u16 into `DAT_00778a3c`, and ONLY when `DAT_007789e6 == 1`
+/// reads one u8 plus one i32 and passes the i32 to `FUN_00541560` (stores
+/// `+0x218c`) (batch ev
+/// `ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`,
+/// also `ev_5336dbe5254d48f17d33ad7ed0b4fa0789916c58000848416bc3de2d0fc881f3`).
+/// There is no standalone `champion` u8 outside the `0x7789e6 == 1`
+/// branch, whereas shell codec `decode_joined_room` reads optional u8
+/// `champion` then i32 `champion_streak` whenever tail bytes remain
+/// (`scripted_seat_room` sets `game_mode`/`key_mode` non-1 while feeding
+/// `Some(1), Some(7)`). next evidence step: pin the exe painter/control
+/// consumer of the `0x778a3c`/`+0x218c` streak fields (or capture a Live
+/// room 3003 Wins-box frame) and align `JoinedRoom` tail decode with
+/// `0x7789e6 == 1` before claiming Wins well parity (#916). Archives
+/// absent -> skip cleanly.
 #[test]
 fn live_room_champion_streak_inks_the_wins_well_from_3003() {
     if !archives_present() {

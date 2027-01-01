@@ -121,6 +121,7 @@ fn spawn_seat_gateway(
     room: JoinedRoom,
     chat_rows: Vec<WaitingUserMessage>,
     event_frames: Vec<Vec<u8>>,
+    event_gate: Option<mpsc::Receiver<()>>,
 ) -> LiveLegGateway {
     let (reported, reports) = mpsc::channel();
     let (join_written_tx, join_answer_written) = mpsc::channel();
@@ -163,6 +164,24 @@ fn spawn_seat_gateway(
                 .encode(),
             )
             .unwrap();
+        // Gated events are written by a dedicated writer thread only after
+        // the test releases `event_gate` (client already in Waiting).
+        let immediate_events = match event_gate {
+            Some(gate) => {
+                let mut writer = stream.try_clone().unwrap();
+                std::thread::spawn(move || {
+                    if gate.recv().is_ok() {
+                        for event in &event_frames {
+                            if writer.write_all(event).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                });
+                Vec::new()
+            }
+            None => event_frames,
+        };
         while let Some(frame) = read_frame_until_eof(&mut stream) {
             if frame.id == Request::JoinWaiting.id() {
                 stream
@@ -177,7 +196,7 @@ fn spawn_seat_gateway(
                 for row in &chat_rows {
                     stream.write_all(&row.encode()).unwrap();
                 }
-                for event in &event_frames {
+                for event in &immediate_events {
                     stream.write_all(event).unwrap();
                 }
                 join_written_tx.send(()).unwrap();
@@ -197,7 +216,7 @@ fn boot_seat_leg(
     room: JoinedRoom,
     chat_rows: Vec<WaitingUserMessage>,
 ) -> (OnlineSession, LiveLegGateway) {
-    let gateway = spawn_seat_gateway(room, chat_rows, Vec::new());
+    let gateway = spawn_seat_gateway(room, chat_rows, Vec::new(), None);
     let mut session = boot_live_leg_with_prestaged_art(gateway.port, false);
     dismiss_splash(&mut session);
     enter_room_by_clicks(&mut session);
@@ -341,16 +360,20 @@ fn still_figure() -> AvatarFigure {
     figure
 }
 
-/// #991: the painted seat body advances one frame per pinned 66 ms
-/// tick, while a one-image idle part holds its pose.
-///
-/// Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> GameLoop::ingest_snapshot (join)
-///   -> GameLoop::idle_repaint_interval (66 ms pulse)
-///   -> ScreenGame::paint_at -> paint_waiting_scene
-///   -> paint_waiting_seat_avatars -> AvatarFigure::paint_at_stored_origin.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// CONFIRMED: CAvatar ctor `FUN_0052b180` (VA `0x52b180`, inner ctor at
+/// `0x52b290`) stores `0x42` = 66 ms at `+0x1f0` (`in_ECX[0x7c]`), and
+/// CAvatar paint `FUN_0052b9b0` (VA `0x52b9b0`) advances its phase by
+/// `elapsed / +0x1f0` (fraction kept in `+0x1f8` and rounded) modulo
+/// `0x30` (48). Twelve-frame worn bodies therefore advance one step per
+/// 66 ms while one-image idle parts hold. Evidence
+/// `ev_968025b1d0c99a2b2474f0322f8e45362067eab6f48ba1b8bcc58f28b2857865`.
+/// Synthetic 12-layer and 1-layer figures isolate the tick/frame-step
+/// rule from part art; `idle_repaint_interval` is the shell's window
+/// timer cadence matching the pinned 66 ms step.
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `OnlineSession::paint` -> `GameLoop::idle_repaint_interval`
+/// -> `ScreenGame::paint_at` -> `paint_waiting_seat_avatars`
+/// -> `AvatarFigure::paint_at_stored_origin`.
 #[test]
 fn live_waiting_avatars_advance_one_breathing_frame_per_pinned_tick() {
     if !archives_present() {
@@ -388,16 +411,22 @@ fn live_waiting_avatars_advance_one_breathing_frame_per_pinned_tick() {
     finish(session, gateway.server);
 }
 
-/// #999: the playing-state byte from 3003 lands on the staged seat and
-/// switches the seat's `Wait_Playing.ojs` mark.
-///
-/// Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> OnlineSession::poll_wire (3003)
-///   -> ScreenGame::set_joined_room -> ScreenGame::staged_waiting_member
-///   -> ScreenGame::paint_at -> paint_waiting_scene_with_confirm
-///   -> paint_waiting_seat_marks (PLAYING).
-/// Archives absent -> skip cleanly (CI has no game data).
+/// CONFIRMED: the 3003 member reader sequence in `FUN_0055cad0` calls
+/// `FUN_00541670` (VA `0x541670`) as its 13th field reader, which stores
+/// one packet byte at member record `+0x2130` (`RoomMember.playing_state`
+/// in the shell layout). `FUN_004b2e30` seat refresh checks peer byte
+/// `0x780fc0` (`0x77ee90 + 0x2130 + slot*0x2190`) for `== 1` and calls
+/// `FUN_0052acf0(1)` (`+0xa0 = 1`) while `FUN_0052a2b0` applies `+0xa0 == 1`
+/// as frame 1 on child slot 11 (`Wait_Playing.ojs`). Evidence
+/// `ev_aba7907466c7e7bfb6b277ef309f0f7f5ed4b34c379369feb5cef14a20d72edd`
+/// (`0x55cad0` reader sequence), `ev_cef495a471baca0ba7f7b05b8eb86582ce1488a2ccf65891a78cb3999459ec1f`
+/// (`0x541670` `+0x2130` setter), `ev_eae6f2283941df39fe44eac132aeee0102a4501c4013ab33332e1a974d34fc94`
+/// (`0x4b2e30` `0x780fc0` branch), and `ev_d194ce18fcc8fa0cf974423cb3441f0201667bb3987c8a8b2033fe99250ee543`
+/// (`FUN_0052a2b0` child 11 frame).
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `OnlineSession::paint` -> `poll_wire_at` -> `poll_waiting_chat`
+/// -> `drain_waiting_chat` -> `apply_waiting_frame` -> `ScreenGame::set_joined_room`
+/// -> `paint_waiting_seat_marks` (`Wait_Playing.ojs`).
 #[test]
 fn live_waiting_playing_state_from_3003_inks_the_seat_mark() {
     if !archives_present() {
@@ -430,17 +459,23 @@ fn live_waiting_playing_state_from_3003_inks_the_seat_mark() {
     finish(idle, idle_gateway.server);
 }
 
-/// #997/#998: the slot-derived group pair marks the host and the
-/// non-host covers, and the group word follows the pinned 1/2/3 rule.
-/// The pair is a derivation from the wire seat index, not a wire field;
-/// the live leg pins what reaches the staged roster and its marks.
-///
-/// Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> OnlineSession::poll_wire (3003)
-///   -> ScreenGame::set_joined_room -> staged_waiting_member
-///   -> ScreenGame::paint_at -> paint_waiting_seat_marks (MASTER/READY).
-/// Archives absent -> skip cleanly (CI has no game data).
+/// OPEN DEVIATION: the pure helper `slot_position_marks` (`0 -> (1,true)`,
+/// `3 -> (2,false)`, other -> `(3,true)`) matches the per-seat derivation
+/// loop in 4043 handler `FUN_00559b50` (VA `0x559b50`, file `0x159b50`,
+/// per-seat branches on `local_18 == 0` / `== 3` calling `FUN_00541520`
+/// with 1/2/3 and `FUN_005400f0` with 1/0/1). Evidence
+/// `ev_bad6967881782a7c83a0709f803f6afe88b797fdf230ee646874cef53f22b4d3`
+/// (`FUN_00559b50`) and `ev_aba7907466c7e7bfb6b277ef309f0f7f5ed4b34c379369feb5cef14a20d72edd`
+/// (`0x540d20` `+0x30` byte). This leg however never delivers a 4043
+/// frame — it boots a 3003 snapshot and its two cover ink assertions
+/// (`!ink_in_rect(...).is_empty()`) hold for bare covers regardless of
+/// the derived group pair, so the cover-mark parity claim is unproven.
+/// next evidence step: push a real 4043 frame from the gateway after
+/// boot and trace consumers of group word `+0x2186` and ready byte
+/// (`FUN_005400f0` target) into seat marks, asserting master/ready cover
+/// pixel differences per seat against `FUN_004b2e30`/`FUN_0052a2b0` (#916).
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `OnlineSession::paint` -> `ScreenGame::set_joined_room` (3003 only).
 #[test]
 fn live_waiting_slot_group_marks_the_master_and_non_host_seats() {
     if !archives_present() {
@@ -465,16 +500,22 @@ fn live_waiting_slot_group_marks_the_master_and_non_host_seats() {
     finish(session, gateway.server);
 }
 
-/// #995: the owned-song ids decoded from 3003 reach the staged peer
-/// seat. The picker's own filter remains OPEN: no shell consumer of
-/// `RoomMember.music_ids` exists yet, so this leg cannot close the
-/// player-visible song-picker claim.
-///
-/// Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> OnlineSession::poll_wire (3003)
-///   -> ScreenGame::set_joined_room -> staged_waiting_member.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// CONFIRMED (staged field delivery only): `FUN_00540db0` (VA
+/// `0x540db0`, file `0x140db0`, called in the 3003 member sequence by
+/// `FUN_0055cad0`) reads i32 count at `+0x34` and that many u16 words,
+/// storing `word & 0xfff` song ids at `+0x38 + i*4` and `(word & 0xf000)
+/// >> 12` category at `+0x1038 + i*4`. Evidence
+/// `ev_c518a1bd7d4f332bf26690349039db753d61f6292f0f865df0e4b4c8edf2b6a8`
+/// (`FUN_00540db0`) and `ev_aba7907466c7e7bfb6b277ef309f0f7f5ed4b34c379369feb5cef14a20d72edd`
+/// (`0x55cad0` call sequence). The shell keeps the raw u16 words in
+/// `RoomMember.music_ids` (101 and 202 are below `0x1000`, so identical
+/// to `word & 0xfff`) and masks the category off in its picker union
+/// (`waiting_picker_owned_song_ids`). This leg pins decode-to-staged-seat
+/// delivery only, not picker row-filter parity.
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `OnlineSession::paint` -> `poll_wire_at` -> `poll_waiting_chat`
+/// -> `drain_waiting_chat` -> `apply_waiting_frame` -> `ScreenGame::set_joined_room`
+/// -> `ScreenGame::staged_waiting_member`.
 #[test]
 fn live_waiting_member_music_ids_reach_the_staged_seat() {
     if !archives_present() {
@@ -488,17 +529,28 @@ fn live_waiting_member_music_ids_reach_the_staged_seat() {
     finish(session, gateway.server);
 }
 
-/// #992: chat rows, team values and the master emblem stage on both
-/// sides from the wire. Team presses take the staged rect and queue
-/// 4004/4008 on the live socket.
-///
-/// Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> OnlineSession::poll_wire (3003/3012)
-///   -> ScreenGame::push_waiting_user_message -> paint_waiting_chat
-///   -> paint_waiting_seat_marks (MASTER/TEAM); a staged TEAMB click
-///   -> ScreenGame::click_waiting_button -> flush_team_send -> 4004/4008.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// CONFIRMED: 3012 rows reach the shell waiting chat through the real
+/// socket drain and ink `IDC_LIST_SWAIT_CHAT`; the exe Waiting pump
+/// `FUN_004b9dc0` handles its `0xbc4` (3012) queue tag by calling chat
+/// list writer `FUN_004bb6c0` (color `0xdedede`). For master emblem,
+/// 3003 `FUN_00540d20` stores wire master byte into record `+0x30`
+/// (`0x77eec0` peer slot), `FUN_004b2e30` calls `FUN_0052aba0(1)` on the
+/// master branch (`+0x80 = 1`), and `FUN_0052a2b0` sets child slot 3
+/// (`IDC_IMAGE_SWIAT_BOSSMARK 0x1650002F`, `Wait_BossMark.ojs`) to frame 1
+/// when `+0x80 != 0` else frame arg 0. `FUN_00540d40` reads wire team into
+/// `+0x31` and increments it by 1 (the exe's 1-based stored team; shell
+/// `RoomMember.team` keeps the raw wire byte and derives the plate byte
+/// once via `staged_derived_team`). Evidence
+/// `ev_52c13a6736555c1cd20dd53ecc767b4838c0230253b54dbb37882697b1fb9504`
+/// (`0x4b9dc0` `0xbc4` chat arm), `ev_8f39969c8a1fd14b8740ad2339d011c63df9cc4be2877b02d7d677f01949daa5`
+/// (`0x540d20` `+0x30` master setter), `ev_aba7907466c7e7bfb6b277ef309f0f7f5ed4b34c379369feb5cef14a20d72edd`
+/// (`0x540d40` `+0x31` team setter in batch), `ev_eae6f2283941df39fe44eac132aeee0102a4501c4013ab33332e1a974d34fc94`
+/// (`0x4b2e30` master branch), and `ev_d194ce18fcc8fa0cf974423cb3441f0201667bb3987c8a8b2033fe99250ee543`
+/// (`0x52a2b0` child 3 master star frame).
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `OnlineSession::paint` -> `poll_wire_at` -> `poll_waiting_chat`
+/// -> `drain_waiting_chat` -> `apply_waiting_frame` -> `push_waiting_user_message`
+/// -> `paint_waiting_chat` and `ScreenGame::set_joined_room` -> `paint_waiting_seat_marks`.
 #[test]
 fn live_waiting_chat_team_and_master_emblem_stage_on_both_sides() {
     if !archives_present() {
@@ -567,11 +619,23 @@ fn live_waiting_chat_team_and_master_emblem_stage_on_both_sides() {
     }
 }
 
-/// #992: a staged TEAM press reaches the live socket in exe order.
-/// The fixture is a master seat whose ready byte is clear, the
-/// only arm that queues the `4004` + `4008` pair (`FUN_004b22d0`,
-/// file `0xb22d0`); a ready guest press is refused outright.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// CONFIRMED: `FUN_004b22d0` (VA `0x4b22d0`, file `0xb22d0`) codes
+/// `0x16201004..0x1620100b` refuse (relighting own team only) when local
+/// is non-master and ready or `FUN_00556680` transfer checks trip.
+/// Otherwise it cues `0x21`, calls `uVar3 = FUN_0048c810(code, 0x16201004,
+/// 8)`, posts `(0xfa4, uVar3)` (4004) via vtable `+0x5c`, and for master
+/// (`DAT_0077cd30 != 0`) with clear ready byte (`DAT_0077cd32 == 0`)
+/// posts `(0xfa8, 0)` (4008) next, in that wire order. Evidence
+/// `ev_c518a1bd7d4f332bf26690349039db753d61f6292f0f865df0e4b4c8edf2b6a8`
+/// and `ev_5c9decc1bf56e8bef36b8bb88526af86c5d908936d31896b5012fc9ff3c8beaf`.
+/// The fixture is local master (`member_id = 0`) with `ready = false`,
+/// pressing staged code `0x16201005` (team index 1).
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+/// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+/// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+/// -> `ScreenGame::select_team` -> `OnlineSession::poll_attempts`
+/// -> `OnlineSession::flush_team_send` -> 4004 then 4008.
 #[test]
 fn live_waiting_team_press_sends_4004_then_4008_from_boot() {
     if !archives_present() {
@@ -593,15 +657,34 @@ fn live_waiting_team_press_sends_4004_then_4008_from_boot() {
     finish(session, gateway.server);
 }
 
-/// #993: a 4039 percentage on the wire is cleared when 4037 reports
-/// Ready, so the START gate opens with no stale progress. The 5012 send
-/// site and the 4026 broadcast remain OPEN (music-availability §5.3).
-///
-/// Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> OnlineSession::poll_wire (4039/4037)
-///   -> ScreenGame::set_member_music_state -> start_gate_verdict.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// OPEN DEVIATION: the START gate opening from peer Ready state is
+/// exe-backed, but the headline 4037-clears-4039-progress write is a
+/// client mirror rule, not an exe write. In exe `FUN_004b6620` (VA
+/// `0x4b6620`, file `0xb6620`) `0xfc7` arm stores the 4039 percentage at
+/// seat control `+0xa4`, whereas 4037 `FUN_00559990` (VA `0x559990`)
+/// stores its state byte at member `+0x217c` via `FUN_00541460` and
+/// posts `(0x12, 0xfc5, 0, 0)` — neither 4037 nor either dispatcher's
+/// `0xfc5` arm writes control `+0xa4`. And `FUN_004b5560` START gate
+/// checks peer ready byte `0x77eec2` (return `-1` on `0`), team bytes
+/// `0x77eec1`, and peer music byte `+0x217c` values `1/2/4` (returns
+/// `-2/-3/-4`); it never reads `+0xa4`. Evidence
+/// `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86`
+/// (`0x4b6620` `0xfc7` arm), `ev_c903a76a0aa0c05ff97d7d14a6e2c3ade2cb4fe006c28bfba3a428741ab84bbd`
+/// (`0x4b5560`, `0x559990`, `0x559a10`), and `ev_21d3e5f81e750beafd1ed84e28012dec70873d7d528e890736c5956accc58150`
+/// (control `+0xa4` vs `+0x217c` contrast). Shell `set_member_music_state`
+/// clears `member_download_progress` on a non-Downloading state as a
+/// documented client rule.
+/// next evidence step: on the exe in a two-client room send 4039 partial
+/// progress then 4037 Ready for one member and capture/paint the seat
+/// control to see whether the bar/panel clears without a `+0xa4` write
+/// (or trace the paint reader of control `+0xa4` via `0x4b6620`/`52...`),
+/// then pin `member_download_progress` parity (#916).
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `OnlineSession::paint` -> `poll_wire_at` -> `poll_waiting_chat`
+/// -> `drain_waiting_chat` -> `apply_waiting_frame` -> `apply_download_progress`
+/// / music-state handler -> `ScreenGame::set_member_music_state`
+/// -> `ScreenGame::start_gate_verdict`.
+/// Verdict: OPEN DEVIATION (pinned in ledger row; evidence and reachability above).
 #[test]
 fn live_waiting_ready_answer_clears_the_4039_progress_and_opens_start() {
     if !archives_present() {
@@ -618,7 +701,12 @@ fn live_waiting_ready_answer_clears_the_4039_progress_and_opens_start() {
         member_id: 1,
         state: MusicState::Ready,
     };
-    let gateway = spawn_seat_gateway(room, Vec::new(), vec![progress.encode(), ready.encode()]);
+    let gateway = spawn_seat_gateway(
+        room,
+        Vec::new(),
+        vec![progress.encode(), ready.encode()],
+        None,
+    );
     let mut session = boot_live_leg_with_prestaged_art(gateway.port, false);
     dismiss_splash(&mut session);
     enter_room_by_clicks(&mut session);
@@ -645,64 +733,157 @@ fn live_waiting_ready_answer_clears_the_4039_progress_and_opens_start() {
     finish(session, gateway.server);
 }
 
-/// #994 Tier 3 caption capture: two 3010 causes must ink different
-/// captions in the staged Waiting notice line after a real boot.
-///
-/// Live caller chain (once the missing handler lands):
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> OnlineSession::poll_wire (3010)
-///   -> ScreenGame::waiting_notice -> paint_waiting_scene_with_confirm
-///   -> paint_waiting_staged (notice over the room name plate).
-///
+/// WRONG CODE: `FUN_0055e2f0` (VA `0x55e2f0`, file `0x15e2f0`, 3010)
+/// reads no packet body, computes cause `local_8` via `FUN_004bb700`
+/// (own-seat control `0x16015022 + local_id` state getter `FUN_0052adf0`)
+/// only when `DAT_007789e6` is 0 or 1 and `[DAT_00762b44 + 0xf6c] != 0`,
+/// resets seats, calls `FUN_00485dd0`, switches UI state via
+/// `FUN_00478c50(2)` (state 2 = Room board), and posts `(0x10, 1, caption,
+/// 0)` with `0x64da88` ("당신은 퇴장 당하셨습니다.") when cause is 0 or
+/// `0x64da60` ("곡을 가지고 있지 않아 퇴장되었습니다.") when nonzero.
+/// As for 3014, `FUN_00476020` turns type `0x10` into `FUN_00478c90(1, 0,
+/// caption, 0)` -> modal `CDInformation` sheet over the Room board. Shell
+/// `apply_room_closed_notice` stays on `Screen::Waiting` and stages a
+/// non-modal `waiting_notice` line over `IDC_TEXT_SWAIT_ROOMNAME`.
+/// Evidence `ev_c903a76a0aa0c05ff97d7d14a6e2c3ade2cb4fe006c28bfba3a428741ab84bbd`
+/// (`0x55e2f0` and `0x4bb700`), `ev_7fe15618d7db18dc0d6fd6d69f75f64c00be9f2fd9b8c2ed4c017e2f1da771d3`
+/// (caption CP949 bytes), `ev_a9df9d906043d5f29253922e0b34bd66b29e7fd58957072aa54b45b477d2fb4b`
+/// (`0x10` -> `0x478c90` drain and state-2 ctor), `ev_0ad10e31635e9b4c5bcf2a591f95487a3a546d9be5b369d61318158e8daeeed9`,
+/// and `ev_504ab2b1155dd6131ba5f164a09aae618072decf655d8507ff85abcc19ca7b91`
+/// (`CDInformation`). Production patch for this leg keeps the shell's
+/// own-seat `music_state` proxy for the `+0x8c` state getter (own `music_state`
+/// 0 vs 4 selects cause 0 vs nonzero) and pins the state-2 transition,
+/// seat release, modal sheet ownership, and exact captions.
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `OnlineSession::paint` -> `poll_wire_at` -> `poll_waiting_chat`
+/// -> `drain_waiting_chat` -> `apply_waiting_frame` -> `apply_room_closed_notice`
+/// -> `ScreenGame::enter_screen(Room)` + modal Information sheet (needed patch).
+/// Verdict: WRONG CODE (pinned in ledger row; evidence and reachability above).
 #[test]
 fn live_waiting_removal_cause_captures_different_notice_pixels() {
     if !archives_present() {
         println!("SKIP live_waiting_removal_cause_captures_different_notice_pixels: missing install-root interface archive");
         return;
     }
-    // The 3010 body is empty in the exe; the caption derives from the
-    // own-seat music word (`0x55e2f0`, `docs/pins/net-b.md` addendum).
-    let mut captions = Vec::new();
+    let mut caption_texts = Vec::new();
+    let mut caption_frames = Vec::new();
     for own_music_state in [0u8, 4] {
         let mut room = scripted_room(0, 1);
         room.slots[0].member.as_mut().unwrap().music_state = own_music_state;
-        let gateway = spawn_seat_gateway(room, Vec::new(), vec![encode_frame(3010, &[])]);
+        let (event_tx, event_rx) = mpsc::channel();
+        let gateway = spawn_seat_gateway(
+            room,
+            Vec::new(),
+            vec![encode_frame(3010, &[])],
+            Some(event_rx),
+        );
         let mut session = boot_live_leg_with_prestaged_art(gateway.port, false);
         dismiss_splash(&mut session);
         enter_room_by_clicks(&mut session);
         join_waiting_by_click(&mut session, &gateway.join_answer_written);
+        assert_eq!(session.screen(), Screen::Waiting);
+        assert!(session.game_mut().waiting_wire_caption_text().is_none());
+        event_tx.send(()).unwrap();
         for _ in 0..MAX_SCREEN_PAINTS {
-            if session.game_mut().waiting_notice().is_some() {
+            if session.screen() == Screen::Room
+                && session.game_mut().waiting_wire_caption_text().is_some()
+            {
                 break;
             }
             paint(&mut session);
         }
-        let notice = staged_rect(&mut session, "IDC_TEXT_SWAIT_ROOMNAME");
-        captions.push(ink_in_rect(&paint_frame(&mut session), notice));
+        let expected_caption = if own_music_state == 0 {
+            "당신은 퇴장 당하셨습니다."
+        } else {
+            "곡을 가지고 있지 않아 퇴장되었습니다."
+        };
+        assert_eq!(
+            session.screen(),
+            Screen::Room,
+            "3010 switches to UI state 2 (Room board) before posting its caption"
+        );
+        assert!(
+            session.game_mut().staged_waiting_member(1).is_none(),
+            "3010 releases the staged seats"
+        );
+        assert!(
+            session.game_mut().dialog_owns_input(),
+            "3010 type-1 caption posts open a modal Information sheet"
+        );
+        assert_eq!(
+            session.game_mut().waiting_notice(),
+            None,
+            "3010 posts to the Information sheet, not the Waiting notice line"
+        );
+        assert_eq!(
+            session.game_mut().waiting_wire_caption_text().as_deref(),
+            Some(expected_caption),
+            "pinned 3010 cause caption"
+        );
+        caption_texts.push(expected_caption);
+        caption_frames.push(paint_frame(&mut session));
         finish(session, gateway.server);
     }
+    assert_ne!(caption_texts[0], caption_texts[1]);
     assert_ne!(
-        captions[0], captions[1],
-        "own-seat state 0 and nonzero must paint different removal captions"
+        caption_frames[0], caption_frames[1],
+        "the two pinned removal captions paint different modal frames over Room"
     );
 }
 
-/// #995/#1179 Tier 3 pixel leg: after a real boot, a 3003 seat snapshot
-/// and a staged MUSELECT click, the dialog paints the local catalog.
-/// Non-empty owned words still narrow the rows (ASSUMED wire-side arm;
-/// OPEN next step: tap 5027 while the dialog opens), and an empty
-/// owned union leaves every catalog row visible, as the exe's local
-/// song-table reader requires. The assertions measure the row source,
-/// not the font.
-///
-/// Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> join_waiting_by_click (3003)
-///   -> GameLoop::ingest_snapshot -> click_waiting_button (MUSELECT)
-///   -> load_select_music_scene -> paint_select_music_text
-///   -> select_rows -> select_music_rows_owned_by.
-/// Archives absent -> skip cleanly (CI has no game data).
-// Evidence: REA ev_212e3f02 (local OJNList row source) and ev_98d2cb23 (chart-bit stamp), cited in the body.
+/// Boot through a real wire 2031 score-list answer so the exe's latch
+/// (`0x7ef` sets `DAT_00779964`) is set and the song dialog is staged.
+fn boot_picker_with_score_latch(room: JoinedRoom) -> (OnlineSession, LiveLegGateway) {
+    let gateway = spawn_seat_gateway(
+        room,
+        Vec::new(),
+        vec![o2jam_net::MusicScoreListAnswer {
+            result: 0,
+            rows: Vec::new(),
+        }
+        .encode()],
+        None,
+    );
+    let mut session = boot_live_leg_with_prestaged_art(gateway.port, false);
+    dismiss_splash(&mut session);
+    enter_room_by_clicks(&mut session);
+    join_waiting_by_click(&mut session, &gateway.join_answer_written);
+    for _ in 0..MAX_SCREEN_PAINTS {
+        if session.game_mut().select_music_dialog_open() {
+            break;
+        }
+        paint(&mut session);
+    }
+    assert!(session.game_mut().select_music_dialog_open());
+    (session, gateway)
+}
+
+/// OPEN DEVIATION: the dialog mount through 2031 (`0x7ef`) is exe-backed
+/// and the local `OJNList` row source is real, but narrowing the song
+/// dialog rows by the union of members' owned `music_ids` (and keeping
+/// the whole catalog when that union is empty) is an unproven wire-side
+/// assumption. `FUN_00540db0` stores `word & 0xfff` ids at member `+0x38`
+/// and category nibble separately at `+0x1038`; `FUN_004441f0` builds
+/// `0x238`-stride dialog row records from song id, level slot and
+/// `0x779818` chart table, without an owned-union predicate in that
+/// builder. Evidence
+/// `ev_c518a1bd7d4f332bf26690349039db753d61f6292f0f865df0e4b4c8edf2b6a8`
+/// (`0x540db0`), `ev_bad6967881782a7c83a0709f803f6afe88b797fdf230ee646874cef53f22b4d3`
+/// (`FUN_004441f0`), `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86`
+/// (`0x4b6620` `0x7ef` open), and catalog/owned staging path
+/// `ev_8c1fbf14f1f08ec1e51d8645cdb5bae5458806675057a73ec44ac508f5fe68f3`.
+/// next evidence step: decompile the writer of the dialog's `0x238`-stride
+/// source vector (`dialog+0x684` / global `0x7797e4`) and tap 5027 plus
+/// `music_ids` subset/empty captures on the exe while opening MUSELECT
+/// to verify whether peer owned lists filter rows and what an empty
+/// owned set displays (#916).
+/// The high nibble of a staged `music_ids` word is the category field
+/// separated by `0x540db0` (`word & 0xf000`), masked by the shell's
+/// `MEMBER_MUSIC_ID_MASK` in its owned union.
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `OnlineSession::paint` -> `poll_wire_at` -> `apply_waiting_frame`
+/// (2031) -> `ScreenGame::apply_music_score_list_answer` -> MUSELECT
+/// -> `ScreenGame::select_rows` -> `select_music_rows_owned_by`.
 #[test]
 fn live_waiting_picker_keeps_the_catalog_when_no_member_owns_a_song_from_boot() {
     if !archives_present() {
@@ -717,9 +898,8 @@ fn live_waiting_picker_keeps_the_catalog_when_no_member_owns_a_song_from_boot() 
         .member
         .as_mut()
         .expect("fixture seats the peer");
-    // The high nibble is a category word, not part of the song id.
     peer.music_ids = vec![0x1000 | 101, 0x1000 | 202];
-    let (mut owned, owned_gateway) = boot_seat_leg(owned_room, Vec::new());
+    let (mut owned, owned_gateway) = boot_picker_with_score_latch(owned_room);
     owned.game_mut().set_song_catalog(&entries);
     click_staged(&mut owned, Screen::Waiting, "IDC_BUTTON_SWAIT_MUSELECT");
     assert!(
@@ -743,7 +923,7 @@ fn live_waiting_picker_keeps_the_catalog_when_no_member_owns_a_song_from_boot() 
         .as_mut()
         .expect("fixture seats the peer")
         .music_ids = vec![101, 202, 303];
-    let (mut full, full_gateway) = boot_seat_leg(full_room, Vec::new());
+    let (mut full, full_gateway) = boot_picker_with_score_latch(full_room);
     full.game_mut().set_song_catalog(&entries);
     click_staged(&mut full, Screen::Waiting, "IDC_BUTTON_SWAIT_MUSELECT");
     assert!(
@@ -762,7 +942,7 @@ fn live_waiting_picker_keeps_the_catalog_when_no_member_owns_a_song_from_boot() 
             member.music_ids.clear();
         }
     }
-    let (mut empty, empty_gateway) = boot_seat_leg(empty_room, Vec::new());
+    let (mut empty, empty_gateway) = boot_picker_with_score_latch(empty_room);
     empty.game_mut().set_song_catalog(&entries);
     click_staged(&mut empty, Screen::Waiting, "IDC_BUTTON_SWAIT_MUSELECT");
     assert!(

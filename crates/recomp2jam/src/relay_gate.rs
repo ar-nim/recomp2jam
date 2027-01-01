@@ -51,13 +51,24 @@ mod relay_gate_tests {
 
     use super::{relay_down_for, PROBE_TIMEOUT};
 
-    /// Live caller chain: `run_online`/`run_play --online` ->
-    /// `relay_gate::relay_down_now` -> `setup_online`/`stage_online`
-    /// -> `stage_channel_list_after_relay_gate` ->
-    /// `ScreenGame::hold_channel_rows_for_relay_notice` ->
-    /// channel entry -> `open_relay_down_dialog`. This seam pins the
-    /// probe end of that chain with a local socket instead of the
-    /// pinned Internet hosts.
+    /// OPEN DEVIATION: `relay_down_for` probes endpoints with TCP
+    /// `TcpStream::connect_timeout` bounded by `PROBE_TIMEOUT` (120 ms).
+    /// The exe reconnect helper `FUN_0058c6c0` (VA `0x58c6c0` / file
+    /// `0x18c6c0`) picks one of three hosts (`203.238.136.183`, `.182`,
+    /// `.184` in table order — `RELAY_HOSTS` in this module lists `.184`
+    /// first) and port `0x998f` (39311) or `0x9990` (39312) by event code
+    /// (`0x8c201011..15` / `0x19201002..6`), fills an endpoint record via
+    /// `FUN_005afaf0`, and schedules a `rand()%50000 + 10000` delay.
+    /// `relay_down_now` also feeds `RELAY_UDP_PORTS` (UDP ports) into a
+    /// TCP connect probe: that is our bounded modern boot adapter, not
+    /// the exe socket logic. This test pins only the local loopback
+    /// adapter contract: a listening TCP socket answers so the down
+    /// predicate is `false`.
+    /// Evidence: ev_ac7d8ef6c1c69f6e889ea2444b8970b84cd86da7d28b5fd5ea7c43b49e62fac2,
+    /// ev_29e286b40bd422f07dd3410b8e155d7bff742a3a1f0d57c62f20ef760e140e54.
+    /// next evidence step: pin the exe relay socket protocol and timeout
+    /// and replace or explicitly re-scope the TCP-to-UDP-port 120 ms boot
+    /// probe and host order under #916 (#244).
     #[test]
     fn relay_up_when_a_pinned_style_endpoint_answers() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("local relay listener");
@@ -65,8 +76,18 @@ mod relay_gate_tests {
         assert!(!relay_down_for(&[address]), "listening relay is up");
     }
 
-    /// Same chain, negative arm: no socket answers, so boot holds
-    /// the channel list for the notice at channel entry (#348).
+    /// OPEN DEVIATION: local negative arm of the same TCP connect
+    /// adapter contract — after dropping the local `TcpListener`, its
+    /// port refuses `connect_timeout` within the 120 ms budget so
+    /// `relay_down_for` returns `true`, and `PROBE_TIMEOUT` is pinned
+    /// at `120` ms. Neither the TCP connect to `RELAY_UDP_PORTS` UDP
+    /// ports nor the 120 ms budget comes from `FUN_0058c6c0` (which
+    /// schedules a `rand()%50000` backoff instead).
+    /// Evidence: ev_ac7d8ef6c1c69f6e889ea2444b8970b84cd86da7d28b5fd5ea7c43b49e62fac2,
+    /// ev_29e286b40bd422f07dd3410b8e155d7bff742a3a1f0d57c62f20ef760e140e54.
+    /// next evidence step: pin the exe relay socket protocol and timeout
+    /// and replace or explicitly re-scope the bounded TCP-to-UDP probe
+    /// under #916 (#244/#348).
     #[test]
     fn relay_down_when_every_pinned_style_endpoint_refuses() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("reserved relay port");

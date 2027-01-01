@@ -15,17 +15,22 @@ mod live_formats_spec_leg_tests {
 
     use crate::live_leg_support::*;
 
-    /// #1106 Tier 3. Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> boot_live_leg -> dismiss_splash -> first pointer use ->
-    ///   options::WindowCursorStage::stage_on_first_use ->
-    ///   screens::paint::window_cursor_arm.
-    /// seam: the headless client has no OS cursor handle, so the one
-    /// load and the staged-versus-stand-in arm are the observable
-    /// behavior; the pointer's live pixels stay Tier 4 OPEN. The
-    /// existing `planet_selection_paints_the_amber_cursor_stand_in`
-    /// guard pins the stand-in, not exe pointer art.
+    /// Exe statics: the cursor control lazy-load guard `FUN_00432020`
+    /// (VA `0x432020` / file `0x32020`) calls `FUN_00432090` only when
+    /// word `+0x24` is 0 and the stored handle at `+0x20` is still null,
+    /// then reuses that stored handle. `FUN_00432090` (VA `0x432090`)
+    /// loads `Window_Cursor.ojs` through `FUN_00479900` and stores the
+    /// handle at `+0x20`. The headless `WindowCursorStage` owns only the
+    /// one-load surface and `window_cursor_arm` selects the staged
+    /// sprite over the shell amber stand-in once staged (OS cursor
+    /// handle and live pointer pixels stay outside this contract).
+    /// Evidence: ev_724dfe4c43aa94deef26b0a8f8c005f79959a07b49a9d5d7b2b830749d6b507c,
+    /// ev_551650c6013f30e500319549f1a826ee55e7827dab0771f533b64ea4c0d90804.
     /// Archives absent -> skip cleanly.
+    /// Live chain: main.rs::run_play -> connect::connect_and_login_with_transport
+    /// -> OnlineSession::stage_live_art -> first pointer use ->
+    /// WindowCursorStage::stage_on_first_use -> window_cursor_arm.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_window_cursor_stages_the_exe_sprite_on_first_use() {
         if !archives_present() {

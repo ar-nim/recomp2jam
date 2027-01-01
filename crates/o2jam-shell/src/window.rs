@@ -673,8 +673,9 @@ impl UiNotice {
     }
 }
 
-/// Bit of the state word the double-click helper tests.
-pub const DOUBLE_CLICK_STATE_BIT: u16 = 1 << 2;
+/// Mask tested by exe `0x548b10` `AND EAX, 0x2` (bit index 1, file `0x148b22`,
+/// `ev_f72704389d39aa53376b8af0cd73fac27749cbb7be1dfe727fc4a547c628e0cb`).
+pub const DOUBLE_CLICK_STATE_BIT: u16 = 1 << 1;
 
 /// Windows system default for `GetDoubleClickTime`. The exe hub
 /// `0x5a5190` applies the OS rule and has no timer of its own; there
@@ -1240,12 +1241,14 @@ impl WindowHandler {
         self.last_left_press = Some(press);
     }
 
-    /// Mode word from the game's live dialog ownership. The exe's
-    /// show helpers write `0x304` and its hide helpers write zero;
-    /// querying the game at press time cannot lag a sheet mutation.
+    /// Active child mode word (`[[0x768124]+0x58]+0x7c`): modal dialog
+    /// host uses `0x304` (mask `0x2` clear, double-click suppressed);
+    /// bare Room board restores Room's `0x31e` (mask `0x2` set).
     fn control_mode_word(&self) -> u16 {
         if self.shell.game.dialog_owns_input() {
             DIALOG_HOST_MODE_WORD
+        } else if self.shell.game.screen_name() == "room" {
+            0x31e
         } else {
             0
         }
@@ -1889,6 +1892,17 @@ mod tests {
         handler
     }
 
+    /// Bare Room board without a modal sheet: mode word `0x31e` has mask `0x2` set.
+    fn room_board_handler() -> WindowHandler {
+        let mut game = ScreenGame::new();
+        assert!(game.enter_screen(crate::Screen::Planet));
+        assert!(game.enter_screen(crate::Screen::Channel));
+        assert!(game.enter_screen(crate::Screen::Room));
+        let mut handler = WindowHandler::new(Shell::new(Box::new(game)));
+        handler.set_window_surface_size(800, 600);
+        handler
+    }
+
     /// CONFIRMED: static scene with no input owes no repaint. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell event-loop idle policy.
     #[test]
     fn static_scene_repaints_only_on_input() {
@@ -2276,11 +2290,15 @@ mod tests {
         // so a wrapper that answers for itself kills the arm silently
         // (the gap `JudgementStamp` had before it forwarded).
         let (mut handler, game, _routed) = seamed_handler();
-        game.borrow_mut()
-            .stage_join_answer_refusal(crate::screens::game::JoinAnswerRefusal::RoomFull);
+        {
+            let mut inner = game.borrow_mut();
+            assert!(inner.enter_screen(crate::Screen::Planet));
+            assert!(inner.enter_screen(crate::Screen::Channel));
+            assert!(inner.enter_screen(crate::Screen::Room));
+        }
         assert!(
-            game.borrow().dialog_owns_input(),
-            "the inner live game owns input for the staged sheet"
+            !game.borrow().dialog_owns_input(),
+            "bare Room board owns no modal dialog and exposes Room mode word 0x31e"
         );
         handler.set_window_surface_size(800, 600);
         handler.route_window_left_press(21.0, 42.0);
@@ -3022,15 +3040,16 @@ mod tests {
         // seam: the winit event loop has no `WM_LBUTTONDBLCLK`; the
         // notice contract (`0x5a50b0` -> `0x548b10`, 10,3,0) is the
         // whole behavior until that arm is wired by the senior.
-        let notice = double_click_notice(0x0004, 21, 42).expect("bit 2 raises");
+        let notice = double_click_notice(0x0002, 21, 42).expect("mask 0x2 raises");
         assert_eq!(notice, UiNotice::new(10, 3, 0, 21, 42));
         assert_eq!(notice.x, 21, "press x reaches the notice");
         assert_eq!(notice.y, 42, "press y reaches the notice");
         assert_eq!(
-            double_click_notice(0, 21, 42),
+            double_click_notice(0x0004, 21, 42),
             None,
-            "clear bit stays silent"
+            "bit 2 (mask 4) is not the exe 0x2 mask and stays silent"
         );
+        assert_eq!(double_click_notice(0, 21, 42), None);
     }
 
     /// CONFIRMED: two window presses queue notice 10,3,0,21,42 when the dialog host bit is set. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; live chain: WindowHandler::route_mouse_input -> stage_double_click_at_native -> is_double_click_pair -> double_click_notice -> queued_ui_notices.
@@ -3040,9 +3059,9 @@ mod tests {
         // `WindowHandler::window_event` -> `WindowHandler::route_mouse_input`
         // -> `WindowHandler::stage_double_click_at_native` ->
         // `is_double_click_pair` -> `double_click_notice` ->
-        // `WindowHandler::queued_ui_notices`. Bit 2 comes from the real
-        // `ScreenGame::apply_myroom_notice` host, not a test flag.
-        let mut handler = dialog_host_handler();
+        // `WindowHandler::queued_ui_notices`. Mode word `0x31e` comes from
+        // the real Room board with no modal sheet (`0x31e & 0x2 != 0`).
+        let mut handler = room_board_handler();
 
         handler.route_window_left_press(21.0, 42.0);
         handler.route_window_left_press(21.0, 42.0);
@@ -3066,7 +3085,7 @@ mod tests {
     fn one_left_press_queues_no_double_click_notice() {
         // seam: the Win32 hub only gets `WM_LBUTTONDBLCLK` after a
         // second press; this arm is the whole winit-side rule.
-        let mut handler = dialog_host_handler();
+        let mut handler = room_board_handler();
 
         handler.route_window_left_press(21.0, 42.0);
 
@@ -3087,7 +3106,7 @@ mod tests {
     fn presses_outside_the_window_queue_no_double_click_notice() {
         // seam: `window_to_native` rejects letterbox/outside points,
         // so no exe-equivalent double-click can be formed there.
-        let mut handler = dialog_host_handler();
+        let mut handler = room_board_handler();
 
         handler.route_window_left_press(-20.0, -20.0);
         handler.route_window_left_press(-20.0, -20.0);
@@ -3102,7 +3121,7 @@ mod tests {
         // starts a fresh pair, so a press from the old geometry cannot
         // pair with the next one. Next evidence step: capture two
         // presses spanning a Resized event in the 7.55 window hub.
-        let mut handler = dialog_host_handler();
+        let mut handler = room_board_handler();
 
         handler.route_window_left_press(21.0, 42.0);
         handler.set_window_surface_size(800, 600);
@@ -3130,7 +3149,7 @@ mod tests {
         // this client restates the Windows default because the hub
         // carries no rectangle of its own (no exe number is pinned).
         // A pair 10 px apart exceeds the 4 px default.
-        let mut handler = dialog_host_handler();
+        let mut handler = room_board_handler();
 
         handler.route_window_left_press(21.0, 42.0);
         handler.route_window_left_press(31.0, 42.0);
@@ -3154,7 +3173,7 @@ mod tests {
         // client restates the Windows 500 ms default because the hub
         // has no timer of its own (no exe number is pinned). A
         // 600 ms pair is outside that window.
-        let mut handler = dialog_host_handler();
+        let mut handler = room_board_handler();
         handler.last_left_press = Some(LeftPress {
             at: Instant::now() - Duration::from_millis(600),
             x: 21,
@@ -3178,15 +3197,19 @@ mod tests {
     /// CONFIRMED: 0x548b10 posts nothing when control mode bit 2 is clear. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: dialog-host mode gate.
     #[test]
     fn press_pair_with_a_clear_bit_queues_no_double_click_notice() {
-        // seam: the exe's `0x548b10` reads bit 2 of the control mode
-        // word before it posts anything; no real dialog host means
-        // no bit.
-        let mut handler = bare_game_handler();
+        // Modal dialog host mode word `0x304` has mask `0x2` clear so
+        // `0x548b10` posts no notice even on a valid press pair.
+        let mut handler = dialog_host_handler();
 
         handler.route_window_left_press(21.0, 42.0);
         handler.route_window_left_press(21.0, 42.0);
 
         assert!(handler.queued_ui_notices().is_empty());
+        assert!(double_click_notice(0x0304, 21, 42).is_none());
+        let mut bare = bare_game_handler();
+        bare.route_window_left_press(21.0, 42.0);
+        bare.route_window_left_press(21.0, 42.0);
+        assert!(bare.queued_ui_notices().is_empty());
     }
 
     /// CONFIRMED: legacy helper fixture returns ExitLoop; this tests only the Tier 3 helper, not the CloseRequested path (CloseRequested posts notice (2,0xffe) via QuitConfirm for room, or Ignore for scenes 7/10). Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: standalone legacy fixture, not the exe close gate.

@@ -392,6 +392,24 @@ mod live_boot_gate_tests {
         }
     }
 
+    /// OPEN DEVIATION: this gate mixes real live-boot staging facts
+    /// (create/password/payment/sheet placement non-emptiness, fetched
+    /// hero `nickname == "gate"` and `level == 3`, snapshot-driven gear
+    /// modal open and Back close) with parked sheet geometry slots
+    /// whose own assertions state the exe mount types stay OPEN (the
+    /// type `0x17` music-info mount, 5018 gift-view type `0xc`, emotion
+    /// `0xb`, skill `0xd`, nickname `0xe`, title `0xa`, whisper `0x9`,
+    /// question2 `0x3`, event `0x13` and conference `0x14` mounts and
+    /// Messenger liveness). It also drives a literal gear coordinate
+    /// `(729, 580)` and relies on the shell's wall-clock splash hold
+    /// rather than an exe clock constant. The staging loader and
+    /// ordinal `.bnd` pairing rules themselves are exe-pinned.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// next evidence step: pin the exe scene-type mount sites listed in
+    /// `docs/parked-dialog-mounts.md` and the gear control's staged rect
+    /// so parked slots and literal aims can become exe-pinned checks
+    /// under #916 (#316).
     #[test]
     fn live_boot_stages_everything_paint_and_dispatch_consume() {
         if !archives_present() {
@@ -716,12 +734,24 @@ mod live_boot_gate_tests {
         assert_eq!(game.screen(), Screen::Room);
     }
 
-    /// Live caller chain:
-    ///   main.rs::run_play (--window --online) -> setup_online
-    ///   -> connect_and_login_with_transport -> 2003 RoomList reply
-    ///   -> stage_online_rooms -> ScreenGame::set_rooms.
-    /// An empty 2003 after a non-empty one must clear the old rows:
-    /// the exe's empty channel has no clickable room row.
+    /// Exe statics: 2003 (`0x7d3`) wire handler `FUN_0055b710` reads i32
+    /// row count into `DAT_0076fc98`, reads that many rows via
+    /// `FUN_0055b780`, and posts `FUN_00478d50(0x12, 0x7d3, 0, 0)`. Room's
+    /// `0x7d3` UI arm in `FUN_00490950` runs `FUN_00492300`, which first
+    /// calls `FUN_005251b0(0)` on all six row controls `0x1301201b + row`
+    /// (null argument clears record pointer `+0x64` and disables the
+    /// control enable word via `FUN_00409bd0(0)`) before filling only
+    /// `0..DAT_0076fc98`. An empty 2003 therefore leaves zero clickable
+    /// room rows. Our `set_rooms` replaces the stored row vector and
+    /// resets `room_page_start`.
+    /// Evidence: ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798,
+    /// ev_a41ee5df5bdcd604860fff6a5c2a3f4bc19e01dc26f6d2fd2dc944e50dee588f,
+    /// ev_8e39ae6f21a16b165b7adc296de41dfe13aa5afe106fa0ea56415fab9107d02d,
+    /// ev_25b28b0629813624020079a479d35bc0947b56e2e48154b79da5f69f86d5d5ac.
+    /// Live chain: main.rs::run_play -> main.rs::setup_online ->
+    /// connect::connect_and_login_with_transport -> main.rs::stage_online_rooms
+    /// -> ScreenGame::set_rooms -> listed_rooms / click_dispatch.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn empty_2003_on_online_entry_clears_stale_clickable_rows() {
         let (port, server) = spawn_boot_gateway_with_rooms([0; 17], Vec::new());
@@ -762,8 +792,22 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// Same live entry with a non-empty 2003: the staged list is
-    /// exactly the wire rows, never a mix with previously staged ones.
+    /// Non-empty arm of the 2003 replacement rule: exe `FUN_0055b710`
+    /// sets wire count `DAT_0076fc98`, `FUN_00492300` clears all six row
+    /// controls (`FUN_005251b0(0)` on `0x1301201b + row`, null record and
+    /// enable word 0 in `FUN_005251b0`) and refills only from
+    /// `0..DAT_0076fc98` (`0x76fc98` row records stride `0xb4`). The
+    /// shell `set_rooms` replaces the previous vector rather than
+    /// appending, so `WireOne` and `WireTwo` appear and stale row 5 is
+    /// gone.
+    /// Evidence: ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798,
+    /// ev_a41ee5df5bdcd604860fff6a5c2a3f4bc19e01dc26f6d2fd2dc944e50dee588f,
+    /// ev_8e39ae6f21a16b165b7adc296de41dfe13aa5afe106fa0ea56415fab9107d02d,
+    /// ev_25b28b0629813624020079a479d35bc0947b56e2e48154b79da5f69f86d5d5ac.
+    /// Live chain: main.rs::run_play -> main.rs::setup_online ->
+    /// connect::connect_and_login_with_transport -> main.rs::stage_online_rooms
+    /// -> ScreenGame::set_rooms -> listed_rooms.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn non_empty_2003_on_online_entry_replaces_stale_rows_with_wire_rows() {
         let wire_rooms = vec![listed_room(3, "WireOne"), listed_room(7, "WireTwo")];
@@ -970,14 +1014,21 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// Ticket #136: side screens opened from the room on the live
-    /// path painted fully black. The shots walk fills the side slots
-    /// directly (`stage_side_art` + `visit_side`), while the live
-    /// boot only staged the same State art into the full-screen
-    /// scene slots — which the side overlay never reads — so the
-    /// room-entered Shop/MyRoom/MusicShop painted the clear color.
-    /// The gate boots through the real entry, enters each side from
-    /// the room lobby, and asserts staged art inks the frame.
+    /// Archive-staging paint contract: live boot must mount the staged
+    /// State side art into the side overlay slots so Shop, MusicShop,
+    /// MyRoom and Payment each paint non-zero pixels from the Room
+    /// lobby and return on `leave_side()`. Only non-black output and
+    /// side transitions are asserted — no capture-pinned pixel values —
+    /// so this checks the staging mount path, backed by the exe scene
+    /// loader (`FUN_0048a060`) and ordinal `.bnd` rect pairing
+    /// (`FUN_00548640`).
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Live chain: main.rs::run_play -> setup_online ->
+    /// connect::connect_and_login_with_transport -> assemble_online_session
+    /// -> OnlineSession::stage_live_art -> stage_live_scenes -> visit_side
+    /// -> mount_staged_side_art -> paint.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_boot_side_entry_paints_staged_art() {
         use o2jam_render::{NATIVE_HEIGHT, NATIVE_WIDTH};
@@ -1029,18 +1080,22 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// Ticket #362: the exe's Cash Charge window opens from the Item
-    /// Shop charge plate at native (92,355) and shows a web client at
-    /// `(190,58)-(630,564)` with RGB `(25,24,25)` in the qualified
-    /// b8 capture (manifest `f9d4a695...`, image `27fd5435...`).
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play (`--window --online`)
-    ///     -> setup_online -> assemble_online_session
-    ///     -> live_boot_gate::live_boot_itemshop_charge_plate_paints_cash_charge_chrome
-    ///     -> ScreenGame::visit_side(Shop) -> ScreenGame::click_shop(92,355)
-    ///     -> shop_action_at(SHOP_CHARGE_MONEY_CODE) -> visit_side(Payment)
-    ///     -> mount_staged_side_art -> paint_side -> paint_cash_charge_frame
+    /// OPEN DEVIATION: the client-area RGB check compares pixel
+    /// `(400, 300)` within tolerance 1 against capture-pinned RGB
+    /// `(25, 24, 25)` (b8 capture, manifest `f9d4a695...`, image
+    /// `27fd5435...`) and clicks literal charge coordinate `(92, 355)`.
+    /// The Cash Charge view is a native stand-in for the IE `WebCtrl32`
+    /// web client (RGB555 decode `(24,24,24)` vs captured `(25,24,25)` is
+    /// explicitly reconciled by the test). Exe window hub `FUN_005a5190`
+    /// routes `0x232` high word `0x12` to `FUN_0045e450` and state word
+    /// `0xc` to `FUN_004f3d00`; the `State_Shop` chrome staging itself
+    /// uses `FUN_0048a060` and `FUN_00548640` ordinal rect pairing.
+    /// Evidence: ev_7139c945f523bbd1a2933ac5b4eae1772322fcb082de4b22053dedb8f1e07369,
+    /// ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// next evidence step: pin `FUN_0045e450` and `FUN_004f3d00` web
+    /// client rect/creation flags and the charge-money control rect in
+    /// `Dialog_ChargeCash` statics under #916 (#362).
     #[test]
     fn live_boot_itemshop_charge_plate_paints_cash_charge_chrome() {
         if !archives_present() {
@@ -1101,21 +1156,24 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// #867: the exe's final cart recipe (row pick `(238,263)`,
-    /// BUYITEM `(41,574)`) posts the native type-2 MESSAGE sheet with
-    /// the O2CASH-shortfall caption. The live boot must stage the same
-    /// `Dialog_Question1` art, paint the sheet over the shop board, and
-    /// leave the buy outbox empty. The wire-quiet half is guarded by
-    /// `cart_row_buy_leg_is_wire_quiet_except_the_back_5007_family`.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> assemble_online_session
-    ///   -> stage_live_scenes (stages `Dialog_Question1`) ->
-    ///   OnlineSession::ingest_snapshot -> ScreenGame::ingest_snapshot ->
-    ///   click_side_screen -> click_shop(ToggleRow/CartBuy) ->
-    ///   ShopState::approve_checkout(InsufficientCash) ->
-    ///   shop_charge_confirm_open -> paint_side ->
-    ///   paint_shop_charge_confirm -> click_shop_charge_confirm.
+    /// OPEN DEVIATION: row pick `(238, 263)` and BUYITEM `(41, 574)` are
+    /// capture-recipe coordinates from #867, the item table is a
+    /// synthetic one-row fixture, and the pixel checks are envelopes
+    /// (`changed > half` and `leaked == 0`). The sheet's OK behavior is
+    /// also a shell local outcome stand-in: the test expects `Committed`
+    /// with `take_shop_buy() == None` and says purchase wire stays OPEN.
+    /// In the exe `FUN_00499760` cash-shortfall arms post
+    /// `FUN_00478c90(2, 0x14200004, &0x648b38, 0)` — a type-2 sheet with
+    /// caption `0x648b38` ("O2CASH is insufficient. Charge O2CASH?") and
+    /// code `0x14200004`, which is the Shop charge-money code whose own
+    /// arm posts `0x12` to open Cash Charge rather than an item buy.
+    /// Evidence: ev_233402a81250dd6a9bc6656ba50bc979cc4430ecf18d584c88759a20c27903b3,
+    /// ev_97274f555dbb87167dbc12805366aaf363ca143e6506f7c59ecfe5f5b5b63b45,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// next evidence step: trace the dialog OK dispatch for code
+    /// `0x14200004` (confirm dialog OK handler -> charge-money `0x14200004`
+    /// arm) and replace literal click aims with staged control centers
+    /// under #916 (#867).
     #[test]
     fn live_boot_cart_row_buy_paints_the_native_message_sheet() {
         if !archives_present() {
@@ -1257,19 +1315,20 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// Reopened #362: the b8 click is delivered as a pointer snapshot, not
-    /// as a direct `click_shop` call. This guard drives that whole live
-    /// chain and reads pixels before and after, so a Shop -> Payment
-    /// switch that stops painting the staged chrome fails here.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> assemble_online_session
-    ///   -> OnlineSession::ingest_snapshot(InputSnapshot::click_at(92,355))
-    ///   -> ScreenGame::ingest_snapshot -> apply_pointer_down -> click_dispatch
-    ///   -> click_side_screen -> click_shop(92,355)
-    ///   -> shop_action_at(SHOP_CHARGE_MONEY_CODE) -> leave_side
-    ///   -> visit_side(Payment) -> mount_staged_side_art(Payment)
-    ///   -> paint_side -> paint_cash_charge_frame
+    /// OPEN DEVIATION: snapshot click point `(92, 355)` is the b8
+    /// capture-pinned charge point, the pixel check is a changed-pixel
+    /// envelope (`changed > half` of `(190..630, 58..564)`), and pixel
+    /// `(400, 300)` is pinned within tolerance 1 to capture RGB
+    /// `(25, 24, 25)` for the Cash Charge web client stand-in. Exe hub
+    /// `FUN_005a5190` routes `0x232` UI events (`0x12` high word to
+    /// `FUN_0045e450`, state `0xc` to `FUN_004f3d00`); staging pairing
+    /// follows `FUN_0048a060` and `FUN_00548640`.
+    /// Evidence: ev_7139c945f523bbd1a2933ac5b4eae1772322fcb082de4b22053dedb8f1e07369,
+    /// ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// next evidence step: pin the charge plate control code/rect and
+    /// Cash Charge web rect in exe statics and derive aims from staged
+    /// placements under #916 (#362).
     #[test]
     fn live_boot_charge_plate_snapshot_click_paints_chrome() {
         if !archives_present() {
@@ -1332,18 +1391,21 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// Ticket #430: the exe's one X press at (590,23) dismisses the
-    /// Cash Charge chrome and reveals the Item Shop board (boot 3,
-    /// manifest `391212db8ff478efc97b9a761631cee6668441b60d17b164356406580b72ce6c`,
-    /// post-X frame `ce0e097066d1f53488af4039c85125e5e927b2cb900bcc7042bce633574ff5fd`).
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> assemble_online_session
-    ///   -> OnlineSession::ingest_snapshot(click_at(92,355))
-    ///   -> ScreenGame::visit_side(Shop) -> click_shop -> visit_side(Payment)
-    ///   -> OnlineSession::ingest_snapshot(click_at(590,23))
-    ///   -> ScreenGame::click_side_screen -> cash_charge_close_press -> leave_side
-    ///   -> paint_screen(Shop)
+    /// OPEN DEVIATION: both click aims — charge plate `(92, 355)` and
+    /// close X `(590, 23)` — and the `[25, 24, 25]` web-client color
+    /// negative check are pinned from b8 / boot-3 captures (manifest
+    /// `391212db…`, post-X frame `ce0e0970…`), not derived from staged
+    /// close/control rects (compare the shell's own OPEN DEVIATION label
+    /// on `cash_charge_close_press_hits_the_b8_sprite_anchor`). Exe
+    /// window hub `FUN_005a5190` routes Cash Charge web teardown through
+    /// `0x232` (`0x45e450` / state `0xc` `0x4f3d00`); `State_Shop` art
+    /// stages through `FUN_0048a060` / `FUN_00548640`.
+    /// Evidence: ev_7139c945f523bbd1a2933ac5b4eae1772322fcb082de4b22053dedb8f1e07369,
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8,
+    /// ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280.
+    /// next evidence step: pin the `Dialog_ChargeCash` close control code
+    /// and staged `.bnd` rect in exe statics and aim via staged rect under
+    /// #916 (#430).
     #[test]
     fn live_boot_charge_plate_close_press_returns_to_host_board() {
         if !archives_present() {
@@ -1400,25 +1462,25 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// Ticket #191 reopen: the shop board must not be empty on the
-    /// DEFAULT live boot (no --gateway-id/--channel-id, no
-    /// --avatar-opa). The seam guard
-    /// `shop_board_stages_goods_from_avatar_source` called
-    /// `set_avatar_source` directly and passed while the default boot
-    /// never reached it (`stage_online_identity` returned before the
-    /// staging call without a fetched character). This gate drives
-    /// the real setup path (`setup_online`, the entry `run_play`
-    /// `--window --online` uses) with a channel-less login and
-    /// asserts the catalog lands.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play (`--window --online`, default flags)
-    ///     -> setup_online (channel=None, character unFetched)
-    ///     -> connect::connect_and_login_with_transport
-    ///     -> stage_online_identity (character None)
-    ///     -> ScreenGame::set_avatar_source
-    ///     -> ShopState::set_catalog
+    /// Installed-catalog staging contract: on a default list-only login
+    /// (no `--avatar-opa`, no character fetch) the shell stages the
+    /// shop goods, slot-0 portraits, music-shop rows and lanking rows
+    /// from the installed `avatar.opa` item table (`Itemdata_Korea.dat`,
+    /// loaded in exe by `FUN_0052cff0` and staged in Shop init flow
+    /// `FUN_004984d0`) and installed `OJNList.dat`, while leaving the
+    /// shop avatar pane unstaged (`shop_avatar_staged() == false`) rather
+    /// than inventing a hero figure when no character record arrived.
+    /// Asserts non-emptiness and pane presence flags only — no pixel
+    /// literals.
+    /// Evidence: ev_8e39ae6f21a16b165b7adc296de41dfe13aa5afe106fa0ea56415fab9107d02d,
+    /// ev_95068a475132ca2c8600aacb67f0ecc91cebdce39b41d93655256d6759e29dc6.
+    /// Live chain: main.rs::run_play -> main.rs::setup_online ->
+    /// connect::connect_and_login_with_transport -> stage_online_identity
+    /// -> set_avatar_source / set_song_catalog -> assemble_online_session
+    /// -> shop_visible_goods / shop_item_portrait_count /
+    /// music_shop_visible_rows / lanking_visible_songs / shop_avatar_staged.
     /// Archives absent -> skip cleanly (CI has no game data).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_boot_default_stages_shop_catalog() {
         if !install_root().join("O2Jam/Image/avatar.opa").exists() {
@@ -1483,21 +1545,39 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// Ticket #861: the Room -> Item Shop entry must show the exe's
-    /// new-arrivals avatar catalog, not the raw `Itemdata_Korea.dat`
-    /// order (wave-3 leg 6, `w3-itemshop-*-fixed`, entry SSIM 0.1237).
-    /// Exe statics: `FUN_004984d0` (state 3 init, file `0x97f60`)
-    /// leaves category word `+0x58/0x17` at `0xc`; the filter arm
-    /// `FUN_0049ead0` (`0x9ead0`) walks the item buckets through
-    /// `FUN_0052dc90` (`0x52dc90`, submenu `11 -> 1`, each vector back
-    /// to front), keeps records whose worn slot `(record+6 >> 7) & 0xf`
-    /// matches the gender word or is `2`, then `FUN_0049ee90`
-    /// (`0x9ee90`) paints eight cards from that vector. Live caller
-    /// chain: main.rs::run_play -> setup_online ->
-    /// connect_and_login_with_transport -> stage_online_identity ->
-    /// ScreenGame::stage_exe_item_shop_catalog ->
-    /// ShopState::stage_exe_catalog -> ShopState::visible_goods.
+    /// Corrected exe statics for Shop entry (`FUN_004984d0`, VA `0x4984d0`
+    /// / file `0x984d0` — ctor is `FUN_00497f60` at file `0x97f60`):
+    /// ctor `0x497f60` zeroes byte `+0x58` and byte `+0x59` and stores
+    /// dword `0xc` at `in_ECX[0x17]`, i.e. byte offset `+0x5c` (NOT
+    /// `+0x58`); `0x4984d0` calls vtable slot `+0x2c` (`0x6485e8` ->
+    /// `FUN_00498bc0`) with `0x14208013`, so `FUN_0048c810` returns
+    /// `0x14208013 - 0x14208012 = 1` into byte `+0x59` and, because
+    /// dword `+0x5c == 0xc`, runs `FUN_0049e2d0(1)` (not `FUN_0049ead0(0)`).
+    /// `FUN_0049e2d0(1)` selects table row `0x648530` entry
+    /// `[cat 0][sub 1]` = dword at `0x648534` = `0x1c` (28), runs
+    /// `FUN_0052dc90` (buckets `11..1` gathered, then whole vector sorted
+    /// descending by id via `FUN_00535770` and comparator `FUN_0052c9a0`),
+    /// filters worn slot `(word+6 >> 7) & 0xf == gender(+0x60) || 2` and
+    /// paints via `FUN_0049e8d0` (four cells `0x1401d088..8b`). On the
+    /// installed table, category 28 submenu 11 top ids `1541, 1540,
+    /// 1539, 1537` all have worn slot `2` (unisex) and won price word
+    /// `+0x14` = `4500` (gem word `0`), giving the four literal pairs
+    /// asserted here. Note: production `exe_new_arrivals_goods` filters
+    /// `category < 0x1d` rather than only 28; the first four ids coincide.
+    /// Evidence: ev_95068a475132ca2c8600aacb67f0ecc91cebdce39b41d93655256d6759e29dc6,
+    /// ev_ac7d8ef6c1c69f6e889ea2444b8970b84cd86da7d28b5fd5ea7c43b49e62fac2,
+    /// ev_4542ce50bb96f26e5562e1f8d1c0c4d74ee9398461a3d3d86ad9eb4e1ab5d85c,
+    /// ev_eb025837b2ae4a3687b6e7f738fcd1bdac0c8f1b08a93ec617f209480cb669ba,
+    /// ev_b74cc67ccc3b0a55801a67d09b60b8ff9e9e692e09f4647c019a02e18e18ae33,
+    /// ev_abd89e0286b43532de9c7d5a67c4102bd1bebeaf1ce8eae4d350bbb675ea444f,
+    /// ev_6313f283f0a16bbdee50301a9de68b8130e934e6efd6f674145703363d613407.
+    /// Live chain: main.rs::run_play -> main.rs::setup_online ->
+    /// connect::connect_and_login_with_transport -> stage_online_identity
+    /// -> assemble_online_session -> stage_exe_item_shop_catalog ->
+    /// ShopState::stage_exe_catalog -> exe_new_arrivals_goods ->
+    /// shop_visible_goods.
     /// Archives absent -> skip cleanly (CI has no game data).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_boot_default_stages_exe_new_arrivals_avatar_catalog() {
         if !install_root().join("O2Jam/Image/avatar.opa").exists() {
@@ -1558,16 +1638,22 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// Ticket #861 (BUYITEM leg): with the exe catalog staged, one
-    /// staged 담기 press and one staged BUYITEM press must mount the
-    /// confirmation sheet. The row press uses the staged `ITEMBUY1`
-    /// rect plus the pinned +70 px child origin; BUYITEM uses its own
-    /// staged rect — no literal aims. Live caller chain:
-    ///   main.rs::stage_online_identity ->
-    ///   ScreenGame::stage_exe_item_shop_catalog -> visit_side(Shop)
-    ///   -> mount_staged_side_art (STATE_SHOP) ->
-    ///   ScreenGame::click_shop -> ShopState::approve_checkout(InsufficientCash)
-    ///   -> shop_charge_confirm_open -> paint_shop_charge_confirm.
+    /// OPEN DEVIATION: `SHOP_CHILD_ORIGIN_Y` (`+70` px) used to offset
+    /// the `ITEMBUY1` click is a capture-derived offset (pinned from
+    /// entry frame `05b24e64…cb00` per `side.rs`), the item table and
+    /// bag capacity `150` are synthetic staging inputs, and the sheet's
+    /// post-mount wire/OK outcome stays OPEN in the shell. The sheet
+    /// mount rule itself has exe statics: `FUN_00499760` posts
+    /// `FUN_00478c90(2, 0x14200004, &0x648b38, 0)` on its cash-range
+    /// shortfall branch — a type-2 sheet carrying the O2CASH-shortfall
+    /// caption `0x648b38` — and the staged Shop controls use
+    /// `FUN_00548640` ordinal `.bnd` rect pairing.
+    /// Evidence: ev_233402a81250dd6a9bc6656ba50bc979cc4430ecf18d584c88759a20c27903b3,
+    /// ev_97274f555dbb87167dbc12805366aaf363ca143e6506f7c59ecfe5f5b5b63b45,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// next evidence step: pin the exe child-rect `OffsetRect` offsets
+    /// for `ITEMBUY1` in `FUN_0048a620` (replacing the capture-derived
+    /// 70 px offset) and the sheet OK dispatch under #916 (#861).
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn live_shop_buyitem_mounts_the_confirmation_sheet() {
@@ -1627,20 +1713,23 @@ mod live_boot_gate_tests {
         );
     }
 
-    /// Ticket #196: the channel-login boot must reach the avatar pane.
-    /// The seam guards stage source and hero by hand; this gate drives
-    /// the real entry (`setup_online` with a channel login) and asserts
-    /// the equipped hero (real item 1, `avatar.opa` + `Itemdata`) lands
-    /// a staged pane through the #193 stacker — the #191 lesson (the
-    /// chain above the seam is what breaks).
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play (`--window --online` channel login)
-    ///   -> setup_online -> connect_and_login_with_transport
-    ///   -> stage_online_identity (character Some)
-    ///   -> ScreenGame::set_myroom_character + set_avatar_source
-    ///   -> ScreenGame::restage_shop_avatar (load_worn_figure).
+    /// Character-pane staging contract: a channel-login boot with hero
+    /// equipment slot 0 = item 1 must stage the worn shop avatar pane
+    /// (`shop_avatar_staged() == true`) and must not open a try-on
+    /// preview (`shop_try_on() == None`). Exe Shop ctor `FUN_00497f60`
+    /// copies the local hero block `0x77cd00` (`0x2190` bytes) into the
+    /// shop object's local character area and `FUN_004984d0` sets gender
+    /// byte `+0x60` from `DAT_0077cd28` for equipment filtering; the
+    /// item table comes from `Itemdata_Korea.dat` (`FUN_0052cff0`).
+    /// Evidence: ev_ac7d8ef6c1c69f6e889ea2444b8970b84cd86da7d28b5fd5ea7c43b49e62fac2,
+    /// ev_95068a475132ca2c8600aacb67f0ecc91cebdce39b41d93655256d6759e29dc6,
+    /// ev_8e39ae6f21a16b165b7adc296de41dfe13aa5afe106fa0ea56415fab9107d02d.
+    /// Live chain: main.rs::run_play -> main.rs::setup_online ->
+    /// connect::connect_and_login_with_transport -> stage_online_identity
+    /// -> set_myroom_character -> set_avatar_source -> restage_shop_avatar
+    /// -> shop_avatar_staged.
     /// Archives absent -> skip cleanly (CI has no game data).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_boot_shop_avatar_pane_stages_equipped_figure() {
         if !install_root().join("O2Jam/Image/avatar.opa").exists() {
@@ -1702,21 +1791,25 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// Ticket #243/#375: the live tester's empty body slot still
-    /// carries the default face (item 35, `Equip12`, wire slot 11), so
-    /// the exe paints the naked default kit under it: item 30 body,
-    /// item 31 bare arms (one image), item 35 face. The #336 pins the
-    /// body and face (EV-336-A..D); #375 pins the arms from the exe
-    /// crop diff (`docs/equip.md`). The scripted hero carries that
-    /// face-only wire table.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online
-    ///   -> connect::connect_and_login_with_transport
-    ///   -> stage_online_identity -> connect::stack_worn_figure
-    ///   -> o2jam_shell::load_worn_figure
-    ///   -> ScreenGame::load_room_avatar + ScreenGame::set_avatar_source
-    ///   -> stage_seat_figures + restage_shop_avatar.
+    /// OPEN DEVIATION: default kit ids 30 (body), 31 (bare arms) and 35
+    /// (male face, worn at wire slot 11 with `Equip12`) come from
+    /// capture/crop-diff and sprite-anchor pins (`#336` body/face sprite
+    /// offsets and `#375` arm crop match at mean error 0.9 over 298 arm
+    /// pixels, per `avatar.rs` `DEFAULT_*` constants), not from an exe
+    /// constant load we verified in statics here. Moreover `pinned` is
+    /// computed by calling the same production stacker
+    /// (`connect::stack_worn_figure` with `[30, 31, 35]`) and comparing
+    /// `len()` and `extent()` across room/shop/seat panes (plus literal
+    /// layer count `25`), so those arms check cross-pane stacker
+    /// consistency rather than an independent exe static rule.
+    /// Related exe statics: item table loader `FUN_0052cff0`
+    /// (`Itemdata_Korea.dat`) and Waiting seat panel fill in `FUN_004b2e30`.
+    /// Evidence: ev_8e39ae6f21a16b165b7adc296de41dfe13aa5afe106fa0ea56415fab9107d02d,
+    /// ev_e0839f4061acec11b08f57b62af5207a142ed017c962cb6ba929866852c2da01.
+    /// next evidence step: locate and decompile the exe naked/default
+    /// equipment filler that writes items 30/31/35 (and slot 11 face) to
+    /// pin the ids and slot index in code rather than crop diffs under
+    /// #916 (#243/#336/#375).
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn live_boot_empty_body_slot_stages_the_default_naked_figure() {
@@ -1772,11 +1865,22 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// Ticket #192 (reopened): the music-shop and lanking boards were
-    /// empty on the live boot — `stage_session_catalog` staged only the
-    /// select-music dialog while only the `shots` walk staged the board
-    /// catalogs. Boots through the real entry and asserts the boards
-    /// ride the installed `OJNList.dat` live.
+    /// Installed `OJNList.dat` catalog staging contract: booting through
+    /// the real online entry with the installed song catalog stages both
+    /// the Music Shop visible rows and the Lanking song list from that
+    /// one catalog. Only non-emptiness of decoded catalog rows is
+    /// asserted (no pixel coordinates or capture values); staged Music
+    /// Shop placements follow `.bnd` ordinal pairing (`FUN_00548640`)
+    /// and scene loading (`FUN_0048a060`).
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798,
+    /// ev_5f3fca6dbfdacd694bb430ed098c54fd03447398cc676c5987a0c050139f889b.
+    /// Live chain: main.rs::run_play -> main.rs::assemble_online_session
+    /// -> stage_session_catalog -> OnlineSession::set_song_catalog ->
+    /// ScreenGame::set_song_catalog -> music_shop_visible_rows and
+    /// lanking_visible_songs.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_boot_stages_music_shop_and_lanking_boards() {
         // Live caller chain:
@@ -1827,25 +1931,29 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// Ticket #199 close leg (live path): the channel-login boot must
-    /// stage the whole MyRoom data path — character record, item-table
-    /// bag source, staged worn figure — and the entered avatar room
-    /// must paint something the unstaged boot does not.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play (`--window --online` with a channel)
-    ///   -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> stage_online_identity -> ScreenGame::set_myroom_character
-    ///     + ScreenGame::set_avatar_source (myroom_items ride here)
-    ///   -> live_art::stage_live_scenes (real STATE_MYROOM art)
-    ///   -> ScreenGame::enter_screen(Room) -> visit_side(MyRoom)
-    ///   -> ScreenGame::paint_at -> paint_side -> paint_myroom_figure
-    ///     + paint_myroom_overlay.
-    /// The scripted gateway's hero carries server-shaped zeros (no
-    /// equipment, no inventory), so the test dresses it from the real
-    /// installed item table: the staging path stays 100% real, only
-    /// the closet contents are crafted.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// WRONG TEST: MyRoom data staging and ITEMSELL vacate rule. The old
+    /// tail of this test wrongly expected OK to clear `equipment[0]`
+    /// locally, contradicting the exe and passing production.
+    /// Exe statics: MyRoom `ITEMSELL` (`0x15200004`) in `FUN_004a3ee0`
+    /// refuses the empty/default (`0x23`/`0x24`) cases with type-1
+    /// notices and otherwise posts only a type-2 confirm
+    /// `FUN_00478c90(2, 0x15200004, caption_0x648a90, 0)` — no wire send
+    /// and no equipment write before OK. Confirm OK case 4 in
+    /// `FUN_004a4c50` calls `FUN_004a4df0(0x138a, 0, 0)`: case `0x138a`
+    /// (5002) appends two i32 words (selection `DAT_0077ccc0` and entry
+    /// first dword) and sends, without writing any worn-equipment slot
+    /// — the 5003 reply owns the worn-set update.
+    /// Evidence: ev_b4b393eced15d1278c6caa01e7ecea232a79ab26534e18b423dd00325360e202,
+    /// ev_6b6581e4a9b933a641b6e3f8bdec70a776241695cd762cf6d849cbe2bf8a66da,
+    /// ev_03feefa9f20b1786e61c5738613a97920b088ce18b009c9584c742213e198ad2,
+    /// ev_661dd44e99cfae14127873ddac53e7c3675f189755b8a6839d0437d3f9d56b4d.
+    /// Crafted equipment table and stand-in band checks above stay
+    /// harness staging checks. Archives absent -> skip cleanly.
+    /// Live chain: main.rs::run_play -> main.rs::setup_online ->
+    /// connect::connect_and_login_with_transport -> stage_online_identity
+    /// -> set_myroom_character -> set_avatar_source -> stage_live_art ->
+    /// visit_side(MyRoom) -> ingest_snapshot -> confirm_myroom_action ->
+    /// queue_myroom_dialog_send -> take_myroom_sends.
     #[test]
     fn live_boot_myroom_data_path_paints_on_channel_login() {
         if !archives_present() {
@@ -1983,9 +2091,9 @@ mod live_boot_gate_tests {
             0,
             "no amber stand-in survives the live staged path"
         );
-        // #532: the bnd-paired ITEMSELL control clears the worn slot
-        // on the same live path. No wire shape is pinned, so the
-        // press must also leave the session outbox empty (no-op send).
+        // ITEMSELL (0x15200004) opens the type-2 no-compensation confirm
+        // with no send; its OK queues one 5002 sell body and leaves the
+        // worn slot untouched until the 5003 reply.
         let vacate = myroom
             .placements
             .iter()
@@ -1996,21 +2104,47 @@ mod live_boot_gate_tests {
                 .is_some_and(|hero| hero.equipment[0] != 0),
             "the live hero wears the first table item before vacating"
         );
+        let equipment_before = live
+            .myroom_character()
+            .expect("hero staged before vacate")
+            .equipment;
         live.ingest_snapshot(&InputSnapshot::click_at(
             vacate.rect.x + i32::try_from(vacate.rect.w / 2).unwrap_or(0),
             vacate.rect.y + i32::try_from(vacate.rect.h / 2).unwrap_or(0),
         ));
-        // #797: the press now asks the exe's no-compensation confirm;
-        // only its OK (the one-OK Information fallback rect) clears.
         assert!(
             live.myroom_confirm_text().is_some(),
-            "the live ITEMSELL press asks before clearing"
+            "the live ITEMSELL press asks before selling"
+        );
+        assert!(
+            live.take_myroom_sends().is_empty(),
+            "ITEMSELL queues no sell request before confirm OK"
         );
         live.ingest_snapshot(&InputSnapshot::click_at(400, 368));
+        assert!(
+            live.myroom_confirm_text().is_none(),
+            "confirm OK closes the question sheet"
+        );
+        assert_eq!(
+            live.myroom_character().map(|hero| hero.equipment),
+            Some(equipment_before),
+            "ITEMSELL OK leaves the worn set unchanged until the 5003 reply"
+        );
         assert_eq!(
             live.myroom_character().map(|hero| hero.equipment[0]),
-            Some(0),
-            "the confirmed ITEMSELL clears the selected worn slot on the live path"
+            Some(1),
+            "item 1 stays worn after the local OK"
+        );
+        let sends = live.take_myroom_sends();
+        assert_eq!(sends.len(), 1, "OK queues exactly one sell request");
+        assert_eq!(sends[0].command, 5002, "ITEMSELL OK queues 5002");
+        assert_eq!(
+            o2jam_net::shop::SellItem::decode_body(&sends[0].body),
+            Ok(o2jam_net::shop::SellItem {
+                selection: 0,
+                entry: 1,
+            }),
+            "5002 body carries selection 0 and item id 1",
         );
         server.join().unwrap();
     }
@@ -2114,13 +2248,33 @@ mod live_boot_gate_tests {
         assert!(game.channel_rows().is_empty());
     }
 
-    /// Live caller chain: `run_online` -> `relay_gate::relay_down_now` ->
-    /// `stage_channel_list_after_relay_gate` -> `set_channel_mode_gate` ->
-    /// channel entry -> `click_dispatch` -> `click_channel_row` ->
-    /// `press_channel_mode` (whole five-code notice arm). Exe
-    /// `FUN_004f7a10()` gate in `FUN_00474630` file `0x74630`;
-    /// REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559,
-    /// `ev_df13fd9cd450b54c41f61f7b793b84d5a5c3ae2f1517f2715a52f48fe4da6631`.
+    /// OPEN DEVIATION: this test drives the shell-only adapter flag
+    /// `channel_mode_gate` (set by `main.rs::stage_channel_list_after_relay_gate`
+    /// from the modern `relay_down_now` TCP probe) into `press_channel_mode`,
+    /// which opens an English stand-in caption (`"NORMAL mode only"`).
+    /// Its old citation of `FUN_004f7a10` in `FUN_00474630` does NOT pin
+    /// a relay-down gate on the five mode codes: assembly of `FUN_00474630`
+    /// (VA `0x474630` / file `0x74630`) loads `ECX = [0x77a868]` (download
+    /// manager) before `CALL 0x4f7a10` (`[this+0x58] == 1` means a song
+    /// download is active) and posts `(1, 0, 0x647210, 0)` whose string
+    /// is "A song is downloading. Cancel download and move to planet",
+    /// while the non-gated path selects family index `0..4` and calls
+    /// `FUN_0058c6c0` for `0x8c201011..0x8c201015`. The relay-down
+    /// NORMAL-only string `0x644d98` instead gates relay flag
+    /// `[0x768358 + 0x10410] == 1` on control `0x2420b005` (`FUN_00435aa0`),
+    /// message `0x3eb` (`FUN_00474e20`), and Live Battle room rows
+    /// (`FUN_00493a50`, row byte `+0x8e == 1`).
+    /// Evidence: ev_ac7d8ef6c1c69f6e889ea2444b8970b84cd86da7d28b5fd5ea7c43b49e62fac2,
+    /// ev_0403f92075e09c8ebacbef76e48ee0142fe49a8ba5348ce0b56902e7cffb4301,
+    /// ev_3469bb5decd920e64fcdbfed8ee100532bb8e79e12d01e4e4104dee6fdf6d709,
+    /// ev_942eefabeea52833f18db8f57e6d1a7ebfac6bbe1ac726ef791ec40e32e4012c,
+    /// ev_fe1232a9f03b1d207c8b8005c8c67746924137e3fae123ef768cd8710b3f9172,
+    /// ev_02c42f02bcf7f4f1e06ffab6080c758af919d702aaf1562c2e65702c040c457f.
+    /// next evidence step: separate the exe song-download mode-button
+    /// gate (`0x647210`) from the relay-down NORMAL-only Live Battle
+    /// gates (`0x644d98` on `[0x768358]+0x10410`) and align shell mode
+    /// gating plus caption under #916 (#244).
+    /// Verdict: OPEN DEVIATION (pinned in ledger row; evidence and reachability above).
     #[test]
     fn relay_down_boot_gates_every_channel_mode_click_into_the_normal_only_notice() {
         use o2jam_shell::screens::lobby_controls::{CHANNEL_MODE_COUNT, CHANNEL_MODE_FIRST_CODE};
@@ -2704,20 +2858,26 @@ mod live_boot_gate_tests {
         assert!(game.relay_down_art_staged());
     }
 
-    /// #367 arming boundary: the same Information sheet the relay
-    /// notice uses stages on relay-down + Room + a starved tracked
-    /// 07DA poll, never at boot or on the bare planet board (#348).
-    /// `Instant` is injected: the exe's 20 s wall-clock gate is
-    /// checked with an old stamp, with no fabricated 36 s sleep.
-    ///
-    /// Live caller chain: `main.rs::run_online` ->
-    /// `stage_channel_list_after_relay_gate` ->
-    /// `ScreenGame::set_room_no_response_relay_down` -> Room entry ->
-    /// `OnlineSession::poll_wire` -> `poll_room_user_list_fuse` ->
-    /// `ScreenGame::pump_room_user_list_fuse_at` -> `RoomNoResponseFuse::pump`
-    /// -> `paint_room_no_response_dialog`. This boot-gate test drives
-    /// the same staging seam at tier 3; only the socket and `Instant`
-    /// are injected.
+    /// OPEN DEVIATION: the tracked poll in this test is the shell's
+    /// `#858` 07DA/07DB (`0x07da` / `0x07db`) user-list poll pair with a
+    /// one-07DA-per-visit latch and injected `Instant` clock — `room_fuse.rs`
+    /// itself states no exe refresh trigger is pinned. The scene-enable
+    /// map it asserts (Avi, Planet and Channel disabled; Room and
+    /// Waiting enabled via `fuse_watcher_watched()`) is also shell flow
+    /// mapping: in exe `FUN_00558b10` (VA `0x558b10` / file `0x158b10`)
+    /// the `FUN_00478a00() != 7 && != 8` check sits on the separate
+    /// 15,000 ms `0x1771` keepalive arm, whereas the 5,000 ms
+    /// (`FUN_00411ea0(..., 5000, 1)`) tracked-node queue walk below it
+    /// runs outside that scene gate, checks node type word `+2 == 0` and
+    /// 20,000 ms elapsed, posts `FUN_00478c90(1, 0xffd, 0x64d02c, 0)` and
+    /// erases one node. Only the 20,000 ms overdue literal and
+    /// one-OK Information sheet family overlap with exe statics.
+    /// Evidence: ev_02c42f02bcf7f4f1e06ffab6080c758af919d702aaf1562c2e65702c040c457f,
+    /// ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280.
+    /// next evidence step: pin the writers of tracked nodes with
+    /// `node+2 == 0` in exe state `5` (Waiting/Room scenes) and map
+    /// scene ids `7`/`8` and Channel before claiming exe scene gating
+    /// under #916 (#367/#858).
     #[test]
     fn room_fuse_sheet_skips_avi_and_planet_scenes_and_fires_elsewhere_after_07da_starves() {
         use std::time::Instant;
@@ -2766,9 +2926,25 @@ mod live_boot_gate_tests {
         );
     }
 
-    /// The sheet and its OK rect come from the installed
-    /// `Dialog_Information.bnd` block staging, not from the shared
-    /// fallback aim. Skips cleanly in CI without archives (#0a3ba).
+    /// OPEN DEVIATION: despite the comment claiming no fallback aim,
+    /// the test clicks literal pixel points `(175, 150)` (outside OK)
+    /// and `(400, 365)` (inside the fallback OK box `x=343, y=356,
+    /// w=117, h=26` as well as the staged rect) instead of reading the
+    /// staged `INFORMATION_OK_CODE` rect center, and drives the shell's
+    /// `#858` ADR 07DA poll latch to open the sheet. The OK dismissal
+    /// queue type `100` IS exe-pinned: `FUN_00433f50` (VA `0x433f50` /
+    /// file `0x33f50`) posts `FUN_00478c90(100, 0, 0, 0)` on control code
+    /// `0x21200002` (`INFORMATION_OK_CODE`), and the one-OK Information
+    /// sheet stages from `Dialog_Information` via `FUN_0048a060` and
+    /// `FUN_00548640` ordinal rect pairing.
+    /// Evidence: ev_9e42481338fe93f06265345b3afd7c5898811030af26e1442d1f3280a72444e6,
+    /// ev_02c42f02bcf7f4f1e06ffab6080c758af919d702aaf1562c2e65702c040c457f,
+    /// ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// next evidence step: derive the click point from the staged
+    /// `0x21200002` rect in this guard and pin the exe `0x21200002` OK
+    /// dispatch path under #916 (#367).
+    /// Skips cleanly in CI without archives (#0a3ba).
     #[test]
     fn room_fuse_ok_uses_the_staged_information_block_rect() {
         if !archives_present() {

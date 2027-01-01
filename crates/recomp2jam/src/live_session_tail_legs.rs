@@ -175,13 +175,26 @@ fn press_refused_row_and_await_answer(session: &mut OnlineSession, gateway: &Tai
     paint(session);
 }
 
-/// #1018 Tier 3, first half of the popup pair. Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport ->
-///   boot_live_leg -> dismiss_splash -> enter_room_by_clicks ->
-///   staged row click -> OnlineSession::poll_attempts -> drain_room_join ->
-///   3003 result -6 -> ScreenGame::stage_join_answer_refusal ->
-///   paint_room -> paint_information_message.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// CONFIRMED: `FUN_0055cad0` (VA `0x55cad0`, file `0x15cad0`, 3003) case
+/// `-6` (also `-4`) posts `FUN_00478c90(1, 0, caption 0x64d9a0, 0)` and
+/// parent/UI event `(0x12, 0xbbb, 0, 0)` without switching UI state.
+/// Caption at `0x64d9a0` is CP949 "방인원이 모두 찼습니다."
+/// (`JoinAnswerRefusal::RoomFull` covers both `-6` and `-4`).
+/// `FUN_00478c90` type 1 enters modal dialog pump `FUN_00476330` case 1
+/// which constructs `CDInformation` (`FUN_00433ba0` setting
+/// `CDInformation::vftable`) and mounts it through its open/create
+/// virtuals. Shell stages `JoinAnswerRefusal::RoomFull`, owns input
+/// (`dialog_owns_input`) and paints `paint_information_message` over
+/// `Screen::Room`. Evidence
+/// `ev_aba7907466c7e7bfb6b277ef309f0f7f5ed4b34c379369feb5cef14a20d72edd`
+/// (`0x55cad0`), caption bytes `ev_7fe15618d7db18dc0d6fd6d69f75f64c00be9f2fd9b8c2ed4c017e2f1da771d3`,
+/// `FUN_00478c90` queue assembly `ev_71a1586080bd77b094041e9483f20c926ca1b00b0dc65777b93b1b9f42cf4646`,
+/// pump case 1 `ev_0ad10e31635e9b4c5bcf2a591f95487a3a546d9be5b369d61318158e8daeeed9`,
+/// and `CDInformation` ctor `ev_504ab2b1155dd6131ba5f164a09aae618072decf655d8507ff85abcc19ca7b91`.
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `OnlineSession::paint` -> `paint_at_instant` -> `poll_wire_at`
+/// -> `poll_attempts` -> `poll_room_join` -> `drain_room_join`
+/// -> `stage_3003_refusal` -> `ScreenGame::stage_join_answer_refusal`.
 #[test]
 fn live_3003_refusal_posts_the_pinned_full_room_sheet_from_boot() {
     if !archives_present() {
@@ -210,11 +223,23 @@ fn live_3003_refusal_posts_the_pinned_full_room_sheet_from_boot() {
     finish(session, gateway);
 }
 
-/// #1018 Tier 3, second half of the popup pair. Live caller chain:
-///   main.rs::run_play -> ... -> 3003 result -6 ->
-///   ScreenGame::stage_join_answer_refusal -> ScreenGame::click_room ->
-///   information_ok_hit -> ChatState::clear_join_answer_refusal.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// CONFIRMED: the 3003 `-6` caption arrives through `FUN_00478c90(1, 0,
+/// 0x64d9a0, 0)` -> `FUN_00476330` case 1 `CDInformation` (a modal one-OK
+/// Information sheet); its OK arm closes the sheet locally through the
+/// dialog close path (type `100` close in `FUN_00476330` destroys the
+/// modal stack entry without a socket write), leaving `Screen::Room`.
+/// Shell `click_dispatch` checks `information_ok_hit` while
+/// `join_answer_refusal` is set, calls `clear_join_answer_refusal` and
+/// returns before screen dispatch, so no 3002 or other wire frame is
+/// queued. Evidence
+/// `ev_aba7907466c7e7bfb6b277ef309f0f7f5ed4b34c379369feb5cef14a20d72edd`,
+/// `ev_0ad10e31635e9b4c5bcf2a591f95487a3a546d9be5b369d61318158e8daeeed9`
+/// (case 1 mount and case 100 modal teardown), and `CDInformation` ctor
+/// `ev_504ab2b1155dd6131ba5f164a09aae618072decf655d8507ff85abcc19ca7b91`.
+/// Live chain: `main.rs::run_play` -> `OnlineSession::ingest_snapshot`
+/// -> `ScreenGame::ingest_snapshot` -> `ScreenGame::apply_pointer_up`
+/// -> `ScreenGame::click_dispatch` -> `information_ok_hit`
+/// -> `ScreenGame::clear_join_answer_refusal`.
 #[test]
 fn live_3003_refusal_ok_dismisses_the_sheet_without_a_new_wire_frame() {
     if !archives_present() {
@@ -252,15 +277,25 @@ fn live_3003_refusal_ok_dismisses_the_sheet_without_a_new_wire_frame() {
     finish(session, gateway);
 }
 
+/// CONFIRMED: `FUN_00560960` (VA `0x560960`, file `0x160960`, 4026)
+/// assembly reads member byte `[EBP-0x1]` and guards `< 8` (`0x560979
+/// JL 0x56097d`, else jump to end `0x5609fb`); for peer it computes
+/// `ECX = 0x77ee90 + member*0x2190` and calls `FUN_00541670` (reads u8
+/// into `+0x2130` playing byte) then `FUN_00541480` (reads u8 into
+/// `+0x217c` music byte) and posts `(0x12, 0xfba, member, 0)`. Shell
+/// `apply_member_state_changed` maps `[member, playing_state=1,
+/// music_state=4]` to `stage_member_playing_state(1, 1)` and
+/// `stage_member_music_state(1, 4)`, and both seat marks repaint.
+/// Evidence `ev_c285f8e0e3b1c4023caebc0aa3dedd3dcfa791fce8b40e93580c83591175f56e`
+/// (`0x560960` assembly) and setter decompiles
+/// `ev_cef495a471baca0ba7f7b05b8eb86582ce1488a2ccf65891a78cb3999459ec1f`.
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `OnlineSession::paint` -> `paint_at_instant` -> `poll_wire_at`
+/// -> `poll_waiting_chat` -> `drain_waiting_chat` -> `apply_waiting_frame`
+/// -> `apply_member_state_changed` -> `stage_member_playing_state` +
+/// `stage_member_music_state` -> `paint_waiting_seat_marks`.
 #[test]
 fn live_4026_three_byte_state_marks_the_peer_seat_from_boot() {
-    // Live caller chain: main.rs::run_play ->
-    // connect::connect_and_login_with_transport -> assemble_online_session
-    // -> staged pointer walk -> OnlineSession::paint -> poll_wire_at ->
-    // poll_waiting_chat -> drain_waiting_chat -> apply_waiting_frame ->
-    // apply_member_state_changed -> ScreenGame::set_member_music_state +
-    // ScreenGame::seat_waiting_member -> paint_waiting_seat_marks.
-    // Archives absent -> skip cleanly (CI has no game data).
     if !archives_present() {
         println!("SKIP live_4026_three_byte_state_marks_the_peer_seat_from_boot: missing install-root interface archive");
         return;

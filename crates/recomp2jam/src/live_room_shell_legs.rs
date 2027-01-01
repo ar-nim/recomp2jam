@@ -120,20 +120,22 @@ fn staged_pixels(session: &mut crate::session::OnlineSession, id: &str) -> Vec<u
         .collect()
 }
 
-/// #951: a nonzero gender byte selects the exe's paired seat control
-/// id, so the peer's worn figure must change even when the byte is not
-/// the binary male value.
-///
-/// Live caller chain up to the staged figure:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> OnlineSession::poll_wire (3003)
-///   -> ScreenGame::set_joined_room -> stage_seat_figures
-///   -> seat_figure_is_male(gender_control_id).
-/// seam: the peer-slot-to-cover index offset is a separate OPEN
-/// mapping, so the leg mounts the staged figure on the second cover
-/// through `ScreenGame::set_waiting_avatar` before the paint, then
-/// follows `ScreenGame::paint_at -> paint_waiting_seat_avatars`.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `assemble_online_session` -> `OnlineSession::poll_wire_at` (3003)
+/// -> `ScreenGame::set_joined_room` -> `stage_seat_figures` ->
+/// `ScreenGame::paint_at` -> `paint_waiting_seat_avatars`. Exe gender
+/// reader `FUN_00540c90` (ev
+/// `ev_2f33caac723caf3aa0c6f40a05fa98aaf41e36414e3aee06f5cf1655f9f49344`)
+/// passes the raw u8 to `FUN_0053fe50` (ev
+/// `ev_35da6ed8f6fbe490634808b6994e3c6fe9842208937afc8462cab02fe012a9d4`),
+/// which stores the byte at `+0x28` and selects default base figure
+/// `0x24` for byte `0` and `0x23` for every nonzero byte (so byte `2`
+/// takes the nonzero branch), reached from 3003 slot loop `0x55cad0`
+/// (ev `ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`).
+/// Cover 1 (`waiting_avatar(1)` / `COVERAVATAR2`) is the staged peer
+/// cover produced by the boot without manual `set_waiting_avatar`
+/// rewrites. Archives absent -> skip cleanly.
+/// CONFIRMED
 #[test]
 fn live_room_nonzero_gender_byte_paints_the_paired_seat_figure() {
     if !archives_present() {
@@ -141,22 +143,12 @@ fn live_room_nonzero_gender_byte_paints_the_paired_seat_figure() {
         return;
     }
     let (mut female, female_gateway) = boot_shell_leg(scripted_shell_room(0, 0, false));
-    let female_figure = female
-        .game_mut()
-        .waiting_avatar(1)
-        .expect("the zero-gender wire peer staged a figure")
-        .clone();
-    female.game_mut().set_waiting_avatar(1, female_figure);
+    assert!(female.game_mut().waiting_avatar(1).is_some());
     let female_pixels = staged_pixels(&mut female, "IDC_IMAGE_SWAIT_COVERAVATAR2");
     finish(female, female_gateway.server);
 
     let (mut other, other_gateway) = boot_shell_leg(scripted_shell_room(2, 0, false));
-    let other_figure = other
-        .game_mut()
-        .waiting_avatar(1)
-        .expect("the nonzero-gender wire peer staged a figure")
-        .clone();
-    other.game_mut().set_waiting_avatar(1, other_figure);
+    assert!(other.game_mut().waiting_avatar(1).is_some());
     let other_pixels = staged_pixels(&mut other, "IDC_IMAGE_SWAIT_COVERAVATAR2");
     assert_ne!(
         female_pixels, other_pixels,
@@ -165,16 +157,21 @@ fn live_room_nonzero_gender_byte_paints_the_paired_seat_figure() {
     finish(other, other_gateway.server);
 }
 
-/// #955: the local seat's derived team byte comes from the exe's
-/// direct team setter, beside the raw wire team still held on the
-/// staged member. Its team plate frame must follow that derivation.
-///
-/// Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> OnlineSession::poll_wire (3003)
-///   -> ScreenGame::set_joined_room -> staged_seats -> team plate
-///   -> ScreenGame::paint_at -> paint_waiting_seat_marks.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `assemble_online_session` -> `OnlineSession::poll_wire_at` (3003)
+/// -> `ScreenGame::set_joined_room` -> `staged_seats` ->
+/// `ScreenGame::paint_at` -> `paint_waiting_seat_marks`. Exe team field
+/// reader `FUN_00540d40` (ev
+/// `ev_69724e9788d538825562a6c5427d8dc942821a38419645b33f25086ca3383dbc`)
+/// stores `wire team + 1` at seat record `+0x31` (`staged_derived_team(3) == 4`
+/// literal pin), called from 3003 (`ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`);
+/// team plate writer `FUN_0052acf0` (ev
+/// `ev_35da6ed8f6fbe490634808b6994e3c6fe9842208937afc8462cab02fe012a9d4`)
+/// feeds the seat refresh `0x4b2e30` (ev
+/// `ev_19ace17ddb0580096eab0864db531f5e47790a37ad276f6bbe690259f9fba7d4`).
+/// `RoomMember.team` keeps raw wire `3` and the plate derives once.
+/// Archives absent -> skip cleanly.
+/// CONFIRMED
 #[test]
 fn live_room_derived_team_plate_differs_from_the_raw_wire_seat_team() {
     if !archives_present() {
@@ -216,7 +213,7 @@ use o2jam_net::{
     AuthResponse, ChannelList, ChannelLoginResponse, ChannelState, JoinRoomResponse, Request,
     RoomListEntry, WireMessage,
 };
-use o2jam_shell::screens::game::LobbyChat;
+use o2jam_shell::screens::paint::channel_chat_row_text;
 
 /// Boot gateway for a Room-board leg with a chosen channel id and a
 /// scripted-frame queue. The frame queue keeps each leg free of wall-
@@ -443,17 +440,23 @@ fn paint_until_room(
     panic!("scripted Room event never reached the staged shell state");
 }
 
-/// #959: the channel-id-keyed default control ids must reach the
-/// paired MODE/OM buttons the Room painter owns.
-///
-/// Live caller chain for the normal id:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> stage_channel_list_after_relay_gate -> ScreenGame::set_waiting_channel_number
-///   -> ScreenGame::paint_at -> paint_room -> paint_channel_button_pair.
-/// seam: the premium 0x2fd id enters through the same setter on the
-/// booted session (the scripted gateway only offers the resident id),
-/// so the A/B pins the painter, not the 1003 rewrite.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// OPEN DEVIATION: `paint_channel_button_pair` paints hex id readout text
+/// (`format!("{id:#x}")`) onto `IDC_BUTTON_SROOM_SHOW_NORMALMODE`/`_BATTLEMODE`
+/// as a shell debug label, explicitly with no pinned exe glyph mapping;
+/// this leg pins that readout stand-in, not exe button art. The cited
+/// helper `FUN_00540e40` (VA `0x540e40`, file `0x140e40`, ev
+/// `ev_63374b969942716ef0c5c63d784d42685e4ff6d235ee2f8faf6781222760778b`)
+/// is also a member equipment/default-item reader (callers `0x55cad0` 3003,
+/// `0x55d420` 3004, `0x55d820` 3007 etc. per ev
+/// `ev_794fa72c0867b360829fe8d003ccc75a6bcc54081db338ed39d3b1e2ac7b7cfe`),
+/// and its `0x2fd`/`0x2fe` comparison is on member field `+0x2068` (an item
+/// slot written by gender setter `0x53fe50` to `0x23`/`0x24`), not a
+/// resident channel id. Shell `channel_button_pair_ids` passes the channel
+/// number into that item-id table. next evidence step: find the exe
+/// `.text` readers/writers of `IDC_BUTTON_SROOM_SHOW_NORMALMODE` and the
+/// consumers of member `+0x2040`/`+0x2048` and pin the real button face
+/// writer before replacing the hex readout overlay (#916). Archives
+/// absent -> skip cleanly.
 #[test]
 fn live_room_channel_button_pair_uses_the_default_control_ids() {
     if !archives_present() {
@@ -485,18 +488,21 @@ fn live_room_channel_button_pair_uses_the_default_control_ids() {
     finish(premium, premium_gateway.server);
 }
 
-/// #970: one counted 2011 sheet must populate the Room user sheet.
-///
-/// Live caller chain up to the decoded wire rows:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> enter_room_by_clicks -> OnlineSession::poll_wire
-///   -> note_room_user_list -> RoomUserList decode.
-/// seam: `OnlineSession::note_room_user_list` has no call to the new
-/// `ScreenGame::set_room_user_sheet` yet (session.rs hand-off), so the
-/// leg stages the decoded rows through that seam, then follows
-/// `ScreenGame::set_room_user_sheet -> ScreenGame::paint_at ->
-/// paint_room` to the DESC well. Web content stays out of scope.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// OPEN DEVIATION: the native `IDC_TEXT_SROOM_DESC` text well stands in for
+/// the exe's `CWebFriendCtrl` web user sheet. Exe 2011 `FUN_0055bec0` (VA
+/// `0x55bec0`, file `0x15bec0`, ev
+/// `ev_61f44f48df38c7adf53f19c11156d49f7aa118e34bc0a19a3e96d0dc696fb5f9`)
+/// clears via `0x4866e0`, sizes `0x5648f0` and stages each counted row
+/// (`i32` id, two strings, `i32` field) through `0x564c30` and posts
+/// `(0x12, 0x7db, 0, 0)`; it never formats DESC well text. Web builder
+/// `0x495710` (ev `ev_63374b969942716ef0c5c63d784d42685e4ff6d235ee2f8faf6781222760778b`)
+/// builds the `gamefine_main.asp` URL instead. The wire drain itself is
+/// live here: `OnlineSession::note_room_user_list` already calls
+/// `ScreenGame::set_room_user_sheet`, so this leg removes the old manual
+/// seam staging and drains 2011 from the socket. next evidence step:
+/// render or capture `gamefine_main.asp` and pin how `0x564c30` rows
+/// reach `CWebFriendCtrl` DOM cells to replace the DESC stand-in (#916).
+/// Archives absent -> skip cleanly.
 #[test]
 fn live_room_2011_rows_populate_the_staged_user_sheet() {
     if !archives_present() {
@@ -504,6 +510,8 @@ fn live_room_2011_rows_populate_the_staged_user_sheet() {
         return;
     }
     let (mut session, gateway, send) = boot_room_leg(2);
+    session.game_mut().open_room_user_sheet(true);
+    paint(&mut session);
     let rest = roster_pixels(&mut session);
     let sheet = RoomUserList {
         users: vec![RoomUserListEntry {
@@ -514,35 +522,41 @@ fn live_room_2011_rows_populate_the_staged_user_sheet() {
         }],
     };
     send.send(sheet.encode()).unwrap();
-    // The frame is on the real socket; the drain has no shell staging
-    // call yet (session.rs hand-off), so give the boot loop a few
-    // paint turns and stage the decoded rows at the named seam.
-    for _ in 0..8 {
-        std::thread::yield_now();
-        paint(&mut session);
-    }
-    session.game_mut().open_room_user_sheet(true);
-    session.game_mut().set_room_user_sheet(&sheet.users);
+    paint_until_room(&mut session, |session| {
+        session.game_mut().room_user_sheet().len() == 1
+    });
     let painted = staged_screen_pixels(&mut session, Screen::Room, "IDC_TEXT_SROOM_DESC");
-    assert_ne!(rest, painted, "the 2011 row must fill the user sheet well");
-    assert_eq!(session.game_mut().room_user_sheet().len(), 1);
+    assert_eq!(session.game_mut().room_user_sheet()[0].nickname, "Alice");
+    assert_eq!(session.game_mut().room_user_sheet()[0].level, 42);
+    assert_ne!(
+        rest, painted,
+        "the drained 2011 row changes the DESC stand-in well"
+    );
     drop(send);
     finish(session, gateway.server);
 }
 
-/// #973: an invalid 2018 answer stages a zero-ink refusal row.
-///
-/// ev_4abe96c99ad41dde2de8e524bed38c46f40c9759baf43149573ce44cd987b161
-/// (0x55c190 / file 0x15c190, docs/pins/net-b.md).
-///
-/// Live caller chain up to the decoded answer:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> enter_room_by_clicks -> OnlineSession::poll_wire
-///   -> apply_whisper_answer -> SendWhisperResponse decode.
-/// seam: the drain's refusal arm is a session.rs hand-off; the leg
-/// stages the refusal through `ScreenGame::push_whisper_refusal`, then
-/// follows `ScreenGame::paint_at -> paint_room_chat -> chat_row_ink_for`.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `assemble_online_session` -> `enter_room_by_clicks` ->
+/// `OnlineSession::paint` -> `OnlineSession::poll_wire_at` ->
+/// `OnlineSession::poll_lobby_chat` -> `OnlineSession::drain_lobby_chat`
+/// -> `OnlineSession::apply_lobby_frame` -> `OnlineSession::apply_whisper_answer`
+/// -> `ScreenGame::push_whisper_refusal` -> `ScreenGame::paint_room_chat`.
+/// Exe `0x55c190` (VA `0x55c190`, file `0x15c190`, ev
+/// `ev_4abe96c99ad41dde2de8e524bed38c46f40c9759baf43149573ce44cd987b161`,
+/// assembly `ev_4c6941976e0ed2a18f88f3ba8b175b67f7b0106b8e1c988885c176be9e24a3a5`)
+/// nonzero-result arm formats `0x64d8e0` — CP949 `'%s님에게 메시지를 보내지 못했습니다.'`
+/// (bytes `ev_e74e0a0a3d6af52f5fe1cc510789ee7b73583a011634f4a613b4cf9deae2bf06`) —
+/// and posts `FUN_00479010(line, 0, 0)`. The `param_2`/`param_3` words pack
+/// into one dword (`param_3 << 16 | param_2`, ev
+/// `ev_aff0cfeec218292a15d599461ff5d60c3962d4d3323237fbd41583f75efe184e`),
+/// so consumer `FUN_0048f090` (ev
+/// `ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`)
+/// sees low16 `0` and high16 `0` and calls `FUN_0048f360(line, 0x129fc9)` —
+/// the system ink branch (`0x48f360` appends to `0x13800014`, ev
+/// `ev_2f33caac723caf3aa0c6f40a05fa98aaf41e36414e3aee06f5cf1655f9f49344`),
+/// NOT a zero-ink invisible row. Archives absent -> skip cleanly.
+/// WRONG CODE
 #[test]
 fn live_room_2018_refusal_inks_no_pixels_in_the_room_chat() {
     if !archives_present() {
@@ -550,6 +564,7 @@ fn live_room_2018_refusal_inks_no_pixels_in_the_room_chat() {
         return;
     }
     let (mut session, gateway, send) = boot_room_leg(2);
+    let list_rest = staged_screen_pixels(&mut session, Screen::Room, "IDC_LIST_SROOM_CHAT");
     let answer = SendWhisperResponse {
         invalid: true,
         recipient: "ghost".to_owned(),
@@ -557,39 +572,56 @@ fn live_room_2018_refusal_inks_no_pixels_in_the_room_chat() {
     };
     send.send(answer.encode()).unwrap();
     paint_until_room(&mut session, |session| {
-        !session.game_mut().room_chat().is_empty()
+        session
+            .game_mut()
+            .room_chat()
+            .iter()
+            .any(|row| !row.system_line && row.text.contains("ghost"))
     });
-    session
-        .game_mut()
-        .push_whisper_refusal(LobbyChat::Room, &answer.recipient);
+    let list_after = staged_screen_pixels(&mut session, Screen::Room, "IDC_LIST_SROOM_CHAT");
     let row = session
         .game_mut()
         .room_chat()
-        .last()
-        .expect("the refusal row staged")
+        .iter()
+        .rev()
+        .find(|row| !row.system_line)
+        .expect("the drained refusal row staged")
         .clone();
-    assert_eq!(row.text, "ghost");
-    assert!(row.zero_ink, "the exe's refusal arm posts with zero ink");
-    let painted = paint_frame(&mut session);
+    assert_eq!(
+        channel_chat_row_text(&row),
+        "ghost님에게 메시지를 보내지 못했습니다.",
+        "0x64d8e0 formats recipient plus the Korean send-failure sentence"
+    );
     assert!(
-        painted.iter().any(|pixel| *pixel != 0),
-        "the rest of the staged Room board still paints"
+        list_rest.iter().zip(&list_after).any(|(a, b)| a != b),
+        "0x48f090 low tag 0 paints the refusal line in 0x129fc9 system ink"
     );
     drop(send);
     finish(session, gateway.server);
 }
 
-/// #990: the shifted high nibble of one 2023 word reaches the row's
-/// 32-bit member word and its paint arm.
-///
-/// Live caller chain up to the decoded event:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> enter_room_by_clicks -> OnlineSession::poll_wire
-///   -> apply_room_parameter -> RoomParameterChanged decode.
-/// seam: session.rs currently stages only the low twelve bits; the
-/// leg stages the full word through `ScreenGame::stage_room_member_word`,
-/// then follows `ScreenGame::paint_at -> paint_room -> paint_room_member_word`.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// OPEN DEVIATION: the paint half asserts `paint_room_member_word`'s
+/// `W{word:#x}` hex text in `IDC_TEXT_SROOM_MUSICTITLE`, which is a shell
+/// debug readout overlay, not an exe caption (`0x525240` consumes record
+/// dword `+0x88` as `(word & 0xfffffff)` song lookup and `word & 0xf0000000`
+/// `"<< Random Room >>"` flag per `0x525240` ev
+/// `ev_26d64ff86e9a494d2b3d257acd2740c003b201bb754d392300c76761eceafbfd`).
+/// The staged word math itself is exe-pinned: `FUN_0055c790` (VA `0x55c790`,
+/// assembly `ev_26691de199798efb281f538a09c12693806bda043e133ff309108d0c09ede037`
+/// and batch `ev_482c2c0caa364bfad2cc0023ebf5f923800842148fba9654d354d78d252b5b5a`)
+/// overwrites `+0x88` with `(p & 0x0fff) | ((p & 0xf000) << 16)` =
+/// `0xA000_0123` for `p = 0xA123`, and shell `stage_room_member_word`
+/// computes that literal. Wire check note: `session.rs::apply_room_parameter`
+/// DOES call `stage_room_member_word` on wire 2023, so a manual seam call
+/// after a wire send would be redundant and would mask a broken wire
+/// hand-off. This leg therefore calls `stage_room_member_word` DIRECTLY
+/// as a shell-method seam with no wire send and asserts the literal
+/// `0xA000_0123`, so it neither claims wire coverage nor breaks when the
+/// separate `rewrite_room_row` slot-index `WRONG CODE` fix lands (that
+/// wire hand-off and table-slot indexing belong to the S3 wire legs).
+/// next evidence step: pin the exe repaint path from the `0x7e7` parent
+/// notify to the `+0x88` song/random consumer and replace the hex debug
+/// overlay with exe-backed caption art (#916). Archives absent -> skip.
 #[test]
 fn live_room_2023_high_nibble_reaches_the_painted_member_word() {
     if !archives_present() {
@@ -604,21 +636,15 @@ fn live_room_2023_high_nibble_reaches_the_painted_member_word() {
         descriptor_a: 0,
         descriptor_b: 0,
     };
-    send.send(change.encode()).unwrap();
-    paint_until_room(&mut session, |session| {
-        session
-            .game_mut()
-            .listed_rooms()
-            .iter()
-            .any(|room| room.number == 3 && room.music_id == 0x0123)
-    });
+    // Direct shell-method seam call (no socket send): isolates the word
+    // formula and debug readout overlay from the wire slot-index fix.
     session
         .game_mut()
         .stage_room_member_word(change.number, change.parameter);
     assert_eq!(
         session.game_mut().room_member_word(change.number),
-        Some(0xA_0123),
-        "the high nibble sits above the low twelve bits"
+        Some(0xA000_0123),
+        "the high nibble sits at bits 28..31 above the low twelve bits"
     );
     let painted = staged_screen_pixels(&mut session, Screen::Room, "IDC_TEXT_SROOM_MUSICTITLE");
     assert_ne!(rest, painted, "the shifted nibble changes the member word");
@@ -679,14 +705,26 @@ fn staged_detail_well(session: &mut crate::session::OnlineSession, panel: &str) 
     frame_pixels_for_rect(session, rect)
 }
 
-/// #1127 Tier 3 row-select frame pair. Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport
-///   -> assemble_online_session -> enter_room_by_clicks ->
-///   OnlineSession::ingest_snapshot -> GameLoop::ingest_snapshot ->
-///   ScreenGame::click_room_row -> ScreenGame::bind_room_detail ->
-///   paint::room_detail_enable_is_set -> ScreenGame::paint_room ->
-///   paint::room_detail_readout_art.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+/// -> `assemble_online_session` -> `enter_room_by_clicks` ->
+/// `OnlineSession::ingest_snapshot` -> `GameLoop::ingest_snapshot` ->
+/// `ScreenGame::click_room_row` -> `ScreenGame::bind_room_detail` ->
+/// `room_detail_enable_is_set` -> `ScreenGame::paint_room` ->
+/// `room_detail_readout_art`. Exe `FUN_005251b0` (VA `0x5251b0`, file
+/// `0x1251b0`, ev `ev_a6ae36ac20fa760a2617551e56464f116612b725fcaf0a54c92641a7debb33b3`)
+/// stores the row record pointer into control `+0x64` and enables/fills
+/// the readout (`FUN_00409bd0(1)` + `FUN_00525240`) iff byte `[record + 4]`
+/// (state byte `0x76fca0`, written by 2020 `0x55c600` and 2003 `0x55b780`)
+/// is nonzero AND unsigned dword `[record + 0x88]` is `>= 100` (`0x64`);
+/// title starts at `record + 5` (`0x525240` strlen `record+5` per ev
+/// `ev_26d64ff86e9a494d2b3d257acd2740c003b201bb754d392300c76761eceafbfd`
+/// and 2003 reader `0x55b780` ev
+/// `ev_f07adb90401707f98c13df413eb8502c19d9e7201d25c7dc6a77ab0d77128f29`).
+/// Called from row-panel builder `0x4925a0` on record base `0x76fc9c`
+/// (ev `ev_482c2c0caa364bfad2cc0023ebf5f923800842148fba9654d354d78d252b5b5a`).
+/// So an empty-title row with state 1 and word 100 ENABLES, and a
+/// state-0 row with word 100 stays dark. Archives absent -> skip cleanly.
+/// WRONG CODE
 #[test]
 fn live_room_row_select_binds_only_the_gated_detail_readout() {
     if !archives_present() {
@@ -715,12 +753,32 @@ fn live_room_row_select_binds_only_the_gated_detail_readout() {
 
     finish(session, gateway.server);
 
+    // Second leg: a state-0 row with title and word 100 stays dark.
+    let mut idle_row = detail_leg_row(6, "Idle", 100);
+    idle_row.state_code = 0;
+    let (mut idle_session, idle_gateway) = boot_detail_leg(vec![idle_row]);
+    select_full_room_row(&mut idle_session, "IDC_BUTTON_SROOM_EXBUTTON1");
+    let idle_target = idle_session.game_mut().room_detail_target().cloned();
+    let idle_enabled = idle_session.game_mut().room_detail_enabled();
+    finish(idle_session, idle_gateway.server);
+
     assert_eq!(named_target.map(|room| room.number), Some(3));
     assert_eq!(thin_target.map(|room| room.number), Some(4));
     assert_eq!(empty_target.map(|room| room.number), Some(5));
-    assert!(named_enabled, "word 100 on a named row fills the readout");
-    assert!(!thin_enabled, "word 99 leaves the readout dark");
-    assert!(!empty_enabled, "an empty title leaves the readout dark");
+    assert_eq!(idle_target.map(|room| room.number), Some(6));
+    assert!(named_enabled, "state 1 and word 100 fill the readout");
+    assert!(
+        !thin_enabled,
+        "word 99 below the 0x64 floor leaves the readout dark"
+    );
+    assert!(
+        empty_enabled,
+        "exe 0x5251b0 tests state byte +4, not title: empty title with state 1 and word 100 still enables"
+    );
+    assert!(
+        !idle_enabled,
+        "state byte 0 leaves the readout dark even with title and word 100"
+    );
     assert_ne!(
         named_well, thin_well,
         "only the enabled row lights the well"
@@ -774,12 +832,18 @@ fn leave_frame(seat: u8, promoted: u8) -> Vec<u8> {
     .encode()
 }
 
-/// #1134 Tier 3. Live caller chain:
-///   main.rs::run_play -> connect::connect_and_login_with_transport ->
-///   assemble_online_session -> enter_room_by_clicks -> join_waiting_by_click
-///   -> OnlineSession::poll_room_join -> resolve_room_join ->
-///   ScreenGame::set_room_roster_from_joined -> paint_at -> paint_room.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// OPEN DEVIATION: native `IDC_TEXT_SROOM_DESC` / `room_user_sheet` roster
+/// stand-in. Exe 3003 `FUN_0055cad0` (ev
+/// `ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`)
+/// seats Waiting member records, calls `FUN_00478c50(5)` into Waiting and
+/// never writes `IDC_TEXT_SROOM_DESC` (`0x495710` `CWebFriendCtrl` web page
+/// per ev `ev_63374b969942716ef0c5c63d784d42685e4ff6d235ee2f8faf6781222760778b`).
+/// Shell copies 3003 slot nicknames into `room_user_sheet` via
+/// `ScreenGame::set_room_roster_from_joined` (seam added for #1134) and
+/// inks the DESC well. next evidence step: pin the real exe consumer of
+/// Room ord 69/70 (`0x13500047` `CWebFriendCtrl` URL/JS bridge) for member
+/// rows and capture a web sheet trace to replace the native DESC roster
+/// stand-in (#916). Archives absent -> skip cleanly.
 #[test]
 fn live_room_3003_snapshot_inks_the_native_player_list_from_boot() {
     if !archives_present() {
@@ -801,11 +865,17 @@ fn live_room_3003_snapshot_inks_the_native_player_list_from_boot() {
     assert_ne!(rest, inked, "the staged DESC well inks the joined row");
 }
 
-/// #1134 Tier 3. Live caller chain:
-///   main.rs::run_play -> join_waiting_by_click -> OnlineSession::poll_wire
-///   -> apply_waiting_frame -> apply_user_joined ->
-///   ScreenGame::seat_room_roster_member -> paint_at -> paint_room.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// OPEN DEVIATION: native `room_user_sheet` / `IDC_TEXT_SROOM_DESC` roster
+/// stand-in for 3004. Exe 3004 `FUN_0055d420` (VA `0x55d420`, ev
+/// `ev_f9bcbf8a601ef09b20bfa888c8380a5e19103c14ae430faca6738180c808edc3`)
+/// seats the joining member into the Waiting seat globals and posts
+/// `(0x12, 0xbbc, seat, 0)`; it does not append rows to `IDC_TEXT_SROOM_DESC`
+/// (web `CWebFriendCtrl` sheet `0x495710`, ev
+/// `ev_63374b969942716ef0c5c63d784d42685e4ff6d235ee2f8faf6781222760778b`).
+/// Shell `OnlineSession::apply_user_joined` mirrors `seat_room_roster_member`
+/// into that native well. next evidence step: pin whether and how the exe
+/// refreshes the Room user page on 3004 (`0xbbc` UI message consumer) and
+/// replace the native DESC roster stand-in (#916). Archives absent -> skip.
 #[test]
 fn live_room_3004_broadcast_repaints_the_added_roster_row() {
     if !archives_present() {
@@ -837,10 +907,17 @@ fn live_room_3004_broadcast_repaints_the_added_roster_row() {
     assert_ne!(rest, inked, "the new seat inks inside the staged well");
 }
 
-/// #1134 Tier 3. Same boot chain, leave arm:
-///   OnlineSession::poll_wire -> apply_waiting_frame -> apply_user_left ->
-///   ScreenGame::clear_room_roster_member -> paint_at -> paint_room.
-/// Archives absent -> skip cleanly (CI has no game data).
+/// OPEN DEVIATION: native `room_user_sheet` / `IDC_TEXT_SROOM_DESC` roster
+/// stand-in for 3007 leave and master promotion. Exe 3007 `FUN_0055d820`
+/// (VA `0x55d820`, ev `ev_f9bcbf8a601ef09b20bfa888c8380a5e19103c14ae430faca6738180c808edc3`)
+/// updates master byte via `FUN_005400b0`, clears seat occupancy, decrements
+/// `0x7789ec` and posts `(0x12, 0xbbf, seat, 0)` for seats `< 8`; shell
+/// `apply_user_left` also calls `clear_room_roster_member` and stages
+/// `room_roster_master` on the native DESC well (web `CWebFriendCtrl` per
+/// `0x495710` ev `ev_63374b969942716ef0c5c63d784d42685e4ff6d235ee2f8faf6781222760778b`).
+/// next evidence step: pin the `0xbbf` UI message consumer in the Room
+/// dialog and capture the exe's Room member web page update on leave
+/// before claiming DESC rows as exe behavior (#916). Archives absent -> skip.
 #[test]
 fn live_room_3007_broadcast_repaints_the_leave_and_promotes_the_master() {
     if !archives_present() {

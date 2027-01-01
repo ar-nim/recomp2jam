@@ -766,6 +766,14 @@ mod session_walk_tests {
         Ok(session)
     }
 
+    /// OPEN DEVIATION: the eleven PNG stem names (`01-connect-avi` ..
+    /// `11-result`) and count 11 are our screenshot-walk narrative list,
+    /// not exe scene names (exe states use `FUN_00478a00`/`FUN_00478c50`,
+    /// e.g. `FUN_00495110` switches to state `0xb` via `FUN_00478c50`,
+    /// `ev_5eab56a5395be35d7c5552b311620496c929dc7db082183bb0a79eec3e5efcde`).
+    /// Live chain: `session_walk::drive_walk` -> `paint_stage` ->
+    /// `ScreenGame::paint_at`. next evidence step: align stage stems
+    /// with captured state names from a Wine walk manifest (#916).
     #[test]
     fn stage_names_cover_every_windowed_step() {
         assert_eq!(STAGE_NAMES.len(), 11);
@@ -775,6 +783,13 @@ mod session_walk_tests {
         assert_eq!(STAGE_NAMES[10], "11-result");
     }
 
+    /// OPEN DEVIATION: `WalkConfig::local` defaults (host `127.0.0.1`,
+    /// TCP port `15010`, `user_id` 1, `gateway_id`/`channel_id` 0, music
+    /// `757`) are local Memoryer harness defaults, not exe network
+    /// constants (exe image base and PE metadata `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
+    /// seam: behavior defined entirely by a seam contract (local rig
+    /// `WalkConfig` constructor). next evidence step: check Memoryer
+    /// listener port against the rig launch script (#916).
     #[test]
     fn local_defaults_match_the_handoff_rig() {
         let config = WalkConfig::local(PathBuf::from("/tmp/walk"), "tester".to_owned());
@@ -786,6 +801,15 @@ mod session_walk_tests {
         assert_eq!(config.music_id, 757);
     }
 
+    /// Staging scene art (`stage_lobby_art`, `stage_performance_art`,
+    /// `stage_select_music_art`) only loads scene placements/figures
+    /// (`FUN_0048a060` ControlList loader, `ev_5e237010372adcb71d9d8d571fff215a6867199fc2e9d13119d143eb08f91a06`)
+    /// and never changes `ScreenGame::screen()` (stays `Screen::Avi`).
+    /// seam: behavior defined entirely by a seam contract (staging
+    /// populates scene art without dispatching screen transitions).
+    /// Live chain: `main.rs::run_play` / `session_walk::drive_walk` ->
+    /// `stage_lobby_art` / `stage_performance_art` -> `ScreenGame::load_scene`.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn staging_without_readable_archives_keeps_the_flow() {
         // Archive-agnostic: with or without install-root, every
@@ -797,9 +821,17 @@ mod session_walk_tests {
         assert_eq!(game.screen(), Screen::Avi);
     }
 
+    /// OPEN DEVIATION: malformed archive bytes (`0xFF`x64) yielding
+    /// `art == None` plus non-empty `misses` — and `Loading` keeping an
+    /// empty-figure placement — is our staging helper's fallback/diagnostic
+    /// policy, not exe code: on scene load failure the exe's state init
+    /// reports error `#-6000002` (`FUN_004984d0` calls `FUN_005a8840(6,...)`
+    /// after `FUN_0048a060` returns 0, `ev_5e237010372adcb71d9d8d571fff215a6867199fc2e9d13119d143eb08f91a06`).
+    /// seam: behavior defined entirely by a seam contract (`stage_state`/
+    /// `stage_dialog` miss-report contract). next evidence step: pin
+    /// which archive record families map to which `State` from the exe
+    /// resource table and compare malformed `.bnd` handling (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn garbage_archive_bytes_stage_nothing() {
         // Every staging call degrades without failing: bound rows
         // stage nothing with a miss in the ledger, while the
@@ -827,6 +859,15 @@ mod session_walk_tests {
         assert!(!dialog.misses.is_empty());
     }
 
+    /// OPEN DEVIATION: which archive supplies which scene/dialog block
+    /// (`SelectMusic` from `interface` and never `playing`, `RESULT_WINLOSE_SPRITE`
+    /// merged into `Result`) is install-archive layout plus our
+    /// `stage_state`/`stage_dialog` mapping, not an exe code constant in
+    /// the loader `FUN_0048a060` (`ev_5e237010372adcb71d9d8d571fff215a6867199fc2e9d13119d143eb08f91a06`).
+    /// Live chain: `main.rs::run_play` -> `stage_live_art` / staging
+    /// `read_install_archives` -> `stage_state` -> `ScreenGame::load_scene`.
+    /// next evidence step: trace the exe `.bnd`/archive binding table
+    /// that pairs each state/dialog id with its `.opi`/`.ojt` file (#916).
     #[test]
     fn walk_staging_resolves_bound_scenes_from_real_archives() {
         let archives = read_install_archives(&install_root());
@@ -886,23 +927,49 @@ mod session_walk_tests {
         );
     }
 
+    /// Pure 2x2 box-average math (`downscale_even`): averaging four equal
+    /// XRGB words yields that same word, halving 4x4 to 2x2 pixels.
+    /// seam: pure math with no runtime caller beyond the seam (walk PNG
+    /// downscale helper).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn downscale_halves_a_flat_field() {
         let flat = vec![0x000A_141Eu32; 16];
         assert_eq!(downscale_even(&flat, 4, 4), vec![0x000A_141Eu32; 4]);
     }
 
+    /// Pure byte packing (`to_rgb`): one `0x12_34_56` XRGB word becomes
+    /// the byte triplet `[0x12, 0x34, 0x56]`.
+    /// seam: pure math/byte packing with no runtime caller beyond the
+    /// seam (PNG RGB encoder helper).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn rgb_strips_one_xrgb_word() {
         assert_eq!(to_rgb(&[0x12_34_56]), vec![0x12, 0x34, 0x56]);
     }
 
+    /// `load_sound_bank` returns an empty bank for `b"garbage"` and `b""`:
+    /// `M30` prefix misses and OJM entry walkers reject short/garbage
+    /// headers. Exe OJM sniffer `FUN_0054e7c0` (VA `0x54e7c0` / file
+    /// `0x14e7c0`, `ev_a5817cb713f962c1b1461a073ea3f4f17918c8b9867ecaa885c0e7384a0c3b26`)
+    /// likewise returns descriptor `0` for a 4-byte tag that is not `M30`,
+    /// `OMC` or `OJM`.
+    /// seam: pure parser/codec magic gate with no runtime caller beyond
+    /// the seam (`load_sound_bank` loader entry).
+    /// Live chain: `session_walk::drive_walk` -> `OnlineSession::bank_for_song`
+    /// -> `load_sound_bank`.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn walk_bank_decode_rejects_garbage() {
         assert!(crate::loading::load_sound_bank(b"garbage", 2.9).is_empty());
         assert!(crate::loading::load_sound_bank(&[], 2.9).is_empty());
     }
 
+    /// `NullBackend` frame accounting: playing 88 interleaved stereo
+    /// `i16` samples at 44.1 kHz records `44` frames (`88 / 2`).
+    /// seam: behavior defined entirely by a seam contract (test-double
+    /// `NullBackend` counts interleaved samples divided by channel count).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn null_backend_counts_an_emitted_walk_note() {
         use o2jam_audio::{AudioBackend, NullBackend};
@@ -916,23 +983,40 @@ mod session_walk_tests {
         assert_eq!(backend.samples_played(), 44);
     }
 
+    /// Striking a synthetic banked onset at its exact chart time rates
+    /// Cool (combo 1) and emits nonzero PCM through the attached key-sound
+    /// bank backend (`ProbeBackend`). Exe key-sound dispatcher
+    /// `FUN_005703f0` (VA `0x5703f0` / file `0x1703f0`,
+    /// `ev_4cd51ee3d093515b0d6e476fbbae2b618373cca77a5ed7ee9745689591cd52fe`)
+    /// dispatches sample `(payload & 0xfff) - 1` via `FUN_00551b20`/
+    /// `FUN_00551cd0` while the sound-disable word `+0xb54` is clear.
+    /// Live chain: `main.rs::run_play` -> `ScreenGame::strike_at` ->
+    /// `LivePlay` judge -> key-sound bank lookup -> `AudioBackend::play_pcm`.
+    /// seam: synthetic one-note chart and bank fixture pin the local
+    /// strike-to-bank emission path without a server.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn struck_walk_notes_emit_through_the_bank() {
         // The walk strikes banked onsets at the paint instant: the
         // strike judges Cool (combo 1) and the pump drains the queued
         // key sound into the backend (silent here — `NullBackend`).
-        use o2jam_audio::NullBackend;
         use std::collections::HashMap;
         let mut game = ScreenGame::new();
         let bank = HashMap::from([(
             7u32,
             o2jam_audio::PcmSamples {
-                samples: vec![0i16; 88],
+                samples: vec![1200i16; 88],
                 sample_rate: 44100,
                 channels: 2,
             },
         )]);
-        game.with_audio(Box::new(NullBackend::new()), bank);
+        let probe = EmissionProbe::default();
+        game.with_audio(
+            Box::new(ProbeBackend {
+                probe: probe.clone(),
+            }),
+            bank,
+        );
         game.load_chart(vec![(2, PLAYING_NOW_MS, 7)]);
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
@@ -956,14 +1040,27 @@ mod session_walk_tests {
         assert_eq!(game.screen(), Screen::Playing);
         game.strike_at(2, PLAYING_NOW_MS);
         assert_eq!(game.live_play().score().combo, 1);
+        assert!(
+            probe.frames.load(Ordering::Relaxed) > 0,
+            "the strike pumps bank sample 7 frames into the backend"
+        );
+        assert!(
+            probe.nonzero.load(Ordering::Relaxed) > 0,
+            "emitted frames carry the bank's nonzero PCM"
+        );
     }
 
-    /// Guarded: needs `O2JAM_LIVE_GATEWAY` plus `O2JAM_LIVE_TOKEN`
-    /// and installed song 757 (`o2ma757.ojn`/`.ojm`). Walks the live
-    /// session to Playing, swaps a frame-counting backend over the
-    /// real decoded bank, strikes the first chart onset, and asserts
-    /// one observed counter moved with nonzero PCM — strike to
-    /// emission, not per-leg proofs.
+    /// Live walk (env-gated on `O2JAM_LIVE_GATEWAY`/`O2JAM_LIVE_TOKEN` and
+    /// installed song 757) strikes the first chart onset and emits real
+    /// decoded bank PCM (`probe.frames > 0` and `probe.nonzero > 0`) plus
+    /// combo 1. Exe key-sound dispatcher `FUN_005703f0` (VA `0x5703f0` /
+    /// file `0x1703f0`, `ev_4cd51ee3d093515b0d6e476fbbae2b618373cca77a5ed7ee9745689591cd52fe`)
+    /// routes non-muted strike samples to the sample channels.
+    /// Live chain: `session_walk::walk_live_session_to_playing` (boot via
+    /// `connect_and_login_with_transport`) -> `OnlineSession::strike_at`
+    /// -> `LivePlay` judge -> key-sound bank pump -> `ProbeBackend::play_pcm`.
+    /// Skips cleanly when live gateway env or song files are absent.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn struck_live_notes_emit_audible_frames_through_real_bank() {
         let _live = crate::live_guard::hold_live_gateway();
@@ -1015,18 +1112,18 @@ mod session_walk_tests {
         );
     }
 
-    /// Live chain (#283): `cargo test -p recomp2jam` -> this walk's
-    /// `build_session` -> `fetch_and_stage_chart` ->
-    /// `attach_bank_for_song` -> `OnlineSession::audio_sink(true)` ->
-    /// `o2jam_audio::SinkChoice::for_session(true, rig_fenced)` ->
-    /// `NullBackend`. The walk itself is env-gated
-    /// (`O2JAM_LIVE_GATEWAY`), so this seam test builds the same
-    /// session through `build_session` with a loopback gateway and
-    /// reads the choice: pure, no device open, and a broken fence
-    /// fails here instead of on the operator's speakers.
+    /// OPEN DEVIATION: `audio_sink(true)` returning `SinkChoice::Null` is
+    /// our rig speaker-safety fence (#283), an intentional harness policy
+    /// with no exe equivalent — the exe opens its real DirectSound output
+    /// (sound dispatch `FUN_005703f0`, VA `0x5703f0` / file `0x1703f0`,
+    /// `ev_4cd51ee3d093515b0d6e476fbbae2b618373cca77a5ed7ee9745689591cd52fe`).
+    /// Live chain (#283): `session_walk::drive_walk` -> `build_session` ->
+    /// `OnlineSession::audio_sink(true)` -> `SinkChoice::Null`. The test
+    /// builds the same session through `build_session` over a loopback
+    /// gateway without opening a device.
+    /// next evidence step: keep the null-sink fence as a harness contract
+    /// and verify speaker output only in the explicit rig lane (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn live_walk_bank_attach_stays_on_the_null_sink() {
         use o2jam_audio::SinkChoice;
         let (port, server) = o2jam_net::testing::fake_gateway(|_stream| {});
@@ -1045,9 +1142,16 @@ mod session_walk_tests {
         server.join().unwrap();
     }
 
-    /// Guarded: runs only with `O2JAM_LIVE_GATEWAY=host:port` and
-    /// `O2JAM_LIVE_TOKEN=session-guid`. Drives the whole
-    /// windowed-session walk and asserts one PNG per stage.
+    /// OPEN DEVIATION: drives `session_walk::drive_walk` against a live
+    /// Memoryer (`O2JAM_LIVE_GATEWAY`/`O2JAM_LIVE_TOKEN`) and checks our
+    /// walk's eleven PNG stems and non-empty opcode summaries. PNG file
+    /// stems/count are walk-report contract, not exe state constants
+    /// (exe state switch `FUN_00478c50` in `FUN_00495110`,
+    /// `ev_5eab56a5395be35d7c5552b311620496c929dc7db082183bb0a79eec3e5efcde`).
+    /// Live chain: `session_walk::drive_walk` -> `connect_transport` ->
+    /// `OnlineSession` walk -> `paint_stage` -> `ScreenGame::paint_at`.
+    /// next evidence step: compare the walk's wire opcode sequence
+    /// against a Wine gateway tap of a full solo song (#916).
     #[test]
     fn walk_reaches_result_against_local_gateway() {
         let _live = crate::live_guard::hold_live_gateway();

@@ -148,13 +148,18 @@ fn scores(frame: &Path) -> (String, String) {
     (words[0].to_owned(), words[1].to_owned())
 }
 
-/// The exe raises the modal notice in `FUN_0048e280` (VA `0x48e280`, file
-/// `0x8e280`) when the relay gate `FUN_004f7a10` (VA `0x4f7a10`) returns 1,
-/// stopping before the emblem press can send the channel request; this lane's
-/// batch is `ev_1e9f6e90e155ef89432414b07049f45146a910e4a1e6608882d9846bd60aa964`.
-/// The synthetic colors come from `docs/parity/scene-parity-gate.md`'s pinned
-/// channel-popup frame. Retro #490: prevents `story-matrix-findings.md` boot 3,
-/// where the blue box was up but the channel click still fired.
+/// OPEN DEVIATION: synthetic PNG fixture colors (`body (0,105,165)`, `ok_plate
+/// (181,178,181)`, `board (33,26,52)`, `half_width` 8) and the Python detector's
+/// score thresholds/three-decimal output are capture- and script-pinned, not exe
+/// statics. The exe gate itself is pinned: `FUN_0048e280` (VA `0x48e280`, file
+/// `0x8e280`, `ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`)
+/// checks `FUN_004f7a10` (VA `0x4f7a10`, file `0xf7a10`, returns `this + 0x58`) == 1
+/// on emblem codes `0x19201002..06`, posts type-1 notice string at VA `0x647210`
+/// via `FUN_00478c90(1,0,0x647210,0)` and returns before family radio select,
+/// `FUN_0058c640`/`FUN_0058c6c0` connect and the `0x1b` notice. Also batch
+/// `ev_1e9f6e90e155ef89432414b07049f45146a910e4a1e6608882d9846bd60aa964`.
+/// Retro #490 (boot 3 blind channel click with notice up).
+/// next evidence step: pin `NORMAL_MODE_NOTICE.box` and OK face rect from a stopped-state read of the exe notice dialog (`FUN_00478c90` type-1 sheet placement) and derive detector body color from GDI brush/font statics (#916)
 #[test]
 fn captured_notice_fixture_admits_the_ok_click_after_the_exe_notice_gate() {
     let dir = fixtures("captured-notice");
@@ -173,11 +178,16 @@ fn captured_notice_fixture_admits_the_ok_click_after_the_exe_notice_gate() {
     assert_eq!(body, "1.000", "synthetic body fills the pinned box");
 }
 
-/// A blue promo body without the OK face is not a modal. Retro #490: prevents
-/// `story-planet-findings.md` boot 1 (no box, blind emblem click) and
-/// `story-result-findings.md` boot 2 (no `03EA`, then `1001 feffffff`).
-/// Zeroing the score also stops `dismiss_popup` from blind-clicking the canvas
-/// on a look-alike frame; the live leg still needs its named wire cue.
+/// OPEN DEVIATION: blue promo look-alike colors and `half_width` 8 come from a
+/// capture-derived fixture composition, and `1.000`/`0.000` scores and `up`/`down`
+/// strings belong to the Python `popup_state.py`/`planet_popup.py` harness
+/// contract — none are exe code rules. Related exe notice gate: `FUN_0048e280`
+/// (VA `0x48e280`, file `0x8e280`) relay word `FUN_004f7a10()` (`this+0x58`) == 1
+/// posts type-1 notice at VA `0x647210` and skips the channel connect path
+/// (`ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`).
+/// Retro #490 (boot 1 blind emblem click, boot 2 no `03EA`); refusing OK face
+/// also stops `dismiss_popup` from blind-clicking a look-alike.
+/// next evidence step: pin exe notice sheet OK child rect and GDI body/brush color from `CInformation`/type-1 dialog open statics so blue-promo false-positive geometry is derived from the exe sheet rather than capture boxes (#916)
 #[test]
 fn blue_promo_lookalike_fixture_refuses_the_ok_click_and_zeroes_the_score() {
     let dir = fixtures("blue-lookalike");

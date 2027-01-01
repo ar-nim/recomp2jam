@@ -1813,10 +1813,11 @@ fn tier_2_a_purchased_song_promotes_once_and_sends_one_5012_with_its_id() {
         vec![5015, 5010, 5012],
         "one completion announce: {ids:?}"
     );
+    // Exe FUN_0047d030 sends u16(song_id | 0x8000) in 5012.
     assert_eq!(
         completions,
-        vec![&vec![0xF5, 0x02]],
-        "the 5012 body is the bought u16 song id"
+        vec![&vec![0xF5, 0x82]],
+        "the 5012 body is the bought u16 song id with 0x8000 set"
     );
     assert!(
         promoted && !staged,

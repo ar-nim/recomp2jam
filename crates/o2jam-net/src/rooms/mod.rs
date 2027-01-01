@@ -1017,19 +1017,13 @@ impl WireMessage for UserLeftWaiting {
     }
 }
 
-/// `SendMainRoomMessage` 2012 request: raw chat bytes fill the whole
-/// body — no length prefix, no terminator, and an empty body sends an
-/// empty line. Same layout as [`SendWaitingMessage`], one opcode apart.
-/// Memoryer (`Messages/Requests/Messaging/
-/// `SendMainRoomMessageRequest.cs`) carries one
-/// `CollectionMessageField(order: 0)` byte array, broadcast back as
-/// 2013/2014 by `Controllers/MessagingController.cs` (admins take the
-/// 2014 fan-out, everyone else 2013). Exe send site: file `0x8fa1e`
-/// (`push 0; push 0x7dc`, indirect send call), in the lobby
-/// slash-command parser beside the 2017 whisper send at file `0x8fa02`
-/// (`/w`, `/r`, `/h`, `/help` literals at VAs `0x647d60`+; observed with
-/// GNU objdump 2.47 slices over the read-only 7.55 copy, no new REA
-/// dossier filed — Memoryer shape is corroboration).
+/// `SendMainRoomMessage` 2012 request: chat bytes with a trailing NUL
+/// terminator and no length prefix (exe `0x491190` case `0x7dc` calls
+/// `0x555e30` which writes `_strlen + 1` bytes, `ev_d3c9953a42312218f21de8a1c991e53f5e68da77040e61a81f0d20646a9b77b1`).
+/// Exe statics overrule the Memoryer `CollectionMessageField` byte-array
+/// note (`SendMainRoomMessageRequest.cs`); exe is the behavior oracle.
+/// Empty drafts are gated out by the exe's `0x517f70` length check before
+/// the send site (`0x491190`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SendMainRoomMessage {
     /// Chat text bytes (client encoding; opaque on the wire).
@@ -1048,12 +1042,15 @@ impl WireMessage for SendMainRoomMessage {
     const COMMAND: u16 = 2012;
 
     fn encode_body(&self) -> Vec<u8> {
-        self.content.clone()
+        let mut body = self.content.clone();
+        body.push(0);
+        body
     }
 
     fn decode_body(body: &[u8]) -> Result<Self, Error> {
+        let content = body.strip_suffix(&[0]).unwrap_or(body);
         Ok(Self {
-            content: body.to_vec(),
+            content: content.to_vec(),
         })
     }
 }
@@ -2892,7 +2889,7 @@ mod main_room_chat_tests {
         let message = SendMainRoomMessage {
             content: vec![0xC7, 0xD1, 0xB1, 0xDB],
         };
-        assert_eq!(message.encode_body(), vec![0xC7, 0xD1, 0xB1, 0xDB]);
+        assert_eq!(message.encode_body(), vec![0xC7, 0xD1, 0xB1, 0xDB, 0x00]);
         let frame = decode_frame(&message.encode()).unwrap();
         assert_eq!(frame.id, 2012);
         assert_eq!(SendMainRoomMessage::decode_frame(&frame), Ok(message));
@@ -2903,8 +2900,14 @@ mod main_room_chat_tests {
         let message = SendMainRoomMessage {
             content: Vec::new(),
         };
-        assert_eq!(message.encode(), vec![0x04, 0x00, 0xDC, 0x07]);
-        assert_eq!(SendMainRoomMessage::decode_body(&[]), Ok(message));
+        assert_eq!(message.encode_body(), vec![0x00]);
+        assert_eq!(SendMainRoomMessage::decode_body(&[0]), Ok(message));
+        assert_eq!(
+            SendMainRoomMessage::decode_body(b"hi\0")
+                .unwrap()
+                .content_text(),
+            "hi"
+        );
     }
 
     #[test]

@@ -27,9 +27,9 @@ mod removal_notice {
             stream.write_all(&encode_frame(3010, &[])).unwrap();
         });
         paint_until(&mut session, |session| {
-            session.game.waiting_notice().is_some()
+            session.game.waiting_wire_caption_text().is_some()
         });
-        let caption = session.game.waiting_notice().map(str::to_owned);
+        let caption = session.game.waiting_wire_caption_text();
         server.join().unwrap();
         caption
     }
@@ -438,7 +438,7 @@ mod seat_state_family {
         // Live chain: main.rs::run_play -> assemble_online_session ->
         // OnlineSession::paint -> poll_waiting_chat -> drain_waiting_chat
         // -> apply_waiting_frame -> apply_music_loaded ->
-        // ScreenGame::set_member_music_state (DOWNLOADING badge).
+        // OnlineSession::stage_member_playing_state (+0x2130, FUN_0055f950).
         let (written_tx, written) = mpsc::channel();
         let (mut session, server) =
             joined_waiting_session(room_with_peers(&[2]), move |mut stream| {
@@ -449,19 +449,24 @@ mod seat_state_family {
                 stream.write_all(&loaded.encode()).unwrap();
                 written_tx.send(()).unwrap();
             });
+        let music_before = session.game.member_music_state(2);
         written.recv().unwrap();
         paint_until(&mut session, |session| {
-            session.game.member_music_state(2) == Some(4)
+            session
+                .game
+                .staged_waiting_member(2)
+                .is_some_and(|member| member.playing_state == 4)
         });
         server.join().unwrap();
+        assert_eq!(session.game.member_music_state(2), music_before);
     }
 
     #[test]
     fn counted_member_rows_stage_each_value_one_seat() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
         // OnlineSession::paint -> poll_waiting_chat -> drain_waiting_chat
-        // -> apply_waiting_frame -> apply_waiting_member_rows ->
-        // ScreenGame::set_member_music_state.
+        // -> apply_waiting_frame -> apply_waiting_member_rows (4029
+        // FUN_0055ff00 writes stat words, never +0x217c music state).
         let (written_tx, written) = mpsc::channel();
         let (mut session, server) =
             joined_waiting_session(room_with_peers(&[3]), move |mut stream| {
@@ -482,11 +487,14 @@ mod seat_state_family {
                 stream.write_all(&event.encode()).unwrap();
                 written_tx.send(()).unwrap();
             });
+        let music3_before = session.game.member_music_state(3);
         written.recv().unwrap();
-        paint_until(&mut session, |session| {
-            session.game.member_music_state(3) == Some(4)
-        });
+        for _ in 0..10 {
+            super::super::session_tests::paint_frame(&mut session);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         server.join().unwrap();
+        assert_eq!(session.game.member_music_state(3), music3_before);
         assert_eq!(session.game.member_music_state(4), None);
     }
 
@@ -888,13 +896,25 @@ mod kick_caption_family {
         });
         written.recv().unwrap();
         paint_until(&mut session, |session| {
-            session.game.waiting_wire_caption_text().is_some()
+            session.game.staged_waiting_member(1).is_none()
+                && session
+                    .game
+                    .waiting_chat()
+                    .iter()
+                    .any(|row| row.text == "[정보] KICKME님이 강퇴 당하셨습니다.")
         });
         server.join().unwrap();
-        assert_eq!(
-            session.game.waiting_wire_caption_text().as_deref(),
-            Some("[정보] KICKME님이 강퇴 당하셨습니다."),
-            "the kick caption carries the evicted seat's nickname"
+        assert!(
+            session.game.staged_waiting_member(1).is_none(),
+            "3009 clears occupancy of the evicted seat"
+        );
+        assert!(
+            session
+                .game
+                .waiting_chat()
+                .iter()
+                .any(|row| row.text == "[정보] KICKME님이 강퇴 당하셨습니다."),
+            "3009 appends the formatted kick caption to the Waiting chat list"
         );
     }
 }
@@ -934,11 +954,16 @@ mod caption_arms_family {
         });
         written.recv().unwrap();
         paint_until(&mut session, |session| {
-            session.game.waiting_notice() == Some(ROOM_DISAPPEARED)
+            session.game.waiting_wire_caption_text().as_deref() == Some(ROOM_DISAPPEARED)
                 && session.game.staged_waiting_member(1).is_none()
         });
         server.join().unwrap();
-        assert_eq!(session.game.waiting_notice(), Some(ROOM_DISAPPEARED));
+        assert_eq!(
+            session.game.waiting_wire_caption_text().as_deref(),
+            Some(ROOM_DISAPPEARED)
+        );
+        assert_eq!(session.game.screen(), Screen::Room);
+        assert!(session.game.dialog_owns_input());
     }
 
     /// One 4011 result-zero answer with the staged settings word set to
@@ -977,10 +1002,14 @@ mod caption_arms_family {
         // ScreenGame::stage_waiting_wire_caption -> waiting_notice.
         let (mut session, server) = start_answer_with_settings_word(999);
         paint_until(&mut session, |session| {
-            session.game.waiting_notice().is_some()
+            session.game.waiting_wire_caption_text().as_deref() == Some(START_CONFIG_ERROR)
         });
         server.join().unwrap();
-        assert_eq!(session.game.waiting_notice(), Some(START_CONFIG_ERROR));
+        assert_eq!(
+            session.game.waiting_wire_caption_text().as_deref(),
+            Some(START_CONFIG_ERROR)
+        );
+        assert!(session.game.dialog_owns_input());
         assert_eq!(session.game.screen(), Screen::Waiting);
     }
 
@@ -1005,10 +1034,14 @@ mod caption_arms_family {
         // ScreenGame::stage_waiting_wire_caption -> waiting_notice.
         let (mut session, server) = start_answer_with_settings_word_in_room(999, true);
         paint_until(&mut session, |session| {
-            session.game.waiting_notice().is_some()
+            session.game.waiting_wire_caption_text().as_deref() == Some(START_CONFIG_ERROR)
         });
         server.join().unwrap();
-        assert_eq!(session.game.waiting_notice(), Some(START_CONFIG_ERROR));
+        assert_eq!(
+            session.game.waiting_wire_caption_text().as_deref(),
+            Some(START_CONFIG_ERROR)
+        );
+        assert!(session.game.dialog_owns_input());
         assert_eq!(session.game.screen(), Screen::Waiting);
     }
 
@@ -1123,8 +1156,8 @@ mod key_mode_descriptor_family {
         assert_eq!(session.game.waiting_descriptor(), &expected);
         assert_eq!(
             session.game.room_member_word(3),
-            Some(0x000F_0123),
-            "the flag word's high nibble reaches the 2023 member word"
+            None,
+            "3001 writes only 0x7789d8, never a room-row member word"
         );
     }
 }

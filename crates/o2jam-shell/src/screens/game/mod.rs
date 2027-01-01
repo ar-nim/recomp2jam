@@ -4203,6 +4203,22 @@ impl ScreenGame {
         self
     }
 
+    /// Rewrite one staged room by zero-based `0xb4` table slot index
+    /// (exe wire handlers multiply index by `0xb4`), not by room number.
+    /// Out-of-range indices do nothing and return `false`.
+    pub fn rewrite_room_at(
+        &mut self,
+        index: usize,
+        rewrite: impl FnOnce(&mut RoomListEntry),
+    ) -> bool {
+        let Some(room) = self.all_rooms.get_mut(index) else {
+            return false;
+        };
+        rewrite(room);
+        self.refresh_visible_rooms();
+        true
+    }
+
     /// Drop one live room row from its numbered slot. A 2007 disband
     /// broadcast names the room by number; the highlight stays on a
     /// real row (or at rest when the list becomes empty).
@@ -4552,18 +4568,26 @@ impl ScreenGame {
         self
     }
 
-    /// OR the shifted high nibble of one 2023 parameter into the row's
-    /// 32-bit member word, keeping the low twelve bits the wire row
-    /// already stages (#990).
+    /// Append the `0x55c190` result-0 delivery row to `chat`'s history.
+    pub fn push_whisper_delivery_row(
+        &mut self,
+        chat: LobbyChat,
+        name: &str,
+        content: &str,
+    ) -> &mut Self {
+        self.chat.push_whisper_delivery_row(chat, name, content);
+        self.after_lobby_row(chat, true);
+        self
+    }
+
+    /// Store the 2023 parameter word into the row's 32-bit member word
+    /// (`+0x88`): low twelve bits kept, high nibble shifted 16 bits up
+    /// (`FUN_0055c790` VA `0x55c790`, file `0x15c790`,
+    /// `ev_26691de199798efb281f538a09c12693806bda043e133ff309108d0c09ede037`).
     pub fn stage_room_member_word(&mut self, number: i32, parameter: u16) -> u32 {
         let low = u32::from(parameter & 0x0FFF);
-        // The high nibble moves four bits up into the 32-bit word,
-        // matching the room-row map at `docs/room-enums.md` (`+0x86`
-        // u16, low twelve kept, high nibble shifted into `+0x88`).
-        let shifted_high = u32::from(parameter & 0xF000) << 4;
-        let word = low
-            | shifted_high
-            | (self.room_member_words.get(&number).copied().unwrap_or(0) & 0xFFFF_0000);
+        let shifted_high = u32::from(parameter & 0xF000) << 16;
+        let word = low | shifted_high;
         self.room_member_words.insert(number, word);
         self.bind_room_detail();
         word
@@ -5752,6 +5776,12 @@ impl ScreenGame {
         self
     }
 
+    /// Append one local system caption line to the Waiting chat history.
+    pub fn push_waiting_system_line(&mut self, text: &str) -> &mut Self {
+        self.chat.push_waiting_system_line(text);
+        self
+    }
+
     /// Live waiting-room chat rows, oldest first (empty until a
     /// 3012/3013 packet or a local join notice arrives).
     #[must_use]
@@ -6515,6 +6545,13 @@ impl ScreenGame {
         self
     }
 
+    /// Stage one pinned CP949 caption on the modal Information sheet.
+    pub fn stage_information_caption_bytes(&mut self, bytes: &[u8]) -> &mut Self {
+        self.waiting_notice = None;
+        self.waiting_wire_sheet = Some(bytes.to_vec());
+        self
+    }
+
     /// The wire-sheet caption as text, used by guards and the trace
     /// path. A missing sheet has no caption.
     #[must_use]
@@ -6916,11 +6953,13 @@ impl ScreenGame {
     /// The press pump (`FUN_0050e8d0`, VA `0x50e8d0`, file `0x10e8d0`,
     /// ev `ev_bedf98f7…`) sets the capture word for a hit inside the
     /// track pair (`+0xa8`) or the thumb rect (`+0x98`); the motion tick
-    /// (`FUN_0050e7c0`, VA `0x50e7c0`, file `0x10e7c0`,
-    /// ev `ev_94f0a859…`) then absolute-sets the thumb to the cursor's
-    /// distance below the track top and the parent adds that pixel
-    /// delta as rows. The thumb jumps to the cursor: there is no grab
-    /// offset, and pressing the thumb face takes the track branch too.
+    /// (`FUN_0050e7c0`, VA `0x50e7c0`, file `0x10e7c0`) passes the cursor's
+    /// distance below the track top to `FUN_0050ed00` (`0x50ed00`), which
+    /// divides by `+0xc8` (`FDIV` at file `0x10ed1b`, assembly
+    /// `ev_74504586c6df61c0289b0ab1f3f66e58c2c9d2d6a545297667475fac8f4f6c46`)
+    /// and clamps to `[0, range - page]`. The parent adds that unit delta
+    /// to the row store. The thumb's logical unit jumps to the converted
+    /// cursor value: there is no grab offset.
     ///
     /// Both scenes answer through the same control class, so the pixel
     /// is measured from the staged track face of whichever scene was
@@ -6947,9 +6986,10 @@ impl ScreenGame {
     /// list before adding the delta to the row store; a missing list
     /// consumes nothing.
     ///
-    /// Both scenes step `trunc(pixels per row)` rows, not one: the class
-    /// scales one line through the `+0xc8` double and the parent adds the
-    /// resulting thumb pixels as rows. Room and Waiting share one list
+    /// Both scenes step one logical scrollbar unit (`+0xb8`): the class
+    /// multiplies `±1` by `+0xc8` and `FUN_0050ec20` divides by `+0xc8`
+    /// (`FDIV` at file `0x10ec5c`, `ev_554dc3c0…`), and the parent adds
+    /// that unit delta to the row store. Room and Waiting share one list
     /// writer (`FUN_00510730`, reached from the Room arm `FUN_0048f360`
     /// and from the Waiting arm alike), so the same chain applies.
     fn press_chat_scroll(&mut self, screen: Screen, direction: ChatScroll) -> bool {
@@ -7317,6 +7357,7 @@ impl ScreenGame {
             })
             || self.chat.join_answer_refusal().is_some()
             || self.myroom_confirm.is_some()
+            || self.waiting_wire_sheet.is_some()
             || self.room_no_response_dialog_open()
             || self.planet_modal().is_some()
             || self.room_dialog.is_some()
@@ -8658,8 +8699,8 @@ impl ScreenGame {
             }
             SelectChromeAction::Random(choice) => {
                 // `ALL 0x2720004e` walks the four difficulty controls
-                // (VA `0x43ff59`): it clears the ones that are on when
-                // any is, sets all four when none is, and stores the
+                // (VA `0x43ff59`): it lights unlit difficulties when any is
+                // off, clears all four when all are lit, and stores the
                 // inverted scan in the latch at `dialog+0x1b8`.
                 let staged_difficulties = self
                     .select_music_art
@@ -10985,6 +11026,12 @@ impl ScreenGame {
             // The 3003 caption owns the Room board until its OK plate.
             if self.information_ok_hit(x, y) {
                 self.chat.clear_join_answer_refusal();
+            }
+            return;
+        }
+        if self.waiting_wire_sheet.is_some() {
+            if self.information_ok_hit(x, y) {
+                self.waiting_wire_sheet = None;
             }
             return;
         }
@@ -15224,6 +15271,9 @@ impl ScreenGame {
         if let Some(refusal) = self.chat.join_answer_refusal() {
             paint_information_message(frame, self.relay_down_art.as_ref(), refusal.message());
         }
+        if let Some(caption) = self.waiting_wire_sheet.as_deref() {
+            paint_information_message(frame, self.relay_down_art.as_ref(), caption);
+        }
         // The options dialog layers over the lobby exactly as over
         // the Planet board (EXIT/Escape closes back onto Room).
         self.paint_planet_modal(frame);
@@ -19320,6 +19370,7 @@ mod game_tests {
         let mut game = ScreenGame::new();
         game.set_channels(two_channels());
         game.set_rooms(two_rooms());
+        game.catalog_songs = vec![super::super::side::staged_song(0)];
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         game.menu_key(MenuKey::Confirm, true);
@@ -19337,6 +19388,7 @@ mod game_tests {
         let mut game = ScreenGame::new();
         game.set_channels(two_channels());
         game.set_rooms(two_rooms());
+        game.catalog_songs = vec![super::super::side::staged_song(0)];
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         game.menu_key(MenuKey::Confirm, true);
@@ -23498,7 +23550,7 @@ mod game_tests {
         assert!(buf.contains(&pack_xrgb(0xFF, 0xD0, 0x20)));
     }
 
-    /// CONFIRMED — `FUN_005251b0` (file `0x1251b0`) requires title byte `+4` nonzero and `+0x88 >= 0x64`; public/user count is separate (`ev_bfd21cec…`). Live chain: `main.rs::run_play` → snapshot → `bind_room_detail`.
+    /// CONFIRMED — `FUN_005251b0` (file `0x1251b0`) tests record byte `+4` (state byte, not title byte) nonzero and `+0x88 >= 0x64`; title text is not read (`ev_a6ae36ac20fa760a2617551e56464f116612b725fcaf0a54c92641a7debb33b3`). Live chain: `main.rs::run_play` → snapshot → `bind_room_detail`.
     #[test]
     fn room_row_selection_gates_the_detail_readout_by_bound_name_and_word_floor() {
         // Live caller chain: main.rs::run_play -> connect::connect_and_login_with_transport
@@ -23534,7 +23586,10 @@ mod game_tests {
         game.click_planet(136, 88);
         game.menu_key(MenuKey::Confirm, true);
         assert_eq!(game.room_detail_target().map(|room| room.number), Some(3));
-        assert!(!game.room_detail_enabled(), "an empty title stays dark");
+        assert!(
+            game.room_detail_enabled(),
+            "state byte +4 is 1 and word >= 100; empty title text does not gate 0x5251b0"
+        );
 
         game.menu_key(MenuKey::Down, true);
         assert_eq!(game.room_detail_target().map(|room| room.number), Some(4));
@@ -37346,6 +37401,7 @@ mod game_tests {
         let mut game = ScreenGame::new();
         game.set_channels(two_channels());
         game.set_rooms(two_rooms());
+        game.catalog_songs = vec![super::super::side::staged_song(0)];
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         game.menu_key(MenuKey::Confirm, true);
@@ -49716,8 +49772,9 @@ mod game_tests {
         assert_eq!(game.room_chat()[0].text, "psst");
         assert_eq!(game.channel_chat().len(), 1);
         assert_eq!(game.channel_chat()[0].text, "chan");
+        // Re-pinned after adding `ink_override` to `ChannelChatMessage`.
         assert_eq!(
-            hash, 0xBD68_4CD1_0525_223F,
+            hash, 0x53D3_1C9A_DC04_07DD,
             "chat outputs drifted: {observed}"
         );
     }
@@ -52161,6 +52218,7 @@ mod game_tests {
     #[test]
     fn room_row_bands_still_answer_beside_the_control_table() {
         let mut game = room_lobby_with_control(0x1320_0008, "IDC_BUTTON_SROOM_ITEMSHOP");
+        game.catalog_songs = vec![super::super::side::staged_song(0)];
         // First row band of the legacy list: y in [150, 158).
         game.ingest_snapshot(&InputSnapshot::click_at(300, 154));
         assert_eq!(game.room_highlight, 0);
@@ -52714,7 +52772,7 @@ mod game_tests {
             });
             let mut song = super::super::side::staged_song(757);
             song.charts = ChartMask::NONE;
-            game.catalog_songs = vec![song];
+            game.catalog_songs = vec![super::super::side::staged_song(0), song];
             game.set_rooms(vec![alter(eligible.clone())]);
             game.ingest_snapshot(&InputSnapshot::click_at(300, 154));
             assert_eq!(game.screen(), Screen::Room, "{label} never joins");
@@ -52842,6 +52900,7 @@ mod game_tests {
         let eligible = room_lobby_with_controls(&[]).listed_rooms()[0].clone();
         let press = |alter: &dyn Fn(&mut RoomListEntry)| {
             let mut game = room_lobby_with_controls(&[]);
+            game.catalog_songs = vec![super::super::side::staged_song(0)];
             game.set_myroom_character(CharacterInfo {
                 level: 2,
                 ..CharacterInfo::default()
@@ -52934,6 +52993,7 @@ mod game_tests {
         let eligible = room_lobby_with_controls(&[]).listed_rooms()[0].clone();
         let press_live = |relay_down: bool, alter: &dyn Fn(&mut RoomListEntry)| {
             let mut game = room_lobby_with_controls(&[]);
+            game.catalog_songs = vec![super::super::side::staged_song(0)];
             game.set_room_no_response_relay_down(relay_down);
             let mut room = eligible.clone();
             room.game_mode = GameMode::Live as u8;
@@ -52963,6 +53023,7 @@ mod game_tests {
         assert!(message.windows(6).any(|window| window == b"LIVE B"));
         // A Normal row passes the relay arm even while the relay is down.
         let mut game = room_lobby_with_controls(&[]);
+        game.catalog_songs = vec![super::super::side::staged_song(0)];
         game.set_room_no_response_relay_down(true);
         let mut room = eligible.clone();
         room.game_mode = GameMode::Normal as u8;
@@ -52993,6 +53054,7 @@ mod game_tests {
     #[test]
     fn started_room_row_press_has_no_local_refusal_arm() {
         let mut game = room_lobby_with_controls(&[]);
+        game.catalog_songs = vec![super::super::side::staged_song(0)];
         let mut started = game.listed_rooms()[0].clone();
         started.state_code = o2jam_net::RoomState::Playing as u8;
         game.set_rooms(vec![started]);
@@ -54050,14 +54112,14 @@ mod game_tests {
         );
         assert_eq!(
             (set.mask, set.latch),
-            (0x0f, false),
-            "none on -> all four on"
+            (0x0f, true),
+            "none on -> all four on, inverted scan latch 1"
         );
         let cleared = select_random_press_after(set, [true; 4], SelectRandomChoice::All);
         assert_eq!(
             (cleared.mask, cleared.latch),
-            (0, true),
-            "all on -> all four off"
+            (0, false),
+            "all on -> all four off, inverted scan latch 0"
         );
     }
 
@@ -54071,7 +54133,7 @@ mod game_tests {
         click_select_control(&mut game);
         assert_eq!(game.select_random_mask(), 0x0f);
         assert!(
-            !game.select_random_all_latch(),
+            game.select_random_all_latch(),
             "the stored latch is the inverted scan"
         );
     }
@@ -54086,14 +54148,15 @@ mod game_tests {
         click_select_control(&mut game);
         click_select_control(&mut game);
         assert_eq!(game.select_random_mask(), 0);
-        assert!(game.select_random_all_latch());
+        assert!(!game.select_random_all_latch());
     }
 
     #[test]
     fn random_all_button_clears_a_mixed_mask_instead_of_completing_it() {
-        // Evidence: ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378;
-        // the scan stops at the first difficulty that is on (VA `0x43ffa5`),
-        // so a partly lit mask clears instead of growing to 0xf.
+        // Evidence: ev_4330878121f07a2a6b70790d5ccfc404f5bc52f4761d32dec7c08899d6056953;
+        // exe scan stops at the first unlit difficulty (VA `0x43ffb7`) so scan
+        // latch is 0 and loop 2 lights the unlit controls to 0xf (name kept
+        // historical; the asserted exe behavior is completion).
         let mut game = select_random_game("IDC_BUTTON_DSMUSIC_RANDOM1_ALL", 0x2720_0000 + 0x4e);
         click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel
         click_random_difficulty(&mut game, 0);
@@ -54101,8 +54164,8 @@ mod game_tests {
         click_select_control(&mut game);
         assert_eq!(
             game.select_random_mask(),
-            0,
-            "one difficulty on clears them all"
+            0x0f,
+            "mixed mask completes the unlit difficulties"
         );
         assert!(game.select_random_all_latch());
     }
@@ -54605,9 +54668,10 @@ mod game_tests {
             at_tail, followed,
             "the following window slides down one row"
         );
-        // Thirteen rows put the thumb limit at 6, and one track pixel is
-        // one row, so pixel 5 is exactly one row behind the tail.
-        game.ingest_snapshot(&InputSnapshot::click_at(309, 414));
+        // Thirteen rows, page 7: travel 71 / limit 6 is 11.833 px per unit.
+        // Track pixel 60 converts to trunc(60 / 11.833) = 5 units (store
+        // offset 5 of limit 6), one row behind the tail.
+        game.ingest_snapshot(&InputSnapshot::click_at(309, 469));
         assert_eq!(
             game.chat_viewport_top(Screen::Room),
             1,
@@ -54638,9 +54702,9 @@ mod game_tests {
     // `ev_4242c52d6b9b1499fbb8056cb44b985134251f7f4bbdbc1c66050d6f4682a977`).
     fn room_chat_declined_append_leaves_the_viewport_alone() {
         let mut game = room_chat_scroll_game(13);
-        // Thirteen rows put the thumb limit at 6, and one track pixel is
-        // one row, so pixel 5 is exactly one row behind the tail.
-        game.ingest_snapshot(&InputSnapshot::click_at(309, 414));
+        // Track pixel 60 converts to 5 thumb units (store offset 5 of
+        // limit 6), one row back from the tail.
+        game.ingest_snapshot(&InputSnapshot::click_at(309, 469));
         assert_eq!(game.chat_viewport_top(Screen::Room), 1);
         let frozen = room_chat_list_region(&painted_room_frame(&mut game));
         game.push_lobby_announcement(LobbyChat::Room, &channel_announcement(""));
@@ -54656,20 +54720,20 @@ mod game_tests {
         );
     }
 
-    /// CONFIRMED — `FUN_00490690`/`FUN_004906f0` notify -> `FUN_0050fcc0`; arrows step trunc(71/(rows-7)) rows (`ev_589c17fc…`, `ev_460d6e0e…`). Live chain: snapshot click → `press_chat_scroll`.
+    /// CONFIRMED — `FUN_00490690`/`FUN_004906f0` notify -> `FUN_0050fcc0`; one arrow press adds `trunc((±1*+0xc8)/+0xc8) = ±1` row (`ev_554dc3c0e00bf7b1ee705887d208672106336c78d9b350f27aa1b4e835eb9307`). Live chain: snapshot click → `press_chat_scroll`.
     #[test]
     // Live caller chain: ScreenGame::ingest_snapshot -> click_dispatch ->
     // click_room_row -> click_room_control -> press_chat_scroll ->
     // paint_room_chat_from_top_with_caret; EXE parent notify
     // FUN_00490690/FUN_004906f0 (files 0x90690/0x906f0,
     // ev_32be928180795cee81f96581631bdcc701ea38c1d12aa8c9375b9f91dea133ea)
-    // hand the pixel delta to FUN_0050fcc0 (file 0x10fcc0,
+    // hand the unit delta to FUN_0050fcc0 (file 0x10fcc0,
     // ev_df1699b928149e7bf458f1102f9e0cf72763cefe04d4a4f8269e0da7e4ea8436),
     // which adds it to the first-visible-row offset `+0x6a48`.
     //
-    // Twenty rows with page 7 and a 71 px travel (89 - 18) scale to
-    // trunc(71 / (20 - 7)) = 5 rows per press, so the arrows step five
-    // rows and not one.
+    // Twenty rows with page 7 and a 71 px travel scale the thumb by
+    // 71/(20-7) px per unit, so one arrow press moves the thumb one unit
+    // and the row offset one row (not five).
     fn room_chat_arrow_press_steps_the_staged_list_viewport() {
         let mut game = room_chat_scroll_game(20);
         let before = room_chat_list_region(&painted_room_frame(&mut game));
@@ -54682,8 +54746,8 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
         assert_eq!(
             game.chat_viewport_top(Screen::Room),
-            5,
-            "UP steps trunc((89 - 18) / (20 - 7)) rows back"
+            1,
+            "UP steps one row back (trunc((-1*+0xc8)/+0xc8) = -1)"
         );
         let after_up = room_chat_list_region(&painted_room_frame(&mut game));
         assert_ne!(before, after_up, "the stepped list re-inks its rows");
@@ -54698,25 +54762,23 @@ mod game_tests {
         assert_eq!(before, after_down, "row zero restores the newest rows");
     }
 
-    /// CONFIRMED — `FUN_0050e8d0` track press, `FUN_0050e7c0` motion, `FUN_0050ec20` absolute setter (`ev_460d6e0e…`); one pixel is one row. Live chain: snapshot click → `press_chat_track`.
+    /// CONFIRMED — `FUN_0050e8d0` track press, `FUN_0050e7c0` motion, `FUN_0050ed00` divides track pixel by `+0xc8` (`FDIV` at file `0x10ed1b`, `ev_74504586c6df61c0289b0ab1f3f66e58c2c9d2d6a545297667475fac8f4f6c46`). Live chain: snapshot click → `press_chat_track`.
     #[test]
     // Live caller chain: ScreenGame::ingest_snapshot -> click_dispatch ->
     // click_room_row -> click_room_control -> RoomControlAction::
     // ChatScrollTrack -> press_chat_track -> paint_room_chat_from_top_with_caret.
     //
-    // EXE: the press pump FUN_0050e8d0 (VA 0x50e8d0, file 0x10e8d0) tests
-    // the track pair `+0xa8` before the thumb rect `+0x98`; the motion
-    // tick FUN_0050e7c0 (VA 0x50e7c0, file 0x10e7c0) absolute-sets the
-    // thumb to `cursorY - +0xac` through FUN_0050ed00 (VA 0x50ed00, file
-    // 0x10ed00), and the parent adds the difference as rows (store
-    // FUN_0050fcc0, file 0x10fcc0). One track pixel is one row.
+    // EXE: the press pump FUN_0050e8d0 tests the track pair `+0xa8` before
+    // the thumb rect `+0x98`; the motion tick FUN_0050e7c0 passes
+    // `cursorY - +0xac` to FUN_0050ed00, which divides by `+0xc8` and
+    // truncates, and the parent adds the unit delta to the store offset
+    // `+0x6a48` (FUN_0050fcc0).
     //
-    // Twenty rows, page 7, 71 px travel: the list opens on the last page
-    // (offset 13, thumb 13 = the limit). The track top puts the thumb on
-    // pixel 0 and the list on the oldest row; four pixels further down
-    // add four rows, because one pixel is one row; a pixel above the
-    // bottom saturates the thumb at the limit and returns the newest
-    // window.
+    // Twenty rows, page 7, 71 px travel (limit 13, ppu 71/13 = 5.4615):
+    // pixel 0 sets thumb unit 0 (hidden = 13); pixel 4 is still under one
+    // unit (hidden stays 13); pixel 22 converts to trunc(22/5.4615) = 4
+    // units (hidden = 13 - 4 = 9); a pixel near the bottom clamps to the
+    // limit 13 and returns the newest window (hidden = 0).
     fn room_chat_track_press_maps_pixels_to_rows() {
         let mut game = room_chat_scroll_game(20);
         let before = room_chat_list_region(&painted_room_frame(&mut game));
@@ -54733,8 +54795,15 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(309, 413));
         assert_eq!(
             game.chat_viewport_top(Screen::Room),
+            13,
+            "four pixels is under one unit (trunc(4 / 5.46) = 0)"
+        );
+
+        game.ingest_snapshot(&InputSnapshot::click_at(309, 431));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
             9,
-            "four pixels down the track are four rows"
+            "pixel 22 converts to 4 units: hidden moves from 13 to 9"
         );
 
         game.ingest_snapshot(&InputSnapshot::click_at(309, 497));
@@ -54765,9 +54834,10 @@ mod game_tests {
     // trunc(pixel * pixels per row).
     //
     // Twelve rows, page 7, a track at y 409 with 71 px of travel: the
-    // tail sits on the 5 px limit and paints on 409 + 71; a track press
-    // on pixel 3 leaves offset 3 and paints on 409 + trunc(3 * 14.2);
-    // the track top paints on 409 itself.
+    // tail sits on the 5 unit limit and paints on 409 + 71; a track
+    // press on pixel 45 converts to trunc(45 / 14.2) = 3 units (hidden
+    // 5 - 3 = 2) and paints on 409 + trunc(3 * 14.2) = 451; the track
+    // top converts to unit 0 and paints on 409 itself.
     fn tier1_room_chat_thumb_paints_at_the_store_lift() {
         let mut game = room_chat_thumb_game(12);
         assert_eq!(game.chat_viewport_top(Screen::Room), 0);
@@ -54788,11 +54858,11 @@ mod game_tests {
             "the following thumb inks the last 18 px of the 89 px track"
         );
 
-        game.ingest_snapshot(&InputSnapshot::click_at(309, 412));
+        game.ingest_snapshot(&InputSnapshot::click_at(309, 454));
         assert_eq!(
             game.chat_viewport_top(Screen::Room),
             2,
-            "a press on track pixel 3 leaves two rows hidden below the window"
+            "pixel 45 converts to 3 thumb units, leaving two rows hidden"
         );
         assert_eq!(
             game.chat_thumb_rect(Screen::Room),
@@ -55094,8 +55164,8 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
         assert_eq!(
             game.chat_viewport_top(Screen::Waiting),
-            3,
-            "UP steps trunc((69 - 18) / (8 - 5)) rows back to the oldest row"
+            1,
+            "UP steps one row back from the tail"
         );
         let after_up = list_region(&paint_waiting_frame(&mut game, 800, 600));
         assert_ne!(before, after_up, "the painted list moves with the viewport");

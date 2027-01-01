@@ -4198,9 +4198,10 @@ impl OnlineSession {
     /// completion, with `4038` progress (100 %) first in Waiting where a
     /// member seat owns the progress bar (§4's promote leg).
     ///
-    /// The exe's `5012` send site stays OPEN (§5: no `SetID` store of
-    /// `0x1394` was found), so this is OUR completion contract, not a
-    /// static pin. A shop purchase queues the song from the Room side,
+    /// Exe `FUN_0047d030` (`0x47d030`/file `0x7d030`) builds `5012` with
+    /// `u16(song_id) | 0x8000` (`ev_d3c9f625ee6382785d28a667da357ccc83c56a64c57a646e00201963d0f2d0cd`,
+    /// `ev_ccacd9f96e9d363359a5449c33bfb1d99f28d4f85fd1a8c16baad36a63df34be`).
+    /// A shop purchase queues the song from the Room side,
     /// so the pump follows the request, not one screen: a queued fetch
     /// must still land and announce after the player leaves the shop.
     /// A fetch still in flight sends nothing and retries next paint.
@@ -4227,8 +4228,9 @@ impl OnlineSession {
                     tracing::warn!(%source, "download progress send failed");
                 }
             }
+            // Exe FUN_0047d030 ORs 0x8000 into the u16 song id before encoding.
             let announce = SyncMusicDownload {
-                music_id: completion.song_id,
+                music_id: completion.song_id | 0x8000,
             };
             if let Err(source) = self
                 .gateway
@@ -4567,14 +4569,20 @@ impl OnlineSession {
     /// missing-song caption (VA `0x55e2f0`, helper `0x4bb700`). All
     /// Waiting seats reset after the choice.
     fn apply_room_closed_notice(&mut self) {
+        // FUN_0055e120 3010 -> state 2 (Room) then modal CDInformation (FUN_00478c90 type 1).
         let cause = self.room_closed_removal_cause();
-        let caption = if cause == 0 {
-            WaitingWireCaption::RemovedPlain
+        let caption: &[u8] = if cause == 0 {
+            b"\xb4\xe7\xbd\xc5\xc0\xba\x20\xc5\xf0\xc0\xe5\x20\xb4\xe7\xc7\xcf\xbc\xcc\xbd\xc0\xb4\xcf\xb4\xd9\x2e"
         } else {
-            WaitingWireCaption::RemovedForMissingSong
+            b"\xb0\xee\xc0\xbb\x20\xb0\xa1\xc1\xf6\xb0\xed\x20\xc0\xd6\xc1\xf6\x20\xbe\xca\xbe\xc6\x20\xc5\xf0\xc0\xe5\xb5\xc7\xbe\xfa\xbd\xc0\xb4\xcf\xb4\xd9\x2e"
         };
         self.clear_waiting_seats();
-        self.game.stage_waiting_wire_caption(caption);
+        self.joined_waiting = false;
+        self.joined_room = None;
+        self.resident_room = None;
+        self.clear_room_echo();
+        let _ = self.game.enter_screen(Screen::Room);
+        self.game.stage_information_caption_bytes(caption);
     }
 
     /// Own-seat state word behind the 3010 caption choice. A staged
@@ -4597,9 +4605,16 @@ impl OnlineSession {
 
     /// 3014 clears the same seats and posts its one fixed caption.
     fn apply_room_disappeared_notice(&mut self) {
+        // FUN_0055e120 3014 -> state 2 (Room) then modal CDInformation (FUN_00478c90 type 1).
         self.clear_waiting_seats();
-        self.game
-            .stage_waiting_wire_caption(WaitingWireCaption::RoomDisappeared);
+        self.joined_waiting = false;
+        self.joined_room = None;
+        self.resident_room = None;
+        self.clear_room_echo();
+        let _ = self.game.enter_screen(Screen::Room);
+        self.game.stage_information_caption_bytes(
+            b"\xb0\xf8\xbf\xac\xb4\xeb\xb1\xe2\xbd\xc7\xc0\xcc\x20\xbb\xe7\xb6\xf3\xc1\xb3\xbd\xc0\xb4\xcf\xb4\xd9\x2e",
+        );
     }
 
     /// Map a 4011 refusal word to the caption at the VA pinned for
@@ -4677,8 +4692,9 @@ impl OnlineSession {
         if result == 0 && self.start_settings_word_mismatches() {
             // The fifth caption is a local settings mismatch, not a
             // fifth wire result (popup code `0xffe`, VA `0x64dac0`).
-            self.game
-                .stage_waiting_wire_caption(WaitingWireCaption::StartConfigError);
+            self.game.stage_information_caption_bytes(
+                b"\xb0\xd4\xc0\xd3\xbc\xb3\xc1\xa4\x20\xc1\xb6\xc0\xdb\x20\xbf\xc0\xb7\xf9\xb7\xce\x20\xb0\xd4\xc0\xd3\xc0\xbb\x20\xc1\xdf\xb4\xdc\xc7\xd5\xb4\xcf\xb4\xd9\x2e\x2e",
+            );
             tracing::info!("START refused by the settings-mismatch arm");
         } else if result == 0 {
             self.game.clear_waiting_notice();
@@ -4703,8 +4719,7 @@ impl OnlineSession {
             tracing::debug!(id = frame.id, "dropping undecodable loaded state");
             return;
         };
-        self.game
-            .set_member_music_state(loaded.member_id, loaded.state);
+        self.stage_member_playing_state(loaded.member_id, loaded.state);
         let is_local = self
             .joined_room
             .as_ref()
@@ -4760,9 +4775,12 @@ impl OnlineSession {
             return;
         };
         for row in event.rows {
-            if let Some(state) = row.state {
-                self.game.set_member_music_state(row.member_id, state);
-            }
+            tracing::debug!(
+                member = row.member_id,
+                value = row.value,
+                extra = row.state,
+                "4029 row drained; FUN_0055ff00 writes stat fields and 0x778a1d flags, not +0x217c"
+            );
         }
     }
 
@@ -4975,7 +4993,10 @@ impl OnlineSession {
             });
             match kicked_nickname {
                 Some(nickname) => {
-                    self.game.stage_player_kicked_caption(nickname);
+                    self.game.clear_waiting_member_seat(update.index);
+                    self.game.push_waiting_system_line(&format!(
+                        "[정보] {nickname}님이 강퇴 당하셨습니다."
+                    ));
                 }
                 None => {
                     // No staged member: keep the literal template and
@@ -5044,9 +5065,10 @@ impl OnlineSession {
         self.apply_placeholder_key_mode_change(frame);
     }
 
-    /// Hand the pinned 3001 descriptor fields to the shell. The room
-    /// number comes from the join attempt, as it does for 2023; with
-    /// no staged number the raw bytes still reach the descriptor.
+    /// Hand the pinned 3001 descriptor fields to the shell. Exe
+    /// `FUN_0055ca00` (VA `0x55ca00`, `ev_efe0571fda44627981bb041730c5972eed1b0770549c04212bd0dc65d6385103`)
+    /// ORs the shifted high nibble into the room-info word `0x7789d8`
+    /// and never writes a room-row member word.
     fn stage_key_mode_descriptor(&mut self, change: KeyModeDescriptorChanged) {
         if !self.joined_waiting || self.game.screen() != Screen::Waiting {
             return;
@@ -5057,10 +5079,6 @@ impl OnlineSession {
             second_string: change.second_string,
             flag_bytes: change.flag_bytes,
         });
-        if let Some(number) = self.game.waiting_room_number() {
-            self.game
-                .stage_room_member_word(number, change.member_word_flag);
-        }
     }
 
     /// Fold the old one-byte key-mode placeholder. The exe's master
@@ -5411,19 +5429,11 @@ impl OnlineSession {
     /// 0xb4-byte table (`docs/pins/net-b.md`); our shell exposes the
     /// currently visible rows, so an update to a row hidden by the
     /// active tab stays OPEN until the shell exposes all staged rows.
-    fn rewrite_room_row(&mut self, number: i32, rewrite: impl FnOnce(&mut RoomListEntry)) {
-        let Some(mut room) = self
-            .game
-            .listed_rooms()
-            .iter()
-            .find(|staged| staged.number == number)
-            .cloned()
-        else {
-            tracing::debug!(number, "room row not staged; skipping wire rewrite");
+    fn rewrite_room_row(&mut self, index: i32, rewrite: impl FnOnce(&mut RoomListEntry)) {
+        let Ok(slot) = usize::try_from(index) else {
             return;
         };
-        rewrite(&mut room);
-        self.game.upsert_room(room);
+        self.game.rewrite_room_at(slot, rewrite);
     }
 
     /// 2008: the exe overwrites the named row's names and descriptor
@@ -5483,13 +5493,17 @@ impl OnlineSession {
             tracing::debug!(id = frame.id, "dropping undecodable room parameter");
             return;
         };
+        let mut room_number = None;
         self.rewrite_room_row(change.number, |room| {
+            room_number = Some(room.number);
             room.music_id = change.parameter & 0x0FFF;
         });
-        // The exe ORs the shifted high nibble into the row's 32-bit
-        // member word at `+0x24` (#990, pin `0x55c790`).
-        self.game
-            .stage_room_member_word(change.number, change.parameter);
+        // Member word sits at row record `+0x88` (`0x76fd24`); shell map
+        // is keyed by `room.number` for painter lookups.
+        if let Some(room_number) = room_number {
+            self.game
+                .stage_room_member_word(room_number, change.parameter);
+        }
     }
 
     /// 2025: the exe clears the row's skill list and reads the frame's
@@ -5512,23 +5526,15 @@ impl OnlineSession {
             return;
         };
         if answer.invalid {
-            // The exe's refusal branch stages a zero-ink row naming the
-            // undelivered recipient (#973, pin `0x55c190`).
             self.game.push_whisper_refusal(chat, &answer.recipient);
             return;
         }
-        let mut text = answer.recipient;
-        if let Some(content) = answer.content {
-            text.push_str(": ");
-            text.push_str(&content);
-        }
-        self.game.push_lobby_user_message(
-            chat,
-            &MainRoomUserMessage {
-                sender: "<<".to_owned(),
-                content: text.into_bytes(),
-            },
-        );
+        // `0x55c190` uses `FUN_00457600(0)` name (`0x768590` cursor) and
+        // second-string content. Exact `0x768590` cursor binding in shell
+        // is OPEN; `last_whisper_peer` supplies best-known cursor peer.
+        let name = self.game.last_whisper_peer().unwrap_or("").to_owned();
+        let content = answer.content.unwrap_or_default();
+        self.game.push_whisper_delivery_row(chat, &name, &content);
     }
 }
 
@@ -6672,7 +6678,7 @@ pub(super) mod session_tests {
         let (mut session, server) = channel_session(|mut stream| {
             let frame = read_frame(&mut stream);
             assert_eq!(frame.id, 2012);
-            assert_eq!(frame.payload, b"go".to_vec());
+            assert_eq!(frame.payload, b"go\0".to_vec());
         });
         session.game.set_channel_input("go");
         assert!(session.flush_channel().unwrap());
@@ -6698,7 +6704,7 @@ pub(super) mod session_tests {
         let (mut session, server) = channel_session(|mut stream| {
             let frame = read_frame(&mut stream);
             assert_eq!(frame.id, 2012);
-            assert_eq!(frame.payload, b"hi".to_vec());
+            assert_eq!(frame.payload, b"hi\0".to_vec());
         });
         session.game.set_channel_input("hi");
         session.menu_key(MenuKey::Confirm, true);
@@ -9495,7 +9501,7 @@ pub(super) mod session_tests {
         let (mut session, server) = channel_session(|mut stream| {
             let frame = read_frame(&mut stream);
             assert_eq!(frame.id, 2012);
-            assert_eq!(frame.payload, b"/dance party".to_vec());
+            assert_eq!(frame.payload, b"/dance party\0".to_vec());
         });
         session.game.set_channel_input("/dance party");
         session.menu_key(MenuKey::Confirm, true);
@@ -9807,7 +9813,7 @@ pub(super) mod session_tests {
         let (mut session, server) = room_session(|mut stream| {
             let frame = read_frame(&mut stream);
             assert_eq!(frame.id, 2012);
-            assert_eq!(frame.payload, b"hello".to_vec());
+            assert_eq!(frame.payload, b"hello\0".to_vec());
             assert_quiet(&mut stream);
         });
         session.game_mut().set_lobby_input(LobbyChat::Room, "hello");
@@ -9894,7 +9900,7 @@ pub(super) mod session_tests {
                 state_code: 1,
                 title: title.to_owned(),
                 has_password: false,
-                music_id: 0,
+                music_id: crate::live_leg_support::default_catalog_song_id(),
                 difficulty: 0,
                 key_mode: 2,
                 game_mode: 0,
@@ -9920,6 +9926,7 @@ pub(super) mod session_tests {
             };
             stream.write_all(&answered.encode()).unwrap();
         });
+        crate::live_leg_support::stage_install_song_catalog(&mut session);
         session
             .game_mut()
             .set_rooms(vec![room_row(3, "Jam"), room_row(7, "Locked")]);
@@ -10827,7 +10834,7 @@ pub(super) mod session_tests {
             assert_eq!(progress.payload, [100, 0]);
             let done = read_frame(&mut stream);
             assert_eq!(done.id, Request::SyncMusicDownload.id());
-            assert_eq!(done.payload, 757u16.to_le_bytes());
+            assert_eq!(done.payload, 0x82F5u16.to_le_bytes());
             assert_quiet(&mut stream);
         });
         session
@@ -14739,10 +14746,26 @@ pub(super) mod session_tests {
             !session.game.has_pending_music_send(),
             "the exited room's pick cannot follow into the rejoin"
         );
+        let catalog_song = crate::live_leg_support::stage_install_song_catalog(&mut session);
+        let mut rejoin_row = listed_p380_room(3, "Lobby");
+        rejoin_row.music_id = catalog_song;
+        session.game_mut().set_rooms(vec![rejoin_row]);
         session.ingest_snapshot(&InputSnapshot::click_at(400, 154));
         paint_until(&mut session, |session| {
             session.game.screen() == Screen::Waiting && session.joined_room.is_some()
         });
+        assert_eq!(
+            session.game.screen(),
+            Screen::Waiting,
+            "rejoin must reach Waiting: refusal={:?} noop={:?} dialog={} resident={:?} joined_room={:?} pending_join={}",
+            session.game.room_join_refusal(),
+            session.game.room_control_noop(),
+            session.game.dialog_owns_input(),
+            session.resident_room,
+            session.joined_room.as_ref().map(|r| r.title.clone()),
+            session.join_attempt.is_some(),
+        );
+        assert!(session.joined_room.is_some());
         assert!(!session.game.has_pending_music_send());
         server.join().unwrap();
     }

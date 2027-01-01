@@ -627,7 +627,7 @@ pub(super) fn room_join_refusal_for(
     if ctx.relay_down && room.game_mode == GameMode::Live as u8 {
         return Some(RoomJoinRefusal::RelayDown);
     }
-    if room.music_id != 0 && !ctx.song_known {
+    if !ctx.song_known {
         return Some(RoomJoinRefusal::UnregisteredSong);
     }
     if room.key_mode != KeyMode::ThreeKeys as u8 && room.key_mode != KeyMode::SevenKeys as u8 {
@@ -940,6 +940,11 @@ impl ChatState {
     /// presentation under the modern-rasterizer decision.
     pub(super) fn push_waiting_join_notice(&mut self, nickname: &str) {
         self.push_waiting_row("정보", &format!("{nickname}님이 들어왔습니다."), false);
+    }
+
+    /// Append one local system caption (e.g. 3009 kick notice) as a plain row.
+    pub(super) fn push_waiting_system_line(&mut self, text: &str) {
+        self.push_waiting_row("정보", text, false);
     }
 
     /// Append one waiting 3013 admin row.
@@ -1357,6 +1362,11 @@ impl ChatState {
     pub(super) fn push_whisper_refusal(&mut self, chat: LobbyChat, name: &str) {
         let row = ChannelChatMessage::refusal(name);
         self.panel_mut(chat).push_row(row);
+    }
+
+    pub(super) fn push_whisper_delivery_row(&mut self, chat: LobbyChat, name: &str, content: &str) {
+        self.panel_mut(chat)
+            .push_row(ChannelChatMessage::delivery(name, content));
     }
 
     /// Mount the local stand-in for the exe's web user-list sheet.

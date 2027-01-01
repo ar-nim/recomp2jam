@@ -529,10 +529,14 @@ mod live_messenger_leg_tests {
         let mut session = boot_live_leg(gateway.port, false);
         dismiss_splash(&mut session);
 
-        let settings = OptionsSettings::load_from_dir(&crate::install_root());
-        let applied = apply_cursor_mode(1, false, 1, settings.mouse_cursor());
+        // Exe `0x431f70`/`0x5a5710` polarity: raw 0 is image cursor (`+0x24 == 0`,
+        // custom handle arm), raw 1 is Windows cursor (`+0x24 != 0`).
+        let raw_one = OptionsSettings::load_text("[CURSOR]\nMouse_Cursor=1\n");
+        assert_eq!(raw_one.mouse_cursor(), MouseCursorMode::Windows);
+        let raw_zero = OptionsSettings::load_text("[CURSOR]\nMouse_Cursor=0\n");
+        assert_eq!(raw_zero.mouse_cursor(), MouseCursorMode::Image);
+        let applied = apply_cursor_mode(0, false, 1, raw_one.mouse_cursor());
         assert_eq!(applied.arm, CustomCursorArm::FirstHandle);
-        assert_ne!(settings.mouse_cursor(), MouseCursorMode::Image);
         assert_eq!(session.screen(), Screen::Planet);
 
         finish(session, gateway.server);

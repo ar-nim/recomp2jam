@@ -16,9 +16,14 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
+    /// OPEN DEVIATION: `git ls-files` check that no tracked path has
+    /// top-level `install-root` or `extracted` is repository data-safety
+    /// policy (retro 2026-11-12 incident), with no exe counterpart. Exe
+    /// artifact identity `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`.
+    /// seam: behavior defined entirely by a seam contract (repository
+    /// CI hygiene guard; skips when git is absent). next evidence step:
+    /// keep guard in CI and re-run after worktree slot changes (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn no_tracked_path_may_shadow_the_git_ignored_data_dirs() {
         let out = Command::new("git")
             .args(["ls-files"])
@@ -41,6 +46,13 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: `.gitignore` must contain bare `install-root` and
+    /// `extracted` lines so symlink paths are ignored, not only directory
+    /// trailing-slash rules — gitignore semantics are a git tool contract,
+    /// not game/exe code (exe identity `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
+    /// seam: behavior defined entirely by a seam contract (repository
+    /// `.gitignore` hygiene rule). next evidence step: keep bare names
+    /// alongside `worktree-setup.sh` slot symlink flow (#916).
     #[test]
     fn gitignore_bare_names_cover_symlinks_too() {
         let text =

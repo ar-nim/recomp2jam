@@ -81,12 +81,6 @@ fn recording_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/captures/session-replay-1187.json")
 }
 
-fn install_archive_present() -> bool {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../install-root/O2Jam/Image/Interface1.opi")
-        .is_file()
-}
-
 fn load_recording() -> Recording {
     let text = std::fs::read_to_string(recording_path())
         .expect("committed session recording must be readable");
@@ -407,7 +401,13 @@ fn decode_probe(
             KeyModeDescriptorChanged::decode_body(probe_body).map_err(|e| frame_error(frame, e))?;
         }
         4018 => {
-            ScoreCompleted::decode_body(probe_body).map_err(|e| frame_error(frame, e))?;
+            let answer =
+                ScoreCompleted::decode_body(probe_body).map_err(|e| frame_error(frame, e))?;
+            assert_eq!(
+                answer.scores.len(),
+                (body_len(frame)? - 5) / 45,
+                "every active member<8 probe row decodes one score entry"
+            );
         }
         4031 => {
             let answer =
@@ -489,26 +489,53 @@ fn descriptor_probe_body(body_len: usize) -> Result<Vec<u8>, ReplayError> {
     Ok(body)
 }
 
+/// Build a 4018 probe whose rows all carry the 40-byte record the exe
+/// reads on active rows: `0x55fbe0` (ev
+/// `ev_57df9d4ff033ab262e064545f7c74767b4bf8b3d9532a121fc385d449b0c2eb0`)
+/// reads i32 count + u8 master then per row u8 member + i32 value, and
+/// reads the 40-byte record (`FUN_005411a0`, ev
+/// `ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`)
+/// when `member < 8 && value == 1` or `member >= 8`. Zero `value` rows
+/// would be 5-byte bare heads (`5 + count*5`), leaving trailing bytes.
 fn score_completed_probe_body(body_len: usize) -> Result<Vec<u8>, ReplayError> {
+    const HEAD_LEN: usize = 5;
     const ROW_LEN: usize = 45;
-    let count = (body_len - 5) / ROW_LEN;
-    let mut body = (count as i32).to_le_bytes().to_vec();
-    body.push(0);
-    body.resize(body_len, 0);
+    if body_len < HEAD_LEN {
+        return Err(ReplayError(format!(
+            "4018 probe body shorter than {HEAD_LEN}-byte head: {body_len}"
+        )));
+    }
+    let count = (body_len - HEAD_LEN) / ROW_LEN;
+    let mut body = vec![0u8; HEAD_LEN + count * ROW_LEN];
+    body[0..4].copy_from_slice(&(count as i32).to_le_bytes());
+    body[4] = 0;
+    for row in 0..count {
+        let row_at = HEAD_LEN + row * ROW_LEN;
+        body[row_at] = 0;
+        body[row_at + 1..row_at + 5].copy_from_slice(&1i32.to_le_bytes());
+    }
     Ok(body)
 }
 
-fn with_recording<F>(test_name: &str, check: F)
+fn with_recording<F>(_test_name: &str, check: F)
 where
     F: FnOnce(Recording),
 {
-    if !install_archive_present() {
-        println!("SKIP {test_name}: install-root absent");
-        return;
-    }
     check(load_recording());
 }
 
+/// WRONG TEST
+/// seam: committed capture fixture `docs/captures/session-replay-1187.json`
+/// (tracked in git; NOT machine-local scratch) replayed through shipped
+/// `o2jam-net` codecs. Short bodies are actual bytes (<= 16 B); long
+/// bodies are length probes built from codec field widths — they verify
+/// codec width self-consistency, not captured byte values. Widths
+/// cross-checked to exe 4018 `FUN_0055fbe0` (`ev_57df9d4ff033ab262e064545f7c74767b4bf8b3d9532a121fc385d449b0c2eb0`)
+/// and 40-byte record reader `FUN_005411a0`
+/// (`ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`)
+/// and 4011 `0x55f630` (`ev_f9bcbf8a601ef09b20bfa888c8380a5e19103c14ae430faca6738180c808edc3`).
+/// Removed the vestigial install-root archive skip so the committed
+/// fixture runs regardless of archives.
 #[test]
 fn live_memoryer_session_frames_decode_with_the_shipped_codecs() {
     with_recording(
@@ -528,6 +555,13 @@ fn live_memoryer_session_frames_decode_with_the_shipped_codecs() {
     );
 }
 
+/// CONFIRMED
+/// seam: pure replay-guard error contract on the committed fixture
+/// `docs/captures/session-replay-1187.json`. Mutating frame 33's 4011 body
+/// to 4 bytes (only i32 result, no 4-byte seed) must be refused by the
+/// guard naming frame 33 and the 8-byte expected width; exe `0x55f630`
+/// reads i32 result then 4-byte seed on result 0 (8-byte success body,
+/// `ev_f9bcbf8a601ef09b20bfa888c8380a5e19103c14ae430faca6738180c808edc3`).
 #[test]
 fn a_four_byte_4011_body_is_named_by_the_replay_guard() {
     with_recording(

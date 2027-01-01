@@ -2343,10 +2343,13 @@ mod tests {
         Some(([x0, y0, x1, y1], median, tens_share))
     }
 
-    /// Canary (retro 2026-11-12): broken data-dir symlinks once made
-    /// every "with install-root present" run silently skip, and the
-    /// suites stayed green while verifying nothing. A dangling symlink
-    /// or a present-but-unparsable root must be LOUD.
+    /// Canary (retro 2026-11-12) for data-dir presence, not an exe pixel rule.
+    /// Contrasted loader builder `FUN_0048a620` (VA `0x48a620`, file `0x8a620`)
+    /// consumes parsed `.bnd` rects; evidence `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c`.
+    /// seam: behavior defined entirely by a seam contract (ADR-0006 install-root
+    /// data-dir argument: when `install-root` exists it must not be a dangling
+    /// symlink and its `Interface1.opi` must parse through `read_install_archives`).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn real_data_arm_is_not_silently_absent() {
         let root = install_root();
@@ -2383,6 +2386,12 @@ mod tests {
     /// Playing archive under `install-root` (Loading/Playing art).
     const PLAYING_ARCHIVE: &str = "O2Jam/Image/Playing1.opi";
 
+    /// Two-by-two channel average truncating `sum / 4` per channel; flat fields
+    /// halve to themselves. Contrasted native image frame draw `FUN_0042fff0`
+    /// (VA `0x42fff0`, file `0x2fff0`) in `ev_10f6fefce8c1d47accf9721bace2b0b51536bef383452a466c4f37ef65442e83`.
+    /// seam: pure math (2x2 box-average downscale of XRGB words with independent
+    /// per-channel integer division by 4 and 2:1 output dimensions).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn downscale_even_averages_two_by_two_blocks() {
         // A 2x2 field of red/green/blue/white quarters halves to one
@@ -2399,6 +2408,15 @@ mod tests {
         assert_eq!(downscale_even(&flat, 4, 4), vec![px(10, 20, 30); 4]);
     }
 
+    /// `frame_rgb` rasterizes the 800x600 native canvas via `paint_native_frame`
+    /// then halves it with `downscale_even` and packs 3 bytes per pixel, so the
+    /// returned RGB length is `SHOT_W * SHOT_H * 3`. Native image draw contrast
+    /// `FUN_0042fff0` (VA `0x42fff0`, file `0x2fff0`), evidence
+    /// `ev_10f6fefce8c1d47accf9721bace2b0b51536bef383452a466c4f37ef65442e83`.
+    /// seam: behavior defined entirely by a seam contract (`shots.rs` shot
+    /// buffer sizing contract: `to_rgb(downscale_even(native))` over the 800x600
+    /// native frame packs `400 * 300 * 3` RGB bytes; no exe pixel claim).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn frame_rgb_paints_the_native_canvas_downscaled() {
         // The playing shot rasterizes at 800x600 (where every staged
@@ -2415,6 +2433,13 @@ mod tests {
         assert_eq!(rgb.len(), SHOT_W * SHOT_H * 3);
     }
 
+    /// OPEN DEVIATION: four active rows `channel_id` 0..3 with `gateway_id` 0,
+    /// population 0 and `active` are staged to match one capture frame, not a
+    /// fixed exe constant. The exe row applier `FUN_00524750` (VA `0x524750`,
+    /// file `0x124750`, `ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`)
+    /// does stamp the row capacity word to 100, copies population, marks joinable
+    /// while population < 100, and computes shown digits `gateway*30 + id + 1`.
+    /// next evidence step: decompile the wire channel-list handler feeding `FUN_00524750` records to pin `channel_id`/`active` population from a real reply rather than capture rows (#916)
     #[test]
     fn channel_parity_rows_are_the_four_active_exe_ids() {
         // Qualified v3 exe frame: four `Ch.01`–`Ch.04` rows, empty
@@ -2431,6 +2456,14 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: the Ch.03 hover bar (`(300,340)` row 2 from a capture) and
+    /// offline Confirm reaching `Screen::Room` with keyboard highlight row 0 are
+    /// shell walk/capture choices. In the exe `FUN_00475260` (VA `0x475260`, file
+    /// `0x75260`) sends opcode `0x3ec` (1004) and `FUN_0055a110` (VA `0x55a110`,
+    /// file `0x15a110`) posts request `0xfbe` (4030) without switching to Room;
+    /// capacity/digit rules in `FUN_00524750` (`ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`),
+    /// enter/1005 sites `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c`.
+    /// next evidence step: trace the 4030 room-info answer handler to pin the real exe Room-entry trigger and keyboard highlight word before dropping the offline Confirm stand-in (#916)
     #[test]
     fn channel_native_paints_the_four_exe_rows_at_full_canvas() {
         // The native companion repaints the four-row exe list at
@@ -2456,6 +2489,13 @@ mod tests {
         assert_eq!(game.screen(), Screen::Room, "row 0 stays enterable");
     }
 
+    /// OPEN DEVIATION: expected ink boxes, row tops, pixel tolerances, median RGB
+    /// `[222,219,222]` and tens-well ink shares are measured from capture
+    /// `paired-shots-v3/states/channel/exe.png`. Exe digit selection is pinned by
+    /// `FUN_00524750` (VA `0x524750`, file `0x124750`): shown number
+    /// `gateway*30 + channel_id + 1`, tens frame arg `shown/10 + 1`, ones
+    /// `shown%10 + 1`, active and hidden flags gating ink (`ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`).
+    /// next evidence step: pin the exe channel digit sprite set and frame placement in the digit applier so ink boxes derive from decoded glyph frames rather than capture measurements (#916)
     #[test]
     fn channel_native_row_titles_match_the_exe_ink_boxes() {
         // Live caller chain:
@@ -2787,6 +2827,18 @@ mod tests {
         assert!(w > 0 && h > 0, "figure extent {w}x{h} paints nothing");
     }
 
+    /// Explicit `[30,35]` kit (`capture_kit_equipment` slots 0 and 11) stacks
+    /// `avatar.opa` body row 30 (12 layers) plus face row 35 (12 layers) = 24
+    /// layers. Because item 30 is already equipped, default-body substitution
+    /// does not fire; a face-only `[35]` wire instead gains body 30 + bare arms
+    /// 31 + face 35 (docs/equip.md #243/#375). Exe restage `FUN_0052b480` (VA
+    /// `0x52b480`, file `0x12b480`) and paint `FUN_0052b9b0` load/draw part
+    /// sprites via `FUN_0052e730`/`FUN_0041df80` in
+    /// `ev_0ea4a0f4e436cdc8cf2501f008b0a54a13d66728c11fccfde78020ad55c1be59` and `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c`.
+    /// seam: behavior defined entirely by a seam contract (`avatar.opa` archive
+    /// decoder property: `load_worn_figure` layer count for explicit rows 30 and
+    /// 35 equals the sum of their 12 decoded frames each, 24 total).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn capture_kit_stacks_the_default_body_beneath_the_face() {
         // The 07D1 tap in the #329 Wine run carries only item 35; the
@@ -3441,6 +3493,20 @@ mod tests {
         checked
     }
 
+    /// Cross-check of `paint_placement_layer` against the `placement_view_origin`
+    /// rule across staged `STATE_PLAYING`, `STATE_ROOM` and `DAILOG_SELECTMUSIC`
+    /// entries: clones draw at scaled rect + record anchor, anchored singles at
+    /// their record anchor, anchor-free singles at their scaled rect origin. The
+    /// exe rect getter `FUN_00548640` uses ordinal `(code & 0xfff) - 1` with stride
+    /// `0x10` (`ev_ada1a2242cb969c2491da40ef30098f1303e1b0de9fd625e61198469924b9995`);
+    /// builder `FUN_0048a620` offsets `0x20000` child rects by parent origin and
+    /// draw `FUN_0041df80` adds per-frame offsets in
+    /// `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c`.
+    /// seam: behavior defined entirely by a seam contract (ADR-0003 data-driven
+    /// placement geometry: parsed ordinal `.bnd` rect plus `.ojs` record anchor
+    /// rule of `placement_view_origin`/`paint_placement_layer`, verified on real
+    /// decoded archive bytes; no capture pixel coordinate asserted).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn every_bound_entry_paints_at_its_placement_origin() {
         // Multi-entry proof of the shared rule on real 7.55 bytes:
@@ -3488,6 +3554,19 @@ mod tests {
         println!("proved {checked} bound entries paint on their own rect origins");
     }
 
+    /// `Normal_TimeBar.ojs` bound `IDC_IMAGE_SPLAY_TIMEBAR` (`0x1B500003`, rect
+    /// ordinal 2) pairs to `.bnd` rect `(489,556,254,10)` whose layer-0 record
+    /// anchor duplicates `(489,556)`, so `paint_placement_layer` blits its first
+    /// opaque pixel at `(489 + px, 556 + py)` and not `rect + anchor`. Ordinal
+    /// rect getter `FUN_00548640` (VA `0x548640`, file `0x148640`,
+    /// `ev_ada1a2242cb969c2491da40ef30098f1303e1b0de9fd625e61198469924b9995`),
+    /// draw chain `FUN_0042fff0`/`FUN_0041df80` in
+    /// `ev_10f6fefce8c1d47accf9721bace2b0b51536bef383452a466c4f37ef65442e83` and `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c`.
+    /// seam: behavior defined entirely by a seam contract (archive `.bnd`/`.ojs`
+    /// decoder property plus ADR-0003 placement geometry: bound rect equals the
+    /// record anchor on 7.55 bytes and the placement painter draws that body at
+    /// the rect origin).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn staged_time_bar_paints_on_its_bound_rect() {
         // Verified trace on real 7.55 bytes: `IDC_IMAGE_SPLAY_TIMEBAR`
@@ -3823,9 +3902,18 @@ mod tests {
         );
     }
 
+    /// Missing root returns `None` archives; `stage_state(&[], ...)` decodes no
+    /// figures and retains no invented art. Contrasted exe block control builder
+    /// `FUN_0048a620` (VA `0x48a620`, file `0x8a620`) and zero-rect getter
+    /// `FUN_00548640` (VA `0x548640`, file `0x148640`) in
+    /// `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c` and
+    /// `ev_ada1a2242cb969c2491da40ef30098f1303e1b0de9fd625e61198469924b9995`.
+    /// seam: behavior defined entirely by a seam contract (ADR-0006 missing
+    /// archive degrades cleanly without failing and ADR-0005 staging declaration
+    /// rules: placements survive figure misses and an empty archive stages no
+    /// decoded sprite bodies).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn missing_archives_stage_nothing() {
         assert!(read_install_archives(&install_root().join("No/Such"))
             .interface
@@ -4011,11 +4099,16 @@ mod tests {
         assert!(inked > 0, "a chart note paints ink in its staged lane");
     }
 
-    /// Install-guarded real-art guard for the seven tutorial receptor
-    /// kits (stage VA `0x4dd290`, file `0xdd3e6`). Live chain: boot →
-    /// Planet → Channel → Room with its real `.bnd` chrome →
-    /// FIRSTSTEP → Tutorial painter. Each kit's five frames stay at its parsed
-    /// record anchor; a lane press must change only that lane's ink.
+    /// OPEN DEVIATION: the lane-press lit frame sequence (`TutorialKeyLights`
+    /// rest 0 then 45 ms steps) and the shell `SideScreen::Tutorial` overlay
+    /// entry at `(689,16)` are boot2-capture / shell architecture models, not
+    /// exe-pinned key-handler statics. The kit loader `FUN_004dd290` (VA
+    /// `0x4dd290`, file `0xdd290`; code add at VA `0x4dd3cf` / file `0xdd3cf`)
+    /// mounts `KeyEffect_Tutorial_%d.ojs` (`%d` = lane+1) on controls
+    /// `0x1b500074 + lane` into `this + 0x548 + lane*4` (`ev_d0c41291e47e628a8ef1a3b08c0e784bdd2589e292e8601dd79a7eca1c5ca774`
+    /// and `ev_e5da5a65893c448f0d3667b1fc73521e73e336d0d4cc3dbf4662457d3cdb6e26`);
+    /// the 5-frame counts and anchors are parsed `.ojs` properties.
+    /// next evidence step: static the tutorial state `0xb` key-down handler that swaps frame indices on receptor handles `this+0x548 + lane*4` and the FIRSTSTEP transition `FUN_00495110` pending state `0xb` (#916)
     #[test]
     fn firststep_tutorial_painter_inks_all_seven_staged_receptor_kits() {
         let playing_path = install_root().join(PLAYING_ARCHIVE);
@@ -4091,6 +4184,14 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: expected changed-pixel windows `(374,297,322,156)` and
+    /// `(645,350,138,183)` and `>100` thresholds come from the B7 capture pack.
+    /// The 13/12 body counts and `(374,297)`/`(645,350)` layer-0 anchors are parsed
+    /// `.ojs` values; the exe Tutorial Enter `FUN_004f0d30` (VA `0x4f0d30`, file
+    /// `0xf0d30`, `ev_00268cab1cce13a15765a0b6cfcf6c8592476c3672c29172e89058569b25df69`)
+    /// mounts `Guide_Ani.ojs` on `0x1b500101` (66 ms anim) and `Guide_Text.ojs`
+    /// on `0x1b500102`, whose rect positions come from their `.bnd`/control rects.
+    /// next evidence step: trace the control rect setter (`FUN_0050dc90`) on handles `0x1b500101`/`0x1b500102` at tutorial mount and page update `FUN_004f19e0` to derive bubble/coach rects from statics (#916)
     #[test]
     fn tutorial_shot_inks_the_b7_bubble_and_coach_rects() {
         // B7 qualified pack: manifest `064bec85c998dbeb5d9073f312ef949d490a4f8a2cc9d62adfccdb0c1183272d`,
@@ -4147,6 +4248,17 @@ mod tests {
         }
     }
 
+    /// `select_chosung_layout` on staged `DAILOG_SELECTMUSIC` art groups INDEX
+    /// buttons `(code & 0xfff) - 1` in `87..=128` into two equal-`y` rows of 27 and
+    /// 15 cells with minimum adjacent x pitch 15 px. Matches the exe rect getter
+    /// `FUN_00548640` (VA `0x548640`, file `0x148640`, ordinal `(code & 0xfff)-1`,
+    /// rect stride `0x10`) in `ev_ada1a2242cb969c2491da40ef30098f1303e1b0de9fd625e61198469924b9995`
+    /// and block builder `FUN_0048a620` in `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c`.
+    /// seam: behavior defined entirely by a seam contract (ADR-0003 geometry from
+    /// parsed archives plus `ControlList`/`.bnd` decoder property: row counts and
+    /// pixel pitch are computed from decoded `.bnd` rect coordinates, not pixel
+    /// capture samples).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn musicselect_chosung_grid_matches_the_bind_inventory() {
         // FILE wiring proof against the genuine bind: the staged
@@ -4183,9 +4295,16 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: asserts the shell art-less fallback rasterizer output
+    /// (pixel 0 word == 0, no retired navy `0x102050`, white procedural title/list
+    /// ink) on a frame where `Screen::Channel` and `Planet` art were both cleared.
+    /// Exe-static part: bare-BOUND `STATE_CHANNEL` records take an all-zero rect
+    /// because `FUN_0048a620` (VA `0x48a620`, file `0x8a620`) fills `local_20` only
+    /// when bind flag `+0x18` is set, and `FUN_00548640` (`ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c`,
+    /// `ev_ada1a2242cb969c2491da40ef30098f1303e1b0de9fd625e61198469924b9995`)
+    /// zeroes out-of-range rects. Pixel 0 == 0 is a shell clear/fallback choice.
+    /// next evidence step: pin the exe `STATE_CHANNEL` clear color and `DIALOG_CHANNEL_INFO` code-mounted sheet origin so background and no-fill pixels derive from exe draw calls (#916)
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn channel_shot_paints_no_fill_under_the_live_list() {
         // Pinned no-fill rule (`docs/channel-fill.md`): the art-less
         // channel stages nothing, so the native corner stays untouched
@@ -4215,6 +4334,14 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: panel core `x 185..=615`, `y 150..=464` and body strip split
+    /// at `y = 466` are reference-measured bands, and strip pixels are compared
+    /// against baseline/board-only rasterizations. Exe rect pairing by ordinal
+    /// (`FUN_0048a620` and `FUN_00548640`) is pinned in
+    /// `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c` and
+    /// `ev_ada1a2242cb969c2491da40ef30098f1303e1b0de9fd625e61198469924b9995`, and
+    /// channel row applier `FUN_00524750` in `ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`.
+    /// next evidence step: derive the dialog bottom band and core rect from decoded `Dialog_ChannelInfo.ojs` dimensions and `Dialog_ChannelInfo.bnd` rects via `FUN_0048a620` instead of capture-measured 466/185/615 constants (#916)
     #[test]
     fn channel_shot_stages_dialog_art_inside_the_measured_bands() {
         // With genuine art staged, the dialog body paints at its
@@ -4303,6 +4430,16 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: asserts the amber cursor color `0xFFD020` on the frame — an
+    /// explicitly labeled shell stand-in — and flat-card absence. Exe-pinned
+    /// portions: HARD emblem `0x19201002` in `FUN_0048e280` (VA `0x48e280`, file
+    /// `0x8e280`) sets family index `code - 0x19201002`, cues slot 1 and posts
+    /// `(0x1b,0,0,0)` into Channel; dialog X `0x8c200002` in `FUN_00474800` (VA
+    /// `0x474800`, file `0x74800`) posts close `(100,0,0,0)` and parent `0xf`.
+    /// Evidence `ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`;
+    /// radio group setter `FUN_0048c810`/`FUN_004f72b0` in
+    /// `ev_1a7a087074a0819c7b96ba7fe702f84d34bde1d05afca8d37582924f63140465`.
+    /// next evidence step: trace `FUN_0048c810` radio state `+0x60` into the emblem control frame/body setter to paint the exe selected-family face instead of the `0xFFD020` stand-in cursor (#916)
     #[test]
     fn planet_shot_stages_bound_art_with_the_picked_band() {
         // Guarded: without the interface archive the flat-card path
@@ -4346,6 +4483,14 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: despite the name, `seeded_game()` calls `stage_real_art`
+    /// when `install-root` is present (it is here), so this does not isolate the
+    /// art-less fallback; and `any(px != 0)` only checks the frame is not all
+    /// black. HARD pick `Some(Hard)` and transition to Channel match `FUN_0048e280`
+    /// (VA `0x48e280`, file `0x8e280`) family index `0x19201002 - 0x19201002 = 0`
+    /// and `0x1b` post (`ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`),
+    /// whose rect hit `(386,88)` sits in `.bnd` HARD rect `(313,32)-(459,144)`.
+    /// next evidence step: instantiate `ScreenGame` with no staged scene art to isolate the procedural fallback path and pin the exe Planet hit-rect dispatch (`FUN_0048e280`) rather than `any(px != 0)` (#916)
     #[test]
     fn planet_shot_records_the_picked_band_without_art() {
         // No archives: the bare board shows the flat card and the
@@ -4369,6 +4514,15 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: the row-face click `(524,246)` reaching `Screen::Room`
+    /// with `queued_channel_login()` drained is the shell offline `GameLoop`
+    /// entry stand-in. In the exe `FUN_00475260` (VA `0x475260`, file `0x75260`)
+    /// cues slot 9 and sends opcode `0x3ec` (1004), and `FUN_0055a110` (VA
+    /// `0x55a110`, file `0x15a110`) case 0 sends request `0xfbe` (4030) without
+    /// a local Room transition (`ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c`).
+    /// The X leg itself is exe-pinned: `FUN_00474800` (VA `0x474800`, file
+    /// `0x74800`) on `0x8c200002` posts close `(100,0,0,0)` (`ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`).
+    /// next evidence step: pin the 4030 (`0xfbe`) answer handler and `CStateRoom` mount trigger to replace the offline row-face -> Room drain assumption (#916)
     #[test]
     fn dialog_x_closes_the_channel_dialog_to_the_bare_board() {
         // The bnd-pinned X rect (541,151)-(589,189) hit-tests the
@@ -4395,6 +4549,15 @@ mod tests {
         assert_eq!(game.screen(), Screen::Planet, "dialog X → Planet");
     }
 
+    /// OPEN DEVIATION: FREE/DRUM clicks leaving `planet_selection()` `None` and
+    /// screen Planet are a P0 shell policy plus capture-observed dim emblems. In
+    /// the exe `FUN_0048e280` (VA `0x48e280`, file `0x8e280`) accepts ALL five codes
+    /// `0x19201002..0x19201006` uniformly, writes family index `code - 0x19201002`
+    /// (`0..4`) and posts `(0x1b,0,0,0)` — so non-response happens before dispatch
+    /// at the control level (mechanism OPEN). HARD/NORMAL/EASY `0x19201002..04`
+    /// family picks and Channel entry are exe-pinned (`ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`;
+    /// archive codes `0X19201002`/`0X19201005` verified in `ControlList_Interface.txt`).
+    /// next evidence step: stopped-state read of the button descriptor enabled/hit gate on emblem controls `0x19201005` and `0x19201006` versus `0x19201002` to pin why FREE/DRUM presses never reach `FUN_0048e280` (#916)
     #[test]
     fn lit_emblem_click_reopens_the_channel_dialog() {
         // Player-report corroborated, per-emblem dynamic verification
@@ -4423,6 +4586,14 @@ mod tests {
         assert_eq!(game.screen(), Screen::Planet, "FREE/DRUM stay unbound");
     }
 
+    /// OPEN DEVIATION: rejecting FREE/DRUM at the planet board (no selection, no
+    /// screen change) mirrors capture-observed dim, non-reactive emblems (P0 shell
+    /// policy), not a branch in the exe emblem handler. `FUN_0048e280` (VA
+    /// `0x48e280`, file `0x8e280`, `ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`)
+    /// dispatches the whole range `0x19201002..0x19201006` uniformly if a control
+    /// message arrives; the press-walk container is `FUN_00546bc0` (VA `0x546bc0`,
+    /// file `0x146bc0`, resolved in `ev_8c5a3b0e47747e632635878adcc7bce6e54c9bebe49cbc89c91c03eb2a6f7eab`).
+    /// next evidence step: static the press-walk skip condition in `FUN_00546bc0` for the dimmed emblem controls and read their runtime descriptor flags to replace the board-level P0 stand-in (#916)
     #[test]
     fn planet_shot_rejects_free_and_drum_clicks() {
         // P0 on the shot walk too: FREE/DRUM clicks hit their pinned
@@ -4435,6 +4606,16 @@ mod tests {
         assert_eq!(game.screen(), Screen::Planet);
     }
 
+    /// OPEN DEVIATION: checks only that the fixed window `(338..432, 125..138)`
+    /// (HARD TEXT `.bnd` strip) is non-uniform — backdrop art variation could pass
+    /// without caption ink, and the window is hardcoded rather than read from the
+    /// placement. The five exe caption literals are pinned at VA `0x647acc`
+    /// (`퀘스트`), `0x647ad4` (`튜토리얼`), `0x647ae0` (`사람손 (초급)`), `0x647af0`
+    /// (`고수손 (중급)`), `0x647b00` (`신의손 (고급)`), read in
+    /// `ev_823e31535fff1e715c67a2409faff0d8521e5e24653ad5bb0c81198dc77935d0`;
+    /// ordinal rect bind `FUN_0048a620`/`FUN_00548640` in
+    /// `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c` and `ev_ada1a2242cb969c2491da40ef30098f1303e1b0de9fd625e61198469924b9995`.
+    /// next evidence step: compare the staged `IDC_TEXT_SPLANET_HARD` `.bnd` rect against a caption-disabled baseline frame and pin the exe TEXT font/color writer from `0x19400007` bar builder statics (#916)
     #[test]
     fn planet_shot_paints_emblem_captions() {
         // The `TEXT` captions ink their parsed `.bnd` strips
@@ -4460,6 +4641,15 @@ mod tests {
         assert!(lit > 0, "planet caption strip painted nothing");
     }
 
+    /// OPEN DEVIATION: modal pixel inequality `popup != board` / `sheet != board`,
+    /// hardcoded OK click `(345,383)` from reference-measured dialog origin
+    /// `(240,189)`, and Escape closing options are shell/capture modal rules. Exe
+    /// `FUN_0048e000` (VA `0x48e000`, file `0x8e000`) power `0x19200010` cues slot 5
+    /// and posts `(2,0xffe,msg)` with quit literal VA `0x647258` (or `0x647278`
+    /// when relay word `+0x58 == 1`), and option `0x19200011` posts
+    /// `(6,0x19200011,0,0)` (`ev_d0c41291e47e628a8ef1a3b08c0e784bdd2589e292e8601dd79a7eca1c5ca774`;
+    /// relay getter `FUN_004f7a10` in `ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`).
+    /// next evidence step: pin the Question1 OK `0x22200002` arm for message type 2 (`0xffe`) and options close key handler statics, then click staged `QUIT_OK_CODE` rect center rather than `(345,383)` (#916)
     #[test]
     fn planet_modals_stage_their_dialog_art() {
         // Power opens the staged quit-confirm (OK quits through the
@@ -4498,17 +4688,15 @@ mod tests {
         assert_eq!(game.planet_modal(), None, "Escape closes options");
     }
 
-    /// The `options-key` shot scenario through the shipped path:
-    /// `capture_all` -> gear `click_planet(729,580)` (first-open
-    /// Sound, b3/b4 #359 pin) -> Keyboard-tab press/release
-    /// snapshot pair at `(300,125)` (paired-shots-v3
-    /// `options-key-exe.json` recipe; the shipped sweep that
-    /// reaches an open modal)
-    /// -> parked pointer. The frame must change tab, stay modal,
-    /// and paint the Key sheet (a pixel the green Key body owns
-    /// and the blue Sound body never paints at that point).
-    /// Mutation: drop the tab click (or flip the KEYSET hit) ->
-    /// `planet_option_tab()` stays Sound and this guard goes red.
+    /// OPEN DEVIATION: first-open Sound tab is b3/b4 capture-pinned and the green
+    /// Key body sample `(280,160)` (`g > r + 20 && g > b + 20`) is a capture RGB
+    /// pin. The KEYSET tab switch itself is exe-pinned: Sound tab handler
+    /// `FUN_0043b2b0` (VA `0x43b2b0`, file `0x3b2b0`) matches `0x2660000e` at VA
+    /// `0x43b2fc`, commits Sound via `0x26200012` and posts `(5,0x1320000b,0,0)`
+    /// to switch sheets (`ev_efbcadf49305d47c10131f3bf0fbe985891cdc3b63aa69c628aa3a2650da7306`
+    /// and `ev_91371e96bc763a50176039d49942b040fc136771315236e9bd2cbbed40499e7a`).
+    /// The press/release click at `(300,125)` lands in staged KEYSET `.bnd` rect.
+    /// next evidence step: static the options parent pump type-5 mount (`FUN_00478c90(5, ...)` consumer and options open init) to pin first-open sheet and `CDOptionKey` entry without b3/b4 tab color samples (#916)
     #[test]
     fn options_key_shot_clicks_the_keyboard_tab_through_the_shipped_path() {
         use o2jam_shell::screens::side::PlanetOptionTab;
@@ -5344,6 +5532,15 @@ mod tests {
         assert_eq!(rows[1].rank, None);
     }
 
+    /// OPEN DEVIATION: synthetic fixture strings (`Admin`/`Welcome`, `Lujia`/`YOOO!!!`)
+    /// and capture-derived admin-first stacking from `reference-waiting-4x3.png`;
+    /// expected sender/text values reuse the fixture constants themselves. The
+    /// `admin` flag split (`3013 -> true`, `3012 -> false`) mirrors the exe queue
+    /// event word: `FUN_0055e740` (3012, VA `0x55e740`, file `0x15e740`) enqueues
+    /// type `0xbc4` and `FUN_0055eca0` (3013, VA `0x55eca0`, file `0x15eca0`)
+    /// enqueues type `0xbc5` via `FUN_00479010` (`ev_3a95b93fbdf6b3fda342a81578f2a200cc6cea180e48739ed3dc3fbd180b3ced`
+    /// and `ev_f7e1d2bb41c86c2f47a91ef6c3c2d608defb6148eaadad40aa9eb6180945d068`).
+    /// next evidence step: write independent literal expected sender/text strings in the test and capture one 3013-then-3012 wire sequence to pin stacking order rather than `reference-waiting-4x3.png` (#916)
     #[test]
     fn scripted_chat_fixture_delivers_admin_then_user_rows() {
         // The 3012/3013 push path converts the scripted wire structs
@@ -5361,9 +5558,13 @@ mod tests {
         assert!(!rows[1].admin, "the 3012 row must not flag admin");
     }
 
+    /// OPEN DEVIATION: asserts shell `ScreenGame::set_joined_room` clears
+    /// `waiting_history` on re-join; the exe list-reset path on re-entering a
+    /// Waiting scene is not yet statically pinned here. Related chat enqueue
+    /// path `FUN_00479010` (VA `0x479010`, file `0x79010`) in
+    /// `ev_3a95b93fbdf6b3fda342a81578f2a200cc6cea180e48739ed3dc3fbd180b3ced`.
+    /// next evidence step: decompile `CStateWaiting` ctor/Enter creation of `LIST_SWAIT_CHAT 0x1680002b` and its row-store init (`+0x6a44`) to confirm a fresh room starts with an empty chat list (#916)
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn waiting_walk_without_staged_chat_holds_no_history() {
         // Empty histories paint nothing (the shell's no-invention
         // pin): re-joining the same room clears the scripted rows,
@@ -5376,6 +5577,19 @@ mod tests {
         );
     }
 
+    /// Both 3012 user rows (`FUN_0055e740`, VA `0x55e740`, file `0x15e740`) and
+    /// 3013 admin rows (`FUN_0055eca0`, VA `0x55eca0`, file `0x15eca0`) format
+    /// non-slash text with `wsprintfA("[%12s] %s", sender, text)` into the chat
+    /// queue via `FUN_00479010` — bracket, right-aligned width-12 sender, space,
+    /// text, with no `[ADMIN]` prefix (kind code `0xbc4` vs `0xbc5` selects ink).
+    /// Format literal at VA `0x64d8d4` bytes `5b253132735d20257300`
+    /// (`ev_fbb5b6ad86b007b9368bb59b5c1920822f9f6441607ce506663606ee9f3720ee`),
+    /// handlers `ev_3a95b93fbdf6b3fda342a81578f2a200cc6cea180e48739ed3dc3fbd180b3ced`
+    /// and `ev_f7e1d2bb41c86c2f47a91ef6c3c2d608defb6148eaadad40aa9eb6180945d068`.
+    /// `plain` re-joins the same `waiting_room()` (clearing history), so the
+    /// frame difference comes from the staged chat rows reaching paint.
+    /// Live chain: main.rs::Command::Shots -> shots::write_shots -> shots::shared_shots -> shots::capture_all -> shots::seeded_game -> shots::seeded_game_in -> shots::stage_waiting_chat -> ScreenGame::paint_at -> ScreenGame::paint_waiting -> paint_waiting_chat_from_top
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn waiting_shot_paints_the_scripted_chat_rows() {
         // Wiring end to end: the battle walk lands both fixture rows
@@ -5436,13 +5650,27 @@ mod tests {
             .map(|entry| entry.bpm)
     }
 
+    /// OPEN DEVIATION: expected strings are produced by the same production
+    /// helpers (`waiting_map_name`/`waiting_bpm_caption`/`waiting_skillcount_text`)
+    /// that paint them, and the scrim pixel `0x080810` at `(x-4,y-2)` plus BPM
+    /// bearing offset `(x+6,y+7)` are shell/capture layout pins (the shell comment
+    /// itself calls the detail-line scrim invented). Exe caption sources are
+    /// pinned: map name `arena % 3` (0 -> 3) table `0x649990` in `FUN_004b3a70` (VA
+    /// `0x4b3a70`, file `0xb3a70`, `ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`,
+    /// pointers `ev_4b9fa977b2f9553546d7d587308901afea9d97715bb2c684b18ce69c50a6a906`);
+    /// BPM `"%0.f"` (`0x64a1d4`) and `"-0-"` (`0x64a1d0`) literals
+    /// (`ev_b21c8fd021ace498c3ba37a1efda8b920d6ba803bf0ea60da8a6e52ac2af90e9`);
+    /// skill counts width-3 pad and exact `"999"` (`0x64a184`) -> `" ∞"` (`0x64a180`)
+    /// on rings 2–3 only (`ev_9b6479d2350a09c7fd23934a0b76d5286a9084f5a82f96778e5e646bf81e3403`
+    /// and `ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`).
+    /// next evidence step: pin GDI text origin/color/background from each `IDC_TEXT_SWAIT_*` caption writer and put independent literal expected strings (`"  7"`, `" 42"`, `"1500"`) in the test (#916)
     #[test]
     fn waiting_shot_paints_mapname_bpm_skillcount_captions() {
         // The staged caption sources ink their verbatim `.bnd`
         // rects on real 7.55 art: the map-cycle entry of the room
         // word (arena stage 2), the catalog BPM column of the room
         // song (757), and the staged inventory counts (slot 1
-        // uncapped, slots 2-3 capped at 999). Each caption's scrim
+        // plain width-3, slots 2-3 map exact 999 to infinity). Scrim
         // pixel plus every font pixel of its exact text must land
         // in the waiting frame — no invented strings, no
         // off-rect ink. `INSTNAME`/`NOTICE` stay unpainted (OPEN
@@ -5540,6 +5768,16 @@ mod tests {
         }
     }
 
+    /// `loading_phase_status` maps client loader phases `0..=LOADING_GATE_STEPS`
+    /// (4) to `loading_status(phase, 4)` (`phase / 4` fraction, title/artist copied
+    /// verbatim) and returns `None` past step 4; after the staged walk the last
+    /// status has progress 1.0. This is the client walk model, not an exe Loading
+    /// progress bar — exe gate Enter `FUN_004e47a0` (VA `0x4e47a0`, file `0xe47a0`)
+    /// mounts `MusicLoading.ojs` with no gate-font text reader (`ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`).
+    /// seam: pure math (fraction `phase / LOADING_GATE_STEPS` for integer phases
+    /// `0..=4` and `None` above 4, plus `LoadingStatus` title/artist field copy and
+    /// `clamped_progress` readout contract).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn loading_stage_drives_all_gate_phases_with_catalog_caption() {
         // The loading shot's wiring: every gate phase (entry plus
@@ -5590,7 +5828,18 @@ mod tests {
         assert_eq!(status.artist, artist);
     }
 
-    // Evidence: docs/pins/misc-tail.md:533 (loading-gate font slots have no reader).
+    /// The 7.55 Loading gate reads none of its three fonts: `FUN_004e47a0` (VA
+    /// `0x4e47a0`, file `0xe47a0`) creates them at `+0x524`/`+0x528`/`+0x52c` and
+    /// `FUN_004e50b0` (VA `0x4e50b0`, file `0xe50b0`) releases them; static sweep
+    /// in `docs/pins/misc-tail.md:533` (7.55) found zero text readers in range.
+    /// Evidence `ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`
+    /// and `ev_4f701862a23ea64d4662bf2c92e3f417514787fc001f0598c9b55f278ba66ceb`.
+    /// In shell, `paint_loading_scene_with_lit_slots` never reads `title`/`artist`
+    /// and keeps bar (`LOADING_BAR_VISIBLE = false`) and dots
+    /// (`LOADING_GATE_DOTS_VISIBLE = false`) hidden, so staged (progress 1.0) and
+    /// cleared (`paint_loading_scene` progress 1.0) covers paint identically.
+    /// Live chain: main.rs::Command::Shots -> shots::write_shots -> shots::shared_shots -> shots::capture_all -> shots::shoot_checked -> shots::shoot -> shots::frame_rgb -> shots::paint_native_frame -> ScreenGame::paint_at -> ScreenGame::paint_loading -> paint_loading_scene_with_status
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn loading_shot_staged_status_changes_no_pixel() {
         // The 7.55 gate reads none of its three fonts, so staging the
@@ -5625,6 +5874,17 @@ mod tests {
         assert_eq!(staged, bare, "the staged status must not ink the cover");
     }
 
+    /// OPEN DEVIATION: synthetic `PeerBars` mirror and fixture rank bytes
+    /// `10..=17` outside the exe member-id domain `0..=7` (and identity order, so
+    /// holder remap is not actually exercised). Exe 4015 handler `FUN_0055fa20`
+    /// (VA `0x55fa20`, file `0x15fa20`) reads u8 member `< 8` + u16 kind (0 Life
+    /// via `FUN_005410e0` into `+0x2150`; 1 Jam via `0x5410c0`) and then loops 8
+    /// outer bytes matched against local id `DAT_0077cd04` or member id byte
+    /// `0x77ee94[i*0x2190]`, calling `FUN_005414a0(outer_index)` which stores the
+    /// outer index byte at matched member `+0x217d` — not `rank_rows[pos] = byte`.
+    /// Evidence `ev_d0c41291e47e628a8ef1a3b08c0e784bdd2589e292e8601dd79a7eca1c5ca774`
+    /// and `ev_ae7b52f6b29bf3edf2284cd4ee563031541c3206ca3a757edf6120509a50b6c4`.
+    /// next evidence step: trace the reader of member byte `+0x217d` in the Playing peer bar painter and align `PeerBars` to store place per member with a permuted packet plus an unmatched byte case (#916)
     #[test]
     fn rank_broadcast_maps_4015_bytes_onto_rank_rows() {
         // The mechanism the walked rows rely on: a decoded 4015 echo
@@ -5872,6 +6132,14 @@ mod tests {
         assert_eq!(game.screen(), Screen::Result);
     }
 
+    /// OPEN DEVIATION: pins the shot list count formula (`27 + tutorial_present
+    /// + 2 * side_count`) and `is_varied` non-flat smoke check over `capture_all`
+    /// shots — shot list names/counts/order are harness manifest contracts, not
+    /// exe statics. Underlying staged scene builder `FUN_0048a620` (VA `0x48a620`,
+    /// file `0x8a620`) and ordinal rect getter `FUN_00548640` (VA `0x548640`, file
+    /// `0x148640`) in `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c`
+    /// and `ev_ada1a2242cb969c2491da40ef30098f1303e1b0de9fd625e61198469924b9995`.
+    /// next evidence step: pin the expected shot manifest names/counts in `docs/parity/scene-pairs.md` (or its generator) and assert against that manifest rather than a literal 27 base count (#916)
     #[test]
     fn staging_attempt_never_breaks_the_walk() {
         if read_install_archives(&install_root()).interface.is_none() {
@@ -5998,6 +6266,12 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// OPEN DEVIATION: checks hardcoded native companion shot stems (5 fixed plus
+    /// 3 archive-dependent side stems) in `capture_all` — shot names are the
+    /// `scripts/check-scene-parity.py` PAIRS manifest contract, not exe statics.
+    /// Scene control builder `FUN_0048a620` (VA `0x48a620`, file `0x8a620`) in
+    /// `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c`.
+    /// next evidence step: derive expected native stems from the PAIRS table in `scripts/check-scene-parity.py` directly so a manifest edit updates both sides together (#916)
     #[test]
     fn has_native_companion() {
         // Every `PAIRS` row in scripts/check-scene-parity.py needs a
@@ -6229,14 +6503,14 @@ mod tests {
         [shot.rgb[offset], shot.rgb[offset + 1], shot.rgb[offset + 2]]
     }
 
-    /// The pinned native waiting shot must ink the creator star and both
-    /// PC-room badges. Live caller chain: `main.rs::Command::Shots` ->
-    /// `shots::write_shots` -> `shared_shots` -> `capture_all` ->
-    /// `paired_waiting_game` -> `ScreenGame::paint_at` -> `paint_waiting`
-    /// -> `paint_waiting_staged` -> `paint_waiting_covers`. The exe seat
-    /// refresh stages one master bit per seat (`FUN_004b2e30`, file
-    /// `0xb2f4c`) and its slot-8 body reads a nonzero free-pass word
-    /// (`FUN_0052a2b0`, file `0x12a2b0`; EV `ev_7328a3dc…`).
+    /// OPEN DEVIATION: asserts sample-point RGB thresholds from the pinned
+    /// capture — green star at `(50,68)` and orange PC badges at `(145,75)` and
+    /// `(290,75)` — rather than an exe frame/rect oracle. Exe seat refresh
+    /// `FUN_004b2e30` (VA `0x4b2e30`, file `0xb2e30`, `ev_ed89d3d7f048eab4b3b3b66c3681d9a2585fbc1f448e49548aca95ecc2f1333d`)
+    /// calls `FUN_0052aba0(1)` + `FUN_0052ab40(1)` on the local master seat
+    /// (`DAT_0077cd30 != 0`), `FUN_0052aba0(0)` on non-master local, and
+    /// `FUN_0052ac90(1)` when free-pass word `0x780fbc` is nonzero.
+    /// next evidence step: decompile `FUN_0052aba0` and `FUN_0052ac90` to pin their control codes and frame args, then assert those frame indices on staged placements instead of sample RGB thresholds (#916)
     #[test]
     fn waiting_master_native_shot_inks_the_star_and_both_pc_badges() {
         if read_install_archives(&install_root()).interface.is_none() {
@@ -6263,18 +6537,15 @@ mod tests {
         }
     }
 
-    /// The paired native frames must paint the guest skill covers
-    /// (exe frame 1 = layer 0, spanning every arrow row), the Hard
-    /// `HX1` badge, and the local seat's orange plate with no team-A
-    /// band above it. Live caller chain: `main.rs::Command::Shots` ->
-    /// `shots::write_shots` -> `shared_shots` -> `capture_all` ->
-    /// `paired_waiting_game` / `shoot_guest_waiting_native` ->
-    /// `ScreenGame::paint_at` -> `paint_waiting` ->
-    /// `paint_waiting_scene_with_confirm` ->
-    /// `paint_waiting_guest_skill_covers` + `paint_waiting_seat_marks`.
-    /// Sample points are the pinned exe frame's own pixels: grey
-    /// arrows (132,130,132), grey apply face, red badge ground
-    /// (165,24,8), orange plate (247,130,25), gradient above it.
+    /// OPEN DEVIATION: sample points and RGB bands are capture-pinned (grey
+    /// arrows `(679,223)`/`(753,223)`/`(679,261)`, grey apply `(645,344)`, red
+    /// HX1 ground `(224,20)`, orange plate `(250,218)`, dark band `(250,196)`).
+    /// Exe guest skill covers `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`) set
+    /// covers `0x1650005b..5d` through `FUN_0042f870` (args 1/2 by skill branch),
+    /// and `FUN_004b2e30` (`ev_ed89d3d7f048eab4b3b3b66c3681d9a2585fbc1f448e49548aca95ecc2f1333d`)
+    /// sets `LEVEL` `0x1650001b` frame arg `key_mode*12 + 1 + speed` or random
+    /// `speed + 0x25`. Evidence `ev_ae7b52f6b29bf3edf2284cd4ee563031541c3206ca3a757edf6120509a50b6c4`.
+    /// next evidence step: assert staged frame indices on named cover/badge controls from `FUN_004b4d30`/`FUN_004b2e30` and compare sprite regions against decoded `.ojs` bodies instead of capture RGB points (#916)
     #[test]
     fn waiting_native_shots_paint_grey_covers_hx1_badge_and_orange_plate() {
         if read_install_archives(&install_root()).interface.is_none() {
@@ -6325,12 +6596,14 @@ mod tests {
         }
     }
 
-    /// The native room shot must print the fetched level-7 record, not
-    /// the walk's level-2 tester. Live caller chain: `write_shots` ->
-    /// `capture_all` -> `paired_room_game` -> `stage_paired_room_identity`
-    /// -> `ScreenGame::set_myroom_character` -> `paint_room` ->
-    /// `paint_room_user_panel`. The exe reads the same 2001 record
-    /// (`FUN_00491af0`, file `0x91af0`, EV `ev_50cbe6c7…`).
+    /// OPEN DEVIATION: checks bright pixel count `> 25` in hardcoded exp window
+    /// `(688..706, 308..315)` for staged `PAIRED_ROOM_EXP = 9946` — capture-pinned
+    /// record value, window and stroke threshold (and the name says level 7
+    /// while the body checks the exp well). Exe `FUN_00491af0` (VA `0x491af0`,
+    /// file `0x91af0`, `ev_d0c41291e47e628a8ef1a3b08c0e784bdd2589e292e8601dd79a7eca1c5ca774`)
+    /// writes `"%d"` of level `DAT_0077cd20` into `0x1340003e` and of exp
+    /// `DAT_00768b68` into `0x1340003f`, and level next-up table for `0x13400042`.
+    /// next evidence step: resolve the `.bnd` rect for `0x1340003f` and pin its GDI font/digit sprite to assert the formatted `%d` glyphs for 9946 rather than a bright-pixel count (#916)
     #[test]
     fn room_native_shot_prints_the_pinned_level_seven_record() {
         if read_install_archives(&install_root()).interface.is_none() {
@@ -6361,14 +6634,16 @@ mod tests {
         );
     }
 
-    /// The pinned frame's top-strip notice ink and rank ink must come
-    /// from the staged scenario, not from an unpainted banner. Live
-    /// chain: `capture_all` -> `paired_room_game` ->
-    /// `stage_paired_room_identity` -> `ScreenGame::stage_room_notice_text`
-    /// / `set_myroom_rank_word` -> `paint_room` -> `paint_room_notice_text`
-    /// / `paint_room_user_panel_with_rank`. The exe writes these wells
-    /// from web-served words (`FUN_00491af0`, file `0x91af0`, EV
-    /// `ev_71c5651f…`); the rects come from `State_Room.bnd`.
+    /// OPEN DEVIATION: ink pixel counts (`>150`, `>30`), notice span checks
+    /// (`notice_right >= 775`, `left` in `665..=675`) and sample windows are
+    /// capture-pinned, and the notice text itself is staged from the 21-char
+    /// capture crop. Exe `FUN_00491af0` (VA `0x491af0`, file `0x91af0`) rank well
+    /// `0x13400036` prints padded `"%d위"` for word `DAT_00768b78` in `1..=300000`
+    /// else `"%s"` with VA `0x648150` — literal `" 순위권외"` verified at bytes
+    /// `0x648150` (`20 bc f8 c0 a7 b1 c7 bf dc 00`) and format `"%d위"` at
+    /// `0x64815c` (`ev_d0c41291e47e628a8ef1a3b08c0e784bdd2589e292e8601dd79a7eca1c5ca774`
+    /// and `ev_720144c3b25b4492231e01e3162a2b226d704323ed7b60cdc4ab28d485138891`).
+    /// next evidence step: derive notice and rank wells from `0x13400036` `.bnd` placement and GDI font metrics to assert rendered strings against a synthetic font probe rather than ink-count boxes (#916)
     #[test]
     fn room_native_shot_inks_the_staged_banner_and_rank() {
         if read_install_archives(&install_root()).interface.is_none() {
@@ -6417,22 +6692,16 @@ mod tests {
         );
     }
 
-    /// Inactive chrome rests on the bound `State_Room.ojs` sheet. Live
-    /// chain: `capture_all` -> `paired_room_game` -> `paint_room` ->
-    /// `paint_room_scene_with_selection` ->
-    /// `room_chrome_mounts_body_at_rest` -> `paint_backdrop_live_selected`.
-    /// The state dispatcher at file `0xf6a30` (EV `ev_bae8a9e…`) leaves
-    /// the inactive `0x1320` body unmounted; these sampled pixels are
-    /// the sheet's rest art (7.55 frame, `states/room/exe.png`).
-    /// The two control-state rows the pinned frame names must paint
-    /// their exe states: the waiting-view toggle (`0x1320c04b`) mounts
-    /// body record 0 (`W 대기방`) over its blank sheet plate, and the
-    /// messenger lamps (`0x13500049`/`0x1350004a`) stay hidden at rest
-    /// (sheet purple smiley, no popup bubble). Live chain:
-    /// `capture_all` -> `paired_room_game` -> `paint_room` ->
-    /// `paint_room_scene_with_selection` (`room_rest_frame_index` +
-    /// the lamp hold-out; `FUN_0048fd20` names the toggle code,
-    /// `FUN_004c0690` gates the lamps like their Waiting twins).
+    /// OPEN DEVIATION: plate sample RGB `(215,390) == [33,82,181]` (±8), label
+    /// `>200` pixel count, zero bubble count and purple smiley RGB are capture
+    /// pixels from `states/room/exe.png`. Correction to earlier note: file
+    /// `0xf6a30` is VA `0x4f6a30` `FUN_004f6a30`, the generic control-kind toggle
+    /// handler (`code & 0xf000`), not a Room scene dispatcher, and `FUN_004c0690`
+    /// (VA `0x4c0690`, file `0xc0690`) loops lamp ids `0x1650006b+i` (Waiting
+    /// lamps), not Room `0x13500049`/`4a`. Evidence
+    /// `ev_5cdf742a487cb8b7a69929b526ffff4d915fe6171ad0ab29c9b62fdda7d50a5d` and
+    /// `ev_d0c41291e47e628a8ef1a3b08c0e784bdd2589e292e8601dd79a7eca1c5ca774`.
+    /// next evidence step: static the Room entry/rest writers on control codes `0x1320c04b` and `0x13500049`/`0x1350004a` (Room handler `FUN_0048fd20`, VA `0x48fd20`) to pin rest frame indices and visibility flags (#916)
     #[test]
     fn room_native_shot_paints_the_control_state_rows() {
         if read_install_archives(&install_root()).interface.is_none() {
@@ -6484,12 +6753,15 @@ mod tests {
         );
     }
 
-    /// The DESC well inks the type-1 PC-room caption
-    /// (`'오투잼 PC방 이용 중'` + the free-play line, VA `0x64805c` in
-    /// `FUN_00491af0`). Live chain: `capture_all` ->
-    /// `paired_room_game` -> `stage_paired_room_identity` ->
-    /// `stage_room_desc_text(room_desc_caption(1, false))` ->
-    /// `paint_room` -> `paint_room_desc_caption`.
+    /// OPEN DEVIATION: asserts bright pixel count `>100` inside hardcoded window
+    /// `(646..776, 468..534)` — a capture-derived ink box and threshold. Exe DESC
+    /// source is pinned: `FUN_00491af0` (VA `0x491af0`, file `0x91af0`) control
+    /// `0x13400046` branch `DAT_00768b34 == 1` formats literal at VA `0x64805c`
+    /// (`file 0x24805c`), decoded bytes
+    /// `ev_3942ae7449876aaa250b65fb8a21a20d1c827edbe81651a08d024d137b82ad82` =
+    /// `'오투잼 PC방 이용 중'\n오투잼 전곡을 플레이할 수 있습니다.`, matching
+    /// `room_desc_caption(1, false)`; writer `ev_d0c41291e47e628a8ef1a3b08c0e784bdd2589e292e8601dd79a7eca1c5ca774`.
+    /// next evidence step: pin the GDI font/line pitch for `0x13400046` and compare rendered glyph pixels from an independent text probe at the `.bnd` rect instead of a `>100` window count (#916)
     #[test]
     fn room_native_shot_inks_the_staged_desc_caption() {
         if read_install_archives(&install_root()).interface.is_none() {
@@ -6515,6 +6787,14 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: four exact RGB colors (`[90,89,90]`, `[107,32,8]`,
+    /// `[255,251,255]`) with ±6 tolerance at hardcoded sample points `(150,30)`,
+    /// `(250,30)`, `(350,20)`, `(540,20)` measured from capture `states/room/exe.png`.
+    /// Generic button-kind state helper `FUN_004f6a30` (VA `0x4f6a30`, file
+    /// `0xf6a30`) toggles via `FUN_0042f7c0`/`FUN_0042f810`/`FUN_0042f870` in
+    /// `ev_5cdf742a487cb8b7a69929b526ffff4d915fe6171ad0ab29c9b62fdda7d50a5d`, and
+    /// its setter caller `FUN_004f72b0` in `ev_1a7a087074a0819c7b96ba7fe702f84d34bde1d05afca8d37582924f63140465`.
+    /// next evidence step: trace `room_chrome_mounts_body_at_rest` counterpart in the exe Room painter/dispatch (`FUN_00492300` VA `0x492300` / `FUN_0048fd20` VA `0x48fd20`) to pin rest frame indices rather than sheet RGB samples (#916)
     #[test]
     fn room_native_shot_keeps_inactive_chrome_on_the_sheet_rest() {
         if read_install_archives(&install_root()).interface.is_none() {
@@ -6543,10 +6823,17 @@ mod tests {
         }
     }
 
-    /// The notice bytes are read from the 7.55 literal at VA `0x648490`
-    /// (file `0x248490`, EV `ev_a24725ce…`; fresh 72-byte read
-    /// `ev_ce6c3dfb86bd897b1fa08fee058584363441dd552f9c2afd7750ade87f97177c`),
-    /// not from a web response.
+    /// OPEN DEVIATION: the 72-byte CP949 literal is exe-pinned — VA `0x648490`
+    /// (file `0x248490`) fresh 72-byte read
+    /// `ev_ce6c3dfb86bd897b1fa08fee058584363441dd552f9c2afd7750ade87f97177c`
+    /// decodes to the exact 42-char sentence asserted — but the visible
+    /// `take(PAIRED_ROOM_NOTICE_VISIBLE_CHARS)` 21-char head is a capture-crop
+    /// count. In the exe `FUN_00495b10` (VA `0x495b10`, file `0x95b10`, xref
+    /// `0x495bb4` in `ev_4f8973e10b39da64dc08389dd5ee75474e8b10f75881fd81275b26590b50dd8a`)
+    /// appends the FULL `0x648490` string via `FUN_0050b990` to control
+    /// `0x1350003b` (font setup `FUN_0050b320`) when `DAT_007798b8 == 0` and
+    /// `DAT_00768b34` is 1 or `0x800` (`ev_5cdf742a487cb8b7a69929b526ffff4d915fe6171ad0ab29c9b62fdda7d50a5d`).
+    /// next evidence step: compute visible character capacity of list `0x1350003b` from its `.bnd` rect width and Gulimche advance metrics set in `FUN_00495b10` instead of hardcoded 21 (#916)
     #[test]
     fn room_notice_stages_the_exe_literal_head() {
         let notice = o2jam_file::decode_control_text(PAIRED_ROOM_NOTICE_CP949)
@@ -6564,13 +6851,15 @@ mod tests {
         assert_eq!(visible, "오투잼 PC방에서 접속하셨습니다. 오투");
     }
 
-    /// The transient row outline must paint on the staged panel. Live
-    /// chain: `capture_all` -> `paired_room_game` ->
-    /// `stage_paired_room_identity` -> `ScreenGame::stage_room_selected_panel`
-    /// -> `paint_room_scene_with_selection` -> `paint_room_panel_hover_outline`
-    /// -> staged `Room_MOver.ojs`. The exe arms one row body through
-    /// `FUN_004925a0`/`FUN_00495a80` (files `0x4925a0`/`0x495a80`, EV
-    /// `ev_71c5651f…`); the frame's outline is the pinned scenario.
+    /// OPEN DEVIATION: orange pixel count `>100` in window `(315..607, 175..270)`
+    /// and staged `stage_room_selected_panel(Some(4))` are pinned scenario
+    /// choices, not an exe wire state. Exe row binder `FUN_004925a0` (VA
+    /// `0x4925a0`, file `0x925a0`, `ev_ed89d3d7f048eab4b3b3b66c3681d9a2585fbc1f448e49548aca95ecc2f1333d`)
+    /// sets one panel body frame via `FUN_00495a80` on `0x1301201b` from room type
+    /// byte (`DAT_0076fd4c` stride `0xb4`) or catalog membership of song word
+    /// `0x76fd24 & 0xfffffff`; it does not select a `Room_MOver.ojs` outline by
+    /// staged index 4.
+    /// next evidence step: find the `Room_MOver.ojs` overlay control and its pointer-motion writer in Room scene code to pin hover outline placement from `.bnd` row rects (#916)
     #[test]
     fn room_native_shot_marks_the_staged_row_outline() {
         if read_install_archives(&install_root()).interface.is_none() {
@@ -6594,12 +6883,14 @@ mod tests {
         assert!(orange > 100, "the row outline must ink, got {orange}");
     }
 
-    /// The captured instant has the chat caret off. Live chain:
-    /// `capture_all` -> `paired_room_game` -> `stage_paired_room_identity`
-    /// -> `ScreenGame::stage_room_chat_caret` -> `paint_room` ->
-    /// `paint_room_chat_from_top_with_caret`. The exe creates and focuses
-    /// the edit at room entry (`FUN_0048ef00`, file `0x48ef00`, EV
-    /// `ev_71c5651f…`), so the caret blinks and a frame can catch it off.
+    /// OPEN DEVIATION: forces caret visibility off via `stage_room_chat_caret(false)`
+    /// and samples one capture pixel `(170,568)` for non-white — the captured
+    /// off-phase instant. Exe edit paint `FUN_00514ce0` (VA `0x514ce0`, file
+    /// `0x114ce0`, `ev_ada1a2242cb969c2491da40ef30098f1303e1b0de9fd625e61198469924b9995`)
+    /// draws caret `DrawTextA("|")` only while focused active edit and
+    /// `(timeGetTime() / 500) % 2 == 0`; room entry `FUN_0048ef00` (VA `0x48ef00`,
+    /// file `0x8ef00`) creates/focuses edit `0x13300015` (`ev_19ace17ddb0580096eab0864db531f5e47790a37ad276f6bbe690259f9fba7d4`).
+    /// next evidence step: pin `ROOM_SHOT_PAINT_MS` against `edit_caret_blink_visible` phase and assert caret pixels at two phases 500 ms apart (off at `ms` with `(ms/500)%2 != 0`, on at `ms+500` unforced) (#916)
     #[test]
     fn room_native_shot_leaves_the_chat_caret_off() {
         if read_install_archives(&install_root()).interface.is_none() {
@@ -6666,6 +6957,16 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: `stage_select_music_scene` only caches dialog art via
+    /// `cache_select_music_scene` (does not open it), so `before != after` and
+    /// `is_varied` are driven by the staged pick's shared Waiting captions and
+    /// random cards — an earlier comment's claim that dialog art inks pixels is
+    /// inaccurate for this shot. Exe MUSELECT `0x16200003` (`FUN_004b2540` VA
+    /// `0x4b2540` / file `0xb2540`, arm at `0xb2622`) opens the type-7 dialog for
+    /// master (`ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`),
+    /// while `FUN_004b2e30` (VA `0x4b2e30`, file `0xb2e30`) updates `MUSICNAME`
+    /// `0x16400017` and `LEVEL` `0x1650001b` (`ev_ed89d3d7f048eab4b3b3b66c3681d9a2585fbc1f448e49548aca95ecc2f1333d`).
+    /// next evidence step: decide the `musicselect` oracle instant from statics (MUSELECT type-7 dialog open vs quiesced Waiting) and assert open-dialog pixels inside `DAILOG_SELECTMUSIC` `.bnd` bounds or rename the scenario (#916)
     #[test]
     fn musicselect_shot_repaints_waiting_with_the_staged_pick() {
         // The host song flow (catalog plus pick) stages under the
@@ -6699,6 +7000,14 @@ mod tests {
         assert!(is_varied(&after), "musicselect paints a flat frame");
     }
 
+    /// OPEN DEVIATION: two sample-point RGB pins (`(420,220) == [0,49,123]` and
+    /// `(600,120) == [16,121,222]` within ±6) from a quiesced capture frame.
+    /// Related exe statics: MUSELECT arm `FUN_004b2540` (VA `0x4b2540`, file
+    /// `0xb2540`, `ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`)
+    /// posts dialog open rather than painting seats into the dialog band itself;
+    /// seat names/badges come from `FUN_004b2e30` calling `FUN_0052a7d0` per seat
+    /// control `0x16015022+i` (`ev_ed89d3d7f048eab4b3b3b66c3681d9a2585fbc1f448e49548aca95ecc2f1333d`).
+    /// next evidence step: assert staged seat figure layers and frames inside seat placement rects over the whole search-table band rather than two RGB point samples (#916)
     #[test]
     fn musicselect_native_shot_inks_waiting_seats_where_the_dialog_was() {
         // Live path: `recomp2jam shots` -> `capture_all` ->
@@ -6757,6 +7066,14 @@ mod tests {
             .all(|(got, want)| i16::from(*got).abs_diff(i16::from(want)) <= 6)
     }
 
+    /// OPEN DEVIATION: sample RGB pins `[16,73,140]` at `(748,470)` and
+    /// `[107,170,239]` at `(748,526)` (±6) are capture-pinned card pixels. The
+    /// exe applier `FUN_004ad350` (VA `0x4ad350`, file `0xad350`) mounts BOTH
+    /// card bodies (`Wait_Effect%d_1.ojs`/`_2` for a named song word, or
+    /// `Wait_Effect_Rand1.ojs`/`Rand2` for random) on controls `0x16500045` and
+    /// `0x16500046` and starts both animations (`FUN_0042f5a0(3)`, `FUN_0042f400(2,0x3c,0,0)`)
+    /// (`ev_ae7b52f6b29bf3edf2284cd4ee563031541c3206ca3a757edf6120509a50b6c4`).
+    /// next evidence step: compare both full card control rects against independently painted `Wait_Effect_Rand1/2.ojs` bodies (or the named `Wait_Effect` pair selected by the room word) instead of point RGBs (#916)
     #[test]
     fn musicselect_native_shot_inks_both_random_effect_cards() {
         // Live chain: `recomp2jam shots` -> `capture_all` ->
@@ -6782,6 +7099,16 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: three capture-pinned sample RGB values `[0,121,0]` at
+    /// `(188,72)`, `[255,130,8]` at `(285,72)` and `[33,8,41]` at `(652,67)` (±6).
+    /// Exe master role arm `FUN_004b4a00` (VA `0x4b4a00`, file `0xb4a00`) enables
+    /// START `0x16202012` and MUSELECT `0x16200003` and disables READY `0x16202013`
+    /// (`ev_ae7b52f6b29bf3edf2284cd4ee563031541c3206ca3a757edf6120509a50b6c4`);
+    /// `FUN_004ae350` (VA `0x4ae350`, file `0xae350`, `ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`)
+    /// resets the 8 team buttons `0x16201004..0b` (`frame 0`) and `FUN_004b2e30`
+    /// (`ev_ed89d3d7f048eab4b3b3b66c3681d9a2585fbc1f448e49548aca95ecc2f1333d`)
+    /// drives master star/plate setters.
+    /// next evidence step: assert control visibility/frame words set by `FUN_004b4a00`/`FUN_004ae350`/`FUN_004b2e30` on staged button placements instead of sample RGB triples (#916)
     #[test]
     fn musicselect_native_shot_shows_master_badges_without_a_team_cursor() {
         // The master arm enables START and MUSELECT (`FUN_004b4a00`,
@@ -6812,6 +7139,15 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: sample RGB `[132,130,132]` at `(720,395)` and bright
+    /// `>150` checks at `(720,215/252/290)` are capture-pinned pixels. Role arms
+    /// `FUN_004b4a00`/`FUN_004b4d30` (VA `0x4b4a00`/`0x4b4d30`, files
+    /// `0xb4a00`/`0xb4d30`, `ev_ae7b52f6b29bf3edf2284cd4ee563031541c3206ca3a757edf6120509a50b6c4`)
+    /// set skill cover frames `0x1650005b..5d`, while `stage_musicselect_frame_scenario`
+    /// forces `set_skill_counts([0;3])` and the shell skips zero skill-count text
+    /// (a shell zero-skip rule). `FUN_004b2e30` LEVEL frame formula in
+    /// `ev_ed89d3d7f048eab4b3b3b66c3681d9a2585fbc1f448e49548aca95ecc2f1333d`.
+    /// next evidence step: trace the `SKILLCOUNT` label writer (`0x1640005e..60`) on skill-count sync to see whether zero counts clear or write `"  0"` in the exe, and pin the SPEED frame arg source (#916)
     #[test]
     fn musicselect_native_shot_shows_exe_speed_and_bare_skill_boxes() {
         // The role arms light the skill controls and clear their covers
@@ -6838,6 +7174,15 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: capture-pinned v3 guest-alone scenario — chat assertion
+    /// compares against the production constant `MUSICSELECT_FRAME_CHAT` itself,
+    /// room fields are fixture values from the v3 capture, and orange plate pixel
+    /// `(290,221) == [247,132,24]` (±6) is a capture RGB sample. Related exe
+    /// statics: 3007 leave/master handoff `FUN_0055d820` updates master via
+    /// `FUN_005400b0` (`ev_f9bcbf8a601ef09b20bfa888c8380a5e19103c14ae430faca6738180c808edc3`)
+    /// and team-plate writer `FUN_0052abd0` stores team at `+0x88` then calls
+    /// `FUN_0052a2b0` (`ev_ed89d3d7f048eab4b3b3b66c3681d9a2585fbc1f448e49548aca95ecc2f1333d`).
+    /// next evidence step: pin `wire team + 1` mapping into `JoinedRoom` `team` fields from `FUN_00540d40` and assert chat rows against independent literals plus a sprite-region plate check (#916)
     #[test]
     fn musicselect_native_shot_stages_the_paired_v3_guest_alone_scenario() {
         // Live chain: `recomp2jam shots` -> `capture_all` ->
@@ -6886,6 +7231,15 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: single sample pixel RGB `[16,24,58]` at `(568,515)` (±6)
+    /// from the pinned capture. Exe master role applier `FUN_004b4a00` (VA
+    /// `0x4b4a00`, file `0xb4a00`) enables MUSELECT control `0x16200003` via
+    /// `FUN_00409bf0(1)` (sets `+0x24 = 1`, `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c`)
+    /// without a `FUN_0042f870` frame write there; `FUN_004b4a00` batch evidence
+    /// `ev_ae7b52f6b29bf3edf2284cd4ee563031541c3206ca3a757edf6120509a50b6c4`.
+    /// Which body/frame paints that enabled `0x16200003` rest face (baked
+    /// backdrop plate vs sprite layer 0) is shell policy, not yet pinned.
+    /// next evidence step: trace image-control paint and initial frame word `+0x164` for control `0x16200003` at Waiting dialog open to pin its exe rest frame rather than one backdrop pixel (#916)
     #[test]
     fn musicselect_native_shot_inks_the_baked_muselect_rest_face() {
         // MUSELECT is master-owned in `FUN_004b4a00` (file `0xb4a00`,
@@ -6904,6 +7258,16 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: pins the synthetic fallback fixture composition itself
+    /// (`MUSICSELECT_FALLBACK_SONGS` 4 entries -> 4 parsed songs and `4*3` rows
+    /// through `select_music_rows` ALL filter, first id equal to `PLAYING_SONG`).
+    /// `parse_ojn_list` also accepts legacy record-only blobs without the leading
+    /// count word, which real `OJNList.dat` carries (`u32 count` + 300-byte
+    /// records per format spec; exe `OJNList.dat` path format VA `0x6479e0` read
+    /// in `ev_7a17b8d907c0cb8de0c42bf51c58e0b6fb41502961b79eaa31d335570868d49e`,
+    /// xref `0x47a03a` inside `FUN_00479f90` resolved in
+    /// `ev_f914776bc4954976e6719254ae5c110f1fa008c11e4616832f11bb44ea0f77b8`).
+    /// next evidence step: decompile the `OJNList.dat` record reader in `FUN_00479f90` around VA `0x47a03a` to pin file record stride 300, count prefix and level offsets 4/20/112/176 (#916)
     #[test]
     fn musicselect_fallback_catalog_lists_four_synthetic_songs() {
         // No game data read: the fallback blobs parse to one row per
@@ -6986,6 +7350,18 @@ mod tests {
         (art, paint_native_frame(&mut game, 0))
     }
 
+    /// OPEN DEVIATION: expected pixels are a shell probe (`paint_placement_layer`
+    /// with index `frames - 1` for the 3 active ALL filter ids and `0` otherwise)
+    /// checked by `assert_pixels_came_from_font` subset blending. In the exe
+    /// `FUN_0044f8a0` (VA `0x44f8a0`, file `0x4f8a0`) updates STEP1/2/3 filter
+    /// buttons through toggle setter `FUN_004f72b0(1)` / `FUN_004f72b0(0)` rather
+    /// than directly setting `frames - 1` vs 0, so last-frame-for-selected is
+    /// a shell assumption. `FUN_0044f8a0` evidence
+    /// `ev_9475d6f83af13418252334e9244dc2a45c77d506ae26d285d4d0395e3ab98d2a`;
+    /// `FUN_004f72b0` (`+0x60` flag + `FUN_004f6a30` kind handler) in
+    /// `ev_1a7a087074a0819c7b96ba7fe702f84d34bde1d05afca8d37582924f63140465`
+    /// and `ev_5cdf742a487cb8b7a69929b526ffff4d915fe6171ad0ab29c9b62fdda7d50a5d`.
+    /// next evidence step: map button-kind `FUN_004f6a30` frame functions (`FUN_0042f7c0`/`FUN_0042f810`) to exact selected/unselected frame indices for `SelectMusic_Btn_Step*` bodies at open (#916)
     #[test]
     fn song_dialog_buttons_paint_their_staged_bodies() {
         // Live caller chain: `main` -> `capture_all` -> `seeded_game` ->
@@ -7045,6 +7421,17 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: asserts pixel-exact zero difference against backdrop-only
+    /// inside both `?` button rects — shell #272/#764 policy of leaving the baked
+    /// backdrop plates unpainted by `?` bodies at rest. Exe `?` dispatch
+    /// `FUN_004419f0` (VA `0x4419f0`, file `0x419f0`) on codes `0x27200053`
+    /// (`IDC_BUTTON_DSMUSIC_LABELQUESTION`) and `0x27200055` (`SEARCHQUESTION`)
+    /// calls `FUN_0044f800(1, 0x27500054)` / `(1, 0x27500056)` — showing
+    /// `LabelGuidImg`/`SearchGuidImg` bodies with `FUN_0042f870` frame arg 1
+    /// (layer 0) — and sets `ListGuidImg` (`0x27500057`) to frame arg 0, without
+    /// touching the `?` button bodies' frame words (`ev_ada1a2242cb969c2491da40ef30098f1303e1b0de9fd625e61198469924b9995`
+    /// and `ev_27cfeb57a1d7abc69631d673befc926e3d6744f23852202e2053ad2b1988b1ac`).
+    /// next evidence step: pin initial frame word `+0x164` and image mount on controls `0x27200053`/`0x27200055` at `DAILOG_SELECTMUSIC` open to prove whether `?` button bodies draw at rest (#916)
     #[test]
     fn song_dialog_question_buttons_leave_the_baked_backdrop_plate_visible() {
         // Live chain: `capture_all` -> `seeded_game` -> `walk_to_waiting`
@@ -7099,6 +7486,16 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: pins one state frame (layer 0) with pixel-exact match to
+    /// backdrop + layer 0 on `SelectMusic_OK.ojs` and `SelectMusic_Btn_Step2_Gold.ojs`.
+    /// Exe image control draw `FUN_0042f040` -> `FUN_0042fff0` -> `FUN_0041df80`
+    /// draws one frame (`+0x164` frame word, layer `frame - 1`) rather than
+    /// stacking all layers (`ev_10f6fefce8c1d47accf9721bace2b0b51536bef383452a466c4f37ef65442e83`
+    /// and `ev_ae7b52f6b29bf3edf2284cd4ee563031541c3206ca3a757edf6120509a50b6c4`),
+    /// but frame arg 1 for these specific pills at open is shell/capture state
+    /// (label/filter buttons go through `FUN_004f72b0` in `FUN_0044f8a0`,
+    /// `ev_9475d6f83af13418252334e9244dc2a45c77d506ae26d285d4d0395e3ab98d2a`).
+    /// next evidence step: trace `SelectMusic_OK` (`IDC_BUTTON_DSMUSIC_OK`) and GOLD/ALL filter initial frame setter at dialog open (`FUN_0043...` open init) to pin exact initial `+0x164` values (#916)
     #[test]
     fn song_dialog_inactive_button_bodies_paint_one_state_frame() {
         // Live chain: `capture_all` -> `seeded_game` -> `walk_to_waiting`
@@ -7156,11 +7553,18 @@ mod tests {
         }
     }
 
-    /// Every body whose face the sheet backdrop already bakes must stay
-    /// out of the result-tab frame. The level column's five buttons are
-    /// baked at `(24,118)…(118,263)`; only the chosen column's dark
-    /// frame paints over them. An inactive bright frame covers the
-    /// baked label and is the owner's symptom 1.
+    /// OPEN DEVIATION: pins shell #349 baked-face suppression — all
+    /// `SELECT_MUSIC_LEVEL_SPRITES` except `first()` (`Step1_all`) leave the
+    /// backdrop byte-identical (`mismatched == 0` against backdrop-only probe).
+    /// In the exe `FUN_0044f8a0` (VA `0x44f8a0`, file `0x4f8a0`) loops the five
+    /// level codes `0x2720101c..0x27201020` calling `FUN_004f72b0(1)` on the
+    /// selected index (`this + 0x6bc` word) and `FUN_004f72b0(0)` on every other
+    /// level button — it drives unselected button states rather than skipping
+    /// their bodies (`ev_9475d6f83af13418252334e9244dc2a45c77d506ae26d285d4d0395e3ab98d2a`).
+    /// `FUN_004f72b0`/`FUN_004f6a30` toggle-kind frame path in
+    /// `ev_1a7a087074a0819c7b96ba7fe702f84d34bde1d05afca8d37582924f63140465`
+    /// and `ev_5cdf742a487cb8b7a69929b526ffff4d915fe6171ad0ab29c9b62fdda7d50a5d`.
+    /// next evidence step: port the `FUN_004f6a30` button-kind `0x1000` state frame mapping for `0x2720101d..20` so unselected buttons paint their exe unselected frame instead of suppressing to backdrop (#916)
     #[test]
     fn unselected_level_buttons_leave_the_baked_faces_visible() {
         let Some(archive) = read_install_archives(&install_root()).interface else {
@@ -7197,16 +7601,17 @@ mod tests {
         }
     }
 
-    /// The result tab's header labels, check-all/remove-all boxes and
-    /// sort faces are baked into `Dialog_SelectMusic.ojs`; only the
-    /// level sort's live frame stays on top. Row child faces are NOT
-    /// blanket-baked: exe `FUN_00527610` (VA `0x527610`, file
-    /// `0x527610`, ev_8749670d…) paints `SelectMusic_CheckBox.ojs`
-    /// frames 2/3 on installed result rows, hides `RemoveBox` on this
-    /// tab, and paints `MShop_MMY_Color.ojs` frame = label bucket for
-    /// tagged rows. Their live frames are pinned by the shell guards
-    /// `select_row_checkbox_frames_follow_checked_tab_and_empty_band`
-    /// and `select_row_icon_frames_follow_label_difficulty_download_and_rank`.
+    /// OPEN DEVIATION: top-level header/sort/remove-all suppression list
+    /// (`SELECT_MUSIC_RESULT_TAB_BAKED_SPRITES`) and pixel-exact comparison to a
+    /// backdrop + `CheckBoxAll_BG`/`RemoveAll_BG` layer-0 probe are shell #349
+    /// baked policy. Exe `FUN_0044f8a0` (VA `0x44f8a0`, file `0x4f8a0`) sets
+    /// `CheckBoxAll_BG` (`0x27500037`) frame arg 1 on the result/song panel and
+    /// frame arg 0 on the other panel (`ev_9475d6f83af13418252334e9244dc2a45c77d506ae26d285d4d0395e3ab98d2a`),
+    /// and does not write frame words for the six top-level sort bodies
+    /// `0x2720003B..41` here. Row child rules in `FUN_00527610` (VA `0x527610`,
+    /// file `0x127610`) apply to `EXTEND` row clones, not these top-level headers
+    /// (`ev_d0c41291e47e628a8ef1a3b08c0e784bdd2589e292e8601dd79a7eca1c5ca774`).
+    /// next evidence step: trace initial frame setters for sort button codes `0x2720003B..41`, `RemoveAll_BG` `0x27500039` and `RemoveAll` `0x2720003A` in `FUN_0043e9b0`/dialog init to pin rest frames from statics (#916)
     #[test]
     fn result_tab_hides_baked_header_sort_and_removeall_faces() {
         let Some(archive) = read_install_archives(&install_root()).interface else {
@@ -7259,9 +7664,18 @@ mod tests {
         }
     }
 
-    /// The three letters of one song's chart entries come from the
-    /// three stored frames of `SelectMusic_Diff.ojs` (E/N/H). Painting
-    /// one state for the whole column shows E on every row.
+    /// Exe row painter `FUN_00527610` (VA `0x527610`, file `0x127610`) child case 3
+    /// (`SelectMusic_Diff.ojs`, child `0x27500011`) shows the control and calls
+    /// `FUN_0042f870(difficulty + 1)` — frame arg `slot + 1`, selecting 0-based
+    /// layer `slot` via `FUN_0042f870` and single-frame draw `FUN_0042fff0`
+    /// (`ev_d0c41291e47e628a8ef1a3b08c0e784bdd2589e292e8601dd79a7eca1c5ca774`,
+    /// `ev_ae7b52f6b29bf3edf2284cd4ee563031541c3206ca3a757edf6120509a50b6c4`,
+    /// `ev_10f6fefce8c1d47accf9721bace2b0b51536bef383452a466c4f37ef65442e83`).
+    /// On the staged catalog's first three rows (`slot` 0/1/2 = E/N/H) the test
+    /// probes literal layer `row` (`0`, `1`, `2`) and requires those glyph pixels
+    /// in the painted frame — one frame per row, never all three stacked.
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> ScreenGame::paint_waiting -> ScreenGame::paint_select_music_art
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn three_chart_rows_paint_their_own_difficulty_letter_frame() {
         let Some(archive) = read_install_archives(&install_root()).interface else {
@@ -7285,6 +7699,20 @@ mod tests {
         }
     }
 
+    /// Every body in `SELECT_MUSIC_PAINT_GATED_SPRITES` must be named by the
+    /// parsed archive `DAILOG_SELECTMUSIC` `ControlList` block and decoded into
+    /// `stage_dialog` figures even though inactive at open, so the mode/guide
+    /// switch can show them on demand. Exe guide helper `FUN_0044f800` (VA
+    /// `0x44f800`, file `0x4f800`) shows guide bodies `LabelGuidImg` (`0x27500054`)
+    /// and `SearchGuidImg` (`0x27500056`) with `FUN_0042f870` frame arg 1 and
+    /// hides them with arg 0 (`ev_27cfeb57a1d7abc69631d673befc926e3d6744f23852202e2053ad2b1988b1ac`),
+    /// and panel refresh `FUN_0044f8a0` switches random/level controls
+    /// (`0x2720001a`/`0x2720001b`) (`ev_9475d6f83af13418252334e9244dc2a45c77d506ae26d285d4d0395e3ab98d2a`).
+    /// seam: behavior defined entirely by a seam contract (ADR-0005 staging
+    /// declaration completeness: `stage_dialog` loads every gated body named in
+    /// the parsed `ControlList` block, cross-checked against archive sprite names
+    /// rather than a production list compared only to itself).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn song_dialog_mode_and_help_families_stage_for_paint_gating() {
         // Live chain: `live_art::stage_select_dialog_art` ->
@@ -7319,6 +7747,15 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: hardcoded amber color `0xFFA020` (`near_xrgb` count > 0 in
+    /// `356..482 x 94..109`) and scrim check `frame[108*800+360] != 0x101018` —
+    /// pixel color and window pins, not exe text metrics. The exe search-result
+    /// count format literal at VA `0x645ab8` (file `0x245ab8`) is CP949
+    /// `검색결과 (%d곡)` (bytes `b0 cb bb f6 b0 e1 b0 fa 20 28 25 64 b0 ee 29 00`,
+    /// read in `ev_a60b00fdfe1388633d5dea9ed71eb79ade61011cb7c830e4edb615a95262dbb4`),
+    /// alongside picked `선곡결과 (%d곡)` at `0x645aa8` and pager `%3d/%3d` at
+    /// `0x645aa0` (`ev_ee030b5e03f7a0f88f27b76298ef92e478f5db845d7bf492b5ee0b5aa4ffbee5`).
+    /// next evidence step: decompile `FUN_00447050`/`FUN_00447e70` label writer for `IDC_TEXT_DSMUSIC_TABRESULT` to pin its format branch and GDI `SetTextColor` value, then assert formatted count glyphs (#916)
     #[test]
     fn musicselect_dialog_text_layer_inks_the_staged_tab_slot() {
         // With genuine dialog art staged, the live search-tab count inks
@@ -7347,6 +7784,20 @@ mod tests {
         );
     }
 
+    /// Clicking the staged `IDC_BUTTON_DSMUSIC_STEP1_EASY` rect selects
+    /// `SelectLevelBand::Easy` and narrows the live catalog to rows whose chart
+    /// level lies in `1..8` (`1 <= level < 8`). In `ControlList_Interface.txt`
+    /// `STEP1_ALL` is code `0x2720101C` and `STEP1_EASY` `0x2720101D`; exe
+    /// dispatcher `FUN_0043e9b0` computes `code - 0x2720101C` (subtract at VA
+    /// `0x43f6b6`) and stores it into level filter word `this + 0x6bc` at VA
+    /// `0x43f6c2` (`ev_679e74d5fa992e458b43c35577c627020c21108a40a076c3bc6b472f6cf5ffa0`,
+    /// instruction bytes `ev_905a7c3568d338643cae86674bb6c658f1c409f53bb50ce1081cc1e019687409`).
+    /// `FUN_0043dac0` passes that word (`+0x1af` dword = `+0x6bc` byte) as
+    /// `param_1` to `FUN_00446950` (VA `0x446950`, file `0x46950`) whose case 1
+    /// keeps row level `+0x212` with `!= 0 && < 8` (`ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`
+    /// and `ev_5cdf742a487cb8b7a69929b526ffff4d915fe6171ad0ab29c9b62fdda7d50a5d`).
+    /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot -> click_waiting -> click_select_music -> click_select_filter -> select_music_rows
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn song_dialog_level_filter_click_narrows_the_live_catalog() {
         // Ticket #273 live chain with genuine data:
@@ -7398,11 +7849,26 @@ mod tests {
         assert!(
             filtered
                 .iter()
-                .all(|row| SelectLevelBand::Easy.keeps(row.song.chart_level(row.slot))),
+                .all(|row| (1..8).contains(&row.song.chart_level(row.slot))),
             "every visible row sits in the clicked band"
         );
     }
 
+    /// Non-master guest (`DAT_0077cd30 == 0` counterpart) has READY
+    /// `0x16202013` shown and START `0x16202012` disabled: exe `FUN_004ae350`
+    /// (VA `0x4ae350`, file `0xae350`) non-master branch sets READY frame arg 1
+    /// and calls `FUN_00409bf0(0)` on START, and `FUN_004b4d30` (VA `0x4b4d30`,
+    /// file `0xb4d30`) likewise clears START and MUSELECT (`0x16200003`); master
+    /// arm `FUN_004b4a00` enables START (`ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`,
+    /// `ev_ae7b52f6b29bf3edf2284cd4ee563031541c3206ca3a757edf6120509a50b6c4`).
+    /// START arm `FUN_004b22d0` (VA `0x4b22d0`, file `0xb22d0`) runs all-ready
+    /// check `FUN_004b5560` and posts `(0xfaa,0)` (4010) only when startable
+    /// (`ev_6227059ee945c408c56c080c00819318b3dbaa9275dfeea13e4ec86bd134df2d`,
+    /// `ev_efbcadf49305d47c10131f3bf0fbe985891cdc3b63aa69c628aa3a2650da7306`).
+    /// Shell `can_start_game` (`is_room_master() && all_peers_ready()`) and
+    /// `confirm_waiting` gate Confirm on both, so guest Confirm stays in Waiting.
+    /// Live chain: main.rs::run_play -> GameLoop::menu_key -> waiting_key -> confirm_waiting -> can_start_game
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn guest_view_reports_non_master_gate() {
         // Exe non-master arm (file `0xae805`: READY shown, START
@@ -7450,6 +7916,20 @@ mod tests {
         None
     }
 
+    /// OPEN DEVIATION: forces a host pick onto a guest seat that a live guest
+    /// never stages (`click_select_music` drops non-masters and the comment notes
+    /// MUSELECT drops non-master clicks), then pins exact pixel-diff containment
+    /// to `[LEVEL, SPEED_NUM, MUSICNAME, EFFECT_1 (0x16500045), EFFECT_2 (0x16500046)]`
+    /// plus unchanged `MUSICNAME` pixels and changed speed/badge/card pixels —
+    /// shell/capture composition for an unreachable guest input sequence. Exe
+    /// master-only select gate is real: `FUN_004ac280` refuses `0x16200003` for
+    /// role byte `0x77cd32 == 1`, `FUN_004b4d30` disables `0x16200003` for
+    /// non-master, `FUN_004b2540` master path posts open (`ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`
+    /// and `ev_ae7b52f6b29bf3edf2284cd4ee563031541c3206ca3a757edf6120509a50b6c4`).
+    /// Shared captions in `FUN_004b2e30` (`ev_ed89d3d7f048eab4b3b3b66c3681d9a2585fbc1f448e49548aca95ecc2f1333d`)
+    /// and mini-cards `0x16500045`/`46` in `FUN_004ad350`
+    /// (`ev_ae7b52f6b29bf3edf2284cd4ee563031541c3206ca3a757edf6120509a50b6c4`).
+    /// next evidence step: test non-master dialog suppression through a reachable guest path (no forced `set_selected_music`) or stage a 3013/4013 server-driven song change capture and pin shared caption refresh statics (#916)
     #[test]
     fn guest_view_hides_staged_select_but_keeps_shared_captions() {
         // The gate hides dialog art, structure, and panel even when
@@ -7563,9 +8043,16 @@ mod tests {
         assert_ne!(waiting_bpm_caption(bpm), "-0-");
     }
 
+    /// OPEN DEVIATION: compares whole-frame RGB inequality among three shot
+    /// names (`waiting-guest`, `waiting`, `musicselect`) — shot list names and
+    /// pairwise inequality are shell harness checks, and whole-frame inequality
+    /// cannot localize seat flags or dialog absence. Exe non-master arm
+    /// `FUN_004b4d30` disables MUSELECT `0x16200003` (`ev_ae7b52f6b29bf3edf2284cd4ee563031541c3206ca3a757edf6120509a50b6c4`)
+    /// and role handler `FUN_004ac280` gates `0x16200003` (`ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`);
+    /// seat master bit drives `FUN_0052aba0` in `FUN_004b2e30`
+    /// (`ev_ed89d3d7f048eab4b3b3b66c3681d9a2585fbc1f448e49548aca95ecc2f1333d`).
+    /// next evidence step: assert guest vs master difference only inside guest seat badge/READY rects and assert `DAILOG_SELECTMUSIC` `.bnd` dialog rects show bare Waiting seats (no dialog body pixels) (#916)
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn guest_capture_carries_its_own_seats_but_no_select_view() {
         // The seat template paints from live flags (`SeatIndicator`:
         // master star, ready plate, no-song mark), so the guest view
@@ -7595,6 +8082,16 @@ mod tests {
         );
     }
 
+    /// Two calls to `shared_shots()` return slices into the same immutable
+    /// allocation (`std::ptr::eq` on `as_ptr()`), proving `CAPTURED_SHOTS`
+    /// `OnceLock` memoizes one walk for all sharing guards. Staged control art
+    /// builder inside that walk: `FUN_0048a620` (VA `0x48a620`, file `0x8a620`,
+    /// `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c`).
+    /// seam: behavior defined entirely by a seam contract (`shots.rs`
+    /// `CAPTURED_SHOTS: OnceLock<Result<Vec<Shot>, String>>` memoization
+    /// contract: one process-wide `capture_all()` result shared by reference
+    /// identity across guard calls).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn capture_snapshot_reuses_one_walk_when_guards_share_it() {
         // The shared walk asserts the options-key tab switch inline;

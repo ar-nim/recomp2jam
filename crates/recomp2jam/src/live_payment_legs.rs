@@ -103,15 +103,26 @@ mod live_payment_spec_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #1101/#1102 Tier 3. Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> boot_live_leg -> dismiss_splash -> 0x5a5190 key-down gate
-    ///   (`0x2c` outside states 10/11) -> 0x418dc0 -> ScreenShotCounter::press.
-    /// seam: no player Print Screen writer or JPEG encoder exists in
-    /// this client; path/name, 800x600/quality 80 and the exhausted
-    /// notice branch are the whole headless claim. JPEG bytes stay
-    /// OPEN for a Tier 4 Wine leg.
+    /// Exe statics: `FUN_005a5190` (VA `0x5a5190` / file `0x1a5190`)
+    /// handles Print Screen on `WM_KEYUP` (`0x101`, NOT key-down) with
+    /// `wParam == 0x2c` (VK_SNAPSHOT) when `FUN_00478a00()` is neither
+    /// `10` nor `0xb` (`11`), calling `FUN_00418dc0` on `[0x76816c]`.
+    /// `FUN_00418dc0` (VA `0x418dc0`) posts `FUN_00478d50(0x12, 0x67, 0, 0)`
+    /// when remaining word `+0x9c == 0`; otherwise it uses index `+0x98`
+    /// and then increments `+0x98` and decrements `+0x9c`. `FUN_0042d0a0`
+    /// (VA `0x42d0a0`) formats `ScreenShot%03d.jpg` under CSIDL 5 (My
+    /// Pictures) in the `SCREENSHOT_FOLDER_SUFFIX` folder (`오투잼_스크린샷`)
+    /// and writes `800x600` at quality `0x50` (80). The injected
+    /// `remaining = 2` budget is harness scaffolding; no JPEG bytes are
+    /// asserted here.
+    /// Evidence: ev_7139c945f523bbd1a2933ac5b4eae1772322fcb082de4b22053dedb8f1e07369,
+    /// ev_ac7d8ef6c1c69f6e889ea2444b8970b84cd86da7d28b5fd5ea7c43b49e62fac2,
+    /// ev_abd89e0286b43532de9c7d5a67c4102bd1bebeaf1ce8eae4d350bbb675ea444f,
+    /// ev_8945decbd015117d1882fc80b3adf47989bb87697bf83162f082a1797ea4cc99.
     /// Archives absent -> skip cleanly.
+    /// Live chain: main.rs::run_play -> window hub 0x5a5190 -> 0x418dc0
+    /// (modeled by ScreenShotCounter::press) -> 0x42d0a0 parameters.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_print_screen_counts_presses_and_notices_when_the_counter_is_empty() {
         if !archives_present() {
@@ -193,13 +204,25 @@ mod live_payment_spec_leg_tests {
         }
     }
 
-    /// #1101 Tier 3. Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> boot_live_leg -> dismiss_splash -> ScreenShotCounter::capture
-    ///   -> PrintScreenAction::write_jpeg -> image::JpegEncoder.
-    /// seam: the headless walk cannot inject a winit Snapshot event, so
-    /// writing one synthetic native frame from the booted session is the
-    /// whole headless claim. A Tier 4 Wine key/file leg stays OPEN.
+    /// OPEN DEVIATION: `ScreenShotCounter::capture` writes a synthetic
+    /// solid-colour XRGB frame through the Rust `image` JPEG encoder into
+    /// a scratch directory and checks only the path, SOI/EOI markers and
+    /// consumed count. Exe `FUN_0042d0a0` (VA `0x42d0a0` / file `0x2d0a0`)
+    /// instead reads the 800x600 RGB555/RGB565 client backbuffer under
+    /// My Pictures (`CSIDL 5`) in folder `오투잼_스크린샷` with name
+    /// `ScreenShot%03d.jpg` and calls exe JPEG writer `FUN_0057d800` at
+    /// quality `0x50` (80). The exe hub trigger is `WM_KEYUP` (`0x101`)
+    /// with `wParam == 0x2c` outside states 10/11. Exe `FUN_00418dc0`
+    /// also commits `+0x98`/`+0x9c` unconditionally after `FUN_0042d0a0`
+    /// returns, whereas our `capture` rolls the reservation back on
+    /// write failure.
+    /// Evidence: ev_abd89e0286b43532de9c7d5a67c4102bd1bebeaf1ce8eae4d350bbb675ea444f,
+    /// ev_ac7d8ef6c1c69f6e889ea2444b8970b84cd86da7d28b5fd5ea7c43b49e62fac2,
+    /// ev_7139c945f523bbd1a2933ac5b4eae1772322fcb082de4b22053dedb8f1e07369,
+    /// ev_8945decbd015117d1882fc80b3adf47989bb87697bf83162f082a1797ea4cc99.
+    /// next evidence step: capture an exe-produced ScreenShotNNN.jpg and
+    /// pin `FUN_0057d800` encoding parameters plus failure counter
+    /// semantics under #916.
     /// Archives absent -> skip cleanly.
     #[test]
     fn live_print_screen_writer_writes_a_numbered_jpeg_from_boot() {
@@ -235,15 +258,17 @@ mod live_payment_spec_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #1102 Tier 3. Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> boot_live_leg -> dismiss_splash -> 0x5a5190 key-down gate
-    ///   -> 0x418dc0 -> ScreenShotCounter::press ->
-    ///   PrintScreenAction::notice_event.
-    /// seam: no player Print Screen writer or UI queue exists in this
-    /// client, so the exact event words are the whole headless claim;
-    /// no caption is invented.
+    /// Exe `FUN_00418dc0` (VA `0x418dc0` / file `0x18dc0`) posts exactly
+    /// `FUN_00478d50(0x12, 0x67, 0, 0)` when `+0x9c` (remaining shot
+    /// count) is zero, writing no file. `notice_event` returns `[u16; 4]`
+    /// of those four message words.
+    /// Evidence: ev_ac7d8ef6c1c69f6e889ea2444b8970b84cd86da7d28b5fd5ea7c43b49e62fac2,
+    /// ev_7139c945f523bbd1a2933ac5b4eae1772322fcb082de4b22053dedb8f1e07369.
     /// Archives absent -> skip cleanly.
+    /// Live chain: main.rs::run_play -> window hub 0x5a5190 (WM_KEYUP 0x101
+    /// VK_SNAPSHOT 0x2c outside states 10/11) -> 0x418dc0 remaining==0 ->
+    /// 0x78d50 (modeled by ScreenShotCounter::press and notice_event).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_exhausted_print_screen_posts_the_pinned_event_words() {
         if !archives_present() {

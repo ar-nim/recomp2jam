@@ -380,7 +380,9 @@ pub(crate) fn chat_row_ink(admin: bool) -> u32 {
 /// every other row keeps its coloured ink.
 #[must_use]
 pub fn chat_row_ink_for(message: &ChannelChatMessage) -> u32 {
-    if message.zero_ink {
+    if let Some(ink) = message.ink_override {
+        ink
+    } else if message.zero_ink {
         0
     } else if message.system_line {
         chat_system_ink()
@@ -513,10 +515,10 @@ pub struct ChannelChatMessage {
     pub system_line: bool,
     /// Whisper addressee for 2019 rows (`None` for channel lines).
     pub whisper_recipient: Option<String>,
-    /// True for the exe's 2018 refusal arm, which posts its failure
-    /// name with zero ink (`0x55c190`, file `0x15c190`; REA
-    /// `ev 4abe.96c9…`). All other row kinds keep their coloured ink.
+    /// Legacy zero-ink flag (exe 2018 rows use tag inks, not zero ink).
     pub zero_ink: bool,
+    /// Explicit XRGB row ink override when the exe tag fixes ink (`0x48f090`).
+    pub ink_override: Option<u32>,
 }
 
 impl ChannelChatMessage {
@@ -530,6 +532,7 @@ impl ChannelChatMessage {
             system_line: false,
             whisper_recipient: None,
             zero_ink: false,
+            ink_override: None,
         }
     }
 
@@ -543,6 +546,7 @@ impl ChannelChatMessage {
             system_line: false,
             whisper_recipient: None,
             zero_ink: false,
+            ink_override: None,
         }
     }
 
@@ -557,14 +561,11 @@ impl ChannelChatMessage {
             system_line: false,
             whisper_recipient: Some(recipient.to_owned()),
             zero_ink: false,
+            ink_override: None,
         }
     }
 
-    /// Lobby announcement row (2016): sender-less notice text in the
-    /// admin amber — the exe fans the string out as `0x7de`
-    /// admin-message rows (`docs/net-protocol.md`), so the painter
-    /// inks it like a 2014 row and prints it bare (no bracket
-    /// without a sender).
+    /// Lobby announcement row (2016).
     #[must_use]
     pub fn announcement(text: &str) -> Self {
         Self {
@@ -574,28 +575,46 @@ impl ChannelChatMessage {
             system_line: false,
             whisper_recipient: None,
             zero_ink: false,
+            ink_override: None,
         }
     }
 
-    /// 2018 refusal row: the exe reads one name and posts it with a
-    /// zero ink value, so the row paints no glyphs at all (#973).
+    /// 2018 refusal row: `0x55c190` formats `0x64d8e0` and posts `(line,0,0)`
+    /// which `0x48f090` paints in `0x129fc9` system ink (visible glyphs).
+    /// Escapes verified byte-identical to `0x64d8e0 + 2` CP949 suffix
+    /// (`ev_7b8be830861487a22b1969330d6c06689b8dc7b378fa48ee287bca3e89e5ba38`).
     #[must_use]
     pub fn refusal(name: &str) -> Self {
         Self {
             sender: String::new(),
-            text: name.to_owned(),
+            text: format!(
+                "{name}\u{b2d8}\u{c5d0}\u{ac8c} \u{ba54}\u{c2dc}\u{c9c0}\u{b97c} \u{bcf4}\u{b0b4}\u{c9c0} \u{babb}\u{d588}\u{c2b5}\u{b2c8}\u{b2e4}."
+            ),
             admin: false,
             system_line: false,
             whisper_recipient: None,
-            zero_ink: true,
+            zero_ink: false,
+            ink_override: Some(chat_system_ink()),
         }
     }
 
-    /// Opcode-0 system row: sender-less local text posted through
-    /// the exe's `FUN_00479010(line, 0, 2)` arm — the room-entry
-    /// hint lines (`FUN_0048e990`, file `0x8eda8` pushes) and the
-    /// PC-room notices (`FUN_0055a9a0`/`FUN_005631b0`) — so the
-    /// painter inks it `0x129fc9` and prints it bare.
+    /// 2018 delivery row: `0x55c190` formats `"[%12s] << %s"` with the
+    /// `0x768590` cursor name and second-string content; `0x48f090` inks
+    /// tag `0x7e2` with `0xffc800` COLORREF (XRGB `0,200,255`).
+    #[must_use]
+    pub fn delivery(name: &str, content: &str) -> Self {
+        Self {
+            sender: String::new(),
+            text: format!("[{name:>12}] << {content}"),
+            admin: false,
+            system_line: false,
+            whisper_recipient: None,
+            zero_ink: false,
+            ink_override: Some(pack_xrgb(0x00, 0xC8, 0xFF)),
+        }
+    }
+
+    /// Opcode-0 system row (`0x48f090` low tag 0 branch, `0x129fc9` ink).
     #[must_use]
     pub fn system(text: &str) -> Self {
         Self {
@@ -605,15 +624,11 @@ impl ChannelChatMessage {
             system_line: true,
             whisper_recipient: None,
             zero_ink: false,
+            ink_override: None,
         }
     }
 
-    /// Rank-notice row (2029): the pinned notice-board sentence
-    /// ([`rank_notice_board_text`]) in the admin amber (the same
-    /// `0x7de` family as the announcement rows). The nickname rides
-    /// inside the sentence, so the row carries no sender and paints
-    /// bare; callers pass `M{id}` while the staged catalog names no
-    /// song.
+    /// Rank-notice row (2029).
     #[must_use]
     pub fn rank(nickname: &str, song_title: &str, ranking: i32) -> Self {
         Self {
@@ -623,6 +638,7 @@ impl ChannelChatMessage {
             system_line: false,
             whisper_recipient: None,
             zero_ink: false,
+            ink_override: None,
         }
     }
 }

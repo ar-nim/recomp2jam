@@ -149,19 +149,18 @@ mod live_waiting_input_tests {
             .speed
     }
 
-    /// #916 speed LEFT: the exe's `FUN_004b7c60` (VA `0x4b7c60`,
-    /// file `0xb7c60`, `ev_737b6e4c…`) subtracts one from its speed
-    /// global only while the global is nonzero, mirrors the result,
-    /// and rebuilds the LEVEL caption. Our arm floors at zero and
-    /// queues no 4000 body.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::step_waiting_speed` -> `paint_waiting_speed_art`.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED: `FUN_004b7c60` (VA `0x4b7c60`, file `0xb7c60`) speed
+    /// LEFT `0x16200064` decrements speed global `0x779808` only when it
+    /// is nonzero, mirrors `0x7789e9`, and recomputes the LEVEL frame
+    /// word `0x768570` (`difficulty*12 + 1 + speed`, or `speed + 0x25`
+    /// when `0x7789d8 & 0xf0000000 != 0`); no socket write. Evidence
+    /// `ev_a2254d3e1ec5342fd06843a3f67274d8636b0c15652215ada0ab6d41397671c7`
+    /// and `ev_4f169d0e833be119aea7a9a2d945423fb3dea32cc5981ac9190df7a271deba88`.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::step_waiting_speed` -> `paint_waiting_speed_art`.
     #[test]
     fn tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot() {
         if !archives_present() {
@@ -193,19 +192,17 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
-    /// #916 speed RIGHT: the same exe arm (`FUN_004b7c60`, VA
-    /// `0x4b7c60`, file `0xb7c60`, `ev_737b6e4c…`) increments only
-    /// while its global is below `0xb`, so a second press at the
-    /// ceiling stays on `XR`. The guard drives two real presses on
-    /// the staged rect.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::step_waiting_speed` -> `paint_waiting_speed_art`.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED: `FUN_004b7c60` (VA `0x4b7c60`, file `0xb7c60`) speed
+    /// RIGHT `0x16200065` increments `0x779808` only when it differs
+    /// from `0xb` (ceiling 11), mirrors `0x7789e9` and LEVEL word
+    /// `0x768570`, and sends no wire frame. Evidence
+    /// `ev_a2254d3e1ec5342fd06843a3f67274d8636b0c15652215ada0ab6d41397671c7`
+    /// and `ev_4f169d0e833be119aea7a9a2d945423fb3dea32cc5981ac9190df7a271deba88`.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::step_waiting_speed` -> `paint_waiting_speed_art`.
     #[test]
     fn tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot() {
         if !archives_present() {
@@ -245,22 +242,22 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
-    /// #916 first skill ring: `FUN_004bb760` (VA `0x4bb760`, file
-    /// `0xbb760`, `ev_737b6e4c…`) steps the selection at control
-    /// `+0x35c` over an owned vector at `0x779610` with stride `0xc`;
-    /// LEFT wraps from the first item to the last, RIGHT wraps back
-    /// to the first, and the chosen id repaints the skill rect.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::skill_step_at` -> `WaitingSkillSlots::cycle` ->
-    /// `paint_waiting_skills` -> `paint_waiting_skillcounts`.
-    /// The server item fill is OPEN (`docs/caption-sources.md`), so
-    /// the leg stages three owned ids explicitly. Archives absent ->
-    /// skip cleanly (CI has no game data).
+    /// CONFIRMED: `FUN_004bb760` (VA `0x4bb760`, file `0xbb760`) owns
+    /// `0x16200050`/`51` over vector `0x779610..0x779614` (stride `0xc`)
+    /// with selection word `this+0x35c`: LEFT wraps a negative index to
+    /// `count - 1`, RIGHT wraps `>= count` to `0`, and ring `0x16500058`
+    /// plus count caption `0x1640005e` update without a wire send.
+    /// Fallback `FUN_004b81e0` gates this pair on `this[+0x368]` clear
+    /// and `0x778a5c == 0`. Evidence
+    /// `ev_4f169d0e833be119aea7a9a2d945423fb3dea32cc5981ac9190df7a271deba88`
+    /// and `ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`.
+    /// Owned rows are staged explicitly through `set_skill_slot_items`
+    /// (2001 owned-list fill is not driven by this leg).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::skill_step_at` -> `paint_waiting_skillcounts`.
     #[test]
     fn tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot() {
         if !archives_present() {
@@ -314,25 +311,19 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
-    /// #916 second skill ring: the exe arm `FUN_004bbb30` (VA
-    /// `0x4bbb30`, file `0xbbb30`,
-    /// `ev_f07c9022d989b1d5b2511bbc657c548bf4b5769f88a4b39deb39f91d2cef94ff`)
-    /// owns `0x16200052`/`0x16200053`. Its selection word is control
-    /// `+0x360`; the owned vector runs `0x779620..0x779624` with a
-    /// `0xc` stride (id at `+4`, count halfword at `+8`). LEFT wraps
-    /// to the last item and RIGHT wraps to zero; the chosen id paints
-    /// ring `0x16500059` and count caption `0x1640005f`, with no wire
-    /// send. The ready gate at control `+0xda` comes from
-    /// `FUN_004b81e0` (VA `0x4b81e0`, file `0xb81e0`, same evidence).
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::skill_step_at` -> `WaitingSkillSlots::cycle` ->
-    /// `paint_waiting_skills` -> `paint_waiting_skillcounts`.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED: `FUN_004bbb30` (VA `0x4bbb30`, file `0xbbb30`) owns
+    /// `0x16200052`/`53` over vector `0x779620` (stride `0xc`) and
+    /// selection word `+0x360`; LEFT wraps to `count - 1`, RIGHT wraps
+    /// to `0`, ring `0x16500059` and count `0x1640005f` repaint, and no
+    /// wire frame is sent. Fallback `FUN_004b81e0` gates `52..55` on
+    /// the selection/ready word clear (without the `0x778a5c` gate).
+    /// Evidence `ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`.
+    /// Owned rows are staged explicitly via `set_skill_slot_items`.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::skill_step_at` -> `paint_waiting_skillcounts`.
     #[test]
     fn tier3_live_waiting_second_skill_arrows_wrap_the_staged_ring_from_boot() {
         if !archives_present() {
@@ -371,25 +362,19 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
-    /// #916 third skill ring: the exe arm `FUN_004bbf20` (VA
-    /// `0x4bbf20`, file `0xbbf20`,
-    /// `ev_f07c9022d989b1d5b2511bbc657c548bf4b5769f88a4b39deb39f91d2cef94ff`)
-    /// owns `0x16200054`/`0x16200055`. Its selection word is control
-    /// `+0x364`; the owned vector runs `0x779630..0x779634` with a
-    /// `0xc` stride (id at `+4`, count halfword at `+8`). LEFT wraps
-    /// to the last item and RIGHT wraps to zero; the chosen id paints
-    /// ring `0x1650005a` and count caption `0x16400060`, with no wire
-    /// send. The ready gate at control `+0xda` comes from
-    /// `FUN_004b81e0` (VA `0x4b81e0`, file `0xb81e0`, same evidence).
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::skill_step_at` -> `WaitingSkillSlots::cycle` ->
-    /// `paint_waiting_skills` -> `paint_waiting_skillcounts`.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED: `FUN_004bbf20` (VA `0x4bbf20`, file `0xbbf20`) owns
+    /// `0x16200054`/`55` over vector `0x779630` (stride `0xc`) and
+    /// selection word `+0x364`; LEFT wraps to `count - 1`, RIGHT wraps
+    /// to `0`, ring `0x1650005a` and count `0x16400060` repaint, and no
+    /// wire frame is sent. Fallback `FUN_004b81e0` gates `52..55` on
+    /// the selection/ready word clear. Evidence
+    /// `ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`.
+    /// Owned rows are staged explicitly via `set_skill_slot_items`.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::skill_step_at` -> `paint_waiting_skillcounts`.
     #[test]
     fn tier3_live_waiting_third_skill_arrows_wrap_the_staged_ring_from_boot() {
         if !archives_present() {
@@ -428,21 +413,28 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
-    /// #916 `EXTEND2` (`0x16015023`): the exe's `FUN_004b7c60`
-    /// (VA `0x4b7c60`, file `0xb7c60`, `ev_9546963…`) answers every
-    /// seat code through `0x16015029`; `FUN_004b8b90` (VA `0x4b8b90`,
-    /// file `0xb8b90`, same batch) subtracts `0x16015022`, so this
-    /// rect names seat 1. An occupied row with a name other than the
-    /// local player's feeds the whisper compose path and no socket.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
-    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI
-    /// has no game data).
+    /// OPEN DEVIATION: `EXTEND2` (`0x16015023`) maps to seat 1 in
+    /// `FUN_004b7c60` (VA `0x4b7c60`, file `0xb7c60`, range
+    /// `0x16015022..0x16015029`) and `FUN_004b8b90` (VA `0x4b8b90`,
+    /// file `0xb8b90`, `code - 0x16015022`), and the first arm copies
+    /// at most `0x14` name bytes, rejects empty or local-name strings
+    /// (`0x77cd05`), and calls `FUN_00457bc0` with no socket write. What
+    /// is not statically closed is the shell assertion target: the leg
+    /// reads shell mirrors `last_waiting_seat_press` and
+    /// `web_whisper_target` (`room_whisper_target`), whereas `0x4b7c60`
+    /// hands the name to `FUN_00457bc0` over the list at `this+0x11058`
+    /// and index `+0x11064` whose whisper UI consumer is untraced.
+    /// Evidence `ev_a2254d3e1ec5342fd06843a3f67274d8636b0c15652215ada0ab6d41397671c7`
+    /// and `ev_4f169d0e833be119aea7a9a2d945423fb3dea32cc5981ac9190df7a271deba88`.
+    /// next evidence step: trace readers of NormalWaiting `+0x11058` and
+    /// `+0x11064` after `FUN_00457bc0` and capture one EXTEND2 press on
+    /// the exe to pin which whisper compose control/window opens, then
+    /// assert that surface instead of the mirror field (#916).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::waiting_seat_at`.
     #[test]
     fn tier3_live_waiting_extend2_whispers_the_second_seat_from_boot() {
         if !archives_present() {
@@ -470,22 +462,23 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
-    /// #916 `EXTEND6` (`0x16015027`): the same exe seat arm
-    /// (`FUN_004b7c60` VA `0x4b7c60`, file `0xb7c60`,
-    /// `ev_9546963…`) answers the whole `0x16015022..0x16015029`
-    /// range, and the second arm maps this code to seat 5 (file
-    /// `0xb8b90`). The guard drives the staged rect from the boot
-    /// walk with a peer staged in that seat by the scripted 3003
-    /// answer.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
-    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI
-    /// has no game data).
+    /// OPEN DEVIATION: `EXTEND6` (`0x16015027`) maps to seat 5 in
+    /// `FUN_004b7c60` and `FUN_004b8b90` (`0x16015027 - 0x16015022`),
+    /// and the `0x4b7c60` whisper arm rejects only empty/own names
+    /// before calling `FUN_00457bc0` without a socket send. The leg
+    /// pins shell mirror fields (`last_waiting_seat_press`,
+    /// `web_whisper_target`) instead of the untraced consumer of the
+    /// `this+0x11058` name list and `+0x11064` index. Evidence
+    /// `ev_a2254d3e1ec5342fd06843a3f67274d8636b0c15652215ada0ab6d41397671c7`
+    /// and `ev_4f169d0e833be119aea7a9a2d945423fb3dea32cc5981ac9190df7a271deba88`.
+    /// next evidence step: trace readers of NormalWaiting `+0x11058` and
+    /// `+0x11064` after `FUN_00457bc0` and capture a live EXTEND6 press
+    /// to identify the opened whisper surface (#916).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::waiting_seat_at`.
     #[test]
     fn tier3_live_waiting_extend6_whispers_the_sixth_seat_from_boot() {
         if !archives_present() {
@@ -546,20 +539,22 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
-    /// #916 `EXTEND3` (`0x16015024`): `FUN_004b7c60` (VA `0x4b7c60`,
-    /// file `0xb7c60`, `ev_2cabcbfa…`) accepts codes above `0x16015021`
-    /// and below `0x1601502a`; `FUN_004b8b90` (VA `0x4b8b90`, file
-    /// `0xb8b90`, same batch) subtracts `0x16015022`, naming seat 2.
-    /// Occupied rows with a foreign name feed the whisper compose path.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
-    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI has
-    /// no game data).
+    /// OPEN DEVIATION: `EXTEND3` (`0x16015024`) maps to seat 2 in
+    /// `FUN_004b7c60` and `FUN_004b8b90`, and the `0x4b7c60` whisper arm
+    /// copies `< 0x15` name bytes, rejects empty/own names, and calls
+    /// `FUN_00457bc0` with no socket write. The leg asserts shell mirror
+    /// fields (`last_waiting_seat_press`, `web_whisper_target`) rather
+    /// than the untraced consumer of `this+0x11058` / `+0x11064`.
+    /// Evidence `ev_a2254d3e1ec5342fd06843a3f67274d8636b0c15652215ada0ab6d41397671c7`
+    /// and `ev_4f169d0e833be119aea7a9a2d945423fb3dea32cc5981ac9190df7a271deba88`.
+    /// next evidence step: trace readers of NormalWaiting `+0x11058` and
+    /// `+0x11064` after `FUN_00457bc0` and capture a live EXTEND3 press
+    /// to identify the opened whisper surface (#916).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::waiting_seat_at`.
     #[test]
     fn tier3_live_waiting_extend3_whispers_the_third_seat_from_boot() {
         if !archives_present() {
@@ -569,20 +564,21 @@ mod live_waiting_input_tests {
         assert_seat_whispers("IDC_BUTTON_SWAIT_EXTEND3", 2, "seat two");
     }
 
-    /// #916 `EXTEND4` (`0x16015025`): the same seat range in
-    /// `FUN_004b7c60` (VA `0x4b7c60`, file `0xb7c60`,
-    /// `ev_2cabcbfa…`) and the wrapped subtraction in `FUN_004b8b90`
-    /// (VA `0x4b8b90`, file `0xb8b90`, same batch) name seat 3.
-    /// Neither arm writes a socket.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
-    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI has
-    /// no game data).
+    /// OPEN DEVIATION: `EXTEND4` (`0x16015025`) maps to seat 3 in
+    /// `FUN_004b7c60` and `FUN_004b8b90`, and the `0x4b7c60` whisper arm
+    /// rejects empty/own names and calls `FUN_00457bc0` with no socket
+    /// write. The leg asserts shell mirror fields rather than the
+    /// untraced consumer of `this+0x11058` / `+0x11064`. Evidence
+    /// `ev_a2254d3e1ec5342fd06843a3f67274d8636b0c15652215ada0ab6d41397671c7`
+    /// and `ev_4f169d0e833be119aea7a9a2d945423fb3dea32cc5981ac9190df7a271deba88`.
+    /// next evidence step: trace readers of NormalWaiting `+0x11058` and
+    /// `+0x11064` after `FUN_00457bc0` and capture a live EXTEND4 press
+    /// to identify the opened whisper surface (#916).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::waiting_seat_at`.
     #[test]
     fn tier3_live_waiting_extend4_whispers_the_fourth_seat_from_boot() {
         if !archives_present() {
@@ -592,21 +588,22 @@ mod live_waiting_input_tests {
         assert_seat_whispers("IDC_BUTTON_SWAIT_EXTEND4", 3, "seat three");
     }
 
-    /// #916 `EXTEND5` (`0x16015026`): `FUN_004b7c60` (VA `0x4b7c60`,
-    /// file `0xb7c60`, `ev_2cabcbfa…`) copies at most `0x14` bytes of
-    /// the row name, and `FUN_004b8b90` (VA `0x4b8b90`, file
-    /// `0xb8b90`, same batch) maps this code to seat 4 by subtracting
-    /// `0x16015022`. An occupied foreign row feeds the whisper compose
-    /// path without a wire send.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
-    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI has
-    /// no game data).
+    /// OPEN DEVIATION: `EXTEND5` (`0x16015026`) maps to seat 4 in
+    /// `FUN_004b7c60` and `FUN_004b8b90`; `0x4b7c60` copies at most
+    /// `0x14` name bytes, rejects empty/own names, and calls
+    /// `FUN_00457bc0` without a socket send. The leg asserts shell
+    /// mirror fields rather than the untraced consumer of `this+0x11058`
+    /// and `+0x11064`. Evidence
+    /// `ev_a2254d3e1ec5342fd06843a3f67274d8636b0c15652215ada0ab6d41397671c7`
+    /// and `ev_4f169d0e833be119aea7a9a2d945423fb3dea32cc5981ac9190df7a271deba88`.
+    /// next evidence step: trace readers of NormalWaiting `+0x11058` and
+    /// `+0x11064` after `FUN_00457bc0` and capture a live EXTEND5 press
+    /// to identify the opened whisper surface (#916).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::waiting_seat_at`.
     #[test]
     fn tier3_live_waiting_extend5_whispers_the_fifth_seat_from_boot() {
         if !archives_present() {
@@ -616,21 +613,21 @@ mod live_waiting_input_tests {
         assert_seat_whispers("IDC_BUTTON_SWAIT_EXTEND5", 4, "seat four");
     }
 
-    /// #916 `EXTEND7` (`0x16015028`): inside the `0x16015022..0x1601502a`
-    /// range of `FUN_004b7c60` (VA `0x4b7c60`, file `0xb7c60`,
-    /// `ev_2cabcbfa…`) the code maps to seat 6 in `FUN_004b8b90`
-    /// (VA `0x4b8b90`, file `0xb8b90`, same batch). The seat record at
-    /// stride `0x2190` supplies the whisper name; the press sends no
-    /// wire frame.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
-    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI has
-    /// no game data).
+    /// OPEN DEVIATION: `EXTEND7` (`0x16015028`) maps to seat 6 in
+    /// `FUN_004b7c60` and `FUN_004b8b90`, and the `0x4b7c60` whisper arm
+    /// feeds `FUN_00457bc0` with no socket write. The leg asserts shell
+    /// mirror fields rather than the untraced consumer of `this+0x11058`
+    /// and `+0x11064`. Evidence
+    /// `ev_a2254d3e1ec5342fd06843a3f67274d8636b0c15652215ada0ab6d41397671c7`
+    /// and `ev_4f169d0e833be119aea7a9a2d945423fb3dea32cc5981ac9190df7a271deba88`.
+    /// next evidence step: trace readers of NormalWaiting `+0x11058` and
+    /// `+0x11064` after `FUN_00457bc0` and capture a live EXTEND7 press
+    /// to identify the opened whisper surface (#916).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::waiting_seat_at`.
     #[test]
     fn tier3_live_waiting_extend7_whispers_the_seventh_seat_from_boot() {
         if !archives_present() {
@@ -640,31 +637,27 @@ mod live_waiting_input_tests {
         assert_seat_whispers("IDC_BUTTON_SWAIT_EXTEND7", 6, "seat six");
     }
 
-    /// #916 `EXTEND8` (`0x16015029`): inside the `0x16015022..0x1601502a`
-    /// range of `FUN_004b7c60` (VA `0x4b7c60`, file `0xb7c60`,
-    /// `ev_2cabcbfa…`), and the second seat arm `FUN_004b8b90`
-    /// (VA `0x4b8b90`, file `0xb8b90`, same batch) subtracts
-    /// `0x16015022`, so the eighth rect names seat 7.
-    ///
-    /// Seat 7 is not in the 3003 answer: that body states seven seats
-    /// (`FUN_0055cad0` file `0x15cad0`, `ev_5336dbe5254d48f1`) because
-    /// the local member's own seat rides the room's member byte. The
-    /// exe still seats a peer there — the 3004 join arm writes its
-    /// eight-entry member table at `seat * 0x2190` for any seat byte
-    /// below 8 with no precondition (`FUN_0055d420` file `0x15d420`,
-    /// `ev_04663b11f7a41a8b`). This leg delivers that join broadcast
-    /// right after the join answer and reads the seat back through the
-    /// press.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `spawn_live_leg_gateway_with_peer_join` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
-    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI has
-    /// no game data).
+    /// OPEN DEVIATION: `EXTEND8` (`0x16015029`) maps to seat 7 in
+    /// `FUN_004b7c60` and `FUN_004b8b90` (`code - 0x16015022`). The 3003
+    /// loop in `FUN_0055cad0` (VA `0x55cad0`, file `0x15cad0`) states
+    /// seven entries (`local_204c < 7`), while `FUN_0055d420` (3004)
+    /// accepts any seat byte `< 8` at stride `0x2190`, so seat 7 arrives
+    /// by the real 3004 broadcast this leg pushes. Still unclosed is
+    /// the whisper destination: the leg reads shell mirror fields
+    /// (`last_waiting_seat_press`, `web_whisper_target`) rather than
+    /// the consumer of `this+0x11058` / `+0x11064` after `FUN_00457bc0`.
+    /// Evidence `ev_a2254d3e1ec5342fd06843a3f67274d8636b0c15652215ada0ab6d41397671c7`,
+    /// `ev_4f169d0e833be119aea7a9a2d945423fb3dea32cc5981ac9190df7a271deba88`,
+    /// `ev_aba7907466c7e7bfb6b277ef309f0f7f5ed4b34c379369feb5cef14a20d72edd`,
+    /// and `ev_f9bcbf8a601ef09b20bfa888c8380a5e19103c14ae430faca6738180c808edc3`.
+    /// next evidence step: trace readers of NormalWaiting `+0x11058` and
+    /// `+0x11064` after `FUN_00457bc0` and capture a live EXTEND8 press
+    /// after a 3004 seat-7 join to identify the whisper surface (#916).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::waiting_seat_at`.
     #[test]
     fn tier3_live_waiting_extend8_whispers_the_eighth_seat_from_boot() {
         if !archives_present() {
@@ -735,32 +728,23 @@ mod live_waiting_input_tests {
         panic!("the 3004 join of {nickname} never reached the waiting board");
     }
 
-    /// #916 `MASTER_SKILLSEL` (`0x16202056`) / `SKILLSEL`
-    /// (`0x16202057`): `FUN_004b2540` (VA `0x4b2540`, file `0xb2540`,
-    /// evidence
-    /// `ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826`)
-    /// indexes its `+0x35c` selection word into the first owned vector
-    /// (record stride `0xc`, id at `+4`) and checks the record's FIRST
-    /// byte. When that byte is `8` — the super-manager ring's catalog
-    /// kind, `Itemdata_Korea.dat` row byte `+10` — and the 4024 word at
-    /// `0x778a5c` is nonzero, it posts the notice at VA `0x649a58` and
-    /// arms nothing; the selection word at `+0x35c` is left alone. Ring
-    /// rows come from the 2001 item list resolved through the staged
-    /// catalog, so the leg stages a real shipped ring id (1531, kind 8,
-    /// category 1) instead of a synthetic record, then repeats with a
-    /// kind-1 ring (808) to show the test reads the byte and not the
-    /// press.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::click_waiting_button` ->
-    /// `ScreenGame::waiting_skill_selector_hit` ->
-    /// `ScreenGame::press_waiting_skill_selector` ->
-    /// `ScreenGame::stage_waiting_wire_caption`. Archives absent ->
-    /// skip cleanly (CI has no game data).
+    /// CONFIRMED: `FUN_004b2540` (VA `0x4b2540`, file `0xb2540`) on
+    /// `MASTER_SKILLSEL` (`0x16202056`) checks `FUN_00556680` gates, then
+    /// indexes `+0x35c` (dword `this[0xd7]`) into owned vector
+    /// `0x779610..0x779614` (stride `0xc`) and tests its FIRST byte `== 8`
+    /// together with `0x778a5c != 0` and `this[+0x368] == 0`. Only that
+    /// branch posts `0x649a58` (`FUN_0050c4b0`, CP949 text "이미 슈퍼방장이
+    /// 적용된 상태에서는 슈퍼방장 아이템을 사용할 수 없습니다..") and leaves
+    /// selection `+0x35c` untouched, with no socket write. Evidence
+    /// `ev_dbc6cfeca614c82190b70840bc9ce070b3fc4889b9c42a191f579f3380c6abc5`
+    /// and literal read `ev_cfcbc908e3d7418f011e3c757d15afc7a72255e3098a28ed2cc65692ad710c2c`.
+    /// Ring rows come from staged catalog items 1531 (kind 8) and 808
+    /// (kind 1).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::waiting_skill_selector_hit` -> `ScreenGame::press_waiting_skill_selector`.
     #[test]
     fn tier3_live_waiting_master_skillsel_posts_the_super_manager_notice_from_boot() {
         if !archives_present() {
@@ -815,70 +799,181 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
-    /// #916 `MUSELECT` (`0x16200003`): `FUN_004ac280` (VA `0x4ac280`,
-    /// file `0xac280`, `ev_603e29…`) refuses when the local role word
-    /// at `0x77cd32` is `1`; otherwise the master posts the type-7
-    /// song dialog through the UI router and event `0xfd3`. The
-    /// seated-in-room dispatch in `FUN_004b2540` (VA `0x4b2540`,
-    /// file `0xb2540`, case at file `0xb2622`) checks master byte
-    /// `0x77cd30` for the same dialog. Both arms route to UI code;
-    /// neither writes a socket.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::click_waiting_button` ->
-    /// `ScreenGame::load_select_music_scene`. Archives absent ->
-    /// skip cleanly (CI has no game data).
+    /// Gateway that writes the 3003 join answer and then holds scripted
+    /// S2C frames in a channel until the test pushes them, so a press
+    /// before `push` cannot race an inbound 2031 answer.
+    struct ScriptOnDemandGateway {
+        port: u16,
+        join_answer_written: mpsc::Receiver<()>,
+        script: mpsc::Sender<Vec<u8>>,
+        script_written: mpsc::Receiver<()>,
+        server: std::thread::JoinHandle<()>,
+    }
+
+    fn spawn_script_on_demand_gateway(room: o2jam_net::JoinedRoom) -> ScriptOnDemandGateway {
+        let (join_tx, join_answer_written) = mpsc::channel();
+        let (script, script_rx) = mpsc::channel::<Vec<u8>>();
+        let (script_written_tx, script_written) = mpsc::channel();
+        let (port, server) = fake_gateway(move |mut stream| {
+            assert_eq!(read_frame(&mut stream).id, Request::Authorize.id());
+            stream
+                .write_all(
+                    &AuthResponse {
+                        result_code: 0,
+                        tail: Vec::new(),
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::GetChannelList.id());
+            stream
+                .write_all(
+                    &ChannelList {
+                        channels: vec![channel_row()],
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::ChannelLogin.id());
+            stream
+                .write_all(
+                    &ChannelLoginResponse {
+                        result_code: 0,
+                        restricted: Some(false),
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::GetChannelInfo.id());
+            stream
+                .write_all(
+                    &RoomList {
+                        rooms: vec![room_row()],
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            while let Some(frame) = read_frame_until_eof(&mut stream) {
+                if frame.id == Request::JoinWaiting.id() {
+                    stream
+                        .write_all(
+                            &JoinRoomResponse {
+                                result_code: 0,
+                                room: Some(room.clone()),
+                            }
+                            .encode(),
+                        )
+                        .unwrap();
+                    join_tx.send(()).unwrap();
+                    break;
+                }
+            }
+            while let Ok(frame) = script_rx.recv() {
+                stream.write_all(&frame).unwrap();
+                script_written_tx.send(()).unwrap();
+            }
+        });
+        ScriptOnDemandGateway {
+            port,
+            join_answer_written,
+            script,
+            script_written,
+            server,
+        }
+    }
+
+    /// WRONG TEST (fixed): the old test expected one MUSELECT click to
+    /// mount the dialog immediately. In `FUN_004b2540` (VA `0x4b2540`,
+    /// file `0xb2540`) master MUSELECT `0x16200003` branches on score-list
+    /// latch `DAT_00779964`: at `0` it only posts `0x7ee` and `0xfd3`,
+    /// and at nonzero it stages and posts type-7 open `(7, 0x16200003)`.
+    /// The type-7 open is also what `FUN_004b6620` case `0x7ef` (2031
+    /// answer) posts before setting `DAT_00779964 = 1`.
+    /// `FUN_00476330` case 7 constructs the dialog (`FUN_0043cf60`) and
+    /// case 1 constructs `CDInformation` (evidence below); the shell's
+    /// 2031 answer drain opens the dialog and sets its latch, while its
+    /// latch-zero click arm likewise leaves the overlay closed.
+    /// Evidence `ev_dbc6cfeca614c82190b70840bc9ce070b3fc4889b9c42a191f579f3380c6abc5`,
+    /// `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86`,
+    /// and `ev_0ad10e31635e9b4c5bcf2a591f95487a3a546d9be5b369d61318158e8daeeed9`.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::paint` -> `poll_wire_at` -> `poll_waiting_chat`
+    /// -> `drain_waiting_chat` -> `apply_waiting_frame`
+    /// -> `ScreenGame::apply_music_score_list_answer` -> `restage_music_select_dialog`.
     #[test]
     fn tier3_live_waiting_muselect_opens_the_song_dialog_for_the_master_from_boot() {
         if !archives_present() {
             println!("SKIP tier3_live_waiting_muselect_opens_the_song_dialog_for_the_master_from_boot: missing install-root interface archive");
             return;
         }
-        let gateway = spawn_live_leg_gateway(joined_room(0, true));
-        let mut session = boot_waiting(&gateway);
+        let gateway = spawn_script_on_demand_gateway(joined_room(0, true));
+        let mut session = boot_live_leg_with_prestaged_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        join_waiting_by_click(&mut session, &gateway.join_answer_written);
         assert!(
             session.game_mut().is_room_master(),
             "the seat-zero creator owns MUSELECT"
         );
-        let before = staged_pixels(&mut session, MUSELECT);
+        assert!(!session.game_mut().waiting_music_score_latch());
 
         press(&mut session, MUSELECT);
         assert!(
+            !session.game_mut().select_music_dialog_open(),
+            "latch-zero MUSELECT posts 0x7ee/0xfd3 only, not the type-7 open"
+        );
+        let before = paint_frame(&mut session);
+
+        gateway
+            .script
+            .send(
+                o2jam_net::MusicScoreListAnswer {
+                    result: 0,
+                    rows: Vec::new(),
+                }
+                .encode(),
+            )
+            .unwrap();
+        gateway.script_written.recv().unwrap();
+        for _ in 0..MAX_SCREEN_PAINTS {
+            if session.game_mut().select_music_dialog_open() {
+                break;
+            }
+            paint(&mut session);
+        }
+        assert!(
             session.game_mut().select_music_dialog_open(),
-            "the master's staged MUSELECT rect mounts the song dialog"
+            "the 2031 / 0x7ef arm opens the song dialog"
         );
         assert!(
-            staged_pixels(&mut session, MUSELECT) != before,
-            "the mounted song dialog must repaint the staged Waiting rect"
+            session.game_mut().waiting_music_score_latch(),
+            "the 0x7ef arm sets DAT_00779964"
         );
-        assert!(
-            observed(&gateway.reports).is_empty(),
-            "a MUSELECT press mounts a local dialog without a wire frame"
+        assert_ne!(
+            paint_frame(&mut session),
+            before,
+            "the mounted song dialog repaints the screen"
         );
-        finish(session, gateway.server);
+        drop(session);
+        drop(gateway.script);
+        gateway.server.join().unwrap();
     }
 
-    /// #916 `MESSENGER` (`0x1620006a`): `FUN_004c0690` (VA
-    /// `0x4c0690`, file `0xc0690`, `ev_603e29…`) stores its argument
-    /// at control `+0x50c` and loops the two lamp controls
-    /// `0x1650006b`/`0x1650006c`. With argument zero it calls the
-    /// animation stopper; the dispatcher case at file `0xb81e0`
-    /// supplies that zero. No socket is touched. This guard pulses
-    /// the lamp from the named seam, paints the staged rect, then
-    /// presses the staged button through the boot input path.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::click_waiting_button` -> `ChatState::clear_messenger_lamp`
-    /// -> `paint_waiting_messenger_lamps`. Archives absent -> skip
-    /// cleanly (CI has no game data).
+    /// CONFIRMED: `FUN_004b81e0` (VA `0x4b81e0`, file `0xb81e0`) case
+    /// `MESSENGER 0x1620006a` calls `FUN_004c0690(0)`; `FUN_004c0690`
+    /// (VA `0x4c0690`, file `0xc0690`) stores its argument at `+0x50c`
+    /// and loops lamp controls `0x1650006b`/`0x1650006c`, calling the
+    /// animation stopper `FUN_0042f4f0` on non-null handles for argument
+    /// zero, with no socket write. Evidence
+    /// `ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`.
+    /// The lit pre-condition is seeded through the named
+    /// `pulse_messenger_lamp` seam (the alert's messenger-dialog source
+    /// is outside this leg); the press reset is the staged MESSENGER rect.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `clear_messenger_lamp` -> `paint_waiting`.
     #[test]
     fn tier3_live_waiting_messenger_clears_the_lit_lamps_from_boot() {
         if !archives_present() {
@@ -1007,50 +1102,28 @@ mod live_waiting_input_tests {
         staged_rect_pixels_from(frame, rect)
     }
 
-    /// #916 `IDC_BUTTON_SWAIT_SCROLLUP` (`0x16200038`) and
-    /// `IDC_BUTTON_SWAIT_SCROLLDOWN` (`0x16200039`). Neither code has a
-    /// dispatch arm: the four-byte search over `.text` finds no literal
-    /// (`ev_5dbee59b…` for `0x38`, `ev_a76d018e…` for `0x39`), and the
-    /// scrollbar class handles the press instead. `FUN_0050e8d0` (VA
-    /// `0x50e8d0`, file `0x10e8d0`, `ev_bedf98f7…`) answers mouse message
-    /// kind `1` by stepping the first arrow sub-rect (`+0x78`) one unit
-    /// down through `FUN_0050ebf0(-1)` and the second (`+0x88`) one unit
-    /// up through `FUN_0050ebf0(1)`; the step scales the line width at
-    /// `+0xc8` (`FUN_0050ebf0` -> `FUN_0050ec20`, `ev_64ec2820…`,
-    /// `ev_567e28ee…`) and `FUN_0050ee50` notifies the parent with kind
-    /// `0xd`/word `0x13` for a positive move and kind `0xe`/word `0x14`
-    /// for a negative one (`ev_e3843f57…`). The Waiting arms `FUN_004b9a10`
-    /// (word `0x13`) and `FUN_004b9a60` (word `0x14`) require the parent
-    /// code `0x1602102a` and the list lookup `0x1680002b`, then add the
-    /// delta to the row store `FUN_0050fcc0` (`ev_ef0333c3…`).
-    ///
-    /// The step is not one row. `FUN_0050e4e0` copies the composite's
-    /// children in ordinal order into `+0x78 + index * 0x10`, so `+0x78`
-    /// is the staged top arrow (18x18 at the scrollbar's `(0,0)`) and
-    /// `+0x88` the staged bottom arrow; the one that steps `-1` therefore
-    /// notifies the **negative** word `0x14`. The class scales one line by
-    /// the `+0xc8` double, `(track - thumb) / (range - page)`, and
-    /// `FUN_0050ec20` adds only its whole pixel part; the parent then adds
-    /// those thumb pixels straight onto its row offset. For this scene
-    /// the page is `5` (the authored `"O2_SBS_VERT 5 35"`), the range is
-    /// the live row count (`FUN_004ba6c0` seeds zero, `FUN_00510730` adds
-    /// one per row), the track is `69` px and the thumb `18` px: twelve
-    /// rows give `51 / 7 = 7.28` px per row, so one press moves **7** rows.
-    /// The store's offset names the first visible row and the row store
-    /// clamps it to `[rows - 0x66, rows - visible]`, so a twelve-row chat
-    /// sits on the last page already: the down arrow holds, and the up
-    /// arrow steps seven rows back.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` -> scripted
-    /// `WaitingUserMessage` rows -> `OnlineSession::poll_waiting_chat` ->
-    /// `ScreenGame::push_waiting_user_message` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::click_waiting_button` -> `ScreenGame::press_chat_scroll`
-    /// -> `paint_waiting_chat_from_top`. Archives absent -> skip cleanly
-    /// (CI has no game data).
+    /// WRONG TEST (fixed): the old comment claimed one arrow press moves
+    /// `trunc(51/7) = 7` rows. That came from Ghidra dropping `FDIV` in
+    /// `FUN_0050ec20`: `FUN_0050ebf0(n)` passes `n * [+0xc8]` and
+    /// `FUN_0050ec20` (`0x50ec20`, file `0x10ec20`) divides by `+0xc8`
+    /// again (`FDIV` at file `0x10ec5c`) and truncates, so an arrow press
+    /// adds `±1` to logical thumb word `+0xb8` and `FUN_0050ee50` notifies
+    /// the parent with unit delta `±1`. `FUN_0050fcc0` adds that unit to
+    /// first-visible-row offset `+0x6a48` clamped to `rows - page`.
+    /// Evidence `ev_554dc3c0e00bf7b1ee705887d208672106336c78d9b350f27aa1b4e835eb9307`,
+    /// `ev_8865350f7454dc6c64ad37e26ea9ed0ce4e7f512565d77a3782eb60aa44b0229`,
+    /// and `ev_0ded4bced47daf13cb141393a1810c4796444030c69f8c64cda1884419860677`.
+    /// `ScreenGame::chat_viewport_top` is the shell's hidden-below-newest
+    /// unit, not `+0x6a48`: for 12 rows and page 5 the newest window has
+    /// store offset `7` and `chat_viewport_top` `0`. DOWN holds at 0; one
+    /// UP moves store offset `7 -> 6` (`chat_viewport_top` `0 -> 1`); DOWN
+    /// returns store offset `7` (`chat_viewport_top` `0`). Production's
+    /// `line_step` is already fixed to 1 logical unit.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::press_chat_scroll`.
     #[test]
     fn tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot() {
         if !archives_present() {
@@ -1076,10 +1149,6 @@ mod live_waiting_input_tests {
         let before = paint_frame(&mut session);
         let list_before = staged_ink(&mut session, &before, CHAT_LIST);
 
-        // The store's offset names the first visible row, so a twelve-row
-        // chat opens on the last page (`12 - 5 = 7`): the DOWN arrow has
-        // nowhere to go, and UP steps `trunc(51 / 7) = 7` rows back to the
-        // oldest row.
         let (down_x, down_y) =
             staged_code_centre(&mut session, Screen::Waiting, WAITING_CHAT_SCROLL_DOWN_CODE);
         session.ingest_snapshot(&InputSnapshot::click_at(down_x, down_y));
@@ -1100,8 +1169,8 @@ mod live_waiting_input_tests {
         session.ingest_snapshot(&InputSnapshot::click_at(up_x, up_y));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Waiting),
-            7,
-            "the staged UP arrow steps trunc(51 / (12 - 5)) rows back to the oldest row"
+            1,
+            "one UP press steps one logical row back (store offset 7 to 6, hidden 0 to 1)"
         );
         let after_up = paint_frame(&mut session);
         assert_ne!(
@@ -1129,40 +1198,28 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
-    /// `IDC_BUTTON_SWAIT_SCROLLBAR` (`0x1620003A`, the thumb face) and
-    /// `IDC_BUTTON_SWAIT_SCROLLRANGE` (`0x1620003B`, the track face).
-    ///
-    /// The press pump (`FUN_0050e8d0`, VA `0x50e8d0`, file `0x10e8d0`,
-    /// `ev_bedf98f7…`) tests the track pair `+0xa8` first and the thumb
-    /// rect `+0x98` second; both set the capture word `+0xc4` and press
-    /// the child face under the cursor, and neither steps. The motion
-    /// tick (`FUN_0050e7c0`, VA `0x50e7c0`, file `0x10e7c0`) then reads
-    /// the cursor, returns while it is outside the track's `+0xac`..`+0xb4`
-    /// span, and passes `cursorY - +0xac` to the absolute setter
-    /// (`FUN_0050ed00`, VA `0x50ed00`, file `0x10ed00`). The setter clamps
-    /// the thumb to `[0, +0xbc - +0xc0]` and `FUN_0050ee50` reports the
-    /// difference in thumb pixels; the parent arm adds it as rows. So a
-    /// track press jumps the view by as many rows as the cursor is pixels
-    /// below the track top, and the thumb snaps to the cursor: there is no
-    /// grab offset, and the thumb face behaves like the track.
-    ///
-    /// Twelve rows, page `5`, track `69` px, thumb `18` px: the list opens
-    /// on the last page, so a press one pixel above the track bottom asks
-    /// for thumb `68`, clamps back to the limit `12 - 5 = 7`, and holds; a
-    /// press on the track top puts the thumb on zero and the list on the
-    /// oldest row.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` -> scripted
-    /// `WaitingUserMessage` rows -> `OnlineSession::poll_waiting_chat` ->
-    /// `ScreenGame::push_waiting_user_message` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::click_waiting_button` ->
-    /// `ScreenGame::press_chat_track` ->
-    /// `paint_waiting_chat_from_top`. Archives absent -> skip cleanly
-    /// (CI has no game data).
+    /// WRONG TEST (fixed): `FUN_0050ed00` (VA `0x50ed00`, file `0x10ed00`)
+    /// absolute-sets logical thumb word `+0xb8` from the cursor's pixel
+    /// offset below the track origin by dividing by the `+0xc8` double
+    /// (`FDIV` at file `0x10ed1b`, also dropped by Ghidra pseudocode) and
+    /// truncating, then clamps to `[0, +0xbc - +0xc0]`; `FUN_0050ee50`
+    /// notifies `new_thumb - old_thumb`, which the parent adds to row
+    /// store offset `+0x6a48` via `FUN_0050fcc0`. Assembly evidence
+    /// `ev_74504586c6df61c0289b0ab1f3f66e58c2c9d2d6a545297667475fac8f4f6c46`,
+    /// scrollbar batch `ev_8865350f7454dc6c64ad37e26ea9ed0ce4e7f512565d77a3782eb60aa44b0229`.
+    /// For 12 rows, page 5, track 69 px, thumb 18 px, `+0xc8 = 51/7` px per
+    /// unit and limit `7`. `chat_viewport_top` reports rows hidden below
+    /// the newest line (`7 - store_offset`). Pixel 68 converts to
+    /// `trunc(68/(51/7)) = 9 -> 7` (holds at hidden 0); pixel 0 sets target
+    /// 0 (store offset 0, hidden 7); pixel 30 converts to `trunc(30/(51/7)) = 4`
+    /// (store offset 4, hidden 3); pixel 4 converts to `trunc(4/(51/7)) = 0`
+    /// (store offset 0, hidden 7). Production's `track_press_rows` already
+    /// applies the FDIV rule.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::press_chat_track`.
     #[test]
     fn tier3_live_waiting_chat_scroll_track_press_maps_pixels_to_rows_from_boot() {
         if !archives_present() {
@@ -1195,10 +1252,6 @@ mod live_waiting_input_tests {
             "the staged track is the 69 px SCROLLRANGE face"
         );
 
-        // Twelve rows open on the last page: the store's offset is 7 and
-        // the thumb sits on its limit, 7. One pixel above the track bottom
-        // therefore asks for pixel 68, which clamps back to 7: the list
-        // holds.
         let x = track.x + i32::try_from(track.w).unwrap() / 2;
         let bottom = track.y + i32::try_from(track.h).unwrap() - 1;
         session.ingest_snapshot(&InputSnapshot::click_at(x, bottom));
@@ -1214,13 +1267,11 @@ mod live_waiting_input_tests {
             "a press that holds the thumb repaints nothing"
         );
 
-        // The track top: thumb pixel 0, the difference is -7, so the list
-        // jumps to the oldest row the store still holds.
         session.ingest_snapshot(&InputSnapshot::click_at(x, track.y));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Waiting),
             7,
-            "a press at the track top reaches the oldest row"
+            "pixel 0 maps to thumb unit 0 (store offset 0, seven rows hidden below newest)"
         );
         let after_top = paint_frame(&mut session);
         assert_ne!(
@@ -1229,13 +1280,24 @@ mod live_waiting_input_tests {
             "the jumped viewport re-inks the staged chat list"
         );
 
-        // Two pixels down the track are two rows, not a page: the pixel is
-        // the row, which is why the class needs no row height here.
-        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 2));
+        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 30));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Waiting),
-            5,
-            "two pixels down the track step two rows back"
+            3,
+            "30 px converts to trunc(30/(51/7)) = 4 units (store offset 4, hidden 3)"
+        );
+        let after_thirty = paint_frame(&mut session);
+        assert_ne!(
+            staged_ink(&mut session, &after_thirty, CHAT_LIST),
+            staged_ink(&mut session, &after_top, CHAT_LIST),
+            "30 px target unit 4 shows different rows from unit 0"
+        );
+
+        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 4));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Waiting),
+            7,
+            "4 px is under one unit (trunc(4/(51/7)) = 0), absolute-set back to unit 0"
         );
         assert!(
             observed(&gateway.reports).is_empty(),
@@ -1256,23 +1318,26 @@ mod live_waiting_input_tests {
         room
     }
 
-    /// #916 `IDC_BUTTON_SWAIT_CHANGE_TITLE` (`0x16200047`) into
-    /// `IDC_BUTTON_DCROOM_CREATE` (`0x24200002`). The master's press
-    /// posts the type-`4` record with second word `8` (`FUN_004b2540`,
-    /// VA `0x4b2540`, file `0xb2540`, case at file `0xb26ac`), the
-    /// pump's type-`4` case opens `CDCreateRoom` with that word as the
-    /// sheet mode (`FUN_004351e0`, VA `0x4351e0`, file `0x351e0`,
-    /// store at file `0x35241`), and the sheet's CREATE arm on mode `8`
-    /// builds the `0xbb8` (3000) room-info body (`FUN_00436360`, VA
-    /// `0x436360`, file `0x36360`). Live caller chain:
-    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
-    /// -> `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting`
-    /// -> `ScreenGame::press_waiting_ambient` ->
-    /// `ScreenGame::open_change_title_sheet` -> `click_room_dialog` ->
-    /// `ScreenGame::commit_create_sheet` -> `flush_change_room_info` ->
-    /// `C2S 3000`. Archives absent -> skip cleanly (CI has no game data).
+    /// WRONG TEST (fixed): the old test expected a reopened sheet to
+    /// pre-fill the committed title "rock". In `FUN_00436360` mode-8 arm
+    /// (VA `0x436360`, file `0x36360`) the 3000 body uses the edit text
+    /// (`FUN_00517fb0`), and the commit stores the previous key byte into
+    /// `0x7789e5` and form mode/key bytes into `0x7789e6`/`0x7789e4` before
+    /// posting dialog close `(100, 0, 0, 0)`. It never calls the mode-7
+    /// string copy into room-title global `DAT_00778954` (VA `0x778954`);
+    /// only the mode-7 arm copies form title into `0x778954`. Since
+    /// `open_change_title_sheet` seeds from `room_info` title, the wire
+    /// 3000 carries "rock" while the reopened form pre-fills "Lobby".
+    /// Evidence `ev_8998c2d706d3d46081b19075a94df8bd878f64db07eef3f387e6e501c55e8d8b`
+    /// (`0x436360`) and `ev_dbc6cfeca614c82190b70840bc9ce070b3fc4889b9c42a191f579f3380c6abc5`
+    /// (`FUN_004b2540` change-title master post `(4, 8, 0, 0)`).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::press_waiting_ambient` -> `ScreenGame::open_change_title_sheet`
+    /// -> `ScreenGame::click_room_dialog` -> `ScreenGame::commit_create_sheet`
+    /// -> `OnlineSession::poll_attempts` -> `OnlineSession::flush_change_room_info`.
     #[test]
     fn tier3_live_waiting_change_title_commit_posts_one_3000_from_boot() {
         if !archives_present() {
@@ -1384,14 +1449,11 @@ mod live_waiting_input_tests {
             "the player keeps the room they were in"
         );
         let closed_once = paint_frame(&mut session);
-        // The arm copies its title back into the room-info word before
-        // the close event (file `0x36520`), so the next open of the same
-        // sheet pre-fills the title just committed.
         press(&mut session, "IDC_BUTTON_SWAIT_CHANGE_TITLE");
         assert_eq!(
             session.game_mut().create_room_form().title,
-            "rock",
-            "the committed title became the room-info title"
+            "Lobby",
+            "mode 8 never writes form title to 0x778954, so reopen pre-fills the room title"
         );
         assert_eq!(
             session.game_mut().create_sheet_mode(),
@@ -1474,30 +1536,24 @@ mod live_waiting_input_tests {
         session.ingest_snapshot(&InputSnapshot::click_at(x, y));
     }
 
-    /// #1222 the change-mode sheet refuses both mode faces. Each mode arm
-    /// of the toggle dispatch (`FUN_00435aa0`, VA `0x435aa0`, file
-    /// `0x35aa0`) reads the sheet word `+0x238` against `8` before it
-    /// writes anything: on `8` it toggles the pressed face back off and
-    /// paints the hint at file `0x244df4`, and both the family byte
-    /// `+0x20e` and the key byte `+0x20d` keep their seeded values
-    /// (NORMAL arm compare VA `0x435b40` / file `0x35b40`, hint push VA
-    /// `0x435b72` / file `0x35b72`; LIVE arm compare VA `0x435d5d` / file
-    /// `0x35d5d`, hint push VA `0x435d8f` / file `0x35d8f`). So a player
-    /// in change mode cannot switch NORMAL/LIVE BATTLE, and the CREATE
-    /// arm still sends the mode the sheet opened with.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::press_waiting_ambient` ->
-    /// `ScreenGame::open_change_title_sheet` -> `ScreenGame::click_room_dialog`
-    /// -> `ScreenGame::press_create_sheet_mode_face` ->
-    /// `ScreenGame::create_sheet_hint` -> `ScreenGame::paint_room` ->
-    /// `paint_information_message` -> `ScreenGame::commit_create_sheet` ->
-    /// `flush_change_room_info` -> `C2S 3000`. Archives absent -> skip
-    /// cleanly (CI has no game data).
+    /// CONFIRMED: `FUN_00435aa0` (VA `0x435aa0`, file `0x35aa0`) NORMAL
+    /// (`0x2420b004`) and LIVE (`0x2420b005`) arms both branch on sheet
+    /// word `+0x238 == 8` (LIVE after its relay-down `[0x768358+0x10410] == 1`
+    /// check): on `8` they unlight/adjust only control `+0x60` via
+    /// `FUN_004f72b0` and post hint `0x644df4` via `FUN_0050c4b0` without
+    /// writing mode byte `+0x20e` or key byte `+0x20d`. `0x436360` mode 8
+    /// then builds 3000 from the unchanged seeded bytes `0` and `0`.
+    /// Evidence `ev_c518a1bd7d4f332bf26690349039db753d61f6292f0f865df0e4b4c8edf2b6a8`,
+    /// `ev_8998c2d706d3d46081b19075a94df8bd878f64db07eef3f387e6e501c55e8d8b`,
+    /// and hint bytes `ev_34d283ee54e31461bdda5a155d3e07884ef657c78d85cc6290a5b0cea6999dbd`.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::press_waiting_ambient` -> `ScreenGame::open_change_title_sheet`
+    /// -> `ScreenGame::click_room_dialog` -> `ScreenGame::press_create_sheet_mode_face`
+    /// -> `ScreenGame::commit_create_sheet` -> `OnlineSession::poll_attempts`
+    /// -> `OnlineSession::flush_change_room_info`.
     #[test]
     fn tier3_live_waiting_change_title_mode_face_press_paints_the_hint_and_keeps_the_seeded_mode_from_boot(
     ) {
@@ -1605,22 +1661,23 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
-    /// #916 seven-key pre-gate, first of the two. A seven-key room whose
-    /// local player is below level four is refused before the body is
-    /// built: the arm closes the sheet and then posts the caption at file
-    /// `0x244cc0` (`FUN_00436360`, level word read at file `0x36629`,
-    /// caption push at file `0x3665b`). No wire frame: the room-info
-    /// words keep their old values, so the room never changes.
-    ///
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
-    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
-    /// `ScreenGame::press_waiting_ambient` ->
-    /// `ScreenGame::open_change_title_sheet` -> `click_room_dialog` ->
-    /// `ScreenGame::commit_create_sheet` -> `change_title_seven_key_refusal`
-    /// -> `myroom_notice`. Archives absent -> skip cleanly.
+    /// CONFIRMED: `FUN_00436360` mode-8 arm (VA `0x436360`, file `0x36360`)
+    /// checks key byte `+0x20d == 2` and local level `DAT_0077cd20 < 4`
+    /// before the body build or member scan: it posts close `(100,0,0,0)`
+    /// then `FUN_00478c90(1, 0, caption 0x644cc0, 0)` and jumps to the
+    /// epilogue, so no 3000 is written and `0x778954`/`0x7789e4` stay
+    /// unchanged on reopen. Evidence
+    /// `ev_8998c2d706d3d46081b19075a94df8bd878f64db07eef3f387e6e501c55e8d8b`
+    /// and caption bytes `ev_962878ac91760b957935885cd6db2aed336b84292b92791f300614573daefa3b`.
+    /// Local level 3 is staged through the character record seam that
+    /// feeds `0x77cd20` (`stage_player_level`).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::press_waiting_ambient` -> `ScreenGame::open_change_title_sheet`
+    /// -> `ScreenGame::click_room_dialog` -> `ScreenGame::commit_create_sheet`
+    /// -> `ScreenGame::change_title_seven_key_refusal`.
     #[test]
     fn tier3_live_waiting_change_title_refuses_seven_keys_below_the_level_floor_from_boot() {
         if !archives_present() {
@@ -1671,9 +1728,6 @@ mod live_waiting_input_tests {
             None,
             "no sheet is left behind after the refusal"
         );
-        // The arm never copies the form back into the room-info words
-        // (a refused commit skips files `0x36431`-`0x36564`), so the next
-        // open still pre-fills the room's own title and key face.
         press(&mut session, "IDC_BUTTON_SWAIT_CHANGE_TITLE");
         assert_eq!(
             session.game_mut().create_room_form().title,
@@ -1692,24 +1746,30 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
-    /// #916 seven-key pre-gate, second of the two. The level word passes,
-    /// so the arm runs the member scan `FUN_00437460`: a peer whose level
-    /// dword is below four refuses the commit with the caption at file
-    /// `0x244e28` (push at file `0x366c1`), again after the close event
-    /// and with no wire frame. The scan reads the room's own member table,
-    /// not the channel list: the caption names a user below level four.
-    ///
-    /// Live caller chain: same press chain as the sibling leg, reaching
-    /// `change_title_gate::seven_key_refusal` over the seats the 3003
-    /// answer staged.
+    /// CONFIRMED: `FUN_00437460` (VA `0x437460`, file `0x37460`) scans the
+    /// eight seat slots `0..7`: occupied (`0x778a16[i] == 1`) non-local
+    /// (`i != DAT_0077cd04`) members whose level dword `< 4` make it
+    /// return `0`. `FUN_00436360` mode-8 arm runs it after the own-level
+    /// gate and on `0` posts close `(100,0,0,0)` then caption `0x644e28`
+    /// ("4레벨이 되지 못한 유저가 있어서 7Key로 변경할수 없습니다.") with
+    /// no wire frame. Evidence
+    /// `ev_8998c2d706d3d46081b19075a94df8bd878f64db07eef3f387e6e501c55e8d8b`
+    /// and caption bytes `ev_119d1f6355462edf3877cb1213ab174c86fddbe5704100074b70dc1a79a20913`.
+    /// Here the 3003 peer sits at level 1 (from `joined_room`) while the
+    /// staged local level 10 clears the first gate.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::press_waiting_ambient` -> `ScreenGame::open_change_title_sheet`
+    /// -> `ScreenGame::click_room_dialog` -> `ScreenGame::commit_create_sheet`
+    /// -> `ScreenGame::change_title_seven_key_refusal`.
     #[test]
     fn tier3_live_waiting_change_title_refuses_a_low_room_member_level_from_boot() {
         if !archives_present() {
             println!("SKIP tier3_live_waiting_change_title_refuses_a_low_room_member_level_from_boot: missing install-root interface archive");
             return;
         }
-        // The 3003 snapshot's peer sits at level one, as `joined_room`
-        // stages it; the local player clears the first gate.
         let gateway = spawn_live_leg_gateway(joined_room(0, true));
         let mut session = boot_waiting(&gateway);
         stage_player_level(&mut session, 10);
@@ -1739,15 +1799,22 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
-    /// #916 seven-key pass-through: both pre-gates clear, so the arm runs
-    /// the shared validator and builds the 3000 room-info body exactly as
-    /// a three-key sheet does. Level four is the floor (the compare at
-    /// file `0x374ba` is a `JGE`), so the local player at four and the
-    /// peer at four pass.
-    ///
-    /// Live caller chain: same press chain, reaching
-    /// `ScreenGame::commit_create_sheet` -> `flush_change_room_info` ->
-    /// `C2S 3000`.
+    /// CONFIRMED: in `FUN_00436360` mode-8 arm (VA `0x436360`, file
+    /// `0x36360`) seven-key `+0x20d == 2` passes both pre-gates when own
+    /// level `DAT_0077cd20 >= 4` and `FUN_00437460` finds no occupied
+    /// non-local member with level `< 4` (level 4 passes `< 4` refusals).
+    /// With `FUN_00436ac0` title validation nonzero it sends one 3000
+    /// carrying key byte `+0x20d` (2), mode byte `+0x20e` (0), password
+    /// bytes, and room-info word `DAT_007789d8` (757), then closes via
+    /// `(100,0,0,0)` with no 2004 and no new notice. Evidence
+    /// `ev_8998c2d706d3d46081b19075a94df8bd878f64db07eef3f387e6e501c55e8d8b`.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
+    /// -> `ScreenGame::click_waiting` -> `ScreenGame::click_waiting_button`
+    /// -> `ScreenGame::press_waiting_ambient` -> `ScreenGame::open_change_title_sheet`
+    /// -> `ScreenGame::click_room_dialog` -> `ScreenGame::commit_create_sheet`
+    /// -> `OnlineSession::poll_attempts` -> `OnlineSession::flush_change_room_info`.
     #[test]
     fn tier3_live_waiting_change_title_seven_key_commit_posts_one_3000_from_boot() {
         if !archives_present() {

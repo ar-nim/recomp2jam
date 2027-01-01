@@ -510,8 +510,8 @@ pub fn apply_cursor_mode(
 ) -> CursorModeApplication {
     let mode = MouseCursorMode::from_raw(i32::from(requested));
     let caption = match previous {
-        MouseCursorMode::Windows => CursorCaption::AskUseImageCursor,
-        MouseCursorMode::Image => CursorCaption::NoticeWindowsCursorRestored,
+        MouseCursorMode::Windows => CursorCaption::NoticeWindowsCursorRestored,
+        MouseCursorMode::Image => CursorCaption::AskUseImageCursor,
     };
     CursorModeApplication {
         face: cursor_mode_face(requested, promoted_to_two),
@@ -536,22 +536,24 @@ pub fn pointer_reset_on_cursor_flag_change(
 }
 
 impl MouseCursorMode {
-    /// The 0/1 value the exe writes to `Mouse_Cursor`.
+    /// The 0/1 value the exe writes to `Mouse_Cursor` (`+0x24`): 0 selects
+    /// image cursor and 1 selects Windows cursor (`0x431f70`,
+    /// `ev_f4aa461fdc7b72cc723697ab123435a89eddeb810136375e76532705006b857c`).
     #[must_use]
     pub const fn value(self) -> i32 {
         match self {
-            Self::Windows => 0,
-            Self::Image => 1,
+            Self::Windows => 1,
+            Self::Image => 0,
         }
     }
 
-    /// Read one profile int as a cursor mode; any unknown value folds
-    /// to the exe's zero default, never to an invented third mode.
+    /// Read one profile int as a cursor mode; `0x5a5710` maps raw 0 to
+    /// image mode 0 and any nonzero raw value to Windows mode 1.
     const fn from_raw(raw: i32) -> Self {
         if raw == 0 {
-            Self::Windows
-        } else {
             Self::Image
+        } else {
+            Self::Windows
         }
     }
 }
@@ -566,9 +568,13 @@ impl MouseCursorMode {
 /// documented here and in the lane report, not silently resolved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CursorCaption {
-    /// Confirmation sheet at `0x650cb0` (code `0xffb`).
+    /// Confirmation sheet at `0x650cb0` (code `0xffb`): legacy name;
+    /// literal is "\n윈도우 커서로 바꾸시겠습니까?..." (ask switch to
+    /// Windows cursor, raised from image mode `+0x24 == 0`).
     AskUseImageCursor,
-    /// Notice at `0x650c58` (code `0`).
+    /// Notice at `0x650c58` (code `0`): legacy name; literal is
+    /// "이미지 커서로 바꾸었습니다..." (changed to image cursor,
+    /// raised after the direct write from Windows mode `+0x24 != 0`).
     NoticeWindowsCursorRestored,
 }
 
@@ -1620,14 +1626,15 @@ impl OptionsSettings {
         self.mouse_cursor
     }
 
-    /// Apply one F8 cursor request: toggle the persisted value and
-    /// name the caption the exe raises for the branch it took.
-    /// The request itself is always the exe's `1` from `0x5a50d0`.
+    /// Toggle the persisted value and name the caption of that target
+    /// mode (`Windows -> Image` raises `0x650c58`; `Image -> Windows`
+    /// raises the `0x650cb0` confirm literal). Pure toggle helper; F8's
+    /// two-stage confirm policy lives in `switch_cursor_in_install_root`.
     #[must_use]
     pub fn switch_mouse_cursor(&mut self) -> CursorCaption {
         let caption = match self.mouse_cursor {
-            MouseCursorMode::Windows => CursorCaption::AskUseImageCursor,
-            MouseCursorMode::Image => CursorCaption::NoticeWindowsCursorRestored,
+            MouseCursorMode::Windows => CursorCaption::NoticeWindowsCursorRestored,
+            MouseCursorMode::Image => CursorCaption::AskUseImageCursor,
         };
         self.mouse_cursor = match self.mouse_cursor {
             MouseCursorMode::Windows => MouseCursorMode::Image,
@@ -1727,8 +1734,16 @@ pub fn last_cursor_caption() -> Option<CursorCaption> {
 pub fn switch_cursor_in_install_root() -> Option<CursorCaption> {
     let root = o2jam_file::data_root::install_root();
     let mut settings = OptionsSettings::load_from_dir(&root);
-    let caption = settings.switch_mouse_cursor();
-    settings.save_to_dir(&root).ok()?;
+    // Exe `0x5a49d0(1)`: from Windows mode write image cursor + `0x650c58`;
+    // from image mode raise `0xffb` confirm (`0x650cb0`) without writing.
+    let caption = match settings.mouse_cursor() {
+        MouseCursorMode::Windows => {
+            let _ = settings.switch_mouse_cursor();
+            settings.save_to_dir(&root).ok()?;
+            CursorCaption::NoticeWindowsCursorRestored
+        }
+        MouseCursorMode::Image => CursorCaption::AskUseImageCursor,
+    };
     LAST_CURSOR_CAPTION.store(caption_code(caption), Ordering::Release);
     Some(caption)
 }
@@ -2327,30 +2342,31 @@ mod tests {
     // `live_room_input_legs.rs`): `main.rs::run_play` ->
     // `Shell::run` -> `WindowHandler::route_key_with_text` ->
     // `route_key_event` -> `options::switch_cursor_in_install_root`
-    // -> `OptionsSettings::switch_mouse_cursor`. Both registry-value
-    // branches are pinned: 0 -> 1 with the confirmation caption,
-    // 1 -> 0 with the return-to-Windows caption.
+    // Exe `0x431f70`/`0x5a5710` polarity: raw `Mouse_Cursor=0` is image
+    // cursor, raw `1` is Windows cursor. Pure toggle helper captions are
+    // pinned to the literal at `CursorCaption::address()`.
     fn f8_switch_persists_both_mouse_cursor_branches() {
         let mut settings = OptionsSettings::load_text("[CURSOR]\nMouse_Cursor=0\n");
-        assert_eq!(settings.mouse_cursor(), MouseCursorMode::Windows);
+        assert_eq!(settings.mouse_cursor(), MouseCursorMode::Image);
         assert_eq!(
             settings.switch_mouse_cursor(),
             CursorCaption::AskUseImageCursor,
-            "a fresh boot asks before selecting the image pointer"
+            "Image toggled to Windows carries the Windows-switch 0x650cb0 literal"
         );
-        assert_eq!(settings.mouse_cursor(), MouseCursorMode::Image);
+        assert_eq!(settings.mouse_cursor(), MouseCursorMode::Windows);
+        assert!(settings.to_ini_text().contains("Mouse_Cursor=1"));
         let mut reloaded = OptionsSettings::load_text(&settings.to_ini_text());
         assert_eq!(
             reloaded.mouse_cursor(),
-            MouseCursorMode::Image,
-            "value persists"
+            MouseCursorMode::Windows,
+            "raw 1 persists as Windows cursor"
         );
         assert_eq!(
             reloaded.switch_mouse_cursor(),
             CursorCaption::NoticeWindowsCursorRestored,
-            "the second F8 returns to the Windows pointer"
+            "Windows toggled to Image carries the 0x650c58 image-cursor literal"
         );
-        assert_eq!(reloaded.mouse_cursor(), MouseCursorMode::Windows);
+        assert_eq!(reloaded.mouse_cursor(), MouseCursorMode::Image);
     }
 
     #[test]
@@ -2384,36 +2400,34 @@ mod tests {
         assert_eq!(f8_scene_id_of("waiting"), None, "unpinned scene stays OPEN");
     }
 
-    /// CONFIRMED: apply_cursor_mode face/arm/caption rules incl. global promotion stashing 2 with no face arm. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: no winit cursor handle; decision helper is whole pointer behavior.
-    /// CONFIRMED: apply_cursor_mode face/arm/caption rules incl. global promotion stashing 2 with no face arm. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: no winit cursor handle; decision helper is whole pointer behavior.
+    /// CONFIRMED: apply_cursor_mode face/arm/caption rules incl. global promotion stashing 2 with no face arm; `+0x24 == 0` (`Image`) selects image-cursor handle arm and `+0x24 != 0` (`Windows`) uses Windows cursor. Evidence: ev_f4aa461fdc7b72cc723697ab123435a89eddeb810136375e76532705006b857c; seam: no winit cursor handle; decision helper is whole pointer behavior.
     #[test]
     fn requested_cursor_mode_applies_to_the_face_and_pointer_arm() {
-        // seam: the F8 work persists and toggles `Mouse_Cursor`,
-        // but no winit cursor handle exists here. The face/arm/caption
-        // decision is the whole pointer behavior Tier 4 can confirm.
-        let applied = apply_cursor_mode(1, false, 1, MouseCursorMode::Windows);
-        assert_eq!(applied.face, (1, ImageFaceBranch::ModeOne));
+        let applied = apply_cursor_mode(0, false, 1, MouseCursorMode::Windows);
+        assert_eq!(applied.face, (0, ImageFaceBranch::NoFaceArm));
         assert_eq!(applied.arm, CustomCursorArm::FirstHandle);
-        assert_eq!(applied.caption, CursorCaption::AskUseImageCursor);
+        assert_eq!(applied.caption, CursorCaption::NoticeWindowsCursorRestored);
         assert_eq!(
             apply_cursor_mode(1, true, 2, MouseCursorMode::Windows).face,
             (2, ImageFaceBranch::NoFaceArm),
             "global promotion stores 2 and calls no face arm"
         );
         assert_eq!(
-            apply_cursor_mode(1, false, 2, MouseCursorMode::Windows).arm,
+            apply_cursor_mode(0, false, 2, MouseCursorMode::Windows).arm,
             CustomCursorArm::SecondHandle
         );
         assert_eq!(
-            apply_cursor_mode(1, false, 7, MouseCursorMode::Windows).arm,
+            apply_cursor_mode(0, false, 7, MouseCursorMode::Windows).arm,
             CustomCursorArm::Hide,
-            "an unmapped handle hides the OS cursor"
+            "an unmapped handle arm"
         );
+        let windows = apply_cursor_mode(1, false, 1, MouseCursorMode::Image);
         assert_eq!(
-            apply_cursor_mode(0, false, 1, MouseCursorMode::Image).arm,
+            windows.arm,
             CustomCursorArm::Hide,
-            "the Windows mode clears the custom pointer"
+            "+0x24 != 0 Windows cursor mode uses no custom sprite handle"
         );
+        assert_eq!(windows.caption, CursorCaption::AskUseImageCursor);
     }
 
     /// CONFIRMED: WindowCursorStage loads once and reuses the stored surface. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35; seam: 0x432090 loads Window_Cursor.ojs and stores one handle; no OS handle headless.

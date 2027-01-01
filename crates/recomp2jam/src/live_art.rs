@@ -645,13 +645,23 @@ mod live_art_tests {
         !archives_present
     }
 
-    // Exe: `FUN_0048a060` (file `0x8a060`,
-    // ev_9c996398c9028316ba60ddf5d8356f6cfafdef263afb6b7ea004985e5b6d766d`)
-    // stages one control per declared record with nonzero class bits. The
-    // live chain is `main.rs::run_play -> assemble_online_session ->
-    // session::OnlineSession::stage_live_art -> live_art::stage_live_scenes ->
-    // stage_interface_scenes -> stage_state(State::Channel) ->
-    // ScreenGame::load_scene -> scene_placements` (this guard stages it).
+    /// Exe statics: FUN_0048a060 (VA 0x48a060 / file 0x8a060) loops the
+    /// declaration records of stride 0x11c and instantiates a control
+    /// only when the record code dword has nonzero bits in
+    /// `code & 0xff0000`. Our fixture's `0x12000000` has class byte `0x00`
+    /// and is skipped, while `0x12100001` (class `0x10`) and `0x1240001e`
+    /// (class `0x40`) survive and stage in file order — matching the
+    /// asserted `[0x1210_0001, 0x1240_001e]` codes. Synthetic fixture
+    /// follows the `stage_state` / ControlList staging contract in
+    /// `docs/file-formats/opi.md`.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_c7301edab7778ab5642177efa96d9b43b433db45a9c1b68b1578d3270c4c5b4b.
+    /// Live chain: main.rs::run_play -> assemble_online_session ->
+    /// OnlineSession::stage_live_art -> stage_live_scenes ->
+    /// stage_interface_scenes -> stage_state(State::Channel) ->
+    /// ScreenGame::load_scene -> scene_placements (test calls
+    /// stage_interface_scenes directly on a synthetic archive).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_channel_scene_stages_the_declared_control_codes() {
         let list = [
@@ -685,6 +695,15 @@ mod live_art_tests {
 
         use super::enforce_required_archives;
 
+        /// OPEN DEVIATION: `enforce_required_archives` is a pure Rust
+        /// test-harness helper implementing the `GATE_REQUIRE_ARCHIVES=1`
+        /// CI gate policy (panic with a diagnostic naming the root when
+        /// archives are required but missing). It has no OTwo.exe
+        /// counterpart and is not called by game code.
+        /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280.
+        /// next evidence step: none for exe behavior (harness policy
+        /// only); keep or retire with the CI gate harness under #916.
+        /// Verdict: OPEN DEVIATION (CI gate policy; see ledger row).
         #[test]
         #[should_panic(
             expected = "GATE_REQUIRE_ARCHIVES=1 but archives are missing from data root /nonexistent/o2jam-install"
@@ -699,6 +718,14 @@ mod live_art_tests {
             );
         }
 
+        /// OPEN DEVIATION: harness-only `enforce_required_archives`
+        /// non-required skip branch (`required == false, present == false`
+        /// does not panic). No exe site implements a `GATE_REQUIRE_ARCHIVES`
+        /// environment flag; related loader `FUN_0048a060` simply returns
+        /// 0 when given a null scene argument.
+        /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280.
+        /// next evidence step: none for exe behavior (harness skip gate
+        /// policy only); review with CI gate policy under #916.
         #[test]
         fn missing_archives_skip_when_the_gate_does_not_require_them() {
             let required = false;
@@ -710,6 +737,13 @@ mod live_art_tests {
             );
         }
 
+        /// OPEN DEVIATION: harness-only `enforce_required_archives`
+        /// pass-through branch (`required == true, present == true`
+        /// returns normally). This pins CI harness gate policy, not any
+        /// exe behavior; related archive loader reference `FUN_0048a060`.
+        /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280.
+        /// next evidence step: none for exe behavior (harness gate policy
+        /// only); review with CI gate policy under #916.
         #[test]
         fn required_archives_pass_when_present() {
             let required = true;
@@ -879,6 +913,26 @@ mod live_art_tests {
         (bare_pixels, staged_pixels)
     }
 
+    /// OPEN DEVIATION: the role-swapped song-rect display rule (host
+    /// shows MUSELECT button and no BPM cover; peer keeps BPM cover and
+    /// no button; album-mode body `0x1650001c` paints for neither role)
+    /// is an owner decision of 2026-11-16, and `docs/room-enums.md`
+    /// ("The waiting song rect") keeps the exe display rule OPEN. The
+    /// compared song-rect region `(533, 441)-(601, 551)` and probe
+    /// `(536, 460)` are `.bnd`/capture-pinned literals from the shipped
+    /// Waiting bind, while references are computed in-process by
+    /// dropping placements (not capture pixels). Exe Waiting refresh
+    /// `FUN_004b2e30` updates `ROOMNAME` (`0x16400016`), `MUSICNAME`
+    /// (`0x16400017`) and `LEVEL` (`0x1650001b`) and seat panels
+    /// `0x16015022..29`, and never touches `0x16200003` or `0x1650001d`;
+    /// the loader `FUN_0048a060` mounts declared controls by class bits.
+    /// Evidence: ev_e0839f4061acec11b08f57b62af5207a142ed017c962cb6ba929866852c2da01,
+    /// ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// next evidence step: find the exe role/host writer for MUSELECT
+    /// `0x16200003` and COVERMUSIC `0x1650001d` visibility (role byte
+    /// `0x77cd32` / master `0x77cd30`) and re-pin against statics or a
+    /// qualified host-vs-peer capture under #916 (#278/#240).
     #[test]
     fn waiting_song_rect_shows_select_button_for_host_and_cover_for_peer() {
         // Live-path guard (ticket #278, owner decision 2026-11-16): the
@@ -1064,6 +1118,17 @@ mod live_art_tests {
             "the album-mode body paints for no role"
         );
     }
+    /// OPEN DEVIATION: asserts that our batch post-hoc staging entry
+    /// `stage_live_scenes` and `restage_live_playing` leave an already
+    /// walked flow on `Screen::Waiting`. Flow-neutrality is a shell
+    /// staging-API contract (art mounting must not drive the screen
+    /// state machine); the exe has no batch `stage_live_scenes` entry —
+    /// its loader `FUN_0048a060` instantiates controls for one scene's
+    /// state record during that scene's own init.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280.
+    /// next evidence step: keep as shell staging contract or move to a
+    /// non-live unit guard once batch restage API ownership is settled
+    /// under #916.
     #[test]
     fn staging_never_moves_the_flow() {
         let mut game = live_game();
@@ -1074,6 +1139,16 @@ mod live_art_tests {
         assert_eq!(game.screen(), Screen::Waiting);
     }
 
+    /// OPEN DEVIATION: pins a shell API robustness contract on
+    /// `ScreenGame::new` (default screen `Avi`) plus batch
+    /// `stage_live_scenes` / `restage_live_playing` completing without
+    /// panic or screen change on an empty offline game. Exe `FUN_0048a060`
+    /// returns 0 on a null scene pointer (`this + 0x10 == 0` / `+0x50`
+    /// record lookup) and mounts per-scene during state init — there is
+    /// no whole-game batch restage call on an empty `ScreenGame`.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280.
+    /// next evidence step: none beyond shell API contract (relabel as
+    /// non-live staging unit guard or keep #916 label).
     #[test]
     fn staging_never_fails_on_an_empty_game() {
         let mut game = ScreenGame::new();
@@ -1082,14 +1157,25 @@ mod live_art_tests {
         assert_eq!(game.screen(), Screen::Avi);
     }
 
+    /// Staging contract plus exe entry behavior: caching SelectMusic
+    /// art at staging time must not open the dialog, and an unclicked
+    /// Waiting scene stays on its plain board. In the exe, SelectMusic
+    /// opens from the MUSELECT command `0x16200003` path (`FUN_004ac280`
+    /// toggles controls and opens dialog type 7 when `DAT_0077ee86 == 2`
+    /// after role-byte `0x77cd32 == 1` refusal), not from the Waiting
+    /// caption refresh `FUN_004b2e30`. `select_music_art_cached()` is
+    /// our headless staging-cache observable.
+    /// Evidence: ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21,
+    /// ev_e0839f4061acec11b08f57b62af5207a142ed017c962cb6ba929866852c2da01,
+    /// ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280.
+    /// Live chain: main.rs::run_play -> assemble_online_session ->
+    /// OnlineSession::stage_live_art -> stage_live_scenes ->
+    /// stage_interface_scenes -> stage_select_dialog_art ->
+    /// cache_select_music_scene.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_boot_waiting_lands_plain_without_select_music_dialog() {
-        // Live caller chain:
-        //   main.rs::run_play -> assemble_online_session ->
-        //   session::OnlineSession::stage_live_art ->
-        //   crate::live_art::stage_live_scenes ->
-        //   stage_interface_scenes -> stage_select_dialog_art ->
-        //   ScreenGame::cache_select_music_scene (cache only).
         // Archives absent -> skip cleanly (CI has no game data).
         if !interface_present() {
             println!("SKIP live_boot_waiting_lands_plain_without_select_music_dialog: missing install-root interface archive");
@@ -1107,6 +1193,19 @@ mod live_art_tests {
         );
     }
 
+    /// seam: behavior defined entirely by a seam contract (archive
+    /// `ControlList_Interface.txt` `STATE_PLANET` declaration + `.bnd`
+    /// ordinal pairing contract in `docs/file-formats/opi.md`: installed
+    /// block yields 17 bound placements and the full-bleed
+    /// `State_Planet.ojs` body in staged `figures`). Exe staging anchor:
+    /// `FUN_0048a060` mounts records with nonzero class bits and
+    /// `FUN_0048a620` fetches the control rect via `FUN_00548640`
+    /// (`(code & 0xfff) - 1` ordinal, bounds-checked). Only placement
+    /// count and figure key are asserted — no pixel values.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_c7301edab7778ab5642177efa96d9b43b433db45a9c1b68b1578d3270c4c5b4b,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn planet_stages_bound_art_when_archives_present() {
         // Seventeen bound entries pair seventeen `.bnd` rects by code
@@ -1124,6 +1223,19 @@ mod live_art_tests {
         assert!(figures.contains_key("State_Planet.ojs"));
     }
 
+    /// seam: behavior defined entirely by a seam contract (three
+    /// `DIALOG_OPTION_*` sheets staged through `stage_planet_dialogs` and
+    /// tab switching via `switch_option_tab` paint three pairwise
+    /// distinct frames — an archive-staging and modal-tab contract per
+    /// `docs/file-formats/opi.md`, not an exe pixel diff). Exe scene
+    /// loader `FUN_0048a060` and `.bnd` ordinal lookup `FUN_00548640`
+    /// pin the underlying staging steps; the option-key entry statics
+    /// `0x438080` corroborate distinct per-tab control mounting. No
+    /// pixel values are asserted (only `frames[i] != frames[j]`).
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798,
+    /// ev_c6b060366349ed86c06bf6ed3b2901bfa8dd75610062b83f99a83b2c050d0d66.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn option_tabs_stage_all_three_sheets_when_archives_present() {
         // All three `DIALOG_OPTION_*` sheets stage through the
@@ -1168,6 +1280,20 @@ mod live_art_tests {
         assert_ne!(frames[0], frames[2], "key sheet paints its own art");
     }
 
+    /// After live staging, opening the create-room sheet over the staged
+    /// Room board and typing `'x'` changes the painted pixels relative
+    /// to the closed board (`painted != closed`) — a staged-paint
+    /// contract check with no pixel literal. Backed by exe ControlList
+    /// loader `FUN_0048a060` and ordinal `.bnd` lookup `FUN_00548640`;
+    /// create submit statics `0x436360` pin the `0x24200002` create
+    /// control separately (not clicked here).
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798,
+    /// ev_fc464cb8358bdaf9af925e1a0b6a991753b7b584a467930172378c0f1dab73ec.
+    /// Live chain: main.rs::run_play -> assemble_online_session ->
+    /// OnlineSession::stage_live_art -> stage_live_scenes ->
+    /// ScreenGame::open_create_room_dialog -> ScreenGame::paint_at.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn create_dialog_paints_its_sheet_after_live_staging() {
         // Ticket #53: the live boot stages the create-room sheet, so
@@ -1192,6 +1318,23 @@ mod live_art_tests {
         );
     }
 
+    /// Exe statics: `FUN_00436360` (VA `0x436360` / file `0x36360`) on
+    /// code `0x24200002` (`CREATE_ROOM_CREATE_CODE`) in create-dialog
+    /// mode `+0x238 == 7` validates via `FUN_00436ac0`, copies the typed
+    /// title from `in_ECX + 0x185` into room-title global `0x778954`,
+    /// writes opcode word `0x7d4` (2004) with title string appended,
+    /// and posts dialog-close message `FUN_00478c90(100, 0, 0, 0)`. The
+    /// test clicks the center of the staged `.bnd` CREATE rect plus
+    /// `dialog_origin` (no literal aim) and asserts dialog closed and
+    /// committed `2004` body `title == "x"`. Ordinal rect pairing is
+    /// `FUN_00548640`.
+    /// Evidence: ev_fc464cb8358bdaf9af925e1a0b6a991753b7b584a467930172378c0f1dab73ec,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Live chain: main.rs::run_play -> assemble_online_session ->
+    /// OnlineSession::stage_live_art -> stage_live_scenes ->
+    /// open_create_room_dialog -> ingest_snapshot -> room_dialog and
+    /// take_create_room.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_staged_create_sheet_commits_a_title() {
         // Ticket #53: the live-staged sheet carries real
@@ -1234,6 +1377,17 @@ mod live_art_tests {
         assert_eq!(body.title, "x");
     }
 
+    /// seam: behavior defined entirely by a seam contract (archive
+    /// staging + scene painter smoke contract: staged `STATE_PLANET`
+    /// art passed to `paint_planet_scene` inks a non-zero frame from an
+    /// all-zero buffer — no pixel coordinate or color literal). Exe
+    /// loader anchor `FUN_0048a060` instantiates non-class-zero controls
+    /// and `FUN_00548640` pairs `.bnd` rects by code ordinal; scene
+    /// placement order follows file order.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798,
+    /// ev_c7301edab7778ab5642177efa96d9b43b433db45a9c1b68b1578d3270c4c5b4b.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn planet_paints_real_art_when_archives_present() {
         // The walk cannot reach Planet without invented input, so this
@@ -1266,6 +1420,16 @@ mod live_art_tests {
         );
     }
 
+    /// seam: behavior defined entirely by a seam contract (archive
+    /// `STATE_LANKING` declaration staging contract: placements
+    /// non-empty and `State_Lanking.ojs` present in staged `figures`,
+    /// with `.bnd` ordinal pairing per `docs/file-formats/opi.md`). Exe
+    /// loader `FUN_0048a060` filters `code & 0xff0000 != 0` and
+    /// `FUN_00548640` computes ordinal `(code & 0xfff) - 1` for `.bnd`
+    /// rect lookup. No pixel or rank-row wire claim.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn lanking_stages_bound_art_when_archives_present() {
         // Rank rows need the fetch opcode (OPEN), so this pins the
@@ -1282,6 +1446,14 @@ mod live_art_tests {
         assert!(figures.contains_key("State_Lanking.ojs"));
     }
 
+    /// seam: behavior defined entirely by a seam contract (staged
+    /// `STATE_LANKING` art passed directly to `paint_lanking_scene`
+    /// produces a non-zero frame from a zeroed buffer — staging/painter
+    /// smoke contract, no pixel literals). Loader pairing per
+    /// `FUN_0048a060` and `FUN_00548640` ordinal rect lookup.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn lanking_paints_real_art_when_archives_present() {
         // Unreachable screens still paint through their scene function
@@ -1504,6 +1676,14 @@ mod live_art_tests {
         );
     }
 
+    /// seam: behavior defined entirely by a seam contract (archive
+    /// `STATE_MYROOM` declaration staging: non-empty placements and
+    /// `State_Myroom.ojs` figure in staged art — `.bnd` ordinal pairing
+    /// contract). Exe loader `FUN_0048a060` mounts nonzero-class records
+    /// and `FUN_00548640` selects `.bnd` rect `(code & 0xfff) - 1`.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn myroom_stages_bound_art_when_archives_present() {
         // Bound `.bnd` pairing (ruling 1): placements pair the rects by
@@ -1517,6 +1697,13 @@ mod live_art_tests {
         assert!(art.figures.contains_key("State_Myroom.ojs"));
     }
 
+    /// seam: behavior defined entirely by a seam contract (staged
+    /// `STATE_MYROOM` art passed directly to `paint_myroom_scene` inks a
+    /// non-zero frame — staging/painter smoke contract, no pixel
+    /// literals). Loader pairing per `FUN_0048a060` and `FUN_00548640`.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn myroom_paints_real_art_when_archives_present() {
         // Unreachable screens still paint through their scene function
@@ -1544,6 +1731,17 @@ mod live_art_tests {
         );
     }
 
+    /// seam: behavior defined entirely by a seam contract (archive
+    /// `STATE_SHOP` declaration staging: non-empty placements and
+    /// `State_ItemShop.ojs` figure in staged art — ordinal `.bnd` pairing
+    /// per `docs/file-formats/opi.md` / `docs/shop.md`; catalog row joins
+    /// stay outside). Exe Shop loader/entry `FUN_0048a060` and Shop init
+    /// `FUN_004984d0` call `FUN_0048a060` for scene mount; rect lookup is
+    /// `FUN_00548640` ordinal `(code & 0xfff) - 1`.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_95068a475132ca2c8600aacb67f0ecc91cebdce39b41d93655256d6759e29dc6,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn shop_stages_bound_art_when_archives_present() {
         // Catalogue rows need item data joins (OPEN); this pins the
@@ -1558,6 +1756,13 @@ mod live_art_tests {
         assert!(figures.contains_key("State_ItemShop.ojs"));
     }
 
+    /// seam: behavior defined entirely by a seam contract (staged
+    /// `STATE_SHOP` art passed directly to `paint_shop_scene` inks a
+    /// non-zero frame — staging/painter smoke contract, no pixel
+    /// literals). Loader pairing per `FUN_0048a060` and `FUN_00548640`.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn shop_paints_real_art_when_archives_present() {
         // Unreachable screens still paint through their scene function
@@ -1585,6 +1790,14 @@ mod live_art_tests {
         );
     }
 
+    /// seam: behavior defined entirely by a seam contract (archive
+    /// `STATE_MSHOP` declaration staging: non-empty placements and
+    /// `State_MShop.ojs` figure in staged art — ordinal `.bnd` pairing
+    /// contract, catalog song joins outside). Exe loader `FUN_0048a060`
+    /// and `FUN_00548640` ordinal rect lookup pin the staging step.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn music_shop_stages_bound_art_when_archives_present() {
         // Catalogue rows need the song index join (OPEN); this pins
@@ -1599,6 +1812,13 @@ mod live_art_tests {
         assert!(figures.contains_key("State_MShop.ojs"));
     }
 
+    /// seam: behavior defined entirely by a seam contract (staged
+    /// `STATE_MSHOP` art passed directly to `paint_music_shop_scene`
+    /// inks a non-zero frame — staging/painter smoke contract, no pixel
+    /// literals). Loader pairing per `FUN_0048a060` and `FUN_00548640`.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn music_shop_paints_real_art_when_archives_present() {
         // Unreachable screens still paint through their scene function
@@ -1627,6 +1847,15 @@ mod live_art_tests {
         );
     }
 
+    /// seam: behavior defined entirely by a seam contract (staged
+    /// batch mount on a walked Room game changes the
+    /// explicit-clock painted frame vs an unstaged twin — bare != staged
+    /// staging smoke contract, no pixel literal). Exe scene loader
+    /// `FUN_0048a060` and ordinal `.bnd` pairing `FUN_00548640` back the
+    /// underlying mount step; this test compares two shell paints.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn room_paint_uses_staged_bound_art_when_archives_present() {
         if skip_without_archives() {
@@ -1639,6 +1868,22 @@ mod live_art_tests {
         assert_ne!(bare, staged);
     }
 
+    /// Code-mounted Room hover body staging contract: `Room_MOver.ojs`
+    /// is not paired from a `ControlList` entry but loaded by name via
+    /// `stage_room_hover_overlay` and decodes to one sprite body of
+    /// `292x95` pixels from the installed archive. Exe Room entry
+    /// `FUN_0048e990` (VA `0x48e990` / file `0x8e990`) code-mounts that
+    /// exact body by calling `FUN_0040ced0` into slot `in_ECX + 0x88`
+    /// with `"Room_MOver.ojs"` outside the declaration loader
+    /// `FUN_0048a060`. Dimensions 292x95 are the installed sprite's
+    /// decoded layer facts.
+    /// Evidence: ev_4434e68f77ef6646aedcb1c585bf711a871ede7daf036765cd17bbcb3610c9f7,
+    /// ev_3a15ad390fc749a1998bff0f6401520dd27b753aa89cad5a14ac851e159142f1,
+    /// ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280.
+    /// Live chain: main.rs::run_play -> stage_live_scenes ->
+    /// stage_interface_scenes -> stage_room_hover_overlay ->
+    /// merge_scene_figures -> paint_room_scene.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn room_hover_overlay_stages_from_the_code_mounted_archive_body() {
         // Live chain: main.rs::run_play -> stage_interface_scenes ->
@@ -1655,6 +1900,14 @@ mod live_art_tests {
         assert_eq!(layer.image.h, 95);
     }
 
+    /// seam: behavior defined entirely by a seam contract (staged
+    /// Waiting scene mount on a walked game changes the explicit-clock
+    /// painted frame vs an unstaged twin — bare != staged staging smoke
+    /// contract, no pixel literal). Exe Waiting loader `FUN_0048a060` and
+    /// ordinal `.bnd` pairing `FUN_00548640` back the mount step.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn waiting_paint_uses_staged_bound_art_when_archives_present() {
         if skip_without_archives() {
@@ -1721,6 +1974,24 @@ mod live_art_tests {
             .expect("MUSICNAME placement missing from staged Waiting art")
     }
 
+    /// Exe statics in Waiting refresh FUN_004b2e30 (VA 0x4b2e30 / file
+    /// 0xb2e30, assembly verified): it looks up song id
+    /// (DAT_007789d8 & 0xfffffff) in the catalog vector (stride 0x1b4)
+    /// and, when found and non-random (DAT_007789d8 & 0xf0000000 == 0),
+    /// sets text color 0xffffff via 0x50f680 and writes catalog title
+    /// row+0x6c via 0x50f520 on control 0x16400017 (MUSICNAME; strings
+    /// of 24 bytes or more are truncated with ellipsis). Random arm
+    /// instead uses color 0xffff00 and string 0x649848. Both legs of this test
+    /// resolve to the same song id so the MUSICNAME rect inks the same
+    /// white catalog caption.
+    /// Evidence: ev_e0839f4061acec11b08f57b62af5207a142ed017c962cb6ba929866852c2da01,
+    /// ev_19ace17ddb0580096eab0864db531f5e47790a37ad276f6bbe690259f9fba7d4,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Live chain: main.rs::run_play -> setup_online -> stage_online_identity
+    /// -> OnlineSession::stage_live_art -> stage_live_scenes ->
+    /// set_selected_music -> paint_at -> paint_waiting -> paint_waiting_scene
+    /// -> paint_waiting_staged -> paint_waiting_music.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_waiting_pick_titles_the_bound_musicname_rect() {
         // Live chain: main.rs::run_play -> setup_online ->
@@ -1768,9 +2039,22 @@ mod live_art_tests {
         );
     }
 
+    /// OPEN DEVIATION: negative shell-regression pixel probe — checks
+    /// that one corner pixel `(rect.x - 4, rect.y - 2)` outside the
+    /// staged MUSICNAME rect is not the shell's old scrim literal
+    /// `pack_xrgb(0x08, 0x08, 0x10)`. In exe `FUN_004b2e30` MUSICNAME
+    /// (`0x16400017`) is written only through text-color setter
+    /// `FUN_0050f680` and string setter `FUN_0050f520` (no scrim or rect
+    /// fill call), so production's removal of the scrim agrees with
+    /// that absence of a fill, but a single pixel inequality against
+    /// `0x080810` is a shell regression guard, not an exe-pinned pixel
+    /// rule.
+    /// Evidence: ev_e0839f4061acec11b08f57b62af5207a142ed017c962cb6ba929866852c2da01,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// next evidence step: pin the exe MUSICNAME control painter and
+    /// compare a qualified Waiting pick frame around MUSICNAME instead
+    /// of one scrim-color pixel under #916 (#274).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn live_waiting_pick_leaves_the_musicname_plate_unscrimmed() {
         // Live chain: main.rs::run_play -> setup_online ->
         //   stage_online_identity -> stage_live_scenes ->
@@ -1864,9 +2148,25 @@ mod live_art_tests {
             .unwrap_or_else(|| panic!("{id} placement missing from staged Waiting art"))
     }
 
+    /// OPEN DEVIATION: the allowed-region envelope is partly a shell
+    /// literal — `bpm_with_scrim` (`x-4, y-2, w+8, h+11`) is explicitly
+    /// the detail painter's shell scrim box — and the test asserts the
+    /// pick re-inks `IDC_TEXT_SWAIT_BPM` and both `EFFECT_1`/`EFFECT_2`
+    /// (`0x16500045`/`0x16500046`) rects while leaving every other pixel
+    /// outside seat grid, BPM scrim and mini-cards unchanged. Exe
+    /// Waiting refresh `FUN_004b2e30` writes only `0x16400016`
+    /// (ROOMNAME), `0x16400017` (MUSICNAME), `0x1650001b` (LEVEL frame)
+    /// and seat controls `0x16015022..29`; it never writes the BPM text
+    /// or `0x16500045/46` mini-card controls (the default `?` mini-card
+    /// state comes from `FUN_004aac80` random seeding of `0x7789dc`).
+    /// Evidence: ev_e0839f4061acec11b08f57b62af5207a142ed017c962cb6ba929866852c2da01,
+    /// ev_c10cd3fa4167b8119c9df3156b5e4963987ffa251d55a0344880b4a674b194a9,
+    /// ev_17124597c0cfc47ad96457d9127450d22f7ab63df25d149977533df277b757ed.
+    /// next evidence step: locate the exe writers of the Waiting BPM
+    /// caption and `0x16500045/46` mini-card frame setters and pin their
+    /// exact control rects instead of the shell scrim envelope under
+    /// #916 (#274/#535/#883).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn live_waiting_pick_inks_nothing_below_the_seat_grid() {
         // Live chain: main.rs::run_play -> setup_online ->
         //   stage_online_identity -> stage_live_scenes ->
@@ -2007,6 +2307,28 @@ mod live_art_tests {
         mismatches
     }
 
+    /// Exe statics verified in assembly of FUN_004b2e30 (VA 0x4b2e30):
+    /// for a found non-random song (DAT_007789d8 & 0xf0000000 == 0) it
+    /// computes global 0x768570 = byte[0x7789e7]*12 + byte[0x7789e9] + 1
+    /// (difficulty*12 + speed + 1), then on control 0x1650001b calls
+    /// FUN_0042f870 with (0x768570 + extra), where FUN_0042f870 maps a
+    /// 1-based frame argument to image layer argument - 1. So layer
+    /// index = difficulty*12 + speed: difficulty 0 / speed 1 -> layer 1,
+    /// difficulty 2 / speed 7 -> layer 31. extra is 0x30 ONLY when
+    /// difficulty byte 0x7789e7 == 0 (JNZ skips at 0x4b337b) and catalog
+    /// u16 at row+0x14 (level) > 3 (CMP 3, JLE skips at 0x4b33ab), so EX
+    /// level 5 gives layer 0x30 + 1 = 49. When the room song is not found
+    /// in catalog (JZ 0x4b33b9 -> 0x4b33c9 JMP 0x4b3a54) it skips the
+    /// badge frame setter entirely. Frame comparisons use non-colorkey
+    /// sprite pixels from the staged Wait_Level.ojs archive body (60
+    /// layers) at the staged LEVEL rect — no hardcoded pixel values.
+    /// Evidence: ev_e0839f4061acec11b08f57b62af5207a142ed017c962cb6ba929866852c2da01,
+    /// ev_5e237010372adcb71d9d8d571fff215a6867199fc2e9d13119d143eb08f91a06.
+    /// Live chain: main.rs::run_play -> setup_online -> stage_online_identity
+    /// -> OnlineSession::stage_live_art -> stage_live_scenes ->
+    /// set_selected_music -> paint_at -> paint_waiting ->
+    /// paint_waiting_level_badge.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_waiting_badge_paints_the_bound_level_frame() {
         // Live chain: main.rs::run_play -> setup_online ->
@@ -2096,6 +2418,14 @@ mod live_art_tests {
         );
     }
 
+    /// seam: behavior defined entirely by a seam contract (staged
+    /// Loading gate art changes the painted Loading frame relative to
+    /// an unstaged twin — bare != staged staging smoke contract, no
+    /// pixel literal). Backed by archive staging loader FUN_0048a060 and
+    /// ordinal .bnd rect pairing FUN_00548640.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn loading_paint_uses_staged_gate_when_archives_present() {
         if skip_without_archives() {
@@ -2108,6 +2438,18 @@ mod live_art_tests {
         assert_ne!(bare, staged);
     }
 
+    /// Staging paint contract: a game mounted with stage_live_scenes
+    /// and the room venue context paints a different Playing frame
+    /// from an unstaged twin carrying the same chart and walk path
+    /// (asserts bare_pixels != staged_pixels only — no capture or
+    /// sprite pixel literal). Scene mount step is backed by exe loader
+    /// FUN_0048a060 and ordinal .bnd rect lookup FUN_00548640.
+    /// Evidence: ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Live chain: main.rs::run_play -> assemble_online_session ->
+    /// OnlineSession::stage_live_art -> stage_live_scenes -> load_chart ->
+    /// walk to Screen::Playing -> paint_at.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn playing_paint_uses_staged_venue_when_archives_present() {
         if skip_without_archives() {
@@ -2129,6 +2471,21 @@ mod live_art_tests {
         assert_ne!(bare_pixels, staged_pixels);
     }
 
+    /// OPEN DEVIATION: mislabeled body — despite the test name
+    /// (`result_paint_uses_staged_banner...`) this guard calls
+    /// `paint_pair(Screen::Playing, 0)` and only checks bare != staged
+    /// on **Screen::Playing**, never loading, walking to, or painting
+    /// `Screen::Result` or the Result banner. Exe Result banner frame
+    /// selection lives in `FUN_004c3120` (banner control `0x17100001`,
+    /// mode word `0x7789e6` and verdict byte rules) and staged scene
+    /// loading uses `FUN_0048a060` / `FUN_00548640`.
+    /// Evidence: ev_0c3256f0a8f6e98c3d01ffb5e175e020ffccc6286b14f065714a9fa501d25d8a,
+    /// ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// next evidence step: point this guard at staged `State::Result`
+    /// art and compare staged vs unstaged Result banner paint (via
+    /// `paint_result_scene` or a flow path to `Screen::Result`) against
+    /// `FUN_004c3120` frame rules under #916.
     #[test]
     fn result_paint_uses_staged_banner_when_archives_present() {
         if skip_without_archives() {
@@ -2141,17 +2498,25 @@ mod live_art_tests {
         assert_ne!(bare, staged);
     }
 
-    /// The shop entry resets both alarm controls to a body-less rest
-    /// frame: `FUN_0x4984d0` calls `FUN_0x42f5a0(3)` on `0x145000b9
-    /// + index` (`ev_1b078fdd…`), case 3 zeroes the frame
-    /// (`ev_18bc8931…`), and `FUN_0x42f870` maps frame 0 to surface
-    /// `-1` (`ev_68329752…`). The white `...` body must not paint at
-    /// rest, while its `.bnd` rect stays for hit tests.
-    ///
-    /// Live caller chain: main.rs::run_play -> stage_live_scenes ->
-    /// stage_state(State::Shop) -> stage_shop_baked_chrome ->
-    /// ScreenGame::visit_side -> ScreenGame::paint_at -> paint_side ->
-    /// paint_side_scene_selected.
+    /// OPEN DEVIATION: the body-less rest mechanism is exe-pinned, but
+    /// the test's pixel window is a capture-pinned box and it tests only
+    /// one of the two alarm controls. Exe `FUN_004984d0` (VA `0x4984d0`
+    /// / file `0x984d0`) loops `i = 0..2` over controls `0x145000b9 + i`
+    /// (BOTH `0x145000b9` and `0x145000ba`), and for each with non-null
+    /// `FUN_0050dd90()` handle calls `FUN_0042f5a0(3)`; case 3 of
+    /// `FUN_0042f5a0` sets `+0x168 = 1, +0x164 = 0` and `FUN_0042f870`
+    /// maps frame parameter to image index `param - 1`, so frame 0
+    /// selects image `-1` (no body) while `.bnd` geometry stays mounted.
+    /// The test drops only `0x145000ba` from the control game and
+    /// compares a literal capture region (`543..=575` rows x
+    /// `612..=649` cols and probe `560 * width + 630`) labeled "v6 S7
+    /// region" rather than reading the staged rect of `0x145000b9`/`ba`.
+    /// Evidence: ev_95068a475132ca2c8600aacb67f0ecc91cebdce39b41d93655256d6759e29dc6,
+    /// ev_5e237010372adcb71d9d8d571fff215a6867199fc2e9d13119d143eb08f91a06,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// next evidence step: derive probe regions from both staged rects
+    /// of `0x145000b9` and `0x145000ba` and pin the notice setter that
+    /// later leaves frame `3` under #916.
     #[test]
     fn the_shop_alarm_popup_stays_body_less_until_a_notice() {
         let root = install_root();
@@ -2200,6 +2565,23 @@ mod live_art_tests {
         assert_eq!(changed, 0, "no popup body pixel in the v6 S7 region");
     }
 
+    /// OPEN DEVIATION: pins exact sprite-raster core pixel counts
+    /// (`11` pixels of green `0x3706` inside literal box left=225
+    /// width=13 and `4` pixels of gold `0x7F20` inside left=317 width=9,
+    /// over hardcoded rows `238..250` in `core_pixels`) — exact pixel
+    /// counts and capture/bnd-derived screen positions, not an exe
+    /// constant or formula. Exe Shop entry `FUN_004984d0` does load the
+    /// two price font bodies by name — `Shop_Font_ItemWon.ojs` and
+    /// `Shop_Font_ItemGem.ojs` (plus `Shop_GemFont.ojs` and
+    /// `NewMark.ojs`) — and staging loader `FUN_0048a060` mounts the
+    /// Shop controls, so the live staging chain itself is real.
+    /// Evidence: ev_95068a475132ca2c8600aacb67f0ecc91cebdce39b41d93655256d6759e29dc6,
+    /// ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280.
+    /// next evidence step: pin the exe price-row painter for the Shop
+    /// font bodies (origin offset, digit advance and frame indices for
+    /// won vs gem) and derive boxes from staged price control rects
+    /// rather than literal `(225,238)` / `(317,238)` probes under #916
+    /// (#877).
     #[test]
     fn live_stage_inks_the_shop_price_row_with_archive_sprite_glyphs() {
         // Live caller chain (ticket #877): main.rs::run_play ->

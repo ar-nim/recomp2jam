@@ -5733,18 +5733,12 @@ pub fn paint_screen(frame: &mut Frame<'_>, screen: Screen) {
 pub(crate) const ROOM_DETAIL_ENABLE_FLOOR: u32 = 0x64;
 
 /// Whether a bound Room row lights its detail readout (`0x5251b0`,
-/// file `0x1251b0`). The row's first title byte must be nonzero, and
-/// the `+0x88` word must reach the exe's `0x64` floor. A null row
-/// never lights it.
+/// file `0x1251b0`). Record byte `+4` (state byte `0x76fca0`) must be
+/// nonzero and unsigned `+0x88` word must reach `0x64`. A null row
+/// never lights it; title length is not tested by `0x5251b0`.
 #[must_use]
 pub(crate) fn room_detail_enable_is_set(room: Option<&RoomListEntry>, member_word: u32) -> bool {
-    room.is_some_and(|room| {
-        room.title
-            .as_bytes()
-            .first()
-            .is_some_and(|title_byte| *title_byte != 0)
-            && member_word >= ROOM_DETAIL_ENABLE_FLOOR
-    })
+    room.is_some_and(|room| room.state_code != 0 && member_word >= ROOM_DETAIL_ENABLE_FLOOR)
 }
 
 /// Text wells owned by the detail readout. They are withheld from
@@ -9778,8 +9772,14 @@ mod paint_tests {
         };
         assert!(!room_detail_enable_is_set(None, 100), "null row stays dark");
         assert!(
-            !room_detail_enable_is_set(Some(&row("")), 100),
-            "empty title stays dark"
+            room_detail_enable_is_set(Some(&row("")), 100),
+            "empty title still lights when record+4 state byte is nonzero"
+        );
+        let mut zero_state = row("Jam");
+        zero_state.state_code = 0;
+        assert!(
+            !room_detail_enable_is_set(Some(&zero_state), 100),
+            "record+4 state byte zero stays dark even with nonzero title"
         );
         assert!(
             !room_detail_enable_is_set(Some(&row("Jam")), 99),
@@ -18808,8 +18808,11 @@ mod paint_tests {
         // `paint_room_chat_history` (o2jam_text at the pinned frame
         // layout; zero-ink rows paint no glyphs) instead of the Box
         // cell painter. Waiting/channel segments are unchanged.
+        // Re-pinned for exe `0x55c190` refusal literal at `0x64d8e0` and tag ink
+        // (`ev_7b8be830861487a22b1969330d6c06689b8dc7b378fa48ee287bca3e89e5ba38`,
+        // `ev_4c6941976e0ed2a18f88f3ba8b175b67f7b0106b8e1c988885c176be9e24a3a5`).
         assert_eq!(
-            hash, 0x455F_6B54_AAA7_5F8D,
+            hash, 0xFD2F_ABCE_39A4_2259,
             "chat box generation changed; re-check the exe pins before updating"
         );
     }

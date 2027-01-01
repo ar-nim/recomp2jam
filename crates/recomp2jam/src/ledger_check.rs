@@ -716,6 +716,12 @@ mod parity {
 mod tests {
     use super::*;
 
+    /// OPEN DEVIATION: markdown pipe splitter with `\|` escape handling
+    /// is a development-tool ledger parser rule (ADR-0007/0008 table
+    /// format), not exe behavior. next evidence step: pin the escaped-
+    /// pipe rule in the ADR ledger lint spec (#916).
+    /// seam: behavior defined entirely by a seam contract (ADR ledger
+    /// format and this module's development-only lint contract).
     #[test]
     fn split_row_cells_keeps_escaped_pipes_inside_a_cell() {
         let cells =
@@ -725,6 +731,12 @@ mod tests {
         assert!(cells[2].contains("\\|"));
     }
 
+    /// OPEN DEVIATION: 9-split / 7-column `A..D`+digit claim-row shape
+    /// is an ADR claims-ledger convention (`ADR-0007` as amended by #77),
+    /// with no exe counterpart. next evidence step: keep claim row shape
+    /// aligned with ADR-0007 and its generator (#916).
+    /// seam: behavior defined entirely by a seam contract (ADR claims
+    /// ledger format).
     #[test]
     fn parse_claim_rows_reads_id_level_anchor_and_cells() {
         let rows = parse_claim_rows(
@@ -736,6 +748,13 @@ mod tests {
         assert_eq!(rows[0].cells_column(), "ROOM.COMP");
     }
 
+    /// OPEN DEVIATION: header-relative column width and strictly-
+    /// interior empty-cell lint rules are documentation linter policy
+    /// (retro 2026-11-12), never game or exe code. next evidence step:
+    /// retain the `||` fused-row check in the markdown table lint spec
+    /// (#916).
+    /// seam: behavior defined entirely by a seam contract (ledger
+    /// table-lint contract).
     #[test]
     fn table_structure_flags_fused_rows_and_width_mismatches() {
         let mut out = Vec::new();
@@ -755,6 +774,13 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: checks the committed markdown parity sections and
+    /// claim fragments for fused/short rows — a repository documentation
+    /// lint with no exe target. next evidence step: re-run after each
+    /// ledger fragment edit (#916).
+    /// Live chain: CI / local `ledger_check` binary -> `lint` ->
+    /// `check_table_structure` (development tool only, never called by
+    /// the game client).
     #[test]
     fn table_structure_passes_the_committed_ledgers() {
         let docs_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
@@ -767,6 +793,12 @@ mod tests {
         assert!(out.is_empty(), "committed tables must be clean: {out:?}");
     }
 
+    /// OPEN DEVIATION: `Total` row of the rendered claims counts table
+    /// matching summed `A..D` rows is generated-markdown consistency of
+    /// our ledger tool, not exe behavior. next evidence step: regenerate
+    /// `docs/claims.md` via `gen claims` whenever fragments change (#916).
+    /// Live chain: `ledger_check` generator/test -> `render_from_fragments`
+    /// -> `counts_table` (development tool only).
     #[test]
     fn claim_row_count_matches_the_committed_counts_table() {
         let docs_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
@@ -784,6 +816,12 @@ mod tests {
         assert_eq!(total, rows, "counts table must sum the claim rows");
     }
 
+    /// OPEN DEVIATION: `docs/claims.md` byte-equality with rendered
+    /// fragments is a documentation freshness gate for our repo tool,
+    /// unrelated to the exe. next evidence step: run `ledger-check gen
+    /// claims` when a claim fragment is edited (#916).
+    /// Live chain: CI test / `ledger-check` binary -> `render_claims`
+    /// (development tool only).
     #[test]
     fn rendered_claims_md_is_fresh() {
         let docs_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
@@ -795,6 +833,12 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: `docs/parity.md` byte-equality with `render_index`
+    /// is a documentation freshness gate for our repo tool. next evidence
+    /// step: run `ledger-check gen parity-index` when a parity section
+    /// heading or file changes (#916).
+    /// Live chain: CI test / `ledger-check` binary -> `render_index`
+    /// (development tool only).
     #[test]
     fn rendered_parity_md_is_fresh() {
         let docs_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
@@ -806,10 +850,14 @@ mod tests {
         );
     }
 
-    /// Story 18 of #313: a reviewer must be able to read every OPEN
-    /// Tutorial arm and see the next evidence step beside it. The guard
-    /// reads the committed parity row (CARGO_MANIFEST_DIR anchored, so
-    /// CI without `install-root` still runs it) and fails on a bare OPEN.
+    /// OPEN DEVIATION: requires every `OPEN` line in the markdown
+    /// `docs/parity/tutorial.md` to contain `next step` (#313 story 18).
+    /// This guards documentation completeness, not an exe branch; exe
+    /// input messages route through `FUN_005a5190` (VA `0x5a5190` / file
+    /// `0x1a5190`, `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (#313 story 18
+    /// ledger rule). next evidence step: keep tutorial rows naming their
+    /// rig/static next steps on re-audit (#916).
     #[test]
     fn tutorial_open_verdicts_name_their_next_evidence_step() {
         let docs_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
@@ -826,10 +874,14 @@ mod tests {
         );
     }
 
-    /// Story 19 of #313: the stale "no tutorial control" note must be
-    /// corrected, not deleted. The exe ships FIRSTSTEP in the Room
-    /// ControlList, and #358 later pinned its dispatch; the guard keeps
-    /// the contradiction visible in the historical note.
+    /// OPEN DEVIATION: requires the historical #34 note and Tutorial
+    /// Input row in markdown to retain `IDC_BUTTON_SROOM_FIRSTSTEP`,
+    /// `0x13200032`, `#358` and `contradiction` (#313 story 19). It pins
+    /// note preservation, not exe code (a fresh byte search found no
+    /// contiguous `0x13200032` immediate, `ev_84fad8610e800ed804d8fbd2f0a1f2874624da9a9a11231040c9bef5f434bfca`).
+    /// seam: behavior defined entirely by a seam contract (#313 story 19
+    /// documentation rule). next evidence step: re-read the Room
+    /// `FIRSTSTEP` dispatch via computed control-table offsets (#916).
     #[test]
     fn tutorial_firststep_contradiction_is_recorded_in_the_legacy_note() {
         let docs_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
@@ -868,10 +920,16 @@ mod tests {
         );
     }
 
-    /// Story #534 of #313: the channel observer cannot see a private
-    /// Tutorial visit. The matrix is the evidence record for that verdict;
-    /// every action row's channel cell stays NA-DESIGN unless a future
-    /// qualified tap names a state frame (then the story needs `N-WIRE`).
+    /// OPEN DEVIATION: pins the committed tutorial story matrix's channel
+    /// observer column to `NA-DESIGN` for >= 26 rows (#313 / #534). Whether
+    /// a private Tutorial visit produces zero observable channel frames
+    /// is a capture/observer claim, not a static markdown rule. Exe input
+    /// window proc `FUN_005a5190` (`ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`)
+    /// does not model channel observers. next evidence step: run one
+    /// two-client channel-observer tap around a FIRSTSTEP tutorial entry
+    /// to confirm no channel-visible Tutorial state frame (#916).
+    /// seam: behavior defined entirely by a seam contract (journey-audit
+    /// matrix documentation rule).
     #[test]
     fn tutorial_channel_observer_rows_stay_na_design_in_the_story_matrix() {
         let docs_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
@@ -908,6 +966,12 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: checks that `render_from_sections` emits a
+    /// `(parity/<name>)` link per fixed section file — a generated-index
+    /// helper contract, no exe counterpart. next evidence step: keep
+    /// `parity::SECTIONS` in sync with ledger files (#916).
+    /// Live chain: `ledger-check gen parity-index` -> `render_index` ->
+    /// `render_from_sections` (development tool only).
     #[test]
     fn parity_index_links_every_section_file() {
         let docs_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
