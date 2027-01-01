@@ -1988,8 +1988,9 @@ impl PlaySkin {
     fn stage_judgement_words(&mut self, archive: &[u8], stage: u16) {
         for (tier, stem) in JUDGEMENT_TIERS.into_iter().zip(JUDGEMENT_WORD_STEMS) {
             let name = judgement_word_sprite_name(stem, stage);
-            let Some(sprite) =
-                archive_body(archive, &name).and_then(|body| skin_frames(body).first().cloned())
+            let Some(sprite) = archive_body(archive, &name)
+                .and_then(|body| skin_frames(body).first().cloned())
+                .map(SkinSprite::with_zero_key_aliased)
             else {
                 continue;
             };
@@ -11043,12 +11044,61 @@ mod live_play_tests {
         ] {
             let word = skin.judgement_word(judgement).expect("word body per tier");
             assert_eq!(word.extent(), (128, 128));
+            assert_eq!(
+                word.colorkey, 0x7D5F,
+                "the .ojt zero colorkey is aliased so transparent pixels skip"
+            );
         }
         assert_eq!(
             judgement_word_sprite_name(JUDGEMENT_WORD_STEMS[3], 1),
             "Note_Cool1.ojt",
             "the stage-numbered body the applier names"
         );
+    }
+
+    /// The judgement-word `.ojt` bodies store colorkey `0x0000`
+    /// (fresh archive read: `Note_Miss1.ojt` header key 0x0000, 12028
+    /// zero words). The renderer treats key 0 as opaque, so staging
+    /// must alias zeros exactly like the strip family; otherwise the
+    /// word paints its transparent border as an opaque black box
+    /// (`ev_cc10d592888f8b15f394a4183bfbe0425fa4a490c3354d04a4cdb5b0c558d0df`,
+    /// `ev_ab0d523c92091189ee068843d33b5c3e0442d10f8590bfe20a6b4b5daf22d00b`).
+    /// Seam: synthetic `.ojt` body through the archive staging path,
+    /// no game data needed.
+    #[test]
+    fn judgement_word_staging_aliases_the_zero_colorkey() {
+        // Two 1x1 frames; the first (staged as the word) is a zero word,
+        // matching the archived `.ojt` bodies' zero transparent border.
+        let body = strided55_body(&[(0, 0, 1, 1); 2], 1, &[0, 0x7C00]);
+        let archive = opi_blob(&[("Note_Miss1.ojt", &body)]);
+        let skin = PlaySkin::from_archive_for_stage(&archive, Some(1))
+            .expect("synthetic word stages a skin");
+        let word = skin
+            .judgement_word(Judgement::Miss)
+            .expect("Note_Miss1.ojt stages the MISS word");
+        assert_eq!(
+            word.colorkey, 0x7D5F,
+            "zero colorkey must map to the alias word"
+        );
+        let background = pack_xrgb(0x12, 0x34, 0x56);
+        let mut buf = vec![background];
+        let mut frame = Frame {
+            buf: &mut buf,
+            w: 1,
+            h: 1,
+        };
+        o2jam_render::blit_rgb555_scaled(
+            &mut frame,
+            &word.image.view(),
+            &Rect {
+                x: 0,
+                y: 0,
+                w: 1,
+                h: 1,
+            },
+            Some(word.colorkey),
+        );
+        assert_eq!(buf[0], background, "a zero word must skip, not paint black");
     }
 
     // Exe: FUN_0050d060 loads Scroe.ojs, Note_JamNum.ojs and PlayTimeNum.ojs

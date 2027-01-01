@@ -296,7 +296,8 @@ def authorise_and_enter_channel(sock, frames, log, token: str, user_index_id: in
     log.write("host in channel 0/0")
 
 
-def create_room(sock, frames, log, title: str, music_id: int) -> None:
+def create_room(sock, frames, log, title: str, music_id: int,
+                arena: int = 0, difficulty: int = 2, speed: int = 1) -> None:
     body = (
         encode_string(title, 22)
         + bytes([2, 0, 0])
@@ -312,11 +313,14 @@ def create_room(sock, frames, log, title: str, music_id: int) -> None:
         raise SystemExit(f"create room rejected: result={result} body={answer.hex()}")
     log.write(f"host room created number={number} title={title}")
     time.sleep(1)
-    send(sock, SET_ROOM_MUSIC, struct.pack("<HBB", music_id, 2, 1))
-    log.write(f"host music set {music_id}/2/1")
+    send(sock, SET_ROOM_MUSIC, struct.pack("<HBB", music_id, difficulty, speed))
+    log.write(f"host music set {music_id}/{difficulty}/{speed}")
     time.sleep(0.5)
-    send(sock, SET_ROOM_ARENA, struct.pack("<i", 0))
-    log.write("host arena 0 (flaps stay off: an in-room arena change trips the Wine DXSurface error)")
+    send(sock, SET_ROOM_ARENA, struct.pack("<i", arena))
+    if arena == 0:
+        log.write("host arena 0 (flaps stay off: an in-room arena change trips the Wine DXSurface error)")
+    else:
+        log.write(f"host arena {arena}")
 
 
 def encode_latency_ping(tick: int, sequence: int) -> bytes:
@@ -393,12 +397,16 @@ def take_commands(cmd_file: Path) -> list[str]:
 class HostSession:
     """The socket plus the room it hosts, so `recreate` can rebuild both."""
 
-    def __init__(self, log: Log, user_index_id: int, token: str, title: str, music_id: int):
+    def __init__(self, log: Log, user_index_id: int, token: str, title: str,
+                 music_id: int, arena: int = 0, difficulty: int = 2, speed: int = 1):
         self.log = log
         self.user_index_id = user_index_id
         self.token = token
         self.title = title
         self.music_id = music_id
+        self.arena = arena
+        self.difficulty = difficulty
+        self.speed = speed
         self.sock = socket.create_connection(GATEWAY, timeout=10)
         self.sock.settimeout(0.5)
         self.frames = Frames(self.sock)
@@ -407,7 +415,8 @@ class HostSession:
         authorise_and_enter_channel(
             self.sock, self.frames, self.log, self.token, self.user_index_id
         )
-        create_room(self.sock, self.frames, self.log, self.title, self.music_id)
+        create_room(self.sock, self.frames, self.log, self.title, self.music_id,
+                    self.arena, self.difficulty, self.speed)
 
     def recreate(self, started_at: float) -> None:
         self.log.write(f"host recreate start t+{time.time() - started_at:.1f}s")
@@ -561,6 +570,12 @@ def main() -> None:
     parser.add_argument("--db", default=str(Path.home() / "memoryer-local" / "O2JAM.db"))
     parser.add_argument("--title", default="WINEJOIN")
     parser.add_argument("--music-id", type=int, default=757)
+    parser.add_argument("--arena", type=int, default=0,
+                        help="SET_ROOM_ARENA word (default 0; 3 gives Playing_NormalBG3)")
+    parser.add_argument("--difficulty", type=int, default=2,
+                        help="SET_ROOM_MUSIC difficulty byte (0 easy, 1 normal, 2 hard)")
+    parser.add_argument("--speed", type=int, default=1,
+                        help="SET_ROOM_MUSIC speed byte (1 = X1)")
     parser.add_argument("--start-delay", type=float, default=20.0)
     parser.add_argument("--hold", type=float, default=300.0)
     parser.add_argument("--stop-file", default="")
@@ -586,7 +601,8 @@ def main() -> None:
 
     token = read_token(Path(arguments.db), arguments.user_index_id)
     session = HostSession(
-        log, arguments.user_index_id, token, arguments.title, arguments.music_id
+        log, arguments.user_index_id, token, arguments.title, arguments.music_id,
+        arguments.arena, arguments.difficulty, arguments.speed,
     )
     try:
         session.open()

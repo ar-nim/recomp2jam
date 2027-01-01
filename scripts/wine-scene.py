@@ -335,8 +335,17 @@ FRAME_BYTES = CANVAS[0] * CANVAS[1] * 3
 # The boot's own pack must name the measured pixels before this is cited.
 PLAYING_LANE_BOX = (0, 0, 205, 520)
 PLAYING_HUD_BOX = (200, 520, 800, 600)
-PLAYING_LANE_DARK_FRACTION = 0.60
-PLAYING_HUD_BLUE_FRACTION = 0.20
+# Measured on the restored solo Playing capture pack
+# (~/scratch/rendered-oracle-restore/solo-stream2/, 200 exe frames at
+# 20 fps): the highway lane box is 0.78-0.90 dark, while the HUD box
+# has no blue panel -- its only blue is the small TIME fill, 0.0 early
+# and 0.001-0.003 in play (0.085 at the GAME OVER overlay). The old
+# 0.20 HUD threshold could never pass on this build. Other measured
+# scenes sit below the lane cut (planet 0.61, channel 0.57, waiting
+# 0.17, loading 0.13), so >0.70 keeps those out; >0.001 requires the
+# TIME fill to have started.
+PLAYING_LANE_DARK_FRACTION = 0.70
+PLAYING_HUD_BLUE_FRACTION = 0.001
 PLAYING_TIMEOUT_SECONDS = 90.0
 
 SCENE_TARGETS = ["planet", "channel", "room", "waiting", "loading", "playing"]
