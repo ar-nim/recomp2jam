@@ -1549,22 +1549,6 @@ mod live_input_leg_tests {
             .collect()
     }
 
-    /// CONFIRMED (fresh REA, OTwo.exe 7.55): shop goods scroll notify arm
-    /// `FUN_0049c640` (VA `0x49c640` / file `0x9c640`,
-    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`)
-    /// on `(param_1 == 0x14022047, param_2 == 0x13)` with `+0x168 == 0` and
-    /// `+0x144 == 0` adds `param_3 * 2` to goods offset `+0x78` (so one
-    /// scrollbar unit moves 2 goods, `SHOP_ROWS_PER_SCROLL_VALUE` = 2) and
-    /// calls `FUN_0049ee90` to ink the 8 item cells. Arrow chain assembly
-    /// `FUN_0050ebf0` (`ev_f55aab35f9e78003fddd6ac74fdb08463afc7a0d3a56480754aec029ed24bcbc`)
-    /// -> `FUN_0050ec20` `FDIV` (`ev_554dc3c0e00bf7b1ee705887d208672106336c78d9b350f27aa1b4e835eb9307`)
-    /// proves one arrow press moves exactly 1 scrollbar unit. `FUN_00510730`
-    /// / `FUN_0050f030` range rule (`(track - thumb)/(range - page)`) gives
-    /// the non-zero step double asserted here.
-    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
-    /// -> `OnlineSession::ingest_snapshot` -> `click_shop` ->
-    /// `ShopState::apply_action` -> `GoodsScroll::step`/`spend` ->
-    /// `shop_visible_goods` -> `paint_shop_rows`. Archives absent -> skip.
     /// Stage 30 category-28 cash-only rows via `stage_exe_item_shop_catalog`
     /// so `entry_catalog` featured face stays set while scroll has a
     /// multi-page vector (install featured list has only 6 rows).
@@ -1586,6 +1570,22 @@ mod live_input_leg_tests {
             .stage_exe_item_shop_catalog(&o2jam_file::AvatarItemTable { rows });
     }
 
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): shop goods scroll notify arm
+    /// `FUN_0049c640` (VA `0x49c640` / file `0x9c640`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`)
+    /// on `(param_1 == 0x14022047, param_2 == 0x13)` with `+0x168 == 0` and
+    /// `+0x144 == 0` adds `param_3 * 2` to goods offset `+0x78` (so one
+    /// scrollbar unit moves 2 goods, `SHOP_ROWS_PER_SCROLL_VALUE` = 2) and
+    /// calls `FUN_0049ee90` to ink the 8 item cells. Arrow chain assembly
+    /// `FUN_0050ebf0` (`ev_f55aab35f9e78003fddd6ac74fdb08463afc7a0d3a56480754aec029ed24bcbc`)
+    /// -> `FUN_0050ec20` `FDIV` (`ev_554dc3c0e00bf7b1ee705887d208672106336c78d9b350f27aa1b4e835eb9307`)
+    /// proves one arrow press moves exactly 1 scrollbar unit. `FUN_00510730`
+    /// / `FUN_0050f030` range rule (`(track - thumb)/(range - page)`) gives
+    /// the non-zero step double asserted here.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_shop` ->
+    /// `ShopState::apply_action` -> `GoodsScroll::step`/`spend` ->
+    /// `shop_visible_goods` -> `paint_shop_rows`. Archives absent -> skip.
     #[test]
     fn live_shop_pager_repaints_the_eight_goods_rows_from_boot() {
         // Runtime data-root override (CI hidden arm) must skip this
