@@ -1749,10 +1749,13 @@ Port (`crates/o2jam-shell/src/screens/game/mod.rs`):
   `push_lobby_user_message`, `push_lobby_admin_message`,
   `push_lobby_whisper`, `push_lobby_announcement`,
   `push_lobby_rank_notification` and `push_send_whisper_response`. Every
-  one of those append arms now reports whether it staged a row — the
-  announcement declines an empty notice and the rank arm declines an
-  invalid one — because the exe never runs the append for a row it did
-  not count, and a declined append must not move the window.
+  one of those append arms reports whether it staged a row. The rank arm
+  declines an invalid rank. The announcement arm is unconditional: fresh
+  REA shows `FUN_0048f360` only checks control `0x13800014` and calls
+  `FUN_00510730` (`0x510730`), and `0x510730` has no empty-string check
+  (`ev_a49826d4`); an empty 2016 notice appends a row and moves the window.
+  The old `room_chat_declined_append_leaves_the_viewport_alone` guard was
+  retired after that contradiction.
 
 Guards:
 
@@ -1762,7 +1765,7 @@ Guards:
 | `chat_append_steps_the_store_offset_only_inside_the_follow_band` | `lobby_controls.rs` | `CHAT_FOLLOW_BAND_ROWS = 3` -> `left: 5`, `right: 4`; `= 1` -> `left: 5`, `right: 6`; drop the store clamp -> `left: 7`, `right: 6` |
 | `chat_append_keeps_the_offset_of_a_page_that_fills_the_list` | `lobby_controls.rs` | (pins the zero-step page) |
 | `chat_append_freezes_the_window_outside_the_band_and_follows_at_the_tail` | `lobby_controls.rs` | (hidden-row unit: `2 -> 3` frozen, `0 -> 0` followed) |
-| `room_chat_declined_append_leaves_the_viewport_alone` | `game/mod.rs` | ignore the append's verdict (`if chat == LobbyChat::Room`) -> `left: 2`, `right: 1`; make the empty notice report a row (`return true`) -> `left: 2`, `right: 1` |
+| `room_chat_empty_announcement_appends_and_follows_the_tail` | `game/mod.rs` | replacement guard for the retired declined-append row; fresh REA `ev_a49826d4` shows no empty-string check; asserts the empty notice appends and follows the tail (mutation run not re-run this round) |
 | `room_chat_append_follows_the_tail_only_inside_the_band` | `game/mod.rs` | drop `after_lobby_row` from `push_lobby_user_message` -> `left: 1`, `right: 2`; convert against the grown list -> `left: 0`, `right: 2` |
 | `tier3_live_room_chat_append_follows_the_tail_only_inside_the_band_from_boot` | `live_room_input_legs.rs` | `CHAT_FOLLOW_BAND_ROWS = 3` -> `left: 1`, `right: 2`; drop `after_lobby_row` from `push_lobby_user_message` -> `left: 1`, `right: 2` |
 
