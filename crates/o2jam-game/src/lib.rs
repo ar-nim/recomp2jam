@@ -1705,15 +1705,14 @@ impl Score {
     /// climbs [`grade_frame`] against [`crate::grade_max_reference`];
     /// the combo-top arm and the zero life word (`0x77ee50`, the self
     /// record's `+0x2150`) feed its promotion and dead arguments.
-    /// `None` only while the reference is zero (26 or fewer records:
-    /// nothing scored, so the plate stays off). `note_count` is the
-    /// u16 word at `0x778a00` (unscored 26 included).
+    /// The exe chooser always selects a frame: `FUN_004c22c0` wraps
+    /// unsigned below 26 records and at 26 returns `26 * 200 = 5 200`
+    /// (no guard), so no u16 note word leaves a zero reference
+    /// (`ev_c0f09e3dc4108654cf3ff28681e408f6497e593c1e08d22de7141ab22a481d3d`).
+    /// `note_count` is the u16 word at `0x778a00` (unscored 26 included).
     #[must_use]
     pub fn grade_frame(&self, note_count: u16) -> Option<u8> {
         let reference = crate::grade_max_reference(note_count);
-        if reference == 0 {
-            return None;
-        }
         let frame = grade_frame(
             self.grade_numerator(),
             reference,
@@ -1865,36 +1864,51 @@ pub const GRADE_REFERENCE_LEVEL_STEP: u64 = 10;
 /// records at 200 each, and the live scorer grants the level mid-group
 /// while the reference scores the whole group with it — so the top
 /// grade band can sit above any played score.
+/// `FUN_004c22c0` subtracts `0x1a` (26) from the u16 note count in
+/// 32-bit unsigned arithmetic: at 26 the split is zero and the function
+/// returns `26 * 200 = 5 200`; below 26 the subtraction wraps unsigned
+/// (`sub 0x1a`, files `0xc22f2`/`0xc2307`;
+/// `ev_c0f09e3dc4108654cf3ff28681e408f6497e593c1e08d22de7141ab22a481d3d`).
+/// The loop accumulates in 32-bit wrapping arithmetic, so the closed form
+/// below wraps the same way.
 #[must_use]
 pub fn grade_max_reference(note_count: u16) -> u64 {
-    let scored = u64::from(note_count).saturating_sub(GRADE_REFERENCE_UNSCORED_RECORDS);
-    if scored == 0 {
-        // Untraced below 27 records (the `sub 0x1a` wraps unsigned, files
-        // `0xc22f2`/`0xc2307`): no denominator, so the plate stays off.
-        return 0;
-    }
-    let full_groups = scored / GRADE_REFERENCE_NOTES_PER_LEVEL;
-    let remainder = scored % GRADE_REFERENCE_NOTES_PER_LEVEL;
-    u64::from(note_count) * GRADE_REFERENCE_COOL_BASE
-        + full_group_bonus(full_groups)
-        + grade_remainder_bonus(full_groups, remainder)
+    let count = u32::from(note_count);
+    let unscored = u32::try_from(GRADE_REFERENCE_UNSCORED_RECORDS).unwrap_or(26);
+    let scored = count.wrapping_sub(unscored);
+    let per_level = u32::try_from(GRADE_REFERENCE_NOTES_PER_LEVEL).unwrap_or(25);
+    let full_groups = scored / per_level;
+    let remainder = scored % per_level;
+    let base = count.wrapping_mul(u32::try_from(GRADE_REFERENCE_COOL_BASE).unwrap_or(200));
+    u64::from(
+        base.wrapping_add(full_group_bonus(full_groups))
+            .wrapping_add(grade_remainder_bonus(full_groups, remainder)),
+    )
 }
 
 /// Bonus of every full 25-note group: levels `1..=full_groups` each feed
-/// `10 * 25` per group (`250 * g * (g + 1) / 2`).
-fn full_group_bonus(full_groups: u64) -> u64 {
-    GRADE_REFERENCE_LEVEL_STEP * GRADE_REFERENCE_NOTES_PER_LEVEL * full_groups * (full_groups + 1)
-        / 2
+/// `10 * 25` per group, so `250 * g * (g + 1) / 2 = 125 * g * (g + 1)`,
+/// evaluated in 32-bit wrapping arithmetic like the exe loop.
+fn full_group_bonus(full_groups: u32) -> u32 {
+    let half_step = u32::try_from(GRADE_REFERENCE_LEVEL_STEP * GRADE_REFERENCE_NOTES_PER_LEVEL / 2)
+        .unwrap_or(125);
+    half_step
+        .wrapping_mul(full_groups)
+        .wrapping_mul(full_groups.wrapping_add(1))
 }
 
 /// Bonus of the trailing partial group: nothing when the scored notes
 /// split evenly (the exe skips the add on a zero remainder, files
 /// `0xc2366`–`0xc236a`), else the next level's step per leftover note.
-fn grade_remainder_bonus(full_groups: u64, remainder: u64) -> u64 {
+fn grade_remainder_bonus(full_groups: u32, remainder: u32) -> u32 {
     if remainder == 0 {
         return 0;
     }
-    (full_groups + 1) * GRADE_REFERENCE_LEVEL_STEP * remainder
+    let step = u32::try_from(GRADE_REFERENCE_LEVEL_STEP).unwrap_or(10);
+    full_groups
+        .wrapping_add(1)
+        .wrapping_mul(step)
+        .wrapping_mul(remainder)
 }
 
 /// Song clock: elapsed time since song start.
@@ -2825,9 +2839,10 @@ mod tests {
     }
 
     #[test]
-    fn grade_max_reference_ignores_the_26_unscored_records() {
-        assert_eq!(grade_max_reference(0), 0);
-        assert_eq!(grade_max_reference(26), 0);
+    fn grade_max_reference_subtracts_26_and_wraps_below() {
+        assert_eq!(grade_max_reference(26), 5_200);
+        assert_eq!(grade_max_reference(25), 3_435_978_852);
+        assert_eq!(grade_max_reference(0), 3_435_973_862);
     }
 
     #[test]
@@ -2920,8 +2935,8 @@ mod tests {
         // the pro-rated trailing note at level 2 (10_670).
         assert_eq!(grade_max_reference(51), 10_450);
         assert_eq!(grade_max_reference(52), 10_670);
-        assert_eq!(grade_max_reference(0), 0);
-        assert_eq!(grade_max_reference(26), 0);
+        assert_eq!(grade_max_reference(26), 5_200);
+        assert_eq!(grade_max_reference(25), 3_435_978_852);
     }
 
     // (7.55, word `0x10d14`)
@@ -2973,16 +2988,17 @@ mod tests {
 
     // (7.55, word `0x778a00`)
     #[test]
-    fn grade_plate_stays_off_without_a_reference() {
-        // 26 or fewer records leave no reference (files
-        // `0xc22e5`-`0xc2307`): the plate stays off, never a
-        // divide-by-zero and never a perfect read on zero.
+    fn grade_plate_uses_the_wrapped_reference_below_26() {
+        // At 26 the split is zero and the reference is 5 200 (200/5 200
+        // is below the 0.30 band -> frame 2); below 26 the subtraction
+        // wraps unsigned, so the low score still takes frame 2.
         let score = Score {
             points: 200,
             ..Score::default()
         };
-        assert_eq!(score.grade_frame(26), None);
-        assert_eq!(score.grade_frame(0), None);
+        assert_eq!(score.grade_frame(26), Some(2));
+        assert_eq!(score.grade_frame(25), Some(2));
+        assert_eq!(score.grade_frame(0), Some(2));
     }
 
     // (7.55, word `0x77ee5c`)
@@ -3052,9 +3068,10 @@ mod tests {
             ..Score::default()
         };
         assert_eq!(dead.grade_frame(51), Some(1));
-        // No chart word, or a word with no reference: no plate at all.
-        assert_eq!(combo_top.grade_frame(0), None);
-        assert_eq!(Score::default().grade_frame(26), None);
+        // Below-26 words wrap unsigned; 26 returns the 5 200 base; both
+        // land under the lowest band, so the frame is 2.
+        assert_eq!(combo_top.grade_frame(0), Some(2));
+        assert_eq!(Score::default().grade_frame(26), Some(2));
     }
 
     // (7.55, word `0x396e`)

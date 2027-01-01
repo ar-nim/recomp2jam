@@ -295,6 +295,13 @@ const TUTORIAL_PAGE_BEATS: [f32; 13] = [
 ];
 const TUTORIAL_PAGE_LEAD_S: f32 = 1.4;
 const TUTORIAL_CHART_BPM: f32 = 100.0;
+/// Exe tutorial page hold: crossing a page deadline arms a timestamp
+/// and selects the new record only when `FUN_00411ea0(stamp, 1000, 1)`
+/// reports `1000 < now - stamp` (strict > 1000 ms). Evidence:
+/// `FUN_004f19e0` (`ev_2bf3224401220cde35c60ae42918beee85553c2bf2555a788f810254d3b08c49`),
+/// the call at `0x4f1c35` (`ev_401189c39adb306a92b699db30772a30e6a1d9b5e39a0f48fdf92cda2bf62595`),
+/// `FUN_00411ea0` (`ev_ca906d56c539d0539eeafe9b899323e7d3f6677f8bf6d7630a2149576689c357`).
+const TUTORIAL_PAGE_HOLD_MS: u64 = 1_000;
 
 /// Whole milliseconds since a wall-clock stamp. `Instant::elapsed`
 /// saturates a future stamp to 0; a conversion overflow reads `u64::MAX`.
@@ -2667,13 +2674,19 @@ impl ScreenGame {
         now_ms.saturating_sub(*start)
     }
 
-    /// Advance the tutorial's mode-3 record whenever chart time passes
-    /// a pinned page deadline (`0x4f19e0` → `FUN_0042f870`). Page N
-    /// selects record N; the one-second re-cue in the exe keeps a
-    /// looping sample alive and needs no extra cue on this side.
+    /// Advance the tutorial's mode-3 record after the exe's page hold:
+    /// `FUN_004f19e0` arms a timestamp when chart time crosses the
+    /// current page deadline and selects page N only once
+    /// `FUN_00411ea0(stamp, 1000, 1)` reports `1000 < now - stamp`
+    /// (strictly more than 1000 ms; evidence
+    /// `ev_2bf3224401220cde35c60ae42918beee85553c2bf2555a788f810254d3b08c49`,
+    /// `ev_401189c39adb306a92b699db30772a30e6a1d9b5e39a0f48fdf92cda2bf62595`,
+    /// `ev_ca906d56c539d0539eeafe9b899323e7d3f6677f8bf6d7630a2149576689c357`).
+    /// Page N selects record N (bank index N-1).
     fn advance_tutorial_page(&mut self, chart_ms: u64) {
         while let Some(deadline_ms) = tutorial_page_deadline_ms(self.tutorial_page + 1) {
-            if u64::from(deadline_ms) > chart_ms {
+            let select_ms = u64::from(deadline_ms).saturating_add(TUTORIAL_PAGE_HOLD_MS);
+            if chart_ms <= select_ms {
                 break;
             }
             self.tutorial_page += 1;
@@ -9896,16 +9909,19 @@ impl ScreenGame {
     /// and the exe's local +0x31 writer stays unpinned. With a full
     /// set of 4018 rows the rank digit comes from the exe's team-rank
     /// pass (`FUN_004c49a0`); otherwise the 4015 mirror stays as the
-    /// fallback. Speed comes from the record's `+0x2168` or the
-    /// shared room code when no record stands. Every score cell adds
-    /// the local long-note word, as the exe's row painter does.
+    /// fallback. Speed comes from the record's `+0x2168`, else the
+    /// shared room code, else the staged song pick's speed code; the
+    /// exe row painter always prints the speed byte. Every score cell
+    /// adds the local long-note word, as the exe's row painter does.
     #[must_use]
     pub fn result_rank_rows(&self) -> Vec<ResultRankRow> {
         let score = self.playing.score();
         let bonus_points = self.playing.bonus().points();
         let peers = self.playing.peers();
         let room = self.waiting.as_ref();
-        let speed = room.map(|joined| joined.speed);
+        let speed = room
+            .map(|joined| joined.speed)
+            .or_else(|| self.selected_music.map(|pick| pick.speed));
         // The row painter adds the LOCAL long-note word to every seat's
         // score, not the row's own hold bonus. With no admitted 4018 row
         // the live hold accumulator is the only source available.
@@ -10006,10 +10022,15 @@ impl ScreenGame {
     /// The live scorer total climbs the pinned reference
     /// denominator for the chart's note word
     /// (docs/cresult-anchors.md) through the pinned ladder
-    /// [`result_grade_frame`]. The word counts chart onsets; the
-    /// exe's 26 unscored records are a documented gap.
+    /// [`result_grade_frame`]. The word counts chart onsets; the exe's
+    /// 26 unscored records and the unsigned wrap below 26 follow
+    /// `FUN_004c22c0` (`ev_c0f09e3dc4108654cf3ff28681e408f6497e593c1e08d22de7141ab22a481d3d`).
+    /// The empty shell state (no chart loaded) stays `None`.
     #[must_use]
     pub fn grade(&self) -> Option<u8> {
+        if self.chart_notes == 0 {
+            return None;
+        }
         let word = u16::try_from(self.chart_notes).unwrap_or(u16::MAX);
         super::paint::result_grade_frame(self.playing.score(), word)
     }
@@ -45159,19 +45180,18 @@ mod game_tests {
         );
     }
 
-    /// OPEN DEVIATION: `FUN_004c3b40` prints the rank only with 2+ players
-    /// (`DAT_00778a50 > 1`), but always prints the local record speed byte
-    /// `+0x2168`; the shell lacks the local member-record writer
-    /// (ev_d850d55bf2e3736cb9678c39eace0c17639367877ae5ca2ef1f7ad99e4728f73,
-    /// ev_e37179015777daa023f031001ef2ddcfeb82c473eb7eeb9242f948b69135839d).
-    /// Live chain: main.rs::run_play -> paint_result -> result_rank_rows.
-    /// Next evidence step: pin the local member record writer and paint its speed.
+    /// Exe `FUN_004c3b40` gates only the rank print on 2+ players
+    /// (`DAT_00778a50 > 1`) and always formats/prints the speed byte at
+    /// `param_1 + 0x2168` (ev_a3b9d789be44d42cff84606a6ac05732a3795eec5f266f3d44b3e00cd408dff6,
+    /// batch ev_2bf3224401220cde35c60ae42918beee85553c2bf2555a788f810254d3b08c49).
+    /// The shell supplies the local speed from the staged song pick when no
+    /// joined room stands and paints the row's speed cell.
+    /// Live chain: main.rs::run_play -> paint_result -> result_rank_rows / paint_result_rank_row.
     #[test]
-    fn result_rows_carry_local_score_solo_without_rank_or_speed() {
-        // Solo offline: one local row only. The rank hides (2+
-        // players only) and speed waits for a room; the numbers
-        // ride the live score, the bonus the live hold
-        // accumulator (zero with no holds — live, not invented).
+    fn result_rows_carry_local_score_solo_without_rank_with_local_speed() {
+        // Solo offline: one local row. The rank hides (2+ players only),
+        // speed prints the staged pick code (default 0 = X 0.5), and the
+        // numbers ride the live score and live hold accumulator.
         let mut game = ScreenGame::new();
         game.load_chart(vec![(2, 5000, 7)]);
         walk_to_playing(&mut game);
@@ -45180,11 +45200,25 @@ mod game_tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].name, Some("YOU".to_owned()));
         assert_eq!(rows[0].rank, None);
-        assert_eq!(rows[0].speed, None);
+        assert_eq!(rows[0].speed, Some(0));
         assert_eq!(rows[0].judgements, Some([1, 0, 0, 0]));
         assert_eq!(rows[0].combos, Some((1, 0)));
         assert_eq!(rows[0].score, Some(200));
         assert_eq!(rows[0].bonus, Some(0));
+        let mut buf = vec![0u32; 800 * 600];
+        game.paint_at(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            7000,
+        );
+        assert_eq!(game.screen(), Screen::Result);
+        assert!(
+            white_near(&buf, 800, 600, (685, 317)),
+            "the local row prints its speed at the pinned column"
+        );
     }
 
     #[test]
@@ -45312,34 +45346,33 @@ mod game_tests {
         assert_eq!(rows[7].name, Some("peer6".to_owned()));
     }
 
-    /// OPEN DEVIATION: the exe grade reference `FUN_004c22c0` subtracts 26
-    /// from the note-count word and wraps unsigned below 27 records; the
-    /// shell's None floor below 27 is an untraced guard
-    /// (ev_d850d55bf2e3736cb9678c39eace0c17639367877ae5ca2ef1f7ad99e4728f73).
+    /// Exe `FUN_004c22c0` subtracts 0x1a (26) in 32-bit unsigned arithmetic:
+    /// at 26 it returns `26 * 200 = 5 200` (no bonus, no wrap); below 26
+    /// the split wraps unsigned, so the reference is huge and the 0.30 band
+    /// lands on frame 2 (ev_c0f09e3dc4108654cf3ff28681e408f6497e593c1e08d22de7141ab22a481d3d).
     /// Live chain: main.rs::run_play -> paint_result -> result_grade_frame.
-    /// Next evidence step: pin the exe guard/caller behavior for a <27-note chart.
     #[test]
     fn grade_runs_the_pinned_table_on_the_chart() {
-        // One-note chart fully Cool: the reference word holds a single
-        // record, so `grade_max_reference` is zero and the plate stays
-        // off — no chart can read as graded below 27 records
-        // (PINNED `FUN_004c22c0` minus 26).
+        // One-note chart fully Cool: the reference wraps unsigned below 26
+        // (`1 - 26`), and 200 points sits under the 0.30 band -> frame 2.
         let mut game = ScreenGame::new();
         game.load_chart(vec![(2, 5000, 7)]);
         walk_to_playing(&mut game);
         game.strike_at(2, 5000);
-        assert_eq!(game.grade(), None);
         assert_eq!(game.playing.score().points, 200);
+        assert_eq!(o2jam_game::grade_max_reference(1), 858_993_676);
+        assert_eq!(game.grade(), Some(2));
+        // The 26-record boundary does not wrap: 26 * 200 = 5 200.
+        assert_eq!(o2jam_game::grade_max_reference(26), 5_200);
     }
 
-    /// OPEN: the <27-note None floor is shell-side; timeout Miss rating is
-    /// `FUN_00576540` and `FUN_00570510` (ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440).
+    /// Exe scorer `FUN_00570510` floors the timeout Miss at zero
+    /// (ev_d5ca3c49d2bb2ddae8c8d38e9eff8e4527bac0cbbd8e7cff691e768f91233440);
+    /// with a one-note chart the wrapped reference puts 0 under 0.30, so the
+    /// exe chooser `FUN_004c4dd0` takes frame 2 (ev_c0f09e3dc4108654cf3ff28681e408f6497e593c1e08d22de7141ab22a481d3d).
     /// Live chain: main.rs::run_play -> paint_at -> paint_playing.
-    /// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     #[test]
     fn grade_stays_below_the_lowest_threshold_on_a_miss() {
-        // The timeout miss floors the points at zero: ratio 0 stays
-        // under 0.30, the plate's empty state.
         let mut game = ScreenGame::new();
         game.load_chart(vec![(2, 5000, 7)]);
         walk_to_playing(&mut game);
@@ -45355,12 +45388,13 @@ mod game_tests {
         paint_result_frame(&mut game);
         assert_eq!(game.screen(), Screen::Result);
         assert_eq!(game.playing.score().counts[3], 1);
-        assert_eq!(game.grade(), None);
+        assert_eq!(game.playing.score().points, 0);
+        assert_eq!(game.grade(), Some(2));
     }
 
     #[test]
     fn grade_needs_a_chart() {
-        // No chart, no ratio: the plate waits (frame None).
+        // Empty shell state (no chart loaded): no result plate mounts.
         let game = ScreenGame::new();
         assert_eq!(game.grade(), None);
     }
@@ -49042,7 +49076,9 @@ mod game_tests {
     }
 
     /// boot → Planet → Channel → Room → FIRSTSTEP → Tutorial paint
-    /// at the page-2 deadline (13 * 2.4 s + 1.4 s ≈ 32.6 s at BPM 100).
+    /// at the page-2 deadline (13 * 2.4 s + 1.4 s ≈ 32.6 s at BPM 100);
+    /// the exe 1000 ms hold (`FUN_004f19e0`/`FUN_00411ea0`) delays the cue
+    /// until chart time > deadline + 1000 ms.
     #[test]
     fn tutorial_ojm_advances_at_the_pinned_page_deadline() {
         let pushes = Rc::new(RefCell::new(Vec::new()));
@@ -49083,11 +49119,18 @@ mod game_tests {
             Some(1),
             "page 1 holds the entry record"
         );
-        paint_at(&mut game, 33_000);
+        paint_at(&mut game, 33_600);
+        assert_eq!(
+            game.scene_bgm_selection().map(|cue| cue.record),
+            Some(1),
+            "the strict 1000 ms hold still keeps record 1 at the boundary"
+        );
+        assert_eq!(pushes.borrow().as_slice(), &[1]);
+        paint_at(&mut game, 33_601);
         assert_eq!(
             game.scene_bgm_selection().map(|cue| cue.record),
             Some(2),
-            "page 2 cues the second mode-3 record"
+            "page 2 cues the second mode-3 record after the hold"
         );
         assert_eq!(
             pushes.borrow().as_slice(),
@@ -49096,33 +49139,25 @@ mod game_tests {
         );
     }
 
-    /// A/B record-swap at the owned sink: with the first two bank
-    /// records swapped, entry must push the record-1 slot's PCM
-    /// (marker 102) and the page-2 deadline the record-2 slot's PCM
-    /// (marker 101). Identity follows the bank slot the cue names,
-    /// never the marker a record happens to carry. Exe pin: entry
-    /// `FUN_00430130(1)` at file `0x30130` on a fresh player whose
-    /// `+0x148` count word reads 0 (`FUN_0042ee70`, file `0x2ee70`;
-    /// `FUN_00424170`, file `0x24170`), then the page tick
-    /// `FUN_0042f870(page, 0)` at files `0xf19e0`/`0x2f870` selects
-    /// record `page - 1` (zero-based) at `+0x134`. Evidence
-    /// ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180,
-    /// ev_03e2cbf76118d7c4c28eebcf657b875623acd1b6828e7b33953cfd1e5a613b17.
-    /// OPEN DEVIATION: bank-slot selection is static (`FUN_00430130` on a fresh
-    /// player whose `+0x148` is 0 via `FUN_0042ee70`; `FUN_0042f870` stores the
-    /// frame and selects image frame-1,
-    /// ev_4b1cdf6e378e9cba10098bd8e48c7b97677a8e0518a333961b59a60763a6fab1),
-    /// but the exe holds 1000 ms after crossing a page deadline before selecting
-    /// the new record (`FUN_004f19e0`,
-    /// ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316);
-    /// the shell cues directly at the deadline table.
+    /// A/B record-swap at the owned sink: entry `FUN_00430130(1)` on a fresh
+    /// player (`+0x148` = 0 via `FUN_0042ee70`) selects bank record 1
+    /// (swapped marker 102). Page 2 (deadline 32 600 ms) selects record 2
+    /// (swapped marker 101) only after the exe 1000 ms hold: `FUN_004f19e0`
+    /// arms a timestamp on the crossing and `FUN_00411ea0(stamp, 1000, 1)`
+    /// tests `1000 < now - stamp` (call at `0x4f1c35`), so 33 600 ms still
+    /// holds and 33 601 ms selects.
+    /// Evidence: ev_4b1cdf6e378e9cba10098bd8e48c7b97677a8e0518a333961b59a60763a6fab1,
+    /// ev_2bf3224401220cde35c60ae42918beee85553c2bf2555a788f810254d3b08c49,
+    /// ev_ca906d56c539d0539eeafe9b899323e7d3f6677f8bf6d7630a2149576689c357,
+    /// ev_401189c39adb306a92b699db30772a30e6a1d9b5e39a0f48fdf92cda2bf62595.
+    /// Identity follows the bank slot the cue names, never the marker a
+    /// record happens to carry.
     /// Live chain: boot -> Room FIRSTSTEP -> visit_side -> tutorial paint -> advance_tutorial_page.
-    /// Next evidence step: port the 1000 ms hold timer or pin it with an owned-sink capture.
     #[test]
     fn tutorial_swapped_records_sound_by_bank_slot_not_by_marker() {
         // Live chain: boot -> Planet -> Channel -> Room -> staged
         // FIRSTSTEP click -> `visit_side` entry cue -> Tutorial
-        // paint clock crossing the page-2 deadline -> backend
+        // paint clock crossing the page-2 deadline + 1000 ms hold -> backend
         // `set_scene_bgm` pushes (the owned-sink seam capture).
         let pushes = Rc::new(RefCell::new(Vec::new()));
         let effects = Rc::new(RefCell::new(Vec::new()));
@@ -49170,16 +49205,30 @@ mod game_tests {
             );
         };
         paint_at(&mut game, 0);
-        paint_at(&mut game, 33_000);
+        // 32 600 is the page-2 deadline; 33 600 is deadline + 1000 ms and
+        // still holds because FUN_00411ea0 compares 1000 < now - stamp.
+        paint_at(&mut game, 32_600);
+        paint_at(&mut game, 33_600);
+        assert_eq!(
+            game.scene_bgm_selection().map(|cue| cue.record),
+            Some(1),
+            "the 1000 ms hold keeps record 1 through the boundary"
+        );
+        assert_eq!(
+            pushes.borrow().as_slice(),
+            &[102],
+            "no page-2 PCM before the hold expires"
+        );
+        paint_at(&mut game, 33_601);
         assert_eq!(
             game.scene_bgm_selection().map(|cue| cue.record),
             Some(2),
-            "page 2 selects the second bank record"
+            "page 2 selects the second bank record after the hold"
         );
         assert_eq!(
             pushes.borrow().as_slice(),
             &[102, 101],
-            "the swapped record-2 slot's PCM sounds at the page deadline"
+            "the swapped record-2 slot's PCM sounds after the hold"
         );
     }
 
@@ -49230,13 +49279,13 @@ mod game_tests {
             "entry holds the first page"
         );
 
-        game.set_tutorial_wall_elapsed(std::time::Duration::from_millis(33_000));
+        game.set_tutorial_wall_elapsed(std::time::Duration::from_millis(33_601));
         paint(&mut game);
 
         assert_eq!(
             game.scene_bgm_selection().map(|cue| cue.record),
             Some(2),
-            "page 2 crosses at 13 * 2.4 s + 1.4 s with sampled audio parked"
+            "page 2 crosses after 13 * 2.4 s + 1.4 s + 1000 ms hold with sampled audio parked"
         );
     }
 
@@ -49557,13 +49606,19 @@ mod game_tests {
         assert_eq!(paint(&mut game, 0).0, text_colors[0].1);
 
         // The first paint latches the chart origin. Page 2's pinned
-        // deadline is 32.6 s; at 33.0 s the bubble shows record 1
-        // (baked `2/13`). At the same chart time the coach has taken
-        // 500 × 66 ms ticks: 500 mod 12 = 8, so record 8 must paint.
-        let painted = paint(&mut game, 33_000);
-        assert_eq!(painted.0, text_colors[1].1, "page 2 selects record 1");
+        // deadline is 32.6 s and the exe 1000 ms hold selects only after
+        // 33.6 s: at 33.6 s the bubble is still page 1, and at 33.601 s
+        // page 2 shows record 1 (baked `2/13`). At 33.601 s the coach has
+        // taken floor(33601 / 66) = 509 ticks; 509 mod 12 = 5.
+        let held = paint(&mut game, 33_600);
+        assert_eq!(held.0, text_colors[0].1, "page 2 holds through 1000 ms");
+        let painted = paint(&mut game, 33_601);
         assert_eq!(
-            painted.1, coach_colors[8].1,
+            painted.0, text_colors[1].1,
+            "page 2 selects record 1 after the hold"
+        );
+        assert_eq!(
+            painted.1, coach_colors[5].1,
             "coach follows the 66 ms cycle"
         );
     }

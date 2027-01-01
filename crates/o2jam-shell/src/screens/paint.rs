@@ -11045,12 +11045,13 @@ mod paint_tests {
 
     // (7.55, word `0x778a00`)
     #[test]
-    fn live_plate_stays_off_without_a_chart_word() {
-        // No word, or a word with no reference (26 unscored records):
-        // no plate. A live but low score still paints the worst
-        // band (frame 2) — the ladder has no empty band.
-        assert_eq!(result_grade_frame(&scored_plate(5_250, 0), 0), None);
-        assert_eq!(result_grade_frame(&scored_plate(0, 0), 26), None);
+    fn live_plate_reference_wraps_below_26_and_keeps_26_base() {
+        // `FUN_004c22c0` subtracts 26 in 32-bit unsigned arithmetic: at 26
+        // the reference is 5 200 (no wrap), below 26 it wraps unsigned;
+        // both low scores sit under the 0.30 band -> frame 2.
+        assert_eq!(result_grade_frame(&scored_plate(5_250, 0), 0), Some(2));
+        assert_eq!(result_grade_frame(&scored_plate(0, 0), 26), Some(2));
+        assert_eq!(result_grade_frame(&scored_plate(0, 0), 25), Some(2));
         assert_eq!(result_grade_frame(&scored_plate(1_574, 0), 51), Some(2));
     }
 
@@ -18111,8 +18112,10 @@ mod paint_tests {
 
         // #294 T4 removed the walked-OJN cover layer; the new pin
         // certifies the OPI-only painter at the same staged inputs.
+        // The note-count 0 fold now reads frame 2 (the exe `FUN_004c22c0`
+        // reference wraps unsigned below 26; not `None`).
         assert_eq!(
-            hash, 0xE9DC_1521_FF3B_BA1A,
+            hash, 0x3E16_6A1C_3A7E_4556,
             "result paint generation changed; re-check the exe pins before updating"
         );
     }

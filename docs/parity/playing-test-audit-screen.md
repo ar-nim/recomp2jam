@@ -95,8 +95,8 @@ used as the oracle. Fresh evidence batches used here:
 | 39 | `staged_backdrop_replaces_the_loop_placeholder_fill` | same backdrop-first order (`ev_322134d2…`, `ev_42b5c469…`) | CONFIRMED | Comment added |
 | 40 | `scene_art_backs_result_without_small_frame_digits` | `FUN_004c2390`/`FUN_004c3120` (`ev_a73f86e8…`, `ev_e3717901…`) | CONFIRMED | Comment added; non-native digit gate is presentational seam |
 | 41 | `scene_art_backs_loading_without_the_open_bar` | Loading state id `FUN_00477990` (`ev_25bb6557…`); staged painter seam | CONFIRMED | Comment added with seam reason |
-| 42 | `result_rows_carry_local_score_solo_without_rank_or_speed` | `FUN_004c3b40` rank guard/speed byte (`ev_d850d55b…`, `ev_e3717901…`) | OPEN DEVIATION | Local speed writer absent; comment marks OPEN with next step |
-| 43 | `grade_runs_the_pinned_table_on_the_chart` | `FUN_004c22c0` unsigned `<27` wrap (`ev_d850d55b…`) | OPEN DEVIATION | Comment replaces PINNED claim with OPEN floor note and next step |
+| 42 | `result_rows_carry_local_score_solo_without_rank_with_local_speed` | `FUN_004c3b40` rank guard/speed byte (`ev_d850d55b…`, `ev_a3b9d789be44d42cff84606a6ac05732a3795eec5f266f3d44b3e00cd408dff6`) | FIXED CODE | Local speed now comes from the staged song pick when no room stands; row prints it and the test asserts `Some(0)` + speed-column ink |
+| 43 | `grade_runs_the_pinned_table_on_the_chart` | `FUN_004c22c0` subtracts 26, wraps below 26 (`ev_c0f09e3dc4108654cf3ff28681e408f6497e593c1e08d22de7141ab22a481d3d`) | FIXED CODE | Removed the `<27` None floor; reference wraps at 1..25 and is 5 200 at 26; one-note Cool now expects frame 2 |
 | 44 | `result_retry_resets_every_play_stat_not_just_the_life_bar` | `FUN_004c2cf0` + `FUN_0053fd30(1)` (`ev_d850d55b…`, `ev_81556726…`) | CONFIRMED | Comment added with reset fields |
 | 45 | `solo_retry_with_a_present_sibling_still_sends_the_start` | `FUN_004c2cf0` team-mode gate (`ev_d850d55b…`) | CONFIRMED | Fresh ev id and live chain added |
 | 46 | `result_backspace_and_tab_take_the_settled_back_arm_and_confirm_is_idle` | `FUN_004c2b20` codes 8/9, no Enter arm (`ev_d850d55b…`) | CONFIRMED | Comment added with live chain |
@@ -114,11 +114,11 @@ used as the oracle. Fresh evidence batches used here:
 | 58 | `armed_loading_handoff_anchors_the_audio_clock` | `FUN_00575d70` wall clock (`ev_d5ca3c49…`) | OPEN DEVIATION | Audio anchor is ADR-0011 probe; comment added with rig next step |
 | 59 | `loading_hand_session_holds_then_arms_and_hands_off` | `FUN_004ead50`/`FUN_005718b0` (`ev_25bb6557…`, `ev_9bbb45c5…`) | CONFIRMED | Comment added as tier-0 hand drive; phase timings OPEN noted |
 | 60 | `finished_song_retires_the_loading_gate_before_the_tutorial_press` | `FUN_00477990`/`FUN_004ead50`/`FUN_00495110` (`ev_25bb6557…`) | CONFIRMED | Fresh ev id and live chain added |
-| 61 | `tutorial_swapped_records_sound_by_bank_slot_not_by_marker` | `FUN_00430130`/`FUN_0042f870` (`ev_4b1cdf6e…`); 1000 ms hold `FUN_004f19e0` (`ev_a73f86e8…`) | OPEN DEVIATION | Exe holds 1000 ms after deadline; shell cues directly; comment marks OPEN with next step |
+| 61 | `tutorial_swapped_records_sound_by_bank_slot_not_by_marker` | `FUN_00430130`/`FUN_0042f870` (`ev_4b1cdf6e…`); `FUN_004f19e0` 1000 ms hold, `FUN_00411ea0` strict `>` at `0x4f1c35` (`ev_2bf32244…`, `ev_ca906d56…`, `ev_401189c3…`) | FIXED CODE | Ported the strict 1000 ms hold; test pins 33 600 ms holds record 1 and 33 601 ms selects record 2 |
 | 62 | `tutorial_lane_key_through_route_is_judged_and_never_reaches_room_chat` | tutorial update `FUN_004f19e0` never judges (`ev_a73f86e8…`); state 0xb `FUN_00495110` (`ev_25bb6557…`) | OPEN DEVIATION | Owner-ruling #1317 divergence; comment marks OPEN |
 | 63 | `started_room_row_press_has_no_local_refusal_arm` | `FUN_00493a50` state-byte check only `+0x04==3` (`ev_011a297b…`) | CONFIRMED | Fresh ev id added; existing OPEN-tone doc kept as verified |
 | 64 | `unfinished_chart_stays_playing` | `FUN_00577630` queue-empty end (`ev_a73f86e8…`) | OPEN DEVIATION | Extra direct-call test; comment moved above `#[test]`, OPEN with #916 next step |
-| 65 | `grade_stays_below_the_lowest_threshold_on_a_miss` | `FUN_00576540`/`FUN_00570510` Miss rating (`ev_d5ca3c49…`); `<27` floor OPEN | OPEN DEVIATION | Extra direct-call test; comment moved above `#[test]`, OPEN with #916 next step |
+| 65 | `grade_stays_below_the_lowest_threshold_on_a_miss` | `FUN_00576540`/`FUN_00570510` Miss rating (`ev_d5ca3c49…`); wrapped reference (`ev_c0f09e3d…`) | FIXED CODE | One-note timeout Miss now expects frame 2 (wrapped reference below 26); test follows the exe |
 | 66 | `playing_overlay_layers_bound_panels_over_backdrop` | `FUN_004dc750` backdrop first, `FUN_0048c570` vector order (`ev_322134d2…`, `ev_42b5c469…`) | CONFIRMED | Comment added |
 | 67 | `playing_overlay_skips_panels_without_figures` | `FUN_0048c570` walk (`ev_42b5c469…`) | CONFIRMED | Comment added as pure painter seam |
 | 68 | `playing_overlay_keeps_only_the_lanes_clear_of_behind_scene` | lane x row `0x680038` (`ev_85201694…`), backdrop order (`ev_322134d2…`) | CONFIRMED | Comment added |
@@ -134,7 +134,7 @@ used as the oracle. Fresh evidence batches used here:
 | 78 | `empty_art_falls_back_to_flat` | `FUN_0048c570` (`ev_42b5c469…`) | OPEN DEVIATION | ADR-0003 no-art fallback; comment added with next step |
 | 79 | `staged_empty_backdrop_leaves_every_frame_untouched` | `FUN_0048c570` empty control walk (`ev_42b5c469…`) | OPEN DEVIATION | Comment moved above `#[test]`, OPEN with #916 next step |
 
-Counts: 79 assigned tests — 48 CONFIRMED, 28 OPEN DEVIATION, 2 FIXED CODE,
+Counts: 79 assigned tests — 48 CONFIRMED, 24 OPEN DEVIATION, 6 FIXED CODE,
 1 FIXED TEST.
 
 ## FIXED CODE
@@ -148,6 +148,18 @@ Counts: 79 assigned tests — 48 CONFIRMED, 28 OPEN DEVIATION, 2 FIXED CODE,
   and `chart_music_cues_follow_the_playing_wall_clock` were updated to the
   995/996 ms edge.
 
+- Result local speed: `result_rank_rows` now falls back to the staged song pick's
+  speed code when no joined room stands, so the local row supplies the exe
+  speed byte (`FUN_004c3b40` always prints `param_1 + 0x2168`,
+  `ev_a3b9d789be44d42cff84606a6ac05732a3795eec5f266f3d44b3e00cd408dff6`).
+- Grade reference below 26: `grade_max_reference` now mirrors `FUN_004c22c0`
+  in 32-bit wrapping arithmetic — at 26 it returns 5 200, below 26 it wraps
+  unsigned (`ev_c0f09e3dc4108654cf3ff28681e408f6497e593c1e08d22de7141ab22a481d3d`).
+- Tutorial page hold: `advance_tutorial_page` now waits until chart time is
+  strictly greater than deadline + 1 000 ms, matching `FUN_004f19e0` and
+  `FUN_00411ea0(stamp, 1000, 1)` (`ev_ca906d56c539d0539eeafe9b899323e7d3f6677f8bf6d7630a2149576689c357`,
+  `ev_401189c39adb306a92b699db30772a30e6a1d9b5e39a0f48fdf92cda2bf62595`).
+
 ## OPEN — next evidence steps
 
 1. **Life-zero Result transition** (`life_empty_ends_song_into_result`,
@@ -159,31 +171,25 @@ Counts: 79 assigned tests — 48 CONFIRMED, 28 OPEN DEVIATION, 2 FIXED CODE,
    pinned (`FUN_004d9070`/`FUN_0048a190`).
 3. **Password join transition** (`password_dialog_commits_join_and_enters_waiting`):
    trace the exe join-answer state change; click only sends 3002 and closes.
-4. **Tutorial timing and judging** (`tutorial_swapped_records_sound_by_bank_slot_not_by_marker`,
-   `tutorial_lane_key_through_route_is_judged_and_never_reaches_room_chat`):
-   exe `FUN_004f19e0` holds 1000 ms after a deadline and never judges; port
-   the hold timer (or pin with owned-sink capture), and keep the #1317 owner
-   ruling documented as a deliberate divergence.
+4. **Tutorial judging** (`tutorial_lane_key_through_route_is_judged_and_never_reaches_room_chat`):
+   exe `FUN_004f19e0` never judges; keep the #1317 owner ruling documented
+   as a deliberate divergence.
 5. **Autoplay timing** fixed to the 4 ms lead; live latency/device divergence
    (`audio_position_totals_backend_samples_not_wall_time`,
    `armed_loading_handoff_anchors_the_audio_clock`) still needs the wall-trace
    vs sample-position rig.
-6. **Result grade `<27` floor** (`grade_runs_the_pinned_table_on_the_chart`,
-   `grade_stays_below_the_lowest_threshold_on_a_miss`): pin the exe guard or
-   caller behavior for charts below 27 records; the reference function wraps
-   unsigned.
-7. **Result local row speed/name** (`result_rows_carry_local_score_solo_without_rank_or_speed`):
-   `FUN_004c3b40` always prints the speed byte; pin the local member-record
-   writer before painting local speed/name.
-8. **Presentational fallbacks** (avatar scene/captions, peer gauge, 150 ms
+6. **Result local row name** (`result_rows_carry_local_score_solo_without_rank_with_local_speed`):
+   the speed byte and its row print are fixed; the local member name still
+   uses the shell `YOU` placeholder until its local-record writer is pinned.
+7. **Presentational fallbacks** (avatar scene/captions, peer gauge, 150 ms
    burst, high-way line, flat fills, 60 Hz loop): stage the real
    `Playing1.opi`/`Bnd` sheets and matched frames, or accept shell fallbacks
    in ADRs. Each row above names its specific next step.
-9. **Click-order and side-entry statics** (`waiting_dialog_up_routes_rows_and_holds_chrome`,
+8. **Click-order and side-entry statics** (`waiting_dialog_up_routes_rows_and_holds_chrome`,
    `side_screens_reject_main_flow_origins`,
    `side_visit_mounts_staged_scene_art_and_keeps_walk_only_sides`): trace the
    exe click owner order and side-state openers.
-10. **Legacy Result menu seam**: the raw key route matches the exe
+9. **Legacy Result menu seam**: the raw key route matches the exe
     (`capture_raw_key`: Backspace/Tab back arm, Enter idle; `FUN_004c2b20`),
     but direct `ScreenGame::menu_key` on Result still mirrors old
     Confirm/Back behavior used by `populated_outbox_pins_the_observable_state_hash`
