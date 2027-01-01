@@ -35,7 +35,7 @@ zero and changes no score or judged word (VA `0x576eec`, `0x576f73`,
 
 Native side: the `+0x864` one-shot tail cursor, the empty-press code-9 arm,
 and the tier flags are already ported and pinned under #625:
-`empty_press_paints_the_note_click_burst_without_rating_a_note`,
+`empty_press_skips_the_note_click_burst_without_rating_a_note`,
 `keyup_rates_only_the_armed_tail_and_leaves_other_heads_unjudged`, and the
 rating-sink constants. No production gap was found in this lane.
 

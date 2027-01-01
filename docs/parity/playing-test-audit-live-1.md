@@ -76,7 +76,7 @@ Fresh evidence legend:
 | 17 | `selected_life_deltas_refill_on_cool` | Normal Cool +2 / Miss −40; `E_LIFE`, `E_HELPERS` | CONFIRMED | comment with fresh evidence. |
 | 18 | `unknown_life_difficulty_keeps_the_current_set` | switch `FUN_00570f90` no default arm; `E_LIFE` | CONFIRMED | comment with fresh evidence. |
 | 19 | `life_read_reports_the_painted_bar_word` | life word `+0x3970` via `0x540a80`; `E_HELP`, `E_HELPERS` | CONFIRMED | comment with fresh evidence. |
-| 20 | `empty_press_paints_the_note_click_burst_without_rating_a_note` | judge code-9 emit; sink case 9 sound `FUN_005703f0`, no scorer; `E_JUDGE`, `E_SINK`, `E_LIFE` | CONFIRMED | comment with fresh evidence. |
+| 20 | `empty_press_skips_the_note_click_burst_without_rating_a_note` | judge code-9 emit; sink case 9 sound `FUN_005703f0`, no scorer, no event 100; `E_JUDGE`, `E_SINK`, `E_LIFE` | CONFIRMED | comment with fresh evidence (QA: code-9 burst statically absent). |
 | 21 | `nearest_note_wins_in_lane` | judge nearest before/after compare; `E_JUDGE` | CONFIRMED | comment with fresh evidence. |
 | 22 | `paint_shows_score_combo_and_word` | combo box exe-pinned A45; fallback score/word capture-pinned | OPEN DEVIATION | comment moved and marked OPEN (fallback anchors). |
 | 23 | `jam_fill_rows_scales_verified_progress_to_height` | jamb bar fill formula untraced; no exe site | OPEN DEVIATION | comment marked OPEN; next trace Jamgauge fill. |

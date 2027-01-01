@@ -138,11 +138,11 @@ mod tests {
         finish(session, gateway.server);
     }
 
-    /// OPEN DEVIATION: the burst frame step at 50 ms is shell-side; the
-    /// exe event-100 arm sets interval `0x1e` (`FUN_0042f400(0,0x1e,0,0)`,
-    /// `FUN_004ec700` case 100, `ev_470a9933…`) but the note-click
-    /// control's animation mode/tick advance is not traced.
-    /// next evidence step: trace the `Note_Click` control animation mode.
+    /// CONFIRMED: the rated Cool head posts the Note_Click event 100
+    /// (`FUN_0056e170` case 1; `FUN_004ec700` case 100 calls
+    /// `FUN_0042f400(0,0x1e,0,0)` = 30 ms interval, fresh REA
+    /// `ev_c214880a…`, `ev_470a9933…`, `ev_db1f3d1a…`); the shell steps
+    /// the staged burst at `HIT_BURST_FRAME_MS` (`0x1e`).
     #[test]
     // Tier 3 live chain: `main.rs::run_online` -> live boot ->
     // `ScreenGame::enter_screen(Playing)` -> `ScreenGame::set_play_skin`
@@ -178,24 +178,21 @@ mod tests {
         finish(session, gateway.server);
     }
 
-    /// OPEN DEVIATION: code 9 (empty press) sink case 9 only calls
-    /// `FUN_005703f0` (record/sound bookkeeping, `ev_c214880a…`); the
-    /// exe posts the Note_Click event 100 only on a rated Cool/Good head
-    /// (`FUN_0056e170` case 1, `FUN_004ec700` case 100, `ev_c214880a…`,
-    /// `ev_470a9933…`). The burst is a shell-local effect.
-    /// next evidence step: sweep key-down paths for any exe event-100 arm
-    /// on code 9; gate the burst or record the deviation.
+    /// CONFIRMED: code 9 sink case 9 calls only `FUN_005703f0`
+    /// (`ev_14ac3e61…`); no Note_Click event 100. Event 100 is posted
+    /// only in the case 1 Cool/Good branch (`FUN_0056e170`,
+    /// `ev_c214880a…`; `FUN_004ec700` case 100 -> `FUN_0042f400(0,0x1e,0,0)`,
+    /// `ev_db1f3d1a…`), which arms `FUN_0042f400(0,0x1e,0,0)`.
     #[test]
     // Tier 3 live chain: `main.rs::run_online` -> live boot ->
     // `ScreenGame::enter_screen(Playing)` -> `ScreenGame::strike_at`
-    // -> `LivePlay::strike_lane` -> `LivePlay::flash_lane` ->
-    // `LivePlay::paint_hit_bursts` -> `paint_staged_burst`. The code-9
-    // empty press has a note in another lane, so no head is judged;
-    // the staged marker is the only red ink on the frame. Archives
+    // -> `LivePlay::strike_lane` -> judge code-9 arm -> sink case 9
+    // `FUN_005703f0`; the empty press has a note in another lane, so
+    // no head is judged and no Note_Click burst may paint. Archives
     // absent -> skip cleanly (CI has no game data).
-    fn live_empty_lane_press_paints_the_code_nine_burst_from_boot() {
+    fn live_empty_lane_press_paints_no_code_nine_burst_from_boot() {
         if !archives_present() {
-            println!("SKIP live_empty_lane_press_paints_the_code_nine_burst_from_boot: install archives absent");
+            println!("SKIP live_empty_lane_press_paints_no_code_nine_burst_from_boot: install archives absent");
             return;
         }
         let gateway = spawn_live_leg_gateway(joined_room(0, false));
@@ -209,15 +206,15 @@ mod tests {
             .set_play_skin(PlaySkin::default().with_hit_bursts(vec![marker_sprite(0x7C1F)]));
 
         // Literal expected side: the marker word 0x7C1F is magenta, a
-        // value production never paints. Compare against the same
-        // clock so only the press can change the count.
+        // value production never paints. Compare at the same clock so
+        // only the press can change the count.
         const BURST_INK: u32 = 0x00FF_00FF;
         let before = count_colour(&paint_at_frame(&mut session, 1_000), BURST_INK);
         session.game_mut().strike_at(5, 1_000);
         let after = count_colour(&paint_at_frame(&mut session, 1_000), BURST_INK);
-        assert!(
-            after > before,
-            "the empty press must paint the code-9 note click ({before} -> {after})"
+        assert_eq!(
+            after, before,
+            "code 9 posts no Note_Click event, so no burst may paint ({before} -> {after})"
         );
         paint(&mut session);
         finish(session, gateway.server);

@@ -3599,10 +3599,8 @@ mod tests {
 
     /// OPEN DEVIATION: the bar row y=560 is capture-pinned (#843) while
     /// the parsed TIMEBAR rect is y=556; no exe writer traced for the TIME
-    /// fill rect. next evidence step: trace the exe TIME fill rect source.
+    /// fill rect. next evidence step: trace the exe TIME fill rect source per #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn playing_time_fill_stays_inside_the_staged_bar_rect() {
         // Ticket #102 leg 2: the procedural TIME shell and fill
         // route through the staged TIMEBAR rect (`State_Playing.bnd`
@@ -4882,9 +4880,14 @@ mod tests {
         );
     }
 
-    /// OPEN DEVIATION: the `NoteTail` 0..=4 style table at `0x67fe8c` is
-    /// untraced; the held beam paint is the shell stand-in.
-    /// next evidence step: dossier of the `0x67fe8c` consumers.
+    /// OPEN DEVIATION: the exe hold-span beam/tail sprite consumer is
+    /// not traced (the staged `LongNote_Effect`/`LNEFFECT` controls,
+    /// `docs/parity/playing.md`); the held beam is the shell stand-in.
+    /// (`0x67fe8c` is the ported option NoteTail width-pair table:
+    /// `(0,0),(16,14),(30,25),(54,50)` read by `FUN_0056bf40`/set by
+    /// `FUN_0056bfb0` into `FUN_0056bed0`, `ev_8e6dce29…`,
+    /// `ev_200d3528…`, `ev_1e28538d…`; it is not a style table.)
+    /// next evidence step: trace the exe hold-span beam painter.
     #[test]
     fn playing_shot_paints_the_held_long_note_beam() {
         // The reference highway's held beam (reference-4x3.png): the
@@ -4926,12 +4929,16 @@ mod tests {
     }
 
     /// OPEN DEVIATION: the tail-as-head paint and the long-note digit
-    /// anchor `(110,304)` are shell/photo stand-ins (`NoteTail` table
-    /// `0x67fe8c` untraced). The tick counter includes the verified exe
-    /// hold-head helper call (`FUN_00576540` 0x576d86 -> `FUN_00541620`,
-    /// `ev_e2571dda…`, `ev_a2f2a93b…`) plus the one advance tick.
-    /// next evidence step: trace the `NoteTail` table consumers and the
-    /// digit rect setters.
+    /// anchor `(110,304)` are shell/photo stand-ins; the exe tail/beam
+    /// sprite consumer is untraced (`0x67fe8c` is the ported option
+    /// width-pair table via `FUN_0056bf40`/`FUN_0056bfb0`,
+    /// `ev_8e6dce29…`, `ev_200d3528…`, not a style table). The tick
+    /// word is `+0x2152` (head helper + one advance tick = 2,
+    /// `FUN_00576540` 0x576d86 / `FUN_00541620`, `ev_e2571dda…`,
+    /// `ev_a2f2a93b…`), and `FUN_004e21c0` paints `word - 1` = 1
+    /// (`ev_f21790e0…`, `ev_7d334412…`).
+    /// next evidence step: trace the exe hold-span beam/tail sprite
+    /// consumer and the digit rect setters.
     #[test]
     fn skinned_highway_renders_hold_tails_and_tick_feedback() {
         // Ticket #84's skinned guard, real 7.55 art: (1) the paired
@@ -4974,9 +4981,9 @@ mod tests {
         assert_pixels_came_from_font(&actual, &expected, "scrolling tail head");
         // (2) The armed hold: strike the head in-window, paint 500 ms
         // into the span — the head helper tick (FUN_00576540 0x576d86 ->
-        // FUN_00541620, ev_e2571dda…) plus one advance tick feed the
-        // snapshot (2), so the count digit paints centered under the
-        // caption plate.
+        // FUN_00541620, ev_e2571dda…) plus one advance tick make the
+        // +0x2152 word 2; FUN_004e21c0 paints word - 1 = 1 under the
+        // caption plate (ev_f21790e0…, ev_7d334412…).
         let mut held = LivePlay::new_holds(&[(2, 1_500, 2_500, 7)]);
         held.set_skin(skin);
         held.strike_lane(2, 1_500);
@@ -4988,8 +4995,8 @@ mod tests {
             .clone();
         let ticks = held.shown_long_note_ticks();
         assert_eq!(
-            ticks, 2,
-            "the Cool head helper tick plus one advance tick inside the span"
+            ticks, 1,
+            "word +0x2152 = head helper + one advance tick = 2; exe paints word - 1 = 1"
         );
         let mut expected = native_probe();
         let (center_x, row) = long_combo_digits_origin(

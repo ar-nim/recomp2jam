@@ -75,9 +75,9 @@ Fresh evidence legend:
 | 10 | `live_staged_hold_art_width_follows_the_selected_note_tail_pair` | `FUN_0056bed0`: `trunc(((scale-1)*y+x)*speed/160)` clamp 0..120; `E_SINK2` | CONFIRMED | doc comment; formula matches. |
 | 11 | `live_long_note_combo_hides_after_the_hold_chain_breaks` | `FUN_004e21c0` 1000 ms one-shot +0x1818; sink case 0xe arms timer; `E_APP1`, `E_SINK2` | CONFIRMED | doc comment; photo digit anchor noted OPEN in ledger. |
 | 12 | `live_song_start_keeps_the_exe_lane_note_inks` | `FUN_0056eca0`->`FUN_0056b730` lane sprite, no colour arg; `E_APP1` | CONFIRMED | doc comment with fresh evidence. |
-| 13 | `live_playing_shell_legs::live_playing_shell_scene_cues_replace_the_active_record_from_boot` | Result cue 0x13 once `FUN_004c1b90`; `E_SINK2`; audio table doc | CONFIRMED | doc comment with evidence. |
-| 14 | `live_playing_shell_legs::live_playing_shell_flash_frames_change_across_paint_at_from_boot` | event 100 `FUN_0042f400(0,0x1e,0,0)` + `FUN_004ec700` case100; `E_HANDLERS` | OPEN DEVIATION | marked OPEN: note-click animation mode/frame advance not traced; next step named. |
-| 15 | `live_playing_shell_legs::live_empty_lane_press_paints_the_code_nine_burst_from_boot` | code 9 sink `FUN_0056e170` case 9 -> `FUN_005703f0`; event 100 only on Cool/Good head; `E_SINK2`, `E_SETSTR` | OPEN DEVIATION | marked OPEN: burst is shell-local visual; next step sweep named. |
+| 13 | `live_playing_shell_legs::live_playing_shell_scene_cues_replace_the_active_record_from_boot` | Planet cue 9 loop / Loading+Playing silence (`docs/audio-cue-entry-stop-statics.md`, `Screen::bgm_cue`); Result cue 0x13 belongs to row 17 (`E_SINK2`) | CONFIRMED | doc comment corrected to the scene-cue table (no Result claim). |
+| 14 | `live_playing_shell_legs::live_playing_shell_flash_frames_change_across_paint_at_from_boot` | rated Cool head posts event 100; `FUN_004ec700` case 100 -> `FUN_0042f400(0,0x1e,0,0)` (30 ms); `E_HANDLERS`, `ev_db1f3d1a…`; shell `HIT_BURST_FRAME_MS` = 0x1e | CONFIRMED | changed from OPEN: added static 30 ms burst step and doc evidence. |
+| 15 | `live_playing_shell_legs::live_empty_lane_press_paints_no_code_nine_burst_from_boot` | code 9 sink case 9 -> `FUN_005703f0` only, no event 100 (`ev_14ac3e61…`, `ev_47936b6e…`); event 100 only case 1 Cool/Good (`E_SINK2`) | FIXED TEST | reversed the wrong burst assertion to no burst; shell now gates burst to rated Cool/Good. |
 | 16 | `live_playing_shell_legs::live_keyup_rates_only_the_armed_tail_and_keeps_the_next_head_from_boot` | `FUN_00576540` key-up `+0x864[lane]`, windows 7/19/26; `E_TICK` | CONFIRMED | doc comment with fresh evidence. |
 | 17 | `live_playing_shell_legs::live_result_cue_delivers_decoded_bg_result_to_the_recording_backend_from_boot` | `FUN_004c1b90` cues 0x13 once; `E_SINK2` | CONFIRMED | doc comment with evidence. |
 | 18 | `live_playing_shell_legs::live_judge_outcomes_repaint_life_gauge_and_break_combo_from_boot` | scorer Miss arm `0x570510`, life switch `0x570f90`, combo clear; `E_PLAYER`; fallback colours shell-side | CONFIRMED | doc comment notes colour probes are the shell fallback, not exe art. |
@@ -94,9 +94,9 @@ Fresh evidence legend:
 | 29 | `live_playing_wire_legs::live_uhp_start_after_4045_inks_the_caption_and_sends_one_empty_4046_from_boot` | `FUN_0058d580` success caption + `Sleep(300)` + empty 0xfce; `E_RELAY` | CONFIRMED | added evidence to body comment + doc. |
 | 30 | `live_playing_wire_legs::live_tier3_eleven_4048_rounds_follow_the_boot_4013_handoff` | `FUN_00563db0` 4049 -> index/flag post 0xfd0; P3 11 probes; `E_SINK2` | CONFIRMED | doc notes OPEN extra 0xfd0 suppression. |
 | 31 | `session::playing_wire_tests::result_speed_slot_feeds_the_local_rank_row` | 4050 `FUN_00563fe0` -> `FUN_00541580` +0x2168; `E_SINK2`, `E_SETSTR` | CONFIRMED | seam note kept (self record slot). |
-| 32 | `session::playing_wire_tests::playing_fresh_round_starts_from_pinned_defaults` | `FUN_004d8940` ctor `E_CTOR`; no production consumer | OPEN DEVIATION | marked OPEN: test-local struct cannot red production; next step port defaults. |
+| 32 | `session::playing_wire_tests::playing_fresh_round_starts_from_pinned_defaults` | production `LivePlay::new` -> `Score::default`; exe ctor `FUN_004d8940` (`ev_56b57ab1…`); life 1000 `FUN_005407b0` (`ev_ee911166…`) | FIXED TEST | replaced local struct with production defaults; ctor offsets 315/375/400 stay OPEN note. |
 | 33 | `session::playing_wire_tests::acquire_music_4035_stages_every_named_member_and_arms_the_local_badge` | `FUN_005598b0` + `FUN_00541460`; `E_4035` | CONFIRMED | comment evidence (4035 list + badge). |
-| 34 | `session::playing_wire_tests::sync_music_purchase_5011_rebuilds_the_owned_rows_from_the_gateway` | 5011 clear lists vs add-only shell fold; comment admits OPEN | OPEN DEVIATION | kept OPEN (list clear unimplemented); next step: implement clear. |
+| 34 | `session::playing_wire_tests::sync_music_purchase_5011_rebuilds_the_owned_rows_from_the_gateway` | 5011 rebuild; `ScreenGame::apply_music_purchase_response` stages an empty answer before folding (game/mod.rs:12722-12743) | CONFIRMED | added `!owned.contains(&999)` assertion; removed false OPEN. |
 | 35 | `session::playing_wire_tests::body_ignored_4052_4054_4056_each_post_one_distinct_event_from_poll_wire` | `FUN_00563d10/d30/d50` post `(0x12,0xfd4/6/8,0,0)`; `E_RELAY` | CONFIRMED | added fresh evidence to comment. |
 | 36 | `session::playing_wire_tests::p2p_list_4045_two_peer_frame_stages_signed_count_and_both_endpoints` | `FUN_0058cf50` count loop, 4+6+6 bytes; `E_RELAY` | CONFIRMED | seam for shell endpoint table. |
 | 37 | `session::playing_wire_tests::eleven_4048_probes_after_the_local_4013_carry_the_final_flag` | `FUN_00563db0` index 10 -> flag 1; 0xa compare docs; `E_SINK2` | CONFIRMED | OPEN extra 0xfd0 noted. |
@@ -112,7 +112,7 @@ Fresh evidence legend:
 | 47 | `live_result_legs::live_result_fill_body_ink_is_sampled_in_a_settled_result_frame` | 0x17100001 fill control `FUN_004c1b90`; archive body; `E_SINK2` | CONFIRMED | verified whole-page fill body. |
 | 48 | `live_result_input_legs::live_result_keyboard_back_sends_4021_and_installs_waiting_from_boot` | Result BACK sends 0xfb5 (`FUN_004c2cf0`, `E_HANDLERS`); key routing claim not freshly re-read | CONFIRMED | 4021/BACK verified; class-2 key codes noted unverified fresh. |
 | 49 | `live_result_input_legs::live_result_speed_from_4050_is_painted_from_boot` | 4050 `FUN_00563fe0`/`FUN_00541580` + row +0x2168; `E_SINK2`, `E_SETSTR` | CONFIRMED | second speed byte wins; painted caption verified. |
-| 50 | `live_result_input_legs::live_staged_hit_burst_lands_as_one_body_from_boot` | event 100 `FUN_004ec700` case100 + `FUN_002f400` interval 0x1e; `E_HANDLERS` | OPEN DEVIATION | marked OPEN: pad-centred anchor + frame timing shell-side; next step traced rect/mode. |
+| 50 | `live_result_input_legs::live_staged_hit_burst_lands_as_one_body_from_boot` | rated Cool head posts event 100 (`FUN_0056e170` case 1; `FUN_004ec700` case 100 -> `FUN_0042f400(0,0x1e,0,0)`), Note_Click.oja staged; `E_SINK2`, `E_HANDLERS` | CONFIRMED | reloaded chart and staged skin before the strike so it rates Cool (was code 9); removed OPEN. |
 | 51 | `live_result_input_legs::live_finished_song_then_waiting_then_tutorial_mount_does_not_panic` | Playing->Result end gate + teardown; `docs/parity/playing-exit-audio-statics.md`; `E_SINK2` | CONFIRMED | flow regression; 4600 ms paint reaches Result. |
 | 52 | `shots::play_skin_decodes_every_lane_when_present` | lane decode `FUN_0056eca0`/`56b730`; receptor rest layer OPEN (G6); `E_APP1` | OPEN DEVIATION | marked OPEN for empty receptors; next step G6. |
 | 53 | `shots::play_skin_keeps_fallback_without_archive` | decoder negative only | CONFIRMED | seam annotation added above `#[test]`. |
@@ -122,16 +122,16 @@ Fresh evidence legend:
 | 57 | `shots::playing_shot_paints_session_fed_peer_gauge` | 4015 Life echo `FUN_0055fa20`; green fill shell-side; `E_HANDLERS` | OPEN DEVIATION | marked OPEN: shell bar vs exe gauge art; next step named. |
 | 58 | `shots::playing_shot_paints_staged_mid_song_state` | judge + Result teardown; `E_TICK` | CONFIRMED | doc line. |
 | 59 | `shots::playing_shot_paints_the_backdrop_edge_label` | solo backdrop `FUN_004dc750`; art `docs/playing-backdrop.md`; `E_APP1` | CONFIRMED | doc line. |
-| 60 | `shots::playing_shot_paints_the_held_long_note_beam` | `NoteTail` table `0x67fe8c` untraced; shell beam stand-in | OPEN DEVIATION | marked OPEN; next step `0x67fe8c` dossier. |
+| 60 | `shots::playing_shot_paints_the_held_long_note_beam` | exe hold-span beam/tail sprite consumer untraced; `0x67fe8c` is the ported option width-pair table (`FUN_0056bf40`/`FUN_0056bfb0`, `ev_8e6dce29…`, `ev_200d3528…`, `ev_1e28538d…`) | OPEN DEVIATION | removed false 0x67fe8c style-table claim; corrected next step to trace hold-span beam painter. |
 | 61 | `shots::playing_shot_paints_the_staged_combo_digit` | box `0x59,0x3C..0xD5,0xD2`; glyph offsets OPEN | CONFIRMED | doc line; OPEN glyph offsets noted. |
 | 62 | `shots::playing_shot_paints_the_staged_long_note_caption` | gate `FUN_004e21c0` + sink 0xe; plate anchor photo-pinned; `E_APP1`, `E_SINK2` | OPEN DEVIATION | marked OPEN for photo anchor; next step traced rect. |
 | 63 | `shots::playing_shot_paints_the_staged_volume_readout` | `VOL 58` photo-pinned; VOLUME writer untraced | OPEN DEVIATION | marked OPEN; next step writer trace. |
 | 64 | `shots::playing_shot_pins_solo_composition_despite_live_room` | team room must stage P2P family (`FUN_004dcab0`, `E_APP1`); shot overrides solo | OPEN DEVIATION | marked OPEN; next step solo room/duo recapture. |
 | 65 | `shots::playing_strip_blits_the_archive_digit_frames_at_the_table_origins` | VA `0x67e120` origins (368,561)(368,580)(439,561)(439,580)(107,573); `E_TABLE` | CONFIRMED | doc line; origins match bytes. |
-| 66 | `shots::playing_time_fill_stays_inside_the_staged_bar_rect` | bar y=560 capture-pinned vs staged 556; no exe fill rect source | OPEN DEVIATION | moved OPEN note above `#[test]`; next step TIME fill rect trace. |
+| 66 | `shots::playing_time_fill_stays_inside_the_staged_bar_rect` | bar y=560 capture-pinned vs staged 556; no exe fill rect source | OPEN DEVIATION | removed the contradictory stale OPEN comment under `#[test]`; next step TIME fill rect trace. |
 | 67 | `shots::playing_venue_stages_the_room_arena_backdrop` | team `FUN_004dcab0` stage%2 -> P2PBG1; frame slot 2=image 1; `E_APP1`, `E_TICK` | CONFIRMED | doc line; matches. |
 | 68 | `shots::scripted_hold_keyup_spends_the_chart_into_result` | head helper `FUN_00576540` 0x576d86 + tail sink `FUN_0056e170` case1 -> `FUN_00541620`; `E_TICK`, `E_SINK2`, `E_APP1` | FIXED TEST | test was RED: bonus 10 -> 20 (head + tail each +10); comment fixed. |
-| 69 | `shots::skinned_highway_renders_hold_tails_and_tick_feedback` | head helper tick + one advance tick = 2; tail/beam `NoteTail` table OPEN; `E_TICK`, `E_APP1` | FIXED TEST | test was RED: shown ticks 1 -> 2; doc marks tail/beam OPEN. |
+| 69 | `shots::skinned_highway_renders_hold_tails_and_tick_feedback` | `+0x2152` word = 2 after head helper + one tick; `FUN_004e21c0` paints `word - 1` = 1 (`ev_f21790e0…`; copy 0x4dffc9 `ev_6b4a3988…`; `ev_7d334412…`); tail/beam sprite consumer OPEN | FIXED CODE | shell now paints `word - 1`; test expects 1; removed false 0x67fe8c claim. |
 | 70 | `shots::skinned_highway_replaces_procedural_note_ink` | `FUN_0056eca0`/`56b730` archive lane sprite; `E_APP1` | CONFIRMED | doc line. |
 | 71 | `shots::tutorial_chart_notes_ink_the_highway_when_due` | staged Playing note seam; cull cadence OPEN (N-CHART, tutorial.md) | OPEN DEVIATION | marked OPEN; next step chart-timed cull capture. |
 | 72 | `shots::tutorial_note_seam_inks_a_falling_note_without_install_data` | data-free paint seam | CONFIRMED | seam annotation added. |
@@ -148,22 +148,17 @@ Fresh evidence legend:
 | 83 | `live_input_legs::live_result_retry_reaches_playing_from_boot` | `FUN_004c2cf0` solo retry sends 0xfaa, no battle sibling gate; `E_HANDLERS` | CONFIRMED | 4010 body empty + life reset confirmed. |
 | 84 | `live_art::live_matches_declaration_on_walked_screens_when_archives_present` | staging-vs-declaration seam over the walked Play screen set | CONFIRMED | seam: staging checklist; Playing row included. |
 
+Counts after QA: CONFIRMED 67, OPEN DEVIATION 13, FIXED TEST 3, FIXED CODE 1.
+
 ## OPEN section (next evidence steps)
 
-1. **Note-click burst (tests 14, 15, 50)**: `FUN_004ec700` case 100 arms
-   `FUN_0042f400(0,0x1e,0,0)` and `FUN_0056e170` case 1 posts event 100 only
-   on rated Cool/Good heads; no exe event 100 exists on code 9
-   (`FUN_005703f0` only). Next: sweep key-down paths for any other event-100
-   arm; either gate the shell burst to rated heads or record the local visual
-   deviation; trace the `Note_Click` control rect/mode for frame timing.
-2. **Judgement word centre (tests 19, 20)**: tier selection, mode-0
-   persistence and half-scale 0.5 are exe-static (`FUN_004deec0`,
-   `FUN_0042f400`, `FUN_0042f040`); centre (126,368) is capture-pinned.
-   Next: trace the `Note_<tier><stage>.ojt` control rect setter.
-3. **Long-note art / anchors (tests 11, 60, 62, 63, 69)**: `NoteTail`
-   style table `0x67fe8c` untraced; caption plate (91,282) and digit row
-   (110,304) photo-pinned; `VOL 58` photo-pinned with no traced writer.
-   Next: dossier of the `0x67fe8c` consumers and the control rect writers.
+1. **Long-note art / anchors (tests 11, 60, 62, 63, 69)**: exe
+   hold-span beam/tail sprite consumer untraced (`0x67fe8c` is the
+   ported option width-pair table via `FUN_0056bf40`/`FUN_0056bfb0`,
+   not a style table); caption plate (91,282) and digit row (110,304)
+   photo-pinned; `VOL 58` photo-pinned with no traced writer.
+   Next: trace the hold-span beam/tail sprite consumer and the control
+   rect writers.
 4. **Peer gauge paint (test 57)**: 4015 Life reaches the peer word
    (`FUN_0055fa20`), but the shell paints a procedural green bar, not the
    staged `Avatar_Info_LifeGauge.ojs`. Next: trace the exe gauge fill painter.
@@ -175,15 +170,13 @@ Fresh evidence legend:
    556; no exe fill rect source. Next: trace the exe TIME fill writer.
 8. **Tutorial cull cadence (test 71)**: N-CHART OPEN; next: chart-timed cull
    capture paired with note onsets.
-9. **Fresh ctor defaults (test 32)**: `FUN_004d8940` defaults are only in a
-   test-local struct; next: model them in `LivePlay` and assert production.
-10. **5011 list clear (test 34)**: shell fold adds ids without clearing the
-    old list; next: clear before fold per exe.
-11. **Negatives (tests 73, 81)**: no-bank silence and no-tick-outside-Playing
+9. **Ctor offsets (test 32)**: production fresh defaults are now pinned
+   (`LivePlay::new`); exe ctor offsets 315/375/400 stay OPEN. Next: model them.
+10. **Negatives (tests 73, 81)**: no-bank silence and no-tick-outside-Playing
     not exe-swept; next: statics sweep + live-input guard (#916).
-12. **Loading pacing (test 75)**: 660/300 ms constants are capture-pinned
+11. **Loading pacing (test 75)**: 660/300 ms constants are capture-pinned
     (`docs/parity/loading-gate.md`); next: in-exe leg durations.
-13. **Extra 0xfd0 post (tests 30, 37)**: `FUN_00563db0` posts 0xfd0 with
+12. **Extra 0xfd0 post (tests 30, 37)**: `FUN_00563db0` posts 0xfd0 with
     index/flag; suppression site not pinned (`docs/latency-rounds-statics.md`).
 
 ## Unverified claims in this audit
@@ -195,9 +188,10 @@ Fresh evidence legend:
   decompiled fresh.
 - Result entry cue table for Planet/Room indices came from the audio docs;
   only the Result 0x13 cue (`FUN_004c1b90`) and caption strings were fresh.
-- Long-note digit display word: fresh reads show `FUN_004e9030` /
-  `FUN_004dfed0` mirror play `+0x397e` into player-info `+0x215e` and
-  `FUN_004e21c0` paints a `word - 1` value; the exact identity of the
-  displayed word (and the `-1`) is not fully settled. The two red tick tests
-  were corrected to the verified helper-call counts (head + tail = 20 bonus;
-  head + one tick = 2 shown ticks).
+- Long-note digit display word: RESOLVED fresh. `FUN_004e21c0` reads
+  `[EBP+0x2162]`, the by-value `CPlayerInfo` offset `+0x2152`
+  (`ev_f21790e0…`), copied from play `+0x3972` at 0x4dffc9
+  (`ev_6b4a3988…`) and incremented by `FUN_00541620` (`ev_ab06facf…`),
+  and paints `word - 1` (`ev_7d334412…`). Shell code now paints `word - 1`.
+  `0x67fe8c` is the ported option width-pair table, not a NoteTail style
+  table (`ev_8e6dce29…`, `ev_200d3528…`, `ev_1e28538d…`).

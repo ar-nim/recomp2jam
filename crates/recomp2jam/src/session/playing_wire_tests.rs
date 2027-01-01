@@ -106,6 +106,7 @@ mod wire_guards {
     use std::thread::JoinHandle;
     use std::time::Duration;
 
+    use o2jam_game::Judgement;
     use o2jam_net::frame::encode_frame;
     use o2jam_net::play::{MatchResult, ScoreEntry};
     use o2jam_net::relay::{
@@ -115,6 +116,7 @@ mod wire_guards {
     use o2jam_net::{JoinedRoom, Request};
     use o2jam_render::Rect;
     use o2jam_shell::avatar::{PlacementRole, ScenePlacement};
+    use o2jam_shell::playing::LivePlay;
     use o2jam_shell::screens::game::ResultMemberRecord;
     use o2jam_shell::screens::messenger::{UhpPeerTables, UhpStartSequence, UHP_SUCCESS_CAPTION};
     use o2jam_shell::screens::side::{SideScreen, MSHOP_CART_BUY_CODE, MSHOP_EX_FIRST_CODE};
@@ -126,33 +128,6 @@ mod wire_guards {
     };
     use super::super::*;
     use super::{clear_observations, take_observations, PlayingWireObservation};
-
-    /// The pinned `+0x2150` default words and cleared per-round fields
-    /// from the `0x4d8940` constructor, as a fresh-round model.
-    #[derive(Debug, PartialEq, Eq)]
-    struct PinnedPlayingRound {
-        cleared_round_fields: [u32; 4],
-        first_315_word: u32,
-        second_315_word: u32,
-        pinned_375_word: u32,
-        pinned_400_word: u32,
-        live_mode_byte: u8,
-        initial_flags: bool,
-    }
-
-    impl PinnedPlayingRound {
-        fn fresh(live_mode_byte: u8) -> Self {
-            Self {
-                cleared_round_fields: [0; 4],
-                first_315_word: 315,
-                second_315_word: 315,
-                pinned_375_word: 375,
-                pinned_400_word: 400,
-                live_mode_byte,
-                initial_flags: true,
-            }
-        }
-    }
 
     /// A joined session already in `Playing`, with the scripted frames
     /// written after the 4011/4012/4013 loading handoff.
@@ -253,36 +228,27 @@ mod wire_guards {
         assert_eq!(game.result_rank_rows()[0].speed, Some(9));
     }
 
-    /// OPEN DEVIATION: this test only asserts a test-local struct, so
-    /// production can drift and stay green. Exe ctor `FUN_004d8940` fresh
-    /// read: +0x668/+0x884 = 315, +0x890/+0x894 = 375/400, mode word from
-    /// `DAT_007789e6`, +0x7d4 = 1 (`ev_56b57ab1…`).
-    /// next evidence step: model these defaults in `LivePlay` and assert
-    /// the production fields instead of the local transcription.
+    /// FIXED TEST: exercises production fresh-round defaults
+    /// (`LivePlay::new` -> `Score::default`), not a local transcription.
+    /// Exe ctor `FUN_004d8940` (`ev_56b57ab1…`) and life init 1000
+    /// (`FUN_005407b0` at 0x4dae7c, `ev_ee911166…`). The ctor fields
+    /// 315/375/400 are not modelled in production and stay OPEN in the
+    /// audit ledger. Live chain: `ScreenGame::load_chart` ->
+    /// `LivePlay::new` -> `Score::default`.
     #[test]
     fn playing_fresh_round_starts_from_pinned_defaults() {
-        // seam: the constructor's cleared fields and pinned defaults are
-        // the whole behavior (VA `0x4d8940`, file `0xd8940`,
-        // ev `8ad9.b71b…c2d3.e8b7`; callers 0x4eb610/0x4e4670/0x4f07f0).
-        let previous_round = PinnedPlayingRound {
-            cleared_round_fields: [9, 7, 5, 3],
-            first_315_word: 12,
-            second_315_word: 88,
-            pinned_375_word: 1,
-            pinned_400_word: 2,
-            live_mode_byte: 0,
-            initial_flags: false,
-        };
-        let fresh = PinnedPlayingRound::fresh(1);
-        assert_eq!(fresh.cleared_round_fields, [0; 4]);
-        assert_eq!(fresh.first_315_word, 315);
-        assert_eq!(fresh.second_315_word, 315);
-        assert_eq!(fresh.pinned_375_word, 375);
-        assert_eq!(fresh.pinned_400_word, 400);
-        assert_eq!(fresh.live_mode_byte, 1, "mode comes from the live global");
-        assert!(fresh.initial_flags);
+        let mut played = LivePlay::new(&[(0, 1_000, 7)]);
+        assert_eq!(played.strike_lane(0, 1_000), Some(Judgement::Cool));
+        assert_eq!(played.score().counts, [1, 0, 0, 0]);
+        assert_eq!(played.score().combo, 1);
+        let fresh = LivePlay::new(&[]);
+        assert_eq!(fresh.score().counts, [0; 4], "fresh counts clear");
+        assert_eq!(fresh.score().combo, 0, "fresh combo clears");
+        assert_eq!(fresh.bonus().ticks(), 0, "fresh bonus clears");
+        assert_eq!(fresh.life(), 1000, "fresh life initialises to 1000");
         assert_ne!(
-            fresh, previous_round,
+            fresh.score().counts,
+            played.score().counts,
             "a new round cannot inherit the old one"
         );
     }
@@ -403,9 +369,13 @@ mod wire_guards {
             owned.contains(&757) && owned.contains(&123),
             "the 5011 answer must own both acquired songs"
         );
+        assert!(
+            !owned.contains(&999),
+            "the 5011 rebuild clears the old owned list (999 dropped)"
+        );
         assert_eq!(session.game.shop_gem_caption(), "GEM 4242");
-        // The exe clears both counted lists first; our shell fold only
-        // adds ids, so dropping the previously owned 999 stays OPEN.
+        // ScreenGame::apply_music_purchase_response stages an empty
+        // answer before folding, so the old owned row 999 is dropped.
     }
 
     #[test]

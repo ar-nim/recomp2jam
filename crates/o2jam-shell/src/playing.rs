@@ -439,6 +439,11 @@ pub const RECEPTOR_LIT: u32 = pack_xrgb(0xC0, 0xE8, 0xFF);
 pub const HIT_BURST: u32 = pack_xrgb(0xFF, 0xFF, 0xFF);
 /// Hit-burst lifetime in song ms (visual only; timing untouched).
 pub const BURST_MS: u64 = 150;
+/// High bit of a [`LivePlay`] lane-flash stamp: the press painted key
+/// art but did not rate a Cool/Good note, so it arms no `Note_Click`
+/// burst (event 100 is posted only on a rated Cool/Good head,
+/// `FUN_0056e170` case 1, `ev_c214880a…`).
+const LANE_FLASH_NO_CLICK: u64 = 1 << 63;
 /// Staged `Playing1.opi` note-head body: 7 lanes × 3 frames
 /// (widths 28/22/28/32/28/22/28; heads run before the tails).
 pub const NOTE_IMAGE_SPRITE: &str = "Note_Image.ojs";
@@ -526,6 +531,11 @@ pub const NOTE_IMAGE_BODY_SLOT_OFFSET: usize = 7;
 pub const TUTORIAL_FRAMES_PER_LANE: usize = 5;
 /// Receptor animation step in song ms (visual only; timing untouched).
 pub const RECEPTOR_FRAME_MS: u64 = 45;
+/// Note-click burst frame step: the exe event-100 arm calls
+/// `FUN_0042f400(0, 0x1e, 0, 0)` (`FUN_004ec700` case 100; fresh REA
+/// `ev_470a9933…`, `ev_db1f3d1a…`), so the staged `Note_Click` frames
+/// step every `0x1e` = 30 ms.
+pub const HIT_BURST_FRAME_MS: u64 = 0x1e;
 /// Staged hit-burst body: the playing screen's explosion art. The
 /// `STATE_PLAYING` control list carries `IDC_IMAGE_SPLAY_NOTECLICK1..7`
 /// entries (`0x1B500093`–`0x1B500099`, Korean comment "폭발이미지" =
@@ -1718,12 +1728,13 @@ impl PlaySkin {
     }
 
     /// Hit-burst frame for a flash age: one step per
-    /// [`RECEPTOR_FRAME_MS`], clamped to the last frame (`None` while
-    /// the body is unstaged).
+    /// [`HIT_BURST_FRAME_MS`] (`0x1e`, the event-100 arm's interval),
+    /// clamped to the last frame (`None` while the body is unstaged).
     #[must_use]
     pub fn hit_burst_frame(&self, flash_age_ms: u64) -> Option<&SkinSprite> {
-        self.hit_bursts
-            .get(stepped_frame(self.hit_bursts.len(), flash_age_ms))
+        let delta = i32::try_from(flash_age_ms / HIT_BURST_FRAME_MS).unwrap_or(i32::MAX);
+        let index = clamped_frame_step(0, delta, 0, self.hit_bursts.len().saturating_sub(1));
+        self.hit_bursts.get(index)
     }
 
     /// Staged score-digit font ([`SCORE_FONT_SPRITE`]).
@@ -3934,17 +3945,19 @@ pub struct LivePlay {
     /// song-BGM pump (per-cue slot routing, not the key volume alone).
     backing_sounds: Vec<QueuedSound>,
     /// Last strike per lane in song ms (visual hit-burst only; scoring
-    /// and timing never read this).
+    /// and timing never read this). Bit [`LANE_FLASH_NO_CLICK`] marks a
+    /// press that did not rate a Cool/Good note, so it paints the key
+    /// art but no `Note_Click` burst (`FUN_0056e170` case 9 / Bad / Miss
+    /// never post event 100, `ev_c214880a…`, `ev_14ac3e61…`).
     lane_flash: [Option<u64>; HIGHWAY_LANES as usize],
     /// Jam level grant stamp in song ms (visual flash only; scoring
     /// and timing never read this).
     jam_flash_at: Option<u64>,
     /// Tick count snapshot for the shell paint, taken at each fresh
-    /// song instant ([`Self::advance_to`] with a new `now_ms`). The
-    /// bonus accumulator itself counts every advance through an open
-    /// span (a re-paint at one instant ticks again — the walked
-    /// totals pin that), while the painted count must be idempotent
-    /// per instant: two paints at 5 100 show the same digits.
+    /// song instant ([`Self::advance_to`] with a new `now_ms`). It holds
+    /// the exe long-note combo word (`+0x2152`, copied from play
+    /// `+0x3972` at `0x4dffc9`, `ev_6b4a3988…`); `FUN_004e21c0` paints
+    /// `word - 1` (`ev_f21790e0…`).
     shown_ticks: u64,
     /// Whether the four long-note digit controls are visible. The exe's
     /// `FUN_004e21c0` shows them only while a lane hold is armed
@@ -4221,13 +4234,14 @@ impl LivePlay {
         }
     }
 
-    /// The per-instant hold-tick count the shell paints under the
-    /// LONGNOTE COMBO caption ([`Self::advance_to`] snapshots it at
-    /// each fresh song instant; the walked [`LongNoteBonus`]
-    /// accumulator itself counts every advance through an open span).
+    /// The per-instant long-note count the shell paints under the
+    /// LONGNOTE COMBO caption: the exe snapshot word `+0x2152` minus 1
+    /// (`FUN_004e21c0`, `ev_f21790e0…`, `ev_ab06facf…`). The walked
+    /// [`LongNoteBonus`] accumulator itself counts every advance through
+    /// an open span.
     #[must_use]
     pub fn shown_long_note_ticks(&self) -> u32 {
-        u32::try_from(self.shown_ticks).unwrap_or(u32::MAX)
+        u32::try_from(self.shown_ticks.saturating_sub(1)).unwrap_or(u32::MAX)
     }
 
     /// Staged long-note combo count font, when the skin binds it
@@ -4292,22 +4306,22 @@ impl LivePlay {
         self.paint_long_combo_count(frame);
     }
 
-    /// Long-note combo count under the caption plate: the verified
-    /// hold bonus ticks +1 combo per held tick (B11). `FUN_004e21c0`
+    /// Long-note combo count under the caption plate. `FUN_004e21c0`
     /// paints the four digit controls only while a hold chain is armed
-    /// (VA 0x4e2970) and only when the counter word is nonzero
-    /// (VA 0x4e2a1b); after the chain ends the 1000 ms timer hides them
-    /// (VA 0x4e2c08). The count paints centered under the plate through
-    /// the staged `Note_LongComboNum.ojs` font, procedural glyphs
-    /// otherwise.
+    /// (VA 0x4e2970) and only while the counter word `+0x2152` is
+    /// nonzero (VA 0x4e2a1b), painting `word - 1` (`ev_f21790e0…`);
+    /// after the chain ends the 1000 ms timer hides them (VA 0x4e2c08).
+    /// The count paints centered under the plate through the staged
+    /// `Note_LongComboNum.ojs` font, procedural glyphs otherwise.
     fn paint_long_combo_count(&self, frame: &mut Frame<'_>) {
         if !self.long_combo_visible {
             return;
         }
-        let ticks = u32::try_from(self.shown_ticks).unwrap_or(u32::MAX);
-        if ticks == 0 {
+        let word = u32::try_from(self.shown_ticks).unwrap_or(u32::MAX);
+        if word == 0 {
             return;
         }
+        let ticks = word - 1;
         let (center_x, row) = long_combo_digits_origin(frame.w, frame.h);
         match self.view.skin.long_combo_font() {
             Some(font) => {
@@ -4612,12 +4626,15 @@ impl LivePlay {
     /// range. With no note in range, the exe's event-9 arm
     /// (`FUN_00576540` file `0x176eec`/`0x176f73`/`0x176ffa`/
     /// `0x177081`, dispatch file `0x16e9e5`) sounds the lane's nearest
-    /// unjudged note and paints the note click, but rates nothing.
-    /// Returns the judgement, or `None` for that empty press.
+    /// unjudged note and rates nothing. It arms no `Note_Click` burst:
+    /// event 100 is posted only on a rated Cool/Good head (`FUN_0056e170`
+    /// case 1, `ev_c214880a…`; case 9 calls only `FUN_005703f0`,
+    /// `ev_14ac3e61…`). Returns the judgement, or `None` for that empty
+    /// press.
     pub fn strike_lane(&mut self, lane: u8, now_ms: u64) -> Option<Judgement> {
         self.advance_to(now_ms);
         let Some(i) = self.nearest_strike_in_lane(lane, now_ms) else {
-            self.flash_lane(lane, now_ms);
+            self.flash_lane(lane, now_ms, false);
             if let Some((index, _)) = self.closest_unjudged_in_lane(lane, now_ms) {
                 let note = &self.pending[index];
                 self.sounds.push(QueuedSound {
@@ -4745,7 +4762,11 @@ impl LivePlay {
             note.tail_judged = true;
         }
         self.view.strike(lane, at_ms);
-        self.flash_lane(lane, now_ms);
+        self.flash_lane(
+            lane,
+            now_ms,
+            matches!(judgement, Judgement::Cool | Judgement::Good),
+        );
         self.rate(judgement);
         if matches!(judgement, Judgement::Cool | Judgement::Good) && is_hold {
             // Arm `+0x864[lane]` at this hold's tail (file `0x176e60`);
@@ -4974,19 +4995,28 @@ impl LivePlay {
         }
     }
 
-    /// Stamp a visual-only hit flash on one lane (never read by
-    /// timing or scoring).
-    fn flash_lane(&mut self, lane: u8, now_ms: u64) {
+    /// Stamp a visual-only press flash on one lane (never read by
+    /// timing or scoring). `click` marks the rated Cool/Good press that
+    /// posts the exe's Note_Click event 100 (`FUN_0056e170` case 1,
+    /// `ev_c214880a…`); other presses keep the key art and paint no
+    /// burst.
+    fn flash_lane(&mut self, lane: u8, now_ms: u64, click: bool) {
         if let Some(slot) = self.lane_flash.get_mut(lane as usize) {
-            *slot = Some(now_ms);
+            *slot = Some(if click {
+                now_ms
+            } else {
+                now_ms | LANE_FLASH_NO_CLICK
+            });
         }
     }
 
-    /// Flash age of one lane at `now_ms` (`None` when unlit).
-    fn flash_age(&self, lane: u8, now_ms: u64) -> Option<u64> {
-        let struck = self.lane_flash.get(lane as usize).copied().flatten()?;
-        let age = now_ms.saturating_sub(struck);
-        (age < BURST_MS).then_some(age)
+    /// Stored press stamp for one lane: `(song_ms, is_note_click)`.
+    fn flash_stamp(&self, lane: u8) -> Option<(u64, bool)> {
+        let stored = self.lane_flash.get(lane as usize).copied().flatten()?;
+        Some((
+            stored & !LANE_FLASH_NO_CLICK,
+            stored & LANE_FLASH_NO_CLICK == 0,
+        ))
     }
 
     /// Long-note tail beams between head and tail rows (visual only;
@@ -5194,30 +5224,41 @@ impl LivePlay {
     /// procedural pad and column otherwise).
     fn paint_hit_bursts(&self, frame: &mut Frame<'_>, geom: &HighwayGeometry, now_ms: u64) {
         for lane in 0..HIGHWAY_LANES {
-            let Some(age) = self.flash_age(lane, now_ms) else {
+            let Some((struck, click)) = self.flash_stamp(lane) else {
                 continue;
             };
-            self.paint_lane_flash(frame, geom, lane, age);
+            let age = now_ms.saturating_sub(struck);
+            if age >= BURST_MS {
+                continue;
+            }
+            self.paint_lane_flash(frame, geom, lane, age, click);
         }
     }
 
     /// One flashed lane: staged beam column, animated receptor, press
     /// art, and the staged hit burst over them (each stage falls back
-    /// to its procedural ink when unstaged).
+    /// to its procedural ink when unstaged). The column and burst paint
+    /// only for a rated Cool/Good press (`click`), matching the exe
+    /// Note_Click event 100.
     fn paint_lane_flash(
         &self,
         frame: &mut Frame<'_>,
         geom: &HighwayGeometry,
         lane: u8,
         age_ms: u64,
+        click: bool,
     ) {
-        self.paint_burst_column(frame, geom, lane, age_ms);
+        if click {
+            self.paint_burst_column(frame, geom, lane, age_ms);
+        }
         self.view
             .paint_receptor(frame, geom, lane, RECEPTOR_LIT, Some(age_ms), false);
         if let Some(press) = self.view.skin.press_key(lane) {
             press.paint_bottom_anchored(frame, geom, lane, geom.line_y);
         }
-        self.paint_staged_burst(frame, geom, lane, age_ms);
+        if click {
+            self.paint_staged_burst(frame, geom, lane, age_ms);
+        }
     }
 
     /// The lane column under the flash: the staged kit lane beam
@@ -7118,13 +7159,13 @@ mod live_play_tests {
         assert_eq!(live.life(), LIFE_MAX - 40 + 2);
     }
 
-    /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> judge code-9 arm FUN_00576540 (ev_d70792d4...) -> sink case 9 sound FUN_005703f0 (ev_1b3807e0...): no scorer/word write. The lane flash is the shell's local click effect.
-    /// tier 0 seam: the code-9 note-click arm is a local effect with no
-    /// scorer or wire write; the tier 3 boot leg in
-    /// `live_playing_shell_legs` drives the same arm through
-    /// `ScreenGame::strike_at` and reads the painted burst.
+    /// seam: the code-9 arm is statically pinned (no Note_Click event
+    /// 100; `FUN_0056e170` case 9 -> `FUN_005703f0` only, ev_14ac3e61…).
+    /// Live chain: `ScreenGame::strike_at` -> `LivePlay::strike_lane` ->
+    /// judge code-9 arm `FUN_00576540` -> sink case 9 sound
+    /// `FUN_005703f0`; no scorer/word write and no Note_Click burst.
     #[test]
-    fn empty_press_paints_the_note_click_burst_without_rating_a_note() {
+    fn empty_press_skips_the_note_click_burst_without_rating_a_note() {
         let mut live = LivePlay::new(&[(3, 2000, 7)]);
         assert_eq!(live.strike_lane(3, 1000), None);
         assert_eq!(live.score().counts, [0, 0, 0, 0]);
@@ -7148,7 +7189,11 @@ mod live_play_tests {
             &geom(),
             1050,
         );
-        assert_eq!(lit[42 * 70 + 7], HIT_BURST, "the empty press lights lane 3");
+        assert_ne!(
+            lit[42 * 70 + 7],
+            HIT_BURST,
+            "code 9 posts no event 100, so no Note_Click burst paints"
+        );
     }
 
     /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> judge candidate walk nearest-before/after compare (FUN_00576540, ev_d70792d4...).
@@ -7303,7 +7348,10 @@ mod live_play_tests {
             vec![0x7FE0, 0x7FE0]
         );
         assert_eq!(
-            skin.hit_burst_frame(RECEPTOR_FRAME_MS).unwrap().image.words,
+            skin.hit_burst_frame(HIT_BURST_FRAME_MS)
+                .unwrap()
+                .image
+                .words,
             vec![0x03E0, 0x03E0]
         );
     }
@@ -12058,10 +12106,10 @@ mod highway_tests {
         // read the over-art layer at the same instant.
         let _ = paint_native_highway(&mut live, 1_500);
         assert!(live.bonus().ticks() > 0, "the armed span fed no ticks");
-        // The paint shows the per-instant snapshot, not the walked
-        // accumulator (a re-paint at one instant ticks the latter
-        // again — see [`LivePlay::advance_to`]).
-        let ticks = u32::try_from(live.shown_ticks).expect("tick count fits u32");
+        // The paint shows the per-instant snapshot word `+0x2152` minus 1
+        // (`FUN_004e21c0`, ev_f21790e0…), not the walked accumulator.
+        let ticks = live.shown_long_note_ticks();
+        assert!(ticks > 0, "the armed span fed no displayed count");
         const BACKDROP: u32 = 0x020202;
         let mut expected = vec![BACKDROP; 800 * 600];
         let (center_x, row) = long_combo_digits_origin(800, 600);

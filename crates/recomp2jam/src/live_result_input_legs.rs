@@ -344,19 +344,11 @@ mod live_result_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #1048 Tier-3 boot leg. Live chain:
-    /// `main.rs::run_play` → `stage_live_scenes` →
-    /// `ScreenGame::set_play_skin` → `GameLoop::ingest_snapshot` (lane
-    /// strike) → `ScreenGame::paint_playing` → `LivePlay::paint_hit_bursts`
-    /// → `paint_lane_flash` → `paint_staged_burst`. Expected ink comes
-    /// from the installed `Note_Click.oja` frame the boot staged; no
-    /// pixel or anchor is invented. Archives absent → skip cleanly.
-    /// OPEN DEVIATION: event 100 + 30 ms interval are exe-static
-    /// (`FUN_004ec700` case 100 -> `FUN_0042f400(0,0x1e,0,0)`,
-    /// `FUN_0056e170` case 1 Cool/Good head, `ev_470a9933…`,
-    /// `ev_c214880a…`), but the centred-on-pad anchor and frame-index
-    /// timing are shell-side. next evidence step: trace the Note_Click
-    /// control rect and animation mode.
+    /// CONFIRMED: a rated Cool head posts Note_Click event 100
+    /// (`FUN_0056e170` case 1, `ev_c214880a…`); `FUN_004ec700` case 100
+    /// arms `FUN_0042f400(0,0x1e,0,0)` (`ev_470a9933…`, `ev_db1f3d1a…`).
+    /// The staged `Note_Click.oja` body lands at 50 ms (frame 1 of 30 ms
+    /// steps) at the shell's pad-centred anchor (`HighwayGeometry`).
     #[test]
     fn live_staged_hit_burst_lands_as_one_body_from_boot() {
         if !archives_present() {
@@ -371,6 +363,7 @@ mod live_result_input_leg_tests {
         let layer = figure.layer(1).expect("the second packed burst frame");
         let gateway = spawn_result_back_gateway(joined_room(0, true));
         let mut session = walk_to_live_playing(&gateway, None, 3);
+        session.game_mut().load_chart(vec![(3, 1_000, 7)]);
         let skin =
             PlaySkin::from_archive_for_stage(&archive, Some(session.game_mut().arena_stage()))
                 .expect("installed Playing skin stages");
