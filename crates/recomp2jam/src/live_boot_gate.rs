@@ -1562,8 +1562,15 @@ mod live_boot_gate_tests {
     /// installed table, category 28 submenu 11 top ids `1541, 1540,
     /// 1539, 1537` all have worn slot `2` (unisex) and won price word
     /// `+0x14` = `4500` (gem word `0`), giving the four literal pairs
-    /// asserted here. Note: production `exe_new_arrivals_goods` filters
-    /// `category < 0x1d` rather than only 28; the first four ids coincide.
+    /// asserted first. Production `exe_new_arrivals_goods` now matches the
+    /// exact exe rule (`category == 28`, sub-buckets `1..=11`, descending
+    /// `item_id` sort per `0x52c9a0`, worn slot `== gender || 2`; pre-entry
+    /// staging uses default `gender` byte `+0x60 == 0`), and this guard
+    /// asserts the FULL staged id list against that literal formula, not
+    /// just the first four cards
+    /// (`ev_212c36635989eb748b392aca1721deb0b341cf5e6f1598e82ba732abb503ba76`,
+    /// `ev_bb188aded9cf074f8cd3a2fc6a1199415a2435704fa1b1946a7a398899cba1f2`,
+    /// `ev_7ccde62b4032a3d5729150ee61c3c86507bbdaed420732206ebeb6fa713467d9`).
     /// Evidence: ev_95068a475132ca2c8600aacb67f0ecc91cebdce39b41d93655256d6759e29dc6,
     /// ev_ac7d8ef6c1c69f6e889ea2444b8970b84cd86da7d28b5fd5ea7c43b49e62fac2,
     /// ev_4542ce50bb96f26e5562e1f8d1c0c4d74ee9398461a3d3d86ad9eb4e1ab5d85c,
@@ -1635,6 +1642,29 @@ mod live_boot_gate_tests {
             ],
             "the live Item Shop must stage the exe new-arrivals outfits"
         );
+        // Independent literal formula from the raw install table: all rows,
+        // not only the first four cards.
+        let source = o2jam_shell::avatar_source::read_installed_avatar(&install_root())
+            .expect("installed avatar source with item table");
+        let mut expected_ids: Vec<u32> = source
+            .table()
+            .rows
+            .iter()
+            .filter(|row| {
+                let category = row.item_type & 0xff;
+                let submenu = (row.item_type >> 8) & 0xff;
+                let worn_slot = (row.item_type >> 23) & 0xf;
+                category == 28 && (1..=11).contains(&submenu) && (worn_slot == 0 || worn_slot == 2)
+            })
+            .map(|row| row.item_id)
+            .collect();
+        expected_ids.sort_unstable_by(|a, b| b.cmp(a));
+        let staged_ids: Vec<u32> = goods.iter().map(|good| good.item_id).collect();
+        assert_eq!(
+            staged_ids, expected_ids,
+            "entire new-arrivals list matches exe category-28 + worn-slot 0/2 id-descending rule"
+        );
+        assert!(staged_ids.len() > 4, "full list guard covers past card 4");
         server.join().unwrap();
     }
 

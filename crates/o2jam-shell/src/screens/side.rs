@@ -2273,8 +2273,18 @@ pub fn shop_goods(table: &AvatarItemTable) -> Vec<ShopGood> {
 /// which for a zero table price is the row's second parsed param word
 /// (`+0x11`, `params[1]`)
 /// (pinned by the four 4500-won outfits in the wave-3 entry frame).
+/// Exe `0x49e2d0(1)` selects table dword `[cat 0][sub 1]` at `0x648534`
+/// (= `0x1c` = bucket 28), gathers sub-buckets `11..=1` in `FUN_0052dc90`
+/// (skipping sub-bucket 0 and >=12), sorts the gathered vector by the
+/// descending comparator `FUN_0052c9a0` (`*p2 < *p1`), and keeps rows
+/// whose worn slot `(word+6 >> 7) & 0xf` equals the gender byte `+0x60`
+/// or `2` (`ev_212c36635989eb748b392aca1721deb0b341cf5e6f1598e82ba732abb503ba76`,
+/// `ev_bb188aded9cf074f8cd3a2fc6a1199415a2435704fa1b1946a7a398899cba1f2`,
+/// `ev_7ccde62b4032a3d5729150ee61c3c86507bbdaed420732206ebeb6fa713467d9`,
+/// `ev_2402ee9a8e2da3a02d7e20ef7325181516bfce4a8c8a5111853ff01ed275a94a`).
+/// Price fallback for zero table price reads `params[1]` (`+0x11`).
 #[must_use]
-pub fn exe_new_arrivals_goods(table: &AvatarItemTable) -> Vec<ShopGood> {
+pub fn exe_new_arrivals_goods(table: &AvatarItemTable, gender_byte: u8) -> Vec<ShopGood> {
     let mut bucketed: Vec<&AvatarItemRow> = table
         .rows
         .iter()
@@ -2282,11 +2292,12 @@ pub fn exe_new_arrivals_goods(table: &AvatarItemTable) -> Vec<ShopGood> {
             let category = row.item_type & 0xff;
             let submenu = (row.item_type >> 8) & 0xff;
             let worn_slot = (row.item_type >> 23) & 0xf;
-            category < 0x1d && (1..0xc).contains(&submenu) && (worn_slot == 0 || worn_slot == 2)
+            category == 28
+                && (1..0xc).contains(&submenu)
+                && (worn_slot == u32::from(gender_byte) || worn_slot == 2)
         })
         .collect();
-    bucketed
-        .sort_unstable_by_key(|row| std::cmp::Reverse(((row.item_type >> 8) & 0xff, row.item_id)));
+    bucketed.sort_unstable_by_key(|row| std::cmp::Reverse(row.item_id));
     bucketed
         .into_iter()
         .map(|row| ShopGood {
