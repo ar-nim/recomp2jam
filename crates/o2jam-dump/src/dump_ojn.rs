@@ -203,6 +203,19 @@ mod tests {
         blob
     }
 
+    /// OPEN DEVIATION (asserts `format_ojn_report` text lines, not exe output).
+    /// Fixture offsets match exe reads in fresh `FUN_00571d60` (VA `0x571d60`, file
+    /// `0x171d60`): slice start offset at header `+284` (`in_ECX + 0x814` vs header base
+    /// `in_ECX + 0x6f8` = `0x11c` = 284) and per-level event counts at `+64` (`+0x738` -
+    /// `+0x6f8` = `0x40` = 64); `300` minimum header size is checked by `FUN_005718b0`
+    /// (VA `0x5718b0`, file `0x1718b0`) (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97,
+    /// ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99). Strings
+    /// like `"song=8888"` and `"[level 0] events=6"` belong only to our dump tool.
+    /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:164`) -> `format_ojn_report`;
+    /// `seam: pure diagnostic report formatter`.
+    /// next evidence step: verify slice-start/end bounds arithmetic in `parse_ojn_levels`
+    /// against `FUN_00571d60`'s slice-end array (`in_ECX + 0x814 + level*4` size check) on
+    /// shipped slices rather than report text (#916).
     #[test]
     fn tutorial_fixture_shows_header_map_and_level_ranges() {
         let blob = tutorial_shaped_fixture();
@@ -215,6 +228,20 @@ mod tests {
         assert!(report.contains("[level 1] events=0"), "{report}");
     }
 
+    /// OPEN DEVIATION (report strings are ours; walked-total rule partly exe-aligned).
+    /// `count_walked_notes` counts nonzero-low-word payloads (`decode_note_value`) on
+    /// kinds `>= 2` as total and lane kinds `2..=8` as playable — matching this fixture's
+    /// header fields `3` and `2` and exe `FUN_00571d60`'s lane arm (`kind` in `2..key_count+2`
+    /// = `2..=8` on 7-key vs value-class kinds `>= 9` into `+0x504`)
+    /// (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97). Exe validator
+    /// `FUN_005718b0` checks header counts against catalog expectations in some modes
+    /// (file `0x1718b0`, ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99),
+    /// but never prints `"notes total=3 (header 3)"`.
+    /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:164`) -> `format_ojn_report`;
+    /// `seam: pure diagnostic report formatter`.
+    /// next evidence step: check `FUN_005718b0`/`FUN_00571d60` header count fields
+    /// (`+28`/`+40` triplets) for exact equality vs range checks and pin parser totals
+    /// directly on the `OjnChartFile` struct (#916).
     #[test]
     fn tutorial_fixture_counts_kinds_and_note_totals() {
         let blob = tutorial_shaped_fixture();
@@ -226,6 +253,15 @@ mod tests {
         assert!(report.contains("playable=2 (header 2)"), "{report}");
     }
 
+    /// OPEN DEVIATION (`anyhow::Error` from our formatter vs exe validator integer `1`).
+    /// `format_ojn_report("bad.ojn", b"ZZZZ....")` is `Err` because `parse_ojn` fails on
+    /// 8 bytes. Exe chart validator `FUN_005718b0` (VA `0x5718b0`, file `0x1718b0`) returns
+    /// integer `1` when `param_5 < 300` (checked FIRST, before any magic read) and `0` on
+    /// pass — it never returns a Rust `anyhow::Error` (ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99).
+    /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:164`) -> `format_ojn_report` -> `parse_ojn` Err.
+    /// next evidence step: confirm our `parse_ojn` checks `bytes.len() < 300` BEFORE reading
+    /// header words (matching `FUN_005718b0`'s size-first order) with a direct unit assert,
+    /// and trace exe `FUN_00571d60` caller handling when validator returns `1` (#916).
     #[test]
     fn garbage_bytes_report_an_error() {
         assert!(format_ojn_report("bad.ojn", b"ZZZZ....").is_err());

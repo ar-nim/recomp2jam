@@ -92,11 +92,11 @@ Full evidence IDs are also written directly in every row and doc comment.
 
 | verdict | count |
 |---|---:|
-| CONFIRMED | 13 |
+| CONFIRMED | 14 |
 | WRONG TEST | 1 |
 | WRONG CODE | 0 |
-| OPEN DEVIATION | 46 |
-| **total** | **60** |
+| OPEN DEVIATION | 55 |
+| **total** | **70** |
 
 (Counts above are updated as each file's rows are added; the final totals cover all 78 assigned tests.)
 
@@ -211,3 +211,30 @@ Extra uncovered test: `absent_pack_reports_skip_and_returns_no_directory` had `/
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
 | `shipped_charts_set_bit26_only_on_tutorial_bgm_records` | `FUN_00571d60` (VA `0x571d60` file `0x171d60`) value-class kinds `9..=0x21` (7-key, max kind `0x21`, lane kinds `2..=8` excluded) + 1000-byte `local_704[(raw&0xfff)-1]` table; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a` | WRONG TEST | Replaced two tautological non-Tutorial asserts (both entailed by `sweep_chart` filter) with red-capable kind `9..=0x21` and low-12 slot `1..=1000` asserts; name kept unchanged for `scripts/gate-check.sh`. Red-proved by temporary range/kind mutations (both FAIL, restored PASS). Updated `docs/ojn-bit26.md`. |
+
+## `crates/o2jam-dump/src/dump_ojm.rs` (4)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `m30_fixture_lists_ids_sizes_and_stream_total` | `FUN_0054e930` `0x1c` M30 header and `FUN_0054eca0` `0x34` entries (files `0x14e930`/`0x14eca0`), slot field `+0x2c` in `FUN_005734e0`; `ev_06a7089a04d6da31d927af0c8aae37fba60279715564a916f9b8aad2127e3c23`, `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b` | OPEN DEVIATION | Comment separates exe-consistent fixture strides from tool-only report strings; next step asserts struct fields. |
+| `old_omc_fixture_lists_names_without_ids` | Fixture 16-byte header/36-byte entries match `parse_omc`/`BGM.ojm`, whereas `FUN_0054e930` OMC init reads `0x14` header with u16 counts at `+4`/`+6` (file `0x14e930`); `ev_06a7089a04d6da31d927af0c8aae37fba60279715564a916f9b8aad2127e3c23` | OPEN DEVIATION | Comment flags distinct exe init header path and report text ownership; next step finds legacy OMC reader. |
+| `new_variant_fixture_lists_both_tables_with_audio_params` | `FUN_0054e930` u16 counts at buffer `+4`/`+6`, `FUN_0054eca0` `0x38`/`0x24` strides and mode-3 seek at buffer `+12` (`+0x174`); `ev_06a7089a04d6da31d927af0c8aae37fba60279715564a916f9b8aad2127e3c23` | OPEN DEVIATION | Comment cites verified table geometry vs our report labels; next step pins PCM decode params. |
+| `garbage_bytes_report_an_error` | Exe sniffer `FUN_0054e7c0` returns descriptor `0` for `"ZZZZ"`, no `anyhow::Error` (VA `0x54e7c0` file `0x14e7c0`); `ev_06a7089a04d6da31d927af0c8aae37fba60279715564a916f9b8aad2127e3c23` | OPEN DEVIATION | Comment contrasts `anyhow::Err` with sniffer `0` return; next step traces descriptor-0 callers. |
+
+## `crates/o2jam-dump/src/dump_ojn.rs` (3)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `tutorial_fixture_shows_header_map_and_level_ranges` | `FUN_00571d60` slice start at header `+284` (`+0x814` - `+0x6f8`) and event counts at `+64` (`+0x738` - `+0x6f8`); `FUN_005718b0` `>=300` check (file `0x1718b0`); `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99` | OPEN DEVIATION | Comment maps fixture offsets to fresh loader reads but marks report lines tool-only. |
+| `tutorial_fixture_counts_kinds_and_note_totals` | `FUN_00571d60` lane kinds `2..key_count+2` (`2..=8`) vs value class `>=9` (file `0x171d60`); `FUN_005718b0` count checks; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99` | OPEN DEVIATION | Comment notes kind-split rule is exe-aligned but report text is ours; next step pins struct totals. |
+| `garbage_bytes_report_an_error` | `FUN_005718b0` returns `1` on size `<300` checked first (VA `0x5718b0`, file `0x1718b0`), `0` on pass; `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99` | OPEN DEVIATION | Comment contrasts `anyhow::Err` with integer validator; next step pins size-first order on `parse_ojn`. |
+
+## `crates/o2jam-dump/src/rect_query.rs` (3; brief estimated 2)
+
+Extra uncovered test: `no_coords_on_unknown` had `//` lines between `#[test]` and `fn`.
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `resolves_known_control_rect` | `FUN_00548640` (VA `0x548640`, file `0x48640`) ordinal `(code & 0xfff) - 1` into `0x10`-stride 4-dword rect copy; `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b` | CONFIRMED | Doc comment cites ordinal/rect EV, `o2jam-dump` `main` chain, and notes `min` vs `saturating_sub` asymmetry on inverted rects. |
+| `unknown_control_fails_loudly` | `FUN_00548640` returns zero rect on out-of-range ordinal, never `Err` (file `0x48640`); `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b` | OPEN DEVIATION | Doc comment cites zero-rect fallback vs our tool's `anyhow::Err` and names exe caller next step. |
+| `no_coords_on_unknown` | Same `FUN_00548640` zero-rect fallback (file `0x48640`); `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b` | OPEN DEVIATION | Replaced misplaced `//` lines with `///` doc above `#[test]` (keeps `#916` + next step); strengthened body from bare `.is_err()` to also assert error text names `IDC_MISSING`. |

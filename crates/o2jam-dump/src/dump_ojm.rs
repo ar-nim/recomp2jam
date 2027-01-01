@@ -251,6 +251,18 @@ mod tests {
         blob
     }
 
+    /// OPEN DEVIATION (asserts our `o2jam-dump` report strings, not exe output).
+    /// Fixture geometry is exe-consistent: `FUN_0054e930` (VA `0x54e930`, file `0x14e930`)
+    /// reads `0x1c` (28) bytes of M30 header (first entry at byte 28 as here) and
+    /// `FUN_0054eca0` (VA `0x54eca0`, file `0x14eca0`) reads `0x34` (52)-byte mode-1
+    /// entries; sample slot field at `+0x2c` (44) is used by `FUN_005734e0` (file `0x1734e0`)
+    /// (ev_06a7089a04d6da31d927af0c8aae37fba60279715564a916f9b8aad2127e3c23,
+    /// ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b). But strings
+    /// like `"variant: M30"` and `"samples: 2 (16B total)"` are our CLI formatter's output.
+    /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:156`) -> `format_ojm_report`;
+    /// `seam: pure diagnostic report formatter`.
+    /// next evidence step: to pin loader parity rather than report text, assert parsed
+    /// sample fields/slots from `parse_m30` against `FUN_005734e0`/`FUN_005703f0` slot rules (#916).
     #[test]
     fn m30_fixture_lists_ids_sizes_and_stream_total() {
         let report = format_ojm_report("m30.ojm", &m30_fixture()).unwrap();
@@ -262,6 +274,18 @@ mod tests {
         assert!(report.contains("samples: 2 (16B total)"), "{report}");
     }
 
+    /// OPEN DEVIATION (asserts our report strings; OMC fixture follows our parser's layout).
+    /// `old_omc_fixture` uses a 16-byte header (`blob[12..16] = 16` first-entry offset) and
+    /// 36-byte `name[32]+size` entries matching `parse_omc` and real `BGM.ojm` walks. Fresh
+    /// `FUN_0054e930` read (VA `0x54e930`, file `0x14e930`) shows the exe's new-variant OMC
+    /// init reads a 20 (`0x14`)-byte header with u16 counts at `+4`/`+6` — so this 16-byte
+    /// legacy OMC path is a different loader arm than that init, and `format_ojm_report`'s
+    /// labels are tool-only (ev_06a7089a04d6da31d927af0c8aae37fba60279715564a916f9b8aad2127e3c23).
+    /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:156`) -> `format_ojm_report`;
+    /// `seam: pure diagnostic report formatter`.
+    /// next evidence step: find the exe's 36-byte legacy OMC inline-entry reader (search
+    /// `.text` for stride `0x24` = 36 in file-read loops outside mode 3, near `FUN_0054f7f0`)
+    /// to pin header/entry handling for plain `OMC` files (#916).
     #[test]
     fn old_omc_fixture_lists_names_without_ids() {
         let report = format_ojm_report("bgm.ojm", &old_omc_fixture()).unwrap();
@@ -272,6 +296,19 @@ mod tests {
         assert!(report.contains("samples: 2 (16B total)"), "{report}");
     }
 
+    /// OPEN DEVIATION (asserts our report text labels, not exe strings).
+    /// Fixture geometry matches fresh `FUN_0054e930`/`FUN_0054eca0` reads (VA `0x54e930`/
+    /// `0x54eca0`, files `0x14e930`/`0x14eca0`): u16 mode-2/mode-3 counts at header `+4`/`+6`
+    /// (`+0x16c`/`+0x16e` from `+0x168` buffer), table offsets at `+8`/`+12` (exe seeks
+    /// `+0x174` = buffer `+12` when switching from mode 2 to mode 3), mode-2 stride `0x38`
+    /// (56) and mode-3 stride `0x24` (36) (ev_06a7089a04d6da31d927af0c8aae37fba60279715564a916f9b8aad2127e3c23).
+    /// WAV param offsets (`rate=22050` etc.) come from `docs/file-formats/ojm.md` layout;
+    /// the printed strings `"mode2 entries: 1"` and `"stream inventory: ..."` are ours.
+    /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:156`) -> `format_ojm_report`;
+    /// `seam: pure diagnostic report formatter`.
+    /// next evidence step: pin PCM16 decode parameters (`decode_new_variant_pcm` rate/channel
+    /// fields) against a shipped mode-2 entry's audio output (or exe `FUN_0054d320` PCM path)
+    /// instead of report substrings (#916).
     #[test]
     fn new_variant_fixture_lists_both_tables_with_audio_params() {
         let report = format_ojm_report("new.ojm", &new_variant_fixture()).unwrap();
@@ -286,6 +323,15 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION (our `anyhow::Result` report error vs exe sniffer integer `0`).
+    /// `format_ojm_report(b"ZZZZ....")` returns `Err(anyhow!("no OJM view parsed: ..."))`
+    /// because our three Rust parsers reject 8-byte non-`OggS` bytes. Exe sniffer
+    /// `FUN_0054e7c0` (VA `0x54e7c0`, file `0x14e7c0`) returns integer descriptor `0` when
+    /// `param_1 == 0.0` and tag is neither `M30`, `OMC`, nor `OJM` — it does not return an
+    /// `anyhow::Error` or `FileError` (ev_06a7089a04d6da31d927af0c8aae37fba60279715564a916f9b8aad2127e3c23).
+    /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:156`) -> `format_ojm_report` -> `anyhow::bail`-style Err.
+    /// next evidence step: decompile callers of `FUN_0054e7c0` to pin what the client
+    /// does when sniffer returns `0` (silent skip vs error dialog) (#916).
     #[test]
     fn garbage_bytes_report_an_error() {
         assert!(format_ojm_report("bad.ojm", b"ZZZZ....").is_err());

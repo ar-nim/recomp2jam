@@ -135,6 +135,18 @@ mod tests {
         "NUMBER_OF_STATE 0x1\nSTATE_TEST 0x1\nBOUND \"Test.bnd\"\nIDC_CHROME_FOO 0x00000001 \"Foo.ojs\"\n"
     }
 
+    /// CONFIRMED for the BND ordinal selection and rect corners; `w`/`h` subtraction is
+    /// our diagnostic struct's conversion on non-inverted rects.
+    /// Exe `FUN_00548640` (VA `0x548640`, file `0x48640`) selects BND record
+    /// `(code & 0xfff) - 1` (`0x00000001` -> record 0, within count) and copies the four
+    /// 32-bit corner words (`0x10`-byte stride) verbatim
+    /// (ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b). For corners
+    /// `(10,20)`/`(30,40)`, `(x, y, w, h) = (10, 20, 20, 20)` and raw corners match.
+    /// Note: `rect_from_placed` computes `x` via `min(x1,x2)` but `w` via `saturating_sub`
+    /// (inverted rects are not symmetric — untested here). Exe's zero-rect fallback on
+    /// out-of-range ordinals is handled in `selected_rect`, not tested here.
+    /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:283`) -> `query_control_rect`
+    /// -> `pair_entries_with_rects` -> `selected_rect` (rect ordinal `(code & 0xfff)-1`).
     #[test]
     fn resolves_known_control_rect() {
         let archive = test_archive::build_archive(&[
@@ -147,6 +159,15 @@ mod tests {
         assert_eq!((rect.x1, rect.y1, rect.x2, rect.y2), (10, 20, 30, 40));
     }
 
+    /// OPEN DEVIATION (unknown-id `anyhow::Err` is our CLI tool contract, not exe).
+    /// `query_control_rect` bails with `"unknown control id: IDC_MISSING"` when no control
+    /// list entry matches. Exe rect selector `FUN_00548640` (VA `0x548640`, file `0x48640`)
+    /// returns an all-zero 16-byte rect on an out-of-range ordinal rather than an error,
+    /// and no exe function returns `anyhow::Result` (ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b).
+    /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:283`) -> `query_control_rect`.
+    /// next evidence step: check how exe control creation callers handle a missing/unknown
+    /// control code (zero rect + default placement vs assert) and pin that behavior for
+    /// our interactive shell rather than the dump tool's exit error (#916).
     #[test]
     fn unknown_control_fails_loudly() {
         let archive = test_archive::build_archive(&[
@@ -156,9 +177,17 @@ mod tests {
         assert!(query_control_rect(&archive, "IDC_MISSING").is_err());
     }
 
+    /// OPEN DEVIATION (duplicate `unknown_control_fails_loudly` path; tool error contract).
+    /// Same `query_control_rect` miss arm as `unknown_control_fails_loudly`; exe rect
+    /// selector `FUN_00548640` (VA `0x548640`, file `0x48640`) returns a zero rect for
+    /// out-of-range ordinals and has no `Result` error type
+    /// (ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b). Strengthened
+    /// here to assert the error names the missing id and specific message (no coords can
+    /// exist on an `Err`), while `unknown_control_fails_loudly` keeps the broader check.
+    /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:283`) -> `query_control_rect`.
+    /// next evidence step: statics pin + live-input guard on exe's unknown-control creation
+    /// path (and consider merging this duplicate test once one exe behavior is pinned); re-pin per #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn no_coords_on_unknown() {
         let archive = test_archive::build_archive(&[
             ("ControlList_Interface.txt", control_text().as_bytes()),
@@ -166,6 +195,10 @@ mod tests {
         ]);
         // Unknown id must error before any printing; function returns Err.
         let result = query_control_rect(&archive, "IDC_MISSING");
-        assert!(result.is_err());
+        let error = result.expect_err("unknown id must return Err without coordinates");
+        assert!(
+            format!("{error:#}").contains("unknown control id: IDC_MISSING"),
+            "error names the unknown id: {error:#}"
+        );
     }
 }
