@@ -3315,9 +3315,10 @@ mod cash_charge_host_tests {
     #[test]
     fn cash_bill_window_event_passes_the_callers_publisher_through() {
         // Tier 1 seam: the pinned `WM_APP+0x32` code names the cash-bill
-        // sheet only. `FUN_0045e010` switches on `DAT_00768b7c`, whose
-        // writer/value is OPEN, so our flow supplies the publisher; this
-        // guard rejects an inferred gate without claiming an exe arm.
+        // sheet only. `FUN_0045e010` switches on `DAT_00768b7c` cases
+        // 0..4 with no default arm, while the writer/value of the global
+        // is OPEN, so our flow supplies the publisher; this guard rejects
+        // an inferred gate without claiming an exe arm.
         let pdbox = CashBillPublisher::Pdbox;
         assert_eq!(
             cash_charge_publisher_for_ui_event(CASH_BILL_UI_EVENT, pdbox),
@@ -3327,6 +3328,12 @@ mod cash_charge_host_tests {
             cash_charge_publisher_for_ui_event(BINGO_UI_EVENT, pdbox),
             None
         );
-        assert!(CashBillPublisher::selector_provenance().contains("OPEN"));
+        let provenance = CashBillPublisher::selector_provenance();
+        assert!(
+            provenance.contains("FUN_0045e010")
+                && provenance.contains("DAT_00768b7c")
+                && provenance.contains("no default"),
+            "the selector must name the recovered switch and gap: {provenance}"
+        );
     }
 }

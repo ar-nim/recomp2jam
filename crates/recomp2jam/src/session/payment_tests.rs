@@ -1599,12 +1599,16 @@ fn tier_2_native_cash_charge_selector_is_explicit_and_labels_the_exe_gate_open()
 
     let provenance = CashBillPublisher::selector_provenance();
     assert!(
-        provenance.contains("OURS-BY-DESIGN"),
-        "the selector must name its owner: {provenance}"
+        provenance.contains("FUN_0045e010"),
+        "the selector must name the recovered exe switch: {provenance}"
     );
     assert!(
-        provenance.contains("OPEN"),
-        "the exe gate must stay OPEN: {provenance}"
+        provenance.contains("DAT_00768b7c"),
+        "the selector must name the switched global: {provenance}"
+    );
+    assert!(
+        provenance.contains("no default"),
+        "another global word adds no host: {provenance}"
     );
 }
 
