@@ -12190,7 +12190,10 @@ pub(super) mod session_tests {
                     good: 0,
                     bad: 0,
                     miss: 0,
-                    max_combo: 1,
+                    // One Cool stores max combo `combo - 1` = 0
+                    // (exe `+0x397c`, `FUN_00570510`,
+                    // ev_9b04a5239c82e303b7b667fb4dd9ec03eda97648b870cbe3d3924d18fd7adaf5).
+                    max_combo: 0,
                     jam: 0,
                     max_jam: 0,
                     score: 200,

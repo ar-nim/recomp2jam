@@ -146,7 +146,7 @@ impl TempoMap {
     /// The exe accumulates measure bases and per-tick times in `f32`
     /// (`FADD float`, files `0x5720d6`-`0x572138` and `0x57222b`-
     /// `0x5722d9`) and floors each tick value (floor helper `OR 0xc00`
-    /// + `FISTP`). Measure duration stays `240000 / BPM`; a measure with
+    /// plus `FISTP`). Measure duration stays `240000 / BPM`; a measure with
     /// a tempo event uses the accumulated tick-time delta. Kind-0 changes
     /// only the measure tick length (`floor(value * 192 + 0.5)`, exact
     /// bit +0.0 -> 1.0 -> 192).
