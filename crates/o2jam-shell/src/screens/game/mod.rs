@@ -1556,9 +1556,11 @@ pub struct ScreenGame {
     /// fresh create 7KEY press refuses when this word reads 4
     /// (`FUN_00435aa0`, file `0x36170`).
     room_family_index: u8,
-    /// Server gate that sends HARD presses to the NORMAL-only notice
-    /// (`FUN_004f7a10()` tested by `FUN_00474630` file `0x74630`). Boot
-    /// stages it from the same relay probe that holds channel rows.
+    /// Shell relay-probe gate stand-in for channel mode presses. In the
+    /// exe `FUN_00474630` (`0x474630`) calls `FUN_004f7a10` on download
+    /// manager `[0x77a868]` (`+0x58` active-download flag, caption
+    /// `0x647210` — NOT relay flag `[0x768358+0x10410]` / `0x644d98`), so
+    /// this shell adapter's parity is OPEN (ev_0403f92075e09c8ebacbef76e48ee0142fe49a8ba5348ce0b56902e7cffb4301).
     channel_mode_gate: bool,
     /// Endpoint of the last mode press, consumed by the session's channel
     /// refetch (`FUN_0058c6c0` file `0x18c6c0`).
@@ -6762,12 +6764,14 @@ impl ScreenGame {
         self
     }
 
-    /// Arm the server gate that turns any channel-family press into the
-    /// one-OK NORMAL-only notice (`FUN_004f7a10() == 1` gates all five
-    /// codes `0x8c201011..=0x8c201015`, `FUN_00474630`). Boot stages the
-    /// relay probe through this setter
-    /// (`main.rs::stage_channel_list_after_relay_gate`); the default `false`
-    /// keeps archive-less boots and seam tests on the plain select arm.
+    /// Arm the shell channel-mode gate stand-in (turns all five mode
+    /// presses `0x8c201011..=0x8c201015` into an English NORMAL-only notice
+    /// stand-in). Exe `FUN_00474630` (`0x474630`) actually gates on download
+    /// manager `[0x77a868]` `+0x58` via `FUN_004f7a10` and posts download
+    /// caption `0x647210` (ev_0403f92075e09c8ebacbef76e48ee0142fe49a8ba5348ce0b56902e7cffb4301);
+    /// relay flag `[0x768358+0x10410]` with caption `0x644d98` is separate.
+    /// Boot stages the relay probe through this setter
+    /// (`main.rs::stage_channel_list_after_relay_gate`); default `false`.
     pub fn set_channel_mode_gate(&mut self, gated: bool) -> &mut Self {
         self.channel_mode_gate = gated;
         self
@@ -6777,12 +6781,13 @@ impl ScreenGame {
     /// index and host/port, clears the list words, and reconnects; the
     /// shell stages the same endpoint and drops staged rows, and the session
     /// dials that endpoint, repeats its boot login, and refetches the list.
-    /// When the gate word reads `1` (`FUN_004f7a10`), the exe posts the
-    /// NORMAL-only notice for the whole five-code family range and
-    /// writes no family index, host, or list state
-    /// (`FUN_00474630`, VA `0x474630`, file `0x74630`;
-    /// `docs/parity/channel-live-input-statics.md` § dispatch arm;
-    /// `ev_df13fd9cd450b54c41f61f7b793b84d5a5c3ae2f1517f2715a52f48fe4da6631`).
+    /// Shell gate stand-in: skips family index/host/list writes for the
+    /// whole five-code family range and posts an English stand-in notice.
+    /// Exe `0x474630` loads `ECX = [0x77a868]` (download manager) before
+    /// `FUN_004f7a10` and posts `0x647210` download caption on `+0x58 == 1`
+    /// (`ev_0403f92075e09c8ebacbef76e48ee0142fe49a8ba5348ce0b56902e7cffb4301`,
+    /// `ev_df13fd9cd450b54c41f61f7b793b84d5a5c3ae2f1517f2715a52f48fe4da6631`),
+    /// not the relay flag `[0x768358+0x10410]`.
     fn press_channel_mode(&mut self, code: u32) -> bool {
         let Some(mode) = channel_mode_for_code(code) else {
             return false;
@@ -10082,11 +10087,13 @@ impl ScreenGame {
             else {
                 continue;
             };
-            // The exe stops its inner scan on the first match; a repeated
-            // member id cannot move that member to a later place.
-            if places[slot] != RANK_EXCHANGE_UNMATCHED {
-                continue;
-            }
+            // Exe `0x55fa20` inner match jumps `0x55fb39 -> 0x55fb8a ->
+            // 0x55fad4` back to the outer loop increment with no skip of
+            // already-matched members, so a later duplicate id matches
+            // again and overwrites `+0x217d` via `0x5414a0` (last write
+            // wins; `ev_cbe2113a54c74b3ede4e2ff1097bf4b9fed05181a4bfef77f2ff80b61c1445d5`,
+            // `ev_75c14b380e933fcb8a106f5536141e5abad85ac783d1035b7e612a86e6cf5e82`,
+            // `ev_9ad87499988ee1affd73c15f07b45f466fd07588bd38967d347378f6cac542e7`).
             places[slot] = place;
             deliveries.push(RankDelivery {
                 position: place,
@@ -17924,6 +17931,29 @@ mod game_tests {
         assert_eq!(game.live_play().peers().rank_row(1), Some(0));
         assert_eq!(game.live_play().peers().rank_row(0), Some(1));
         assert_eq!(game.live_play().peers().rank_row(2), Some(0));
+    }
+
+    /// CONFIRMED: a repeated member id in 4015 matches again and last place wins on `+0x217d`. Evidence: ev_cbe2113a54c74b3ede4e2ff1097bf4b9fed05181a4bfef77f2ff80b61c1445d5, ev_75c14b380e933fcb8a106f5536141e5abad85ac783d1035b7e612a86e6cf5e82, ev_9ad87499988ee1affd73c15f07b45f466fd07588bd38967d347378f6cac542e7; live chain: OnlineSession::poll_wire_at -> apply_4015_frame -> ScreenGame::apply_rank_exchange.
+    #[test]
+    fn rank_exchange_later_duplicate_member_id_wins_last_place() {
+        let mut game = ScreenGame::new();
+        let outcome = game.apply_rank_exchange([1, 1, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
+        assert_eq!(game.live_play().peers().rank_row(1), Some(1));
+        assert_eq!(
+            outcome.deliveries,
+            vec![
+                RankDelivery {
+                    position: 0,
+                    rank: 1,
+                    slot: Some(1),
+                },
+                RankDelivery {
+                    position: 1,
+                    rank: 1,
+                    slot: Some(1),
+                },
+            ]
+        );
     }
 
     /// OPEN DEVIATION: `FUN_0055fa20` folds the 4015 slot/rank echo into

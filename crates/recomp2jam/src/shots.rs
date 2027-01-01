@@ -4646,9 +4646,11 @@ mod tests {
     /// `(240,189)`, and Escape closing options are shell/capture modal rules. Exe
     /// `FUN_0048e000` (VA `0x48e000`, file `0x8e000`) power `0x19200010` cues slot 5
     /// and posts `(2,0xffe,msg)` with quit literal VA `0x647258` (or `0x647278`
-    /// when relay word `+0x58 == 1`), and option `0x19200011` posts
+    /// when download-active word `+0x58` of download manager `[0x77a868]` == 1;
+    /// real relay flag is `[0x768358+0x10410]`), and option `0x19200011` posts
     /// `(6,0x19200011,0,0)` (`ev_d0c41291e47e628a8ef1a3b08c0e784bdd2589e292e8601dd79a7eca1c5ca774`;
-    /// relay getter `FUN_004f7a10` in `ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`).
+    /// download-manager flag getter `FUN_004f7a10` in `ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`,
+    /// relay flag/caption `ev_e5f411b61af64bbb7ad38c86234c53dee0f55bbf761783af41b792081139f24f`).
     /// next evidence step: pin the Question1 OK `0x22200002` arm for message type 2 (`0xffe`) and options close key handler statics, then click staged `QUIT_OK_CODE` rect center rather than `(345,383)` (#916)
     #[test]
     fn planet_modals_stage_their_dialog_art() {
