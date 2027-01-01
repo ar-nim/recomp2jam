@@ -109,6 +109,7 @@ mod answer_family {
         record
     }
 
+    /// Live chain: main.rs::run_play -> apply_free_music_status -> set_auto_pick_level_cap; exe 2035 FUN_0055b6d0 reads one byte on result 0 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5), auto-pick 0x4b42d0 compares level cap (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
     #[test]
     fn free_music_cap_from_2035_stops_the_auto_pick_row() {
         // Live chain: main.rs::run_play -> setup_online ->
@@ -137,6 +138,7 @@ mod answer_family {
         );
     }
 
+    /// Live chain: main.rs::run_play -> apply_exit_waiting_answer; exe 3006 FUN_0055d700 result 0 clears seats (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn exit_answer_zero_returns_the_waiting_session_to_the_room_board() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -164,6 +166,7 @@ mod answer_family {
         );
     }
 
+    /// Live chain: main.rs::run_play -> apply_exit_waiting_answer; exe 3006 FUN_0055d700 nonzero keeps state (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn a_refused_exit_answer_keeps_the_waiting_scene() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -189,6 +192,7 @@ mod answer_family {
         assert!(session.joined_waiting, "a refused exit keeps the room");
     }
 
+    /// Live chain: main.rs::run_play -> apply_room_closed_notice; exe 3010 FUN_0055e2f0 clears seats, captions 0x64da60/0x64da88 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn room_closed_event_clears_the_waiting_seats() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -233,6 +237,7 @@ mod answer_family {
         server.join().unwrap();
     }
 
+    /// Live chain: main.rs::run_play -> apply_room_disappeared_notice; exe 3014 FUN_0055f210 clears seats, caption 0x64daa4 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn room_disappeared_event_clears_the_waiting_seats() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -256,6 +261,7 @@ mod answer_family {
         server.join().unwrap();
     }
 
+    /// Live chain: main.rs::run_play -> apply_start_game_answer -> poll_start_at; exe 4011 FUN_0055f630 result 0 success arm (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn start_answer_zero_arms_the_loading_walk() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -287,6 +293,7 @@ mod answer_family {
     /// `ScreenGame::force_advance_to_loading`. The boot-to-4010 half is
     /// witnessed by the live wire capture in `docs/music-availability.md`
     /// §4b; this seam substitutes the captured 4011 body at the drain.
+    /// Live chain: main.rs::run_online -> confirm_master_start -> apply_start_game_answer; exe 4011 FUN_0055f630 success arm reads 4-byte second word (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn captured_eight_byte_start_success_arms_the_loading_walk() {
         let (written_tx, written) = mpsc::channel();
@@ -306,6 +313,7 @@ mod answer_family {
         );
     }
 
+    /// Live chain: main.rs::run_play -> apply_start_game_answer; exe 4011 results 1..4 post captions and keep Waiting (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn start_answer_refusal_keeps_the_waiting_scene() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -376,6 +384,7 @@ mod seat_state_family {
         }
     }
 
+    /// Live chain: main.rs::run_play -> apply_user_joined; exe 3004 FUN_0055d420 seat<8 and field readers (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5; ev_b1337c3e344546eba5fef9e0d5142bdbe72f44e6a4da9e3be0078e28f0a0a0a6).
     #[test]
     fn join_broadcast_seats_the_member_with_its_staged_fields() {
         // Live chain: main.rs::run_play -> setup_online ->
@@ -403,6 +412,7 @@ mod seat_state_family {
         assert_eq!(staged.team, 1);
     }
 
+    /// Live chain: main.rs::run_play -> apply_slot_update; exe 3009 FUN_0055e120 action 3 kick and template 0x64da3c (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn slot_update_keeps_the_kick_action_in_the_session_mirror() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -426,6 +436,7 @@ mod seat_state_family {
         assert_eq!(session.slot_actions[3], Some(RoomSlotAction::PlayerKicked));
     }
 
+    /// Live chain: main.rs::run_play -> apply_ready_echo; exe 4009 FUN_0055f5b0 member<8 and ready reader 0x540d70 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5; ev_b1337c3e344546eba5fef9e0d5142bdbe72f44e6a4da9e3be0078e28f0a0a0a6).
     #[test]
     fn ready_echo_lights_the_named_seat() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -459,6 +470,7 @@ mod seat_state_family {
         assert_eq!(session.member_ready(1), Some(true));
     }
 
+    /// Live chain: main.rs::run_play -> apply_music_loaded; exe 4013 FUN_0055f950 member and state bytes (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn loaded_state_echo_stages_the_named_seat() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -487,6 +499,7 @@ mod seat_state_family {
         assert_eq!(session.game.member_music_state(2), music_before);
     }
 
+    /// Live chain: main.rs::run_play -> apply_waiting_member_rows; exe 4029 FUN_0055ff00 value-1 row shape (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn counted_member_rows_stage_each_value_one_seat() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -524,6 +537,7 @@ mod seat_state_family {
         assert_eq!(session.game.member_music_state(4), None);
     }
 
+    /// Live chain: main.rs::run_play -> apply_member_state_changed; exe 4026 FUN_00560960 member + playing + music order (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5; ev_b1337c3e344546eba5fef9e0d5142bdbe72f44e6a4da9e3be0078e28f0a0a0a6).
     #[test]
     fn member_state_three_byte_body_stages_both_seat_words() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -547,6 +561,7 @@ mod seat_state_family {
         assert_eq!(staged.music_state, 4, "the +0x217c music word");
     }
 
+    /// Live chain: main.rs::run_play -> apply_waiting_value_member; exe 4028 FUN_00560a00 reads u32 and member only (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn waiting_value_member_pair_is_accepted_without_an_invented_stage() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -588,6 +603,7 @@ mod descriptor_and_skill_family {
     };
     use super::super::*;
 
+    /// Live chain: main.rs::run_play -> apply_key_mode_changed; exe 3001 posts 0xbb9 and UI case 0xbb9 resends 4000 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0; ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524); one-byte body is our legacy placeholder (seam).
     #[test]
     fn key_mode_change_queues_a_fresh_song_echo_for_the_master() {
         // Live chain: main.rs::run_play -> setup_online ->
@@ -620,6 +636,7 @@ mod descriptor_and_skill_family {
         server.join().unwrap();
     }
 
+    /// Live chain: main.rs::run_play -> apply_music_pick_echo -> announce_music_state; exe 4005 handler FUN_0055f3f0 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0) and 4025 send sites pinned in docs/music-availability §2.
     #[test]
     fn song_pick_echo_reannounces_the_staged_room_song() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -765,6 +782,7 @@ mod music_list_family {
 
     // ev_c129c15e1d0b02f2c35a4032d00f81ce2b3de6336c433efbe78d5439ce250068
     // (0x563880 / file 0x163880, docs/pins/net-c1.md).
+    /// Live chain: main.rs::run_play -> apply_member_music_list; exe 5027 FUN_00563880 and 0x540db0 row reader (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0; ev_b1337c3e344546eba5fef9e0d5142bdbe72f44e6a4da9e3be0078e28f0a0a0a6).
     #[test]
     fn peer_music_list_lands_on_the_named_seat_and_leaves_our_caption_alone() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -860,6 +878,7 @@ mod live_state_team_family {
         }
     }
 
+    /// Live chain: main.rs::run_play -> apply_live_state; exe 4043 FUN_00559b50 and team reader 0x540d40 stores wire+1 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0; ev_b1337c3e344546eba5fef9e0d5142bdbe72f44e6a4da9e3be0078e28f0a0a0a6).
     #[test]
     fn live_state_4043_lands_the_incremented_team_on_the_named_peer() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -901,6 +920,7 @@ mod premium_time_family {
 
     use super::super::session_tests::{channel_session, paint_until};
 
+    /// Live chain: main.rs::run_online -> apply_premium_time_list; exe 2026 FUN_0055a9a0 reads count and u16+5-byte rows (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn premium_time_2026_stages_its_rows_on_the_scripted_gateway() {
         // Live chain: main.rs::run_online -> assemble_online_session ->
@@ -945,6 +965,7 @@ mod kick_caption_family {
         joined_snapshot, joined_waiting_session, member_on_team, paint_until,
     };
 
+    /// Live chain: main.rs::run_play -> apply_slot_update -> stage_player_kicked_caption; exe 3009 template 0x64da3c with seat name (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn slot_update_kick_interpolates_the_staged_member_nickname() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -1010,6 +1031,7 @@ mod caption_arms_family {
     const ROOM_DISAPPEARED: &str = "공연대기실이 사라졌습니다.";
     const START_CONFIG_ERROR: &str = "게임설정 조작 오류로 게임을 중단합니다..";
 
+    /// Live chain: main.rs::run_play -> apply_room_disappeared_notice; exe 3014 FUN_0055f210 caption 0x64daa4 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn room_disappeared_posts_its_pinned_caption_with_the_seat_clear() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -1068,6 +1090,7 @@ mod caption_arms_family {
         start_answer_with_settings_word_in_room(word, false)
     }
 
+    /// Live chain: main.rs::run_play -> apply_start_game_answer; exe 4011 FUN_0055f630 compares settings word and posts 0x64dac0 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn settings_word_mismatch_on_result_zero_posts_the_config_error_caption() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -1087,6 +1110,7 @@ mod caption_arms_family {
         assert_eq!(session.game.screen(), Screen::Waiting);
     }
 
+    /// Live chain: main.rs::run_play -> apply_start_game_answer; exe 4011 FUN_0055f630 success arm (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn matching_settings_word_keeps_result_zero_on_the_loading_walk() {
         // Live chain: same 4011 drain with the settings words equal;
@@ -1099,6 +1123,7 @@ mod caption_arms_family {
         assert_eq!(session.game.waiting_notice(), None);
     }
 
+    /// Live chain: main.rs::run_play -> apply_start_game_answer; exe 4011 high-nibble branch compares arena+0x25 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn battle_settings_word_mismatch_posts_the_config_error_caption() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
@@ -1119,6 +1144,7 @@ mod caption_arms_family {
         assert_eq!(session.game.screen(), Screen::Waiting);
     }
 
+    /// Live chain: main.rs::run_play -> apply_start_game_answer; exe 4011 high-nibble branch arena+0x25 success (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn matching_battle_settings_word_keeps_result_zero_on_the_loading_walk() {
         // Live chain: the same 4011 answer with settings equal to
@@ -1145,6 +1171,7 @@ mod premium_time_paint_family {
 
     use super::super::session_tests::{channel_session, paint_until, painted_game_frame};
 
+    /// Live chain: main.rs::run_online -> apply_premium_time_list -> paint_channel; exe 2026 FUN_0055a9a0 rows (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); description text stays OPEN.
     #[test]
     fn premium_time_2026_drain_stages_rows_and_inks_the_channel_frame() {
         // Live chain: main.rs::run_online -> assemble_online_session ->
@@ -1199,13 +1226,17 @@ mod key_mode_descriptor_family {
 
     use super::super::session_tests::{joined_snapshot, joined_waiting_session, paint_frame};
 
+    /// WRONG CODE fixed: exe 3001 FUN_0055ca00 writes only room-info word 0x7789d8 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); row member staging removed and test now asserts None.
     #[test]
     fn key_mode_descriptor_3001_stages_the_waiting_descriptor_and_member_word() {
         // Live chain: main.rs::run_play -> setup_online ->
         // connect::connect_and_login_with_transport -> assemble_online_session
         // -> OnlineSession::paint -> poll_waiting_chat -> drain_waiting_chat
         // -> apply_waiting_frame -> apply_key_mode_changed ->
-        // ScreenGame::stage_waiting_descriptor + ScreenGame::stage_room_member_word.
+        // ScreenGame::stage_waiting_descriptor + apply_key_mode_descriptor.
+        // Exe: FUN_0055ca00 (VA 0x55ca00, ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5)
+        // writes only the room-info word 0x7789d8; it writes no room row
+        // member word, so room_member_word(3) stays unset.
         let (written_tx, written) = mpsc::channel();
         let (mut session, server) = joined_waiting_session(joined_snapshot(), move |mut stream| {
             let change = KeyModeDescriptorChanged {

@@ -1030,6 +1030,7 @@ mod connect_flow_tests {
         }
     }
 
+    /// seam: CLI equipment list parser contract.
     #[test]
     fn parses_equipment_lists() {
         assert_eq!(parse_equipment("").unwrap(), Vec::<i32>::new());
@@ -1038,6 +1039,7 @@ mod connect_flow_tests {
         assert!(parse_equipment("1,nope").is_err());
     }
 
+    /// Live chain: main.rs::play -> connect::read_avatar_source -> stack_worn_figure -> load_worn_figure -> pick_wear_sprites; exe selector FUN_0052e730/restage 0x52b480 (ev_4cb54862c9832462e3b275c1327b30b82afa4bce762b26565554fa0d3bb5f002, ADR-0016).
     #[test]
     fn builds_worn_figure_from_archive() {
         let archive = opa_blob(&[
@@ -1061,6 +1063,7 @@ mod connect_flow_tests {
         assert!(read_avatar_source("nonexistent.opa").is_err());
     }
 
+    /// seam: CLI gender word parser contract.
     #[test]
     fn parses_gender_words() {
         assert_eq!(parse_gender("male").unwrap(), Gender::Male);
@@ -1069,6 +1072,7 @@ mod connect_flow_tests {
         assert!(parse_gender("bogus").is_err());
     }
 
+    /// Live chain: main.rs::connect -> connect_and_login -> 1000/1002/1004/2002/2003 exchange; tier-2 scripted gateway seam.
     #[test]
     fn logs_into_fake_gateway_end_to_end() {
         let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream| {
@@ -1110,6 +1114,7 @@ mod connect_flow_tests {
     /// The script mirrors the #339/#850 exe tap: 4030, 2000, 2002,
     /// 5028/5029, 2010, 2024 before any room join; the report carries
     /// the install's ids and the wallet words.
+    /// OPEN DEVIATION: #339/#850 room-stage order 4030/2000/2002/5028/2010/2024 is capture-pinned; send sites partial/OPEN in docs/send-moments; next evidence step: pin send sites (#916).
     #[test]
     fn room_stage_gateway_sends_exe_wire_sequence() {
         let installed_ids = [0xf361, 0xf2f5];
@@ -1218,6 +1223,7 @@ mod connect_flow_tests {
     /// Live caller chain: `main.rs::run_online` ->
     /// `connect::connect_and_login_with_room_stage` ->
     /// `connect_and_login_staged` -> staged 5028/5029 exchange.
+    /// OPEN DEVIATION: #850 wallet-before-user-list order is capture-pinned; send sites open; next evidence step: static send-site pin (#916).
     #[test]
     fn channel_entry_sends_the_wallet_read_before_the_user_list() {
         use o2jam_net::frame::encode_frame;
@@ -1295,6 +1301,7 @@ mod connect_flow_tests {
         );
     }
 
+    /// Live chain: main.rs::connect -> connect_and_login -> 2000/2001 exchange; tier-2 scripted gateway seam.
     #[test]
     fn fetches_character_after_channel_login() {
         let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream| {
@@ -1409,6 +1416,7 @@ mod connect_flow_tests {
         blob
     }
 
+    /// Live chain: main.rs::play -> connect::read_avatar_source -> stack_worn_figure; exe FUN_0052e730/0x52b480 (ev_4cb54862c9832462e3b275c1327b30b82afa4bce762b26565554fa0d3bb5f002).
     #[test]
     fn stacks_worn_avatar_from_local_archive() {
         let archive = opa_blob(&[
@@ -1458,6 +1466,7 @@ mod connect_flow_tests {
         assert_eq!(report.avatar_layers, 1);
     }
 
+    /// Live chain: main.rs::connect -> connect_and_login -> 3002/3003 exchange; exe 3003 handler FUN_0055cad0 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); seam.
     #[test]
     fn joins_room_after_channel_login() {
         use o2jam_net::{JoinRoomResponse, JoinedRoom};
@@ -1523,6 +1532,7 @@ mod connect_flow_tests {
         assert_eq!(room.user_count, 1);
     }
 
+    /// Live chain: main.rs::connect -> connect_and_login -> 1001 result -1 rejected; seam auth contract.
     #[test]
     fn refuses_failed_authorize() {
         let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream| {
@@ -1553,6 +1563,7 @@ mod connect_flow_tests {
         SocketAddrV4::new(Ipv4Addr::LOCALHOST, 15010)
     }
 
+    /// Live chain: main.rs::connect -> authorize_request_with_client_id; exe literal at 0x6472c8 (ev_7ae5d2e04c9cf10344c7b778ea744ab52ebac264d7c75a5271411e90ade5632a); seam resolver.
     #[test]
     fn owner_authorize_frame_keeps_the_exe_client_id() {
         let options = test_options(15010, None, false, None);
@@ -1561,6 +1572,7 @@ mod connect_flow_tests {
         assert_eq!(decoded.client_id, o2jam_net::MEMORYER_CLIENT_ID);
     }
 
+    /// seam: authorize client-id override resolver contract.
     #[test]
     fn two_rig_uids_send_distinct_client_ids_in_authorize_frames() {
         let first = authorize_request_with_client_id(
@@ -1582,6 +1594,7 @@ mod connect_flow_tests {
         assert_ne!(first_id, second_id);
     }
 
+    /// seam: authorize client-id fallback to exe literal 0x6472c8 (ev_7ae5d2e04c9cf10344c7b778ea744ab52ebac264d7c75a5271411e90ade5632a).
     #[test]
     fn empty_client_id_override_keeps_the_exe_literal() {
         let request = authorize_request_with_client_id(
@@ -1688,6 +1701,7 @@ mod avatar_io_tests {
         ])
     }
 
+    /// Live chain: main.rs::play -> connect::stack_worn_figure -> load_worn_figure; exe selector FUN_0052e730/0x52b480 (ev_4cb54862c9832462e3b275c1327b30b82afa4bce762b26565554fa0d3bb5f002).
     #[test]
     fn stacks_figure_from_memory_without_disk() {
         let archive = worn_archive();
@@ -1700,6 +1714,7 @@ mod avatar_io_tests {
         );
     }
 
+    /// seam: archive parser rejects bare buffers; unknown id yields empty figure.
     #[test]
     fn stacking_rejects_bare_buffers() {
         assert!(stack_worn_figure(&[], &[1], false).is_err());
@@ -1708,14 +1723,14 @@ mod avatar_io_tests {
         assert_eq!(unknown.len(), 0);
     }
 
+    /// seam: archive fixture parser error contract (missing item table); next evidence step: exe item-table loader error path (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn missing_item_table_stays_an_error() {
         let archive = opa_blob(&[("AA.ojs", &red_sprite())]);
         assert!(stack_worn_figure(&archive, &[1], false).is_err());
     }
 
+    /// seam: archive disk reader round-trip contract.
     #[test]
     fn archive_reader_round_trips_disk_bytes() {
         let archive = worn_archive();
@@ -1727,6 +1742,7 @@ mod avatar_io_tests {
         assert!(read_avatar_archive("nonexistent-avatar.opa").is_err());
     }
 
+    /// Live chain: main.rs::play -> connect::figure_for_character; exe selector FUN_0052e730/0x52b480 (ev_4cb54862c9832462e3b275c1327b30b82afa4bce762b26565554fa0d3bb5f002).
     #[test]
     fn character_equipment_selects_worn_layers() {
         let archive = worn_archive();
@@ -1750,6 +1766,7 @@ mod avatar_io_tests {
         assert_eq!(nothing.len(), 0);
     }
 
+    /// Live chain: main.rs::run_play -> setup_online -> connect::figure_for_character; exe parity selector FUN_0052e730 (ev_4cb54862c9832462e3b275c1327b30b82afa4bce762b26565554fa0d3bb5f002, ADR-0016).
     #[test]
     fn male_and_other_heroes_both_stack() {
         // Live chain: main.rs::run_play -> setup_online ->
@@ -1833,6 +1850,7 @@ mod song_flow_tests {
         }
     }
 
+    /// seam: CLI StatKind parser contract.
     #[test]
     fn parses_stat_kind_words() {
         use super::parse_stat_kind;
@@ -1842,6 +1860,7 @@ mod song_flow_tests {
         assert!(parse_stat_kind("bogus").is_err());
     }
 
+    /// Live chain: main.rs::connect --music-id -> run_song_flow; tier-2 scripted gateway; exe handlers 4003/4015/4018/4017 fresh (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881; ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn host_song_flow_reaches_exit_over_fake_gateway() {
         let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream| {
@@ -1926,6 +1945,7 @@ mod song_flow_tests {
         assert_eq!(report.peers.rank_row(0), Some(0));
     }
 
+    /// Live chain: main.rs::connect -> run_song_flow; tier-2 scripted gateway seam.
     #[test]
     fn song_flow_tolerates_a_quiet_room() {
         let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream| {
@@ -1961,9 +1981,8 @@ mod song_flow_tests {
         assert!(report.peer_ranks.is_empty());
     }
 
+    /// Live chain: main.rs::connect --music-id -> run_song_flow; exe 4025 state byte and no blind 4038 progress (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524); seam.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn no_music_member_reports_no_music_state_and_no_blind_progress() {
         // Acceptance for #276 slice 2: a member whose chart file is
         // missing reports `NoMusic 1` through `UpdateMusicState` 4025
@@ -2065,6 +2084,7 @@ mod song_flow_tests {
         run_flow_with_arena_and_echo(0, 0, echo_body).unwrap()
     }
 
+    /// Live chain: connect::run_song_flow -> 4015 echo; exe FUN_0055fa20 selector 1 (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881); seam.
     #[test]
     fn jam_echo_mirrors_jam_word_and_ranks() {
         let report = run_flow_with_echo(Some(
@@ -2089,6 +2109,7 @@ mod song_flow_tests {
     /// Exe FUN_0055fa20 checks member < 8 at 0x55fa42-0x55fa49; a
     /// 13-byte selector-0 frame with member 8 is not decoded or applied
     /// (EV_QA `ev_d1cd9c25…`, QA pin `ev_47a06c90…`).
+    /// Live chain: connect::run_song_flow; exe FUN_0055fa20 member<8 guard (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881).
     #[test]
     fn member_at_bound_stats_echo_is_dropped() {
         let report = run_flow_with_echo(Some(vec![8, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
@@ -2099,6 +2120,7 @@ mod song_flow_tests {
         assert_eq!(report.peers.jam(1), Some(0));
     }
 
+    /// OPEN DEVIATION: duplicate all-zero rank ids remap differs from exe outer overwrite; next evidence step: stopped-state +0x217d read (#916).
     #[test]
     fn unknown_channel_echo_keeps_bars_but_broadcasts_ranks() {
         let report = run_flow_with_echo(Some(
@@ -2117,12 +2139,14 @@ mod song_flow_tests {
         assert_eq!(report.peers.rank_row(0), Some(0));
     }
 
+    /// Live chain: connect::run_song_flow -> 4002/4003; exe 4003 handler FUN_0055f3c0 i32 echo (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881); seam.
     #[test]
     fn arena_stage_sends_word_and_asserts_echo() {
         let report = run_flow_with_arena_and_echo(7, 7, None).unwrap();
         assert_eq!(report.arena_echo.arena, 7);
     }
 
+    /// Live chain: connect::run_song_flow -> 4003 echo mismatch; exe 4003 handler (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881); seam.
     #[test]
     fn arena_echo_mismatch_fails_the_flow() {
         let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream| {
@@ -2141,6 +2165,7 @@ mod song_flow_tests {
         assert!(message.contains("arena echo mismatch"), "{message}");
     }
 
+    /// seam: SongFlowOptions tick builder contract.
     #[test]
     fn song_options_tick_names_its_channel() {
         let mut options = flow_options();
@@ -2160,6 +2185,7 @@ mod song_flow_tests {
     /// `user:authorize` flow; user id 1, channel 0/0). Creates its own
     /// room (so the flow hosts), drives the full song flow, and checks
     /// the list answer plus the peer-bar echo.
+    /// OPEN DEVIATION: env-guarded local Memoryer gateway interaction; not exe statics; next evidence step: exe wire tap (#916).
     #[test]
     fn live_host_song_flow_against_local_gateway() {
         use super::{connect_and_login, ConnectOptions};
@@ -2431,6 +2457,7 @@ mod wallet_flow_tests {
         stream.write_all(&encode_frame(5001, &body)).unwrap();
     }
 
+    /// Live chain: main.rs::connect -> fetch_wallet; exe 5029 handler FUN_00563900 and 5001 prefix FUN_00560a40 (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); seam.
     #[test]
     fn wallet_fetch_reads_cash_sync_then_purchase_prefix() {
         let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream| {
@@ -2451,6 +2478,7 @@ mod wallet_flow_tests {
         );
     }
 
+    /// Live chain: connect::fetch_wallet skips channel broadcast; exe 5029 handler (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); seam.
     #[test]
     fn wallet_fetch_skips_a_channel_broadcast() {
         let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream| {
@@ -2481,9 +2509,8 @@ mod wallet_flow_tests {
         );
     }
 
+    /// seam: CLI wallet flag gate; no wallet read without flag; next evidence step: live tap (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn wallet_fetch_stays_quiet_without_the_flag() {
         let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream| {
             answer_login(&mut stream);
@@ -2495,6 +2522,7 @@ mod wallet_flow_tests {
         assert_eq!(report.wallet, None);
     }
 
+    /// seam: CLI character-info gate for wallet refresh.
     #[test]
     fn wallet_fetch_needs_character_info() {
         let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream| {
@@ -2534,6 +2562,7 @@ mod wallet_flow_tests {
         assert_eq!(report.wallet, None);
     }
 
+    /// Live chain: connect::fetch_wallet; exe FUN_00560a40 raw reader (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); strict short-body rejection is seam.
     #[test]
     fn wallet_reads_fail_loudly_on_short_prefix() {
         let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream| {
@@ -2555,6 +2584,7 @@ mod wallet_flow_tests {
     /// Guarded: runs only with `O2JAM_LIVE_GATEWAY=host:port` and
     /// `O2JAM_LIVE_TOKEN=session-guid`; otherwise skips like the
     /// other live tests.
+    /// OPEN DEVIATION: env-guarded local Memoryer gateway; not exe statics; next evidence step: exe wire tap (#916).
     #[test]
     fn live_wallet_fetch_against_local_gateway() {
         let _live = crate::live_guard::hold_live_gateway();

@@ -591,6 +591,7 @@ mod tests {
         blob
     }
 
+    /// Live chain: main.rs::play -> loading::stage_offline_select; seam file-name format matches exe FUN_004f8b80 MUSIC\\Temp\\ + o2ma<id>_<level> (ev_d9f4d2de30e9405986ae17a00e5f3558af160c206472288c269590adf977d903; ev_0d44ad693fdba79e678c89a360f5b01b8b54f8c8375798c890043c7596d0a383).
     #[test]
     fn offline_select_stages_the_extract_name() {
         let selection = stage_offline_select(757, 1, "o2ma757.ojm");
@@ -599,6 +600,7 @@ mod tests {
         assert_eq!(selection.extract_name, "MUSIC\\Temp\\o2ma757_1");
     }
 
+    /// seam: pure catalog validation contract; exe FUN_005718b0 id/title/count and FUN_00571d60 level 0..2 (ev_d9f4d2de30e9405986ae17a00e5f3558af160c206472288c269590adf977d903).
     #[test]
     fn catalog_select_still_validates_against_the_table() {
         let entries = catalog();
@@ -608,11 +610,13 @@ mod tests {
         assert!(o2jam_file::validate_selection(757, 9, &entries).is_err());
     }
 
+    /// Live chain: main.rs::play -> loading::prepare_chart; exe FUN_00571d60 rejects level outside 0..2 (ev_d9f4d2de30e9405986ae17a00e5f3558af160c206472288c269590adf977d903).
     #[test]
     fn prepare_rejects_bad_slots() {
         assert!(prepare_chart(&chart_blob(), 9).is_err());
     }
 
+    /// Live chain: main.rs::play -> loading::prepare_chart; exe FUN_005718b0/FUN_00571d60 open and walk (ev_d9f4d2de30e9405986ae17a00e5f3558af160c206472288c269590adf977d903).
     #[test]
     fn prepare_opens_and_walks_the_slice() {
         let chart = prepare_chart(&chart_blob(), 0).unwrap();
@@ -620,6 +624,7 @@ mod tests {
         assert_eq!(chart.event_count, 0);
     }
 
+    /// Live chain: main.rs::play -> loading::check_bank_entry; exe FUN_0054d460 bits 8/16 channels 1/2 (ev_d9f4d2de30e9405986ae17a00e5f3558af160c206472288c269590adf977d903).
     #[test]
     fn bank_check_mirrors_codec_gate() {
         let entry = OjmEntry {
@@ -641,6 +646,7 @@ mod tests {
         assert!(check_bank_entry(&bad).is_err());
     }
 
+    /// Live chain: main.rs::play -> loading::handoff_note; exe FUN_004e47a0 fonts Trebuchet MS/Arial and MusicLoading.ojs (ev_d9f4d2de30e9405986ae17a00e5f3558af160c206472288c269590adf977d903).
     #[test]
     fn handoff_names_overlay_fonts_and_clock() {
         let selection = stage_offline_select(757, 0, "o2ma757.ojm");
@@ -651,45 +657,49 @@ mod tests {
         assert!(note.contains(&selection.extract_name));
     }
 
+    /// OPEN DEVIATION: no exe grade threshold located; next evidence step: exe string/threshold sweep and rendered result check (#916).
     #[test]
     fn grades_stay_open_until_exe_verified() {
         const { assert!(!RESULT_GRADES_VERIFIED) };
     }
 
+    /// seam: staged loading_fraction helper contract; no exe fraction counterpart.
     #[test]
     fn staging_phase_marks_a_quarter() {
         assert_eq!(loading_fraction(1, LOADING_GATE_STEPS), Some(0.25));
     }
 
+    /// seam: staged loading_fraction helper contract; no exe fraction counterpart.
     #[test]
     fn decrypt_phase_marks_a_half() {
         assert_eq!(loading_fraction(2, LOADING_GATE_STEPS), Some(0.5));
     }
 
+    /// seam: staged loading_fraction helper contract; no exe fraction counterpart.
     #[test]
     fn decode_phase_marks_three_quarters() {
         assert_eq!(loading_fraction(3, LOADING_GATE_STEPS), Some(0.75));
     }
 
+    /// seam: staged loading_fraction helper contract; no exe fraction counterpart.
     #[test]
     fn clock_phase_marks_full() {
         assert_eq!(loading_fraction(4, LOADING_GATE_STEPS), Some(1.0));
     }
 
+    /// seam: staged loading_fraction helper returns None at zero total; next evidence step: exe walk progress source (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn unknown_walk_stays_indeterminate() {
         assert_eq!(loading_fraction(0, 0), None);
     }
 
+    /// seam: staged loading_phase_status helper rejects past LOADING_GATE_STEPS; next evidence step: exe phase read (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn phase_past_the_gate_stays_indeterminate() {
         assert_eq!(loading_phase_status(LOADING_GATE_STEPS + 1, "T", "A"), None);
     }
 
+    /// seam: staged LoadingStatus hand-off carrying catalog title and artist.
     #[test]
     fn phase_status_carries_title_and_artist() {
         let status = loading_phase_status(2, "First", "Band").unwrap();
@@ -698,17 +708,20 @@ mod tests {
         assert_eq!(status.artist, "Band");
     }
 
+    /// seam: staged loading_status helper rejects unknown walk size.
     #[test]
     fn walk_status_needs_a_known_size() {
         assert_eq!(loading_status(0, 0, "First", "Band"), None);
     }
 
+    /// seam: OJN cover decoder contract; non-chart bytes stage nothing.
     #[test]
     fn loading_cover_rejects_non_chart_bytes() {
         assert!(loading_cover_figure(b"garbage").is_none());
         assert!(loading_cover_figure(&[]).is_none());
     }
 
+    /// Live chain: main.rs::play -> loading::loading_cover_figure; install-guarded 800x600 OJN cover data.
     #[test]
     fn loading_cover_decodes_the_walked_chart() {
         // Install-guarded: song 757's OJN cover section decodes to the
@@ -727,6 +740,7 @@ mod tests {
         assert_eq!((layer.dx, layer.dy), (0, 0));
     }
 
+    /// Live chain: main.rs::play -> loading::stage_loading_cover -> ScreenGame::stage_loading_cover; install-guarded.
     #[test]
     fn loading_cover_feed_reaches_the_shell_scene() {
         // The gate step hands walked bytes to the shell staging. The
@@ -749,6 +763,7 @@ mod tests {
         assert!(!game.has_loading_cover());
     }
 
+    /// Live chain: chart load -> loading::load_sound_bank; exe codec gate FUN_0054d460 rejects garbage (ev_d9f4d2de30e9405986ae17a00e5f3558af160c206472288c269590adf977d903).
     #[test]
     fn bank_decode_rejects_garbage() {
         assert!(load_sound_bank(b"garbage", 2.9).is_empty());
@@ -756,6 +771,7 @@ mod tests {
         assert!(load_sound_bank(&[0xFFu8; 64], 2.9).is_empty());
     }
 
+    /// seam: NullBackend audio sink frame-count contract (no exe site).
     #[test]
     fn null_backend_emits_banked_sample() {
         use o2jam_audio::{AudioBackend, NullBackend};
@@ -772,6 +788,7 @@ mod tests {
     /// RED proof for #581/#598: the exe's solo gate paints the cover
     /// before the confirm, sends 4012 at the 660.5 ms wall-trace span,
     /// and only enters Playing 232-396 ms after that send.
+    /// OPEN DEVIATION: wall-trace timing brackets are capture-pinned (198/291/660/232/396/300 ms); next evidence step: stopped-state/rig pacing read (#916).
     #[test]
     fn solo_gate_pacing_holds_through_the_wall_trace_windows() {
         use std::time::{Duration, Instant};
@@ -818,6 +835,7 @@ mod tests {
     /// wire-proxy span once the 4050 arm latches a deadline: the gate
     /// holds at the proxy point and enters at the averaged-latency
     /// deadline instead.
+    /// Live chain: main.rs::play -> LoadingGatePacing::advance_at; exe FUN_004ea800 deadline=now+relay+0x101c8 (ev_1ae265be7abb4e1ad2122a7955e3274e304491a424c8a22471e6290aad25d63b).
     #[test]
     fn the_4050_handoff_waits_for_the_averaged_latency_not_the_proxy() {
         use std::time::{Duration, Instant};
@@ -854,6 +872,7 @@ mod tests {
     /// so the deadline is the arm instant itself and the first advance
     /// past the confirm enters Playing (VA `0x4ea800` adds `+0x101c8`
     /// without a floor).
+    /// Live chain: LoadingGatePacing::advance_at; exe FUN_004ea800 adds zero averaged word with no floor (ev_1ae265be7abb4e1ad2122a7955e3274e304491a424c8a22471e6290aad25d63b).
     #[test]
     fn a_zero_average_handoff_enters_at_the_first_post_confirm_advance() {
         use std::time::Instant;
@@ -877,6 +896,7 @@ mod tests {
 
     /// #601: the exe latches the deadline once (scene `+0x8a4`); a
     /// second 4050 never moves it, and a fresh Loading visit re-arms.
+    /// Live chain: LoadingGatePacing; exe FUN_004ea800 latches once at +0x8a4 (ev_1ae265be7abb4e1ad2122a7955e3274e304491a424c8a22471e6290aad25d63b); clear is our scene-exit reset (seam).
     #[test]
     fn the_handoff_deadline_latches_once_per_loading_visit() {
         use std::time::{Duration, Instant};
@@ -903,6 +923,7 @@ mod tests {
 
     /// #727: a shell that refuses the first handoff still gets paint
     /// clocks. Only the Playing leg re-arms, so the 4012 stays single.
+    /// OPEN DEVIATION: client #727 refusal re-arm rule has no exe-static arm; next evidence step: exe refused-handoff trace (#916).
     #[test]
     fn refused_handoff_rearms_only_the_playing_leg() {
         use std::time::{Duration, Instant};
@@ -936,6 +957,7 @@ mod tests {
 
     /// #608: the arm latch is observable, and an unarmed gate never
     /// posts 4012 even after the wall span has passed.
+    /// OPEN DEVIATION: arm latch is our observable model, no stopped-state exe read; next evidence step: exe arm word read (#916).
     #[test]
     fn chart_arm_state_walks_cover_ready_and_confirm() {
         use std::time::{Duration, Instant};
@@ -976,6 +998,7 @@ mod tests {
     /// entirely before 4012 creates the cover, then hand off inside a
     /// 232-396 ms window after the confirm. The guard fails if a pacing
     /// constant drifts off the cited observation.
+    /// OPEN DEVIATION: constants are capture-pinned wall-trace brackets; next evidence step: exe in-process timing capture (#916).
     #[test]
     fn solo_gate_wall_trace_brackets_bound_the_pacing_spans() {
         use super::{
@@ -1000,9 +1023,8 @@ mod tests {
         );
     }
 
+    /// seam: NullBackend zero-gain frame accounting; next evidence step: pin exe DirectSound gain path (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn null_backend_silent_gain_leaves_the_clock() {
         use o2jam_audio::{AudioBackend, NullBackend};
         let mut backend = NullBackend::new();

@@ -1004,15 +1004,16 @@ impl ChatState {
         true
     }
 
-    /// Append one 2016 announcement row, unless the notice is empty.
-    /// `true` when the row reached the panel.
     /// Append one 2016 announcement row unconditionally (exe FUN_0055c0a0 ->
     /// FUN_00479010; no empty-string branch, QA fresh REA ev_a49826d4).
+    /// `true` when the row reached the panel.
     pub(super) fn push_lobby_announcement(
         &mut self,
         chat: LobbyChat,
         message: &Announcement,
     ) -> bool {
+        // Exe FUN_0055c0a0 reads the string and calls FUN_00479010
+        // unconditionally; FUN_00479010 has no empty-string branch.
         let row = ChannelChatMessage::announcement(&message.content);
         self.panel_mut(chat).push_row(row);
         true

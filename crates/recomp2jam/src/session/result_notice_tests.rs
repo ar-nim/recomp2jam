@@ -53,6 +53,7 @@ fn notice_session(content: &str) -> (OnlineSession, std::thread::JoinHandle<()>)
 /// the fixed-rect caption the Tier-0 guard samples. The empty-text
 /// gate keeps a blank 2016 body off the panel; this leg sends a
 /// nonempty caption.
+/// Live chain: main.rs::run_play -> apply_announcement -> push_lobby_announcement; exe 2016 FUN_0055c0a0 reads one string and posts an admin row (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
 #[test]
 fn incoming_notice_from_the_gateway_inks_the_fixed_caption() {
     let (mut session, server) = notice_session("NOTICE");

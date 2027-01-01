@@ -5852,7 +5852,8 @@ impl ScreenGame {
         self
     }
 
-    /// Append one lobby announcement (2016), unless the notice is empty.
+    /// Append one lobby announcement (2016) unconditionally (exe FUN_0055c0a0
+    /// -> FUN_00479010; no empty-string branch, QA fresh REA ev_a49826d4).
     pub fn push_lobby_announcement(
         &mut self,
         chat: LobbyChat,
@@ -49567,7 +49568,7 @@ mod game_tests {
 
     /// Exe `FUN_0055c0a0` reads the 2016 string and calls
     /// `FUN_00479010` unconditionally; `FUN_00479010` has no
-    /// empty-string branch (ev_a49826d4).
+    /// empty-string branch (ev_b000be4a9f74913da3783e7e38be308733e98e8ced01b7153ece1c876240b3d7).
     #[test]
     fn empty_announcement_stages_an_admin_row() {
         let mut game = ScreenGame::new();
@@ -54797,7 +54798,7 @@ mod game_tests {
     }
 
     /// Exe `FUN_0055c0a0` + `FUN_00479010` post the row unconditionally,
-    /// empty text included (ev_a49826d4).
+    /// empty text included (ev_b000be4a9f74913da3783e7e38be308733e98e8ced01b7153ece1c876240b3d7).
     #[test]
     // Live caller chain: OnlineSession::poll_lobby_chat ->
     // ScreenGame::push_lobby_announcement -> ChatState::push_lobby_announcement

@@ -2411,12 +2411,14 @@ mod cli_build_tests {
         }
     }
 
+    /// seam: CLI SongFlowParams mapping contract (no music id -> None).
     #[test]
     fn song_flow_absent_without_music_id() {
         let song = song_params(None).into_song_flow().unwrap();
         assert!(song.is_none());
     }
 
+    /// seam: silent audio sink frame-count contract (no exe site).
     #[test]
     fn audio_backend_off_queues_silently_without_hardware() {
         // Windowed runs with `--no-sound` must never touch audio
@@ -2434,6 +2436,7 @@ mod cli_build_tests {
         assert_eq!(backend.samples_played(), 50);
     }
 
+    /// seam: CLI default contract (sound on unless --no-sound).
     #[test]
     fn play_defaults_to_sound_on() {
         // #120: audio is live unless `--no-sound` opts out — a bare
@@ -2445,9 +2448,8 @@ mod cli_build_tests {
         assert!(!no_sound);
     }
 
+    /// seam: CLI --no-sound flag contract; next evidence step: pin exe audio init mute path (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn no_sound_flag_opts_out_of_audio() {
         // #120: `--no-sound` flips the rig silent on both windowed
         // subcommands; the session then stays on the null sink.
@@ -2464,6 +2466,7 @@ mod cli_build_tests {
         assert!(no_sound);
     }
 
+    /// seam: shell splash staging contract; install-guarded (no exe site).
     #[test]
     fn setup_splash_defaults_to_installed_logo() {
         // Offline splash without `--interface` stages the installed
@@ -2500,6 +2503,7 @@ mod cli_build_tests {
         assert_ne!(staged_buf, bare_buf, "installed logo paints nothing");
     }
 
+    /// seam: CLI SongFlowParams mapping contract.
     #[test]
     fn song_flow_maps_every_cli_field() {
         let params = SongFlowParams {
@@ -2547,6 +2551,7 @@ mod cli_build_tests {
         assert_eq!(flow.long_note_score, 12);
     }
 
+    /// seam: CLI StatKind parser contract.
     #[test]
     fn song_flow_rejects_unknown_stat_kind() {
         let params = SongFlowParams {
@@ -2557,6 +2562,7 @@ mod cli_build_tests {
         assert!(params.into_song_flow().is_err());
     }
 
+    /// seam: CLI ConnectParams pairing contract.
     #[test]
     fn connect_pairs_channel_ids() {
         let song = song_params(Some(757)).into_song_flow().unwrap();
@@ -2570,6 +2576,7 @@ mod cli_build_tests {
         assert!(options.song.is_some());
     }
 
+    /// seam: CLI launch-blob identity mapping contract.
     #[test]
     fn connect_takes_1000_identity_from_launch_blob() {
         let blob = o2jam_net::AuthParameters {
@@ -2591,6 +2598,7 @@ mod cli_build_tests {
         assert_eq!(options.gender, Gender::Male);
     }
 
+    /// seam: CLI channel pairing contract.
     #[test]
     fn connect_lists_without_channel() {
         let params = ConnectParams {
@@ -2603,6 +2611,7 @@ mod cli_build_tests {
         assert!(options.song.is_none());
     }
 
+    /// seam: CLI gender parser contract.
     #[test]
     fn connect_rejects_unknown_gender() {
         let params = ConnectParams {
@@ -2612,6 +2621,7 @@ mod cli_build_tests {
         assert!(params.into_connect_options(None).is_err());
     }
 
+    /// seam: CLI OnlineParams defaults contract.
     #[test]
     fn online_defaults_without_ids() {
         let params = OnlineParams {
@@ -2631,6 +2641,7 @@ mod cli_build_tests {
         assert!(options.song.is_none());
     }
 
+    /// seam: CLI pending join contract.
     #[test]
     fn online_pending_join_carries_number_and_password() {
         let params = OnlineParams {
@@ -2645,6 +2656,7 @@ mod cli_build_tests {
         assert!(params.into_connect_options().join_room.is_none());
     }
 
+    /// seam: CLI pending song choice contract.
     #[test]
     fn online_pending_song_maps_cli_choice() {
         let params = OnlineParams {
@@ -2666,6 +2678,7 @@ mod cli_build_tests {
         );
     }
 
+    /// seam: CLI pending song absence contract.
     #[test]
     fn online_pending_song_absent_without_music_id() {
         let params = OnlineParams {
@@ -2704,6 +2717,7 @@ mod cli_build_tests {
         path
     }
 
+    /// Live chain: main.rs::play -> load_level_chart -> OJN cover decode; synthetic coverless chart seam.
     #[test]
     fn level_chart_without_cover_keeps_the_planet_fallback() {
         let path = scratch_chart_file("coverless", &coverless_chart_blob());
@@ -2715,6 +2729,7 @@ mod cli_build_tests {
         assert!(!game.has_loading_cover());
     }
 
+    /// Live chain: main.rs::play -> load_level_chart; exe FUN_005718b0/FUN_00571d60 reject garbage (ev_d9f4d2de30e9405986ae17a00e5f3558af160c206472288c269590adf977d903).
     #[test]
     fn level_chart_rejects_garbage_without_staging() {
         let path = scratch_chart_file("garbage", b"garbage");
@@ -2725,6 +2740,7 @@ mod cli_build_tests {
         assert!(!game.has_loading_cover());
     }
 
+    /// Live chain: main.rs::play -> load_level_chart; install-guarded OJN cover stage.
     #[test]
     fn walked_cover_paints_the_windowed_loading_scene() {
         // Install-guarded: song 757's OJN cover section stages into
@@ -2741,6 +2757,7 @@ mod cli_build_tests {
         assert!(game.has_loading_cover());
     }
 
+    /// seam: CLI online gateway/channel pairing contract.
     #[test]
     fn online_pairs_online_ids() {
         let options = OnlineParams {
@@ -2757,6 +2774,7 @@ mod cli_build_tests {
         assert_eq!(options.channel, Some((0, 0)));
     }
 
+    /// seam: catalog mtime filter + id mask 0x0fffffff; exe id mask FUN_005718b0 (ev_d9f4d2de30e9405986ae17a00e5f3558af160c206472288c269590adf977d903).
     #[test]
     fn installer_charts_report_flagged_catalog_ids_in_descending_order() {
         use std::time::{Duration, SystemTime};
@@ -2778,6 +2796,7 @@ mod cli_build_tests {
         assert_eq!(ids, [0xf361, 0xf2f5]);
     }
 
+    /// seam: CLI option gate; exe 2000 character fetch rides channel login (live tap).
     #[test]
     fn online_params_fetch_character_info_only_with_a_channel() {
         // Ticket #30: the GetCharacterInfo fetch rides the channel
@@ -2853,6 +2872,7 @@ mod cli_build_tests {
             .count()
     }
 
+    /// Live chain: main.rs::play -> stage_online_identity -> paint_room; install-guarded avatar slot.
     #[test]
     fn staged_online_identity_paints_the_room_avatar_slot() {
         // Install-guarded (ticket #30): staging the fetched identity
@@ -2937,6 +2957,7 @@ mod scene_bgm_tests {
         bgm
     }
 
+    /// Live chain: main.rs::setup_chart_audio -> scene_bgm_cue; exe selector FUN_00551820/0x54bc50 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
     #[test]
     fn avi_launch_cue_selects_the_logo_record_once() {
         let bank = bank_with_track(8);
@@ -2945,6 +2966,7 @@ mod scene_bgm_tests {
         assert_eq!(bgm.current().map(|sel| sel.record), Some(8));
     }
 
+    /// Live chain: main.rs::setup_chart_audio -> scene_bgm_cue; exe selector FUN_00551820/0x54bc50 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
     #[test]
     fn planet_cue_loops_the_main_room_record() {
         let bank = bank_with_track(9);
@@ -2953,6 +2975,7 @@ mod scene_bgm_tests {
         assert_eq!(bgm.current().map(|sel| sel.record), Some(9));
     }
 
+    /// Live chain: main.rs::setup_chart_audio -> scene_bgm_cue; exe selector FUN_00551820/0x54bc50 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
     #[test]
     fn channel_cue_reuses_the_planet_dialog_track() {
         let bank = bank_with_track(9);
@@ -2961,6 +2984,7 @@ mod scene_bgm_tests {
         assert_eq!(bgm.current().map(|sel| sel.record), Some(9));
     }
 
+    /// Live chain: main.rs::setup_chart_audio -> scene_bgm_cue; exe selector FUN_00551820/0x54bc50 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
     #[test]
     fn room_shop_myroom_waiting_cues_loop_their_records() {
         let cases = [
@@ -2978,6 +3002,7 @@ mod scene_bgm_tests {
         }
     }
 
+    /// Live chain: main.rs::setup_chart_audio -> scene_bgm_cue; exe selector FUN_00551820/0x54bc50 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
     #[test]
     fn music_shop_cue_loops_record_ten() {
         let bank = bank_with_track(10);
@@ -2986,6 +3011,7 @@ mod scene_bgm_tests {
         assert_eq!(bgm.current().map(|sel| sel.record), Some(10));
     }
 
+    /// Live chain: main.rs::setup_chart_audio -> side_scene_bgm_cue; exe selector FUN_00551820/0x54bc50 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
     #[test]
     fn side_screens_cue_their_pinned_records() {
         let cases = [
@@ -3000,6 +3026,7 @@ mod scene_bgm_tests {
         }
     }
 
+    /// Live chain: main.rs::setup_chart_audio -> scene_bgm_cue; no cue slot in exe selector table (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
     #[test]
     fn unpinned_screens_stay_silent() {
         for screen in [Screen::Loading, Screen::Playing, Screen::Lanking] {
@@ -3015,6 +3042,7 @@ mod scene_bgm_tests {
         );
     }
 
+    /// Live chain: main.rs::setup_chart_audio -> load_scene_bgm_bank -> enter_screen(Result); exe 0x4c1b90 -> 0x551820(0x13,0) -> 0x54bc50/0x54bd60 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524), boot row 5 base 0xd (ev_49969b67433f79f4f33b7c0f524441944623212c668ff23dd6d80830ea4529ae).
     #[test]
     fn result_cue_plays_bg_result_from_the_winter_worker_bank() {
         // Live chain: main.rs::setup_chart_audio -> load_scene_bgm_bank
@@ -3064,6 +3092,7 @@ mod scene_bgm_tests {
         assert!(backend.samples_played() > 0, "the result track has PCM");
     }
 
+    /// Live chain: main.rs::load_scene_bgm_bank; exe boot table 0x67f728 names Music/BGEffect.ojm..DialogBGM.ojm with mode3 bases 0,1,1,0xb,0xc,0xd,0x17 (ev_49969b67433f79f4f33b7c0f524441944623212c668ff23dd6d80830ea4529ae); paths normalize to installed lowercase names.
     #[test]
     fn boot_bank_table_names_all_seven_exe_archives() {
         assert_eq!(
@@ -3086,6 +3115,7 @@ mod scene_bgm_tests {
         );
     }
 
+    /// Live chain: main.rs::load_scene_bgm_bank; exe boot row 2 BGM.ojm base 1 (ev_49969b67433f79f4f33b7c0f524441944623212c668ff23dd6d80830ea4529ae).
     #[test]
     fn scene_bank_path_comes_from_the_third_boot_bank() {
         assert_eq!(SCENE_BGM_BANK_INDEX, 2);
@@ -3095,6 +3125,7 @@ mod scene_bgm_tests {
         );
     }
 
+    /// Live chain: main.rs::load_scene_bgm_bank; install-guarded mode3 records.
     #[test]
     fn shipped_bank_records_select_the_shipped_tracks() {
         // Record 3 names the room track on the installed bank;
@@ -3120,6 +3151,7 @@ mod scene_bgm_tests {
         assert_eq!(bgm.play_scene_music(0x18, false, &bank), None);
     }
 
+    /// Live chain: main.rs::run_play -> setup_chart_audio -> load_tutorial_ojm_bank; install-guarded 12 mode3 splits.
     #[test]
     fn tutorial_bank_decodes_the_twelve_shipped_mode3_records() {
         // Live chain: main.rs::run_play -> setup_chart_audio ->
@@ -3149,6 +3181,7 @@ mod ui_effect_tests {
     };
     use o2jam_shell::screens::game::{ShopGreeting, UiEffectId};
 
+    /// Live chain: main.rs::ui_effect_cue; exe selector FUN_00551870 bound 0x34 and row table (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
     #[test]
     fn pinned_ui_effect_ids_name_the_exe_handler_cues() {
         // seam: the id→cue table is the whole behavior of this launch
@@ -3175,6 +3208,7 @@ mod ui_effect_tests {
         assert_eq!(UI_EFFECT_BANK_BASE, 0);
     }
 
+    /// Live chain: main.rs::load_ui_effect_bank; exe boot row 0 base 0 (ev_49969b67433f79f4f33b7c0f524441944623212c668ff23dd6d80830ea4529ae); install-guarded.
     #[test]
     fn installed_effect_bank_decodes_the_first_cluster_slots() {
         // Install-guarded: no game data leaves this unclaimed (CI has
@@ -3217,6 +3251,7 @@ mod ui_effect_tests {
     /// Install-guarded: no game data leaves this unclaimed (CI has no
     /// install-root). The expected PCM is decoded straight from the
     /// installed archive, so a bank row swap or a wrong base cannot pass.
+    /// Live chain: main.rs::load_ui_effect_bank; exe boot row 1 base 0x28 and loader FUN_00550db0 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524; ev_49969b67433f79f4f33b7c0f524441944623212c668ff23dd6d80830ea4529ae); install-guarded.
     #[test]
     fn installed_npc_voice_bank_fills_the_greeting_slots() {
         let path = boot_bank_path(NPC_VOICE_BANK_INDEX);
@@ -3305,6 +3340,7 @@ mod offline_music_board_tests {
         assert_eq!(game.queued_channel_login(), None);
     }
 
+    /// Live chain: main.rs::run_play -> stage_offline_windowed -> stage_installed_song_catalog; install-guarded shell stage.
     #[test]
     fn offline_boot_stages_music_shop_and_lanking_boards() {
         // Live caller chain:
@@ -3345,6 +3381,7 @@ mod offline_music_board_tests {
         );
     }
 
+    /// Live chain: main.rs::run_online -> stage_online_identity -> set_song_catalog; install-guarded shell stage.
     #[test]
     fn online_identity_without_character_stages_music_shop_and_lanking_boards() {
         // Live caller chain (`recomp2jam online`, no channel login):
