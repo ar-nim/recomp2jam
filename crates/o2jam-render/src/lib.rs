@@ -9,7 +9,12 @@
 pub mod font;
 pub mod png;
 
-/// Expand one little-endian RGB555 pixel to 24-bit RGB.
+/// Expand one little-endian RGB555 pixel to 24-bit RGB (direct 15bpp
+/// expansion). OPEN: the exe's 16bpp upload path converts every word to
+/// 565 first (`FUN_0042a970`, VA `0x42a970`, file `0x2a970`, ev
+/// `ev_bfe617d846d7e051fdf455597a3e7cabbee35069d8afa17406fdf0741b465ea0`),
+/// while the 15bpp path copies raw 555; the port composes in 888 with the
+/// 15bpp expansion pending a rendered-oracle depth decision.
 #[must_use]
 pub const fn expand_rgb555(pixel: u16) -> (u8, u8, u8) {
     let r = ((pixel >> 10) & 31) as u8;
@@ -337,74 +342,73 @@ fn far_edge(start: i32, len: u32) -> i64 {
     i64::from(start) + i64::from(i32::try_from(len).unwrap_or(i32::MAX))
 }
 
-/// Percent of the note highway one curtain edge covers or reveals.
-///
-/// From the shipped ring descriptions (`Itemdata_Korea.dat` in
-/// `Image/avatar.opa`, claim B26): hidden covers the bottom 20% of the
-/// chart, sudden shows only that bottom 20%, dark shows only the
-/// middle 20%, and reverse-dark covers the middle 20%.
-const CURTAIN_EDGE_PCT: u32 = 20;
-
-/// Nearest-pixel length of `pct` percent of `total` (round-half-up).
-/// Rounded band edges keep the item-text 20%/40% lines on frame
-/// heights off the 100 grid, where truncated integer fifths slid
-/// every edge (the 487-row staged highway: 40% is 195, not 2 * 97).
-#[must_use]
-fn pct_of(total: u32, pct: u32) -> u32 {
-    u32::try_from((u64::from(total) * u64::from(pct) + 50) / 100).unwrap_or(u32::MAX)
-}
+/// Exe note-row curtain thresholds on the 480-row note canvas
+/// (`FUN_0056eca0`, VA `0x56eca0`, file `0x16eca0`, ev
+/// `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`):
+/// mode 1 (hidden) admits rows `<= 0xf0`, mode 2 (sudden) admits rows
+/// `>= 0xf0`, mode 3 (dark) admits rows `0xcc..=0x113`. Modes 0 and
+/// 4..=6 pass the band switch untouched.
+const CURTAIN_BAND_EDGE_ROW: i64 = 0xf0;
+/// Low row of the mode 3 (dark) band, inclusive.
+const CURTAIN_DARK_LOW_ROW: i64 = 0xcc;
+/// High row of the mode 3 (dark) band, inclusive.
+const CURTAIN_DARK_HIGH_ROW: i64 = 0x113;
 
 /// Note-highway curtain worn by a skill ring.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LaneCurtain {
     /// Whole highway visible (no ring).
     Full,
-    /// Bottom fifth covered (hidden ring).
+    /// Hidden ring: item mode 1 keeps note rows `<= 0xf0`.
     Hidden,
-    /// Only the bottom fifth visible (sudden ring).
+    /// Sudden ring: item mode 2 keeps note rows `>= 0xf0`.
     Sudden,
-    /// Only the middle fifth visible (dark ring).
+    /// Dark ring: item mode 3 keeps note rows `0xcc..=0x113`.
     Dark,
-    /// Middle fifth covered (reverse-dark ring).
+    /// Reverse-dark ring: item mode 4 passes every note row through
+    /// the band switch; its effect overlay is untraced.
     ReverseDark,
 }
 
 /// Visible spans of a note `highway` under a curtain, top to bottom.
 ///
-/// The curtain box is the note highway itself (the staged lane
-/// columns down to the judgement row, claim B26 geometry), and band
-/// edges are rounded [`CURTAIN_EDGE_PCT`] percentages of that box.
-/// Notes scroll toward the judgement line at the bottom, so "bottom"
-/// spans sit at high `y`. Returns at most two spans (reverse-dark
-/// splits the highway); an empty highway yields no spans.
+/// Bands are the exe's absolute note-row thresholds on the 480-row
+/// canvas (`FUN_0056eca0`, `FUN_0056f900` maps item kinds 5/6/7 to
+/// modes 1/2/3, ev
+/// `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`),
+/// intersected with `highway`. Hidden and Sudden share row `0xf0`
+/// (inclusive on both sides of the exe switch). Reverse-dark is mode
+/// 4, which the band switch does not cull; its effect overlay stays
+/// OPEN (next step: trace the mode 4/6/5 effect sub-object paint).
+/// An empty highway yields no spans.
 #[must_use]
 pub fn visible_spans(curtain: LaneCurtain, highway: &Rect) -> Vec<Rect> {
     if highway.w == 0 || highway.h == 0 {
         return Vec::new();
     }
-    let edge = pct_of(highway.h, CURTAIN_EDGE_PCT);
-    let band = pct_of(highway.h, 2 * CURTAIN_EDGE_PCT);
-    let span = |y: i32, h: u32| Rect {
-        x: highway.x,
-        y,
-        w: highway.w,
-        h,
+    let top = i64::from(highway.y);
+    let bottom = top + i64::from(highway.h);
+    let clipped_span = |band_start: i64, band_end_exclusive: i64| -> Option<Rect> {
+        let y0 = top.max(band_start);
+        let y1 = bottom.min(band_end_exclusive);
+        (y1 > y0).then(|| Rect {
+            x: highway.x,
+            y: i32::try_from(y0).unwrap_or(i32::MAX),
+            w: highway.w,
+            h: u32::try_from(y1 - y0).unwrap_or(u32::MAX),
+        })
     };
     match curtain {
-        LaneCurtain::Full => vec![*highway],
-        LaneCurtain::Hidden => {
-            vec![span(highway.y, highway.h - edge)]
-        }
-        LaneCurtain::Sudden => {
-            vec![span(highway.y + (highway.h - edge) as i32, edge)]
-        }
-        LaneCurtain::Dark => {
-            vec![span(highway.y + band as i32, edge)]
-        }
-        LaneCurtain::ReverseDark => vec![
-            span(highway.y, band),
-            span(highway.y + (highway.h - band) as i32, band),
-        ],
+        LaneCurtain::Full | LaneCurtain::ReverseDark => vec![*highway],
+        LaneCurtain::Hidden => clipped_span(i64::MIN, CURTAIN_BAND_EDGE_ROW + 1)
+            .into_iter()
+            .collect(),
+        LaneCurtain::Sudden => clipped_span(CURTAIN_BAND_EDGE_ROW, i64::MAX)
+            .into_iter()
+            .collect(),
+        LaneCurtain::Dark => clipped_span(CURTAIN_DARK_LOW_ROW, CURTAIN_DARK_HIGH_ROW + 1)
+            .into_iter()
+            .collect(),
     }
 }
 
@@ -1985,16 +1989,21 @@ pub struct PackedRun<'a> {
     pub pixels: &'a [u16],
 }
 
-/// Paint a terminated packed run list at `origin`, skipping the decoded
-/// color key and clipping only to the frame (exe `0x416410`).
+/// Paint a terminated packed run list at `origin` (exe `0x416410`, VA
+/// `0x416410`, file `0x16410`, ev
+/// `ev_7075da36700db6a8566838eb8fa08ec252338d71483c2b2c340699edbe48f762`).
+/// Each record is `(word_count, offset_x, offset_y, words...)`; the exe
+/// copies the run words raw (`memcpy`) with no colour-key test, and a
+/// zero word count ends the list. The frame clip is the port's memory
+/// bound; `_colorkey` stays in the signature only for callers' sprite
+/// key field and is never tested here.
 pub fn blit_packed_runs(
     frame: &mut Frame<'_>,
     origin_x: i32,
     origin_y: i32,
     runs: &[PackedRun<'_>],
-    colorkey: u16,
+    _colorkey: u16,
 ) {
-    let key = Some(colorkey);
     for run in runs {
         if run.pixels.is_empty() {
             return;
@@ -2009,7 +2018,7 @@ pub fn blit_packed_runs(
             h: 1,
             stride: width,
         };
-        blit_rgb555(frame, &sprite, x, y, key);
+        blit_rgb555(frame, &sprite, x, y, None);
     }
 }
 
@@ -2102,6 +2111,8 @@ pub const fn control_image_draw_branch_from_mode_word(mode_word: u32) -> Control
 mod fidelity_tests {
     use super::*;
 
+    /// seam: port-only alpha helper; the exe control draw arms carry no
+    /// blend (OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn blend_edges_keep_endpoints() {
         let src = pack_xrgb(0xFF, 0x00, 0x00);
@@ -2110,6 +2121,8 @@ mod fidelity_tests {
         assert_eq!(blend_xrgb(src, dst, 255), src);
     }
 
+    /// seam: port-only ink-presence probe tolerance; no exe counterpart
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn near_ink_bands_antialiased_coverage() {
         let ink = pack_xrgb(0xFF, 0xFF, 0xFF);
@@ -2136,16 +2149,19 @@ mod fidelity_tests {
         assert!(!has_ink_near(&[0u32, 0x0010_2010], ink));
     }
 
+    /// seam: port-only alpha helper; exe has no alpha arm on the control
+    /// path (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn blend_half_mixes_channels() {
         let src = pack_xrgb(0xFF, 0xFF, 0xFF);
         assert_eq!(blend_xrgb(src, 0x000000, 128), pack_xrgb(0x80, 0x80, 0x80));
     }
 
-    /// Layer-3 kernel pins (`FUN_00421690`, mask `0xf7de`): a zero
-    /// source halves the venue lane-wise in 565 space, odd lane low
-    /// bits are masked away before halving (white over white loses
-    /// them), and a pure source halves against black.
+    /// Layer-3 kernel pins (`FUN_00421690`, VA `0x421690`, file `0x21690`,
+    /// ev `ev_805e23a6031cfff24161739b8c823345bac1c6c8e0e4c30680ca395cd11478f2`):
+    /// 16bpp mask `0xf7de` (15bpp twin `0x7bde`), each half shifted after
+    /// masking, source 555->565 (`0x42a970`, ev
+    /// `ev_bfe617d846d7e051fdf455597a3e7cabbee35069d8afa17406fdf0741b465ea0`).
     #[test]
     fn layer3_half_average_matches_the_exe_kernel() {
         assert_eq!(
@@ -2173,6 +2189,8 @@ mod fidelity_tests {
     /// The half-average blit touches covered pixels only: the
     /// uncovered middle pixel keeps the venue word, the aliased
     /// zero word averages from black, and a frame-edge column clips.
+    /// Exe kernel `FUN_00421690` (ev
+    /// `ev_805e23a6031cfff24161739b8c823345bac1c6c8e0e4c30680ca395cd11478f2`).
     #[test]
     fn half_average_blit_inks_only_covered_pixels() {
         let venue = pack_xrgb(100, 150, 200);
@@ -2201,6 +2219,8 @@ mod fidelity_tests {
         assert_eq!(buf[4], venue, "next row untouched");
     }
 
+    /// seam: port-only translucent fill helper; no exe control-path alpha
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn translucent_fill_blends_inside_only() {
         let mut buf = vec![pack_xrgb(0x00, 0x00, 0xFF); 4 * 4];
@@ -2236,6 +2256,7 @@ mod fidelity_tests {
         assert_eq!(frame.buf[0], pack_xrgb(0x00, 0x00, 0xFF));
     }
 
+    /// seam: port-only blend math (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn half_fill_blends_toward_source() {
         let mut buf = vec![0x000000u32; 1];
@@ -2258,6 +2279,8 @@ mod fidelity_tests {
         assert_eq!(frame.buf[0], pack_xrgb(0x80, 0x80, 0x80));
     }
 
+    /// seam: port nearest-neighbour scaled blitter (no exe static stretch
+    /// kernel; OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn scaled_blit_upscales_single_pixel() {
         let sprite = Sprite {
@@ -2285,6 +2308,11 @@ mod fidelity_tests {
         assert_eq!(buf, vec![pack_xrgb(255, 0, 0); 4]);
     }
 
+    /// Exe colorkey installs only for a nonzero sprite key (`FUN_004249f0`,
+    /// VA `0x4249f0`, ev `ev_7075da36700db6a8566838eb8fa08ec252338d71483c2b2c340699edbe48f762`)
+    /// and blits clip to the viewport (`FUN_0042b5e0`, ev
+    /// `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`).
+    /// Seam: scaled blit is port nearest-neighbour.
     #[test]
     fn scaled_blit_skips_colorkey_and_clips() {
         let sprite = Sprite {
@@ -2313,6 +2341,8 @@ mod fidelity_tests {
         assert_eq!(buf, vec![red, red, 0x123456, 0x123456]);
     }
 
+    /// seam: port scaled-blit geometry guard; no exe counterpart
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn scaled_blit_ignores_empty_geometry() {
         let sprite = Sprite {
@@ -2340,6 +2370,7 @@ mod fidelity_tests {
         assert_eq!(buf, vec![0x123456u32]);
     }
 
+    /// seam: port scaled alpha blend helper (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn scaled_alpha_blends_toward_sprite() {
         let sprite = Sprite {
@@ -2368,9 +2399,9 @@ mod fidelity_tests {
         assert_eq!(buf[0], pack_xrgb(0x80, 0x80, 0x80));
     }
 
+    /// seam: port alpha contract, alpha 0 paints nothing; exe control path
+    /// has no alpha arm (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn scaled_alpha_zero_paints_nothing() {
         let sprite = Sprite {
             pixels: &[0x7FFF],
@@ -2398,6 +2429,8 @@ mod fidelity_tests {
         assert_eq!(buf, vec![0x123456u32]);
     }
 
+    /// seam: port alpha 255 equals the opaque cover blit; no exe alpha arm
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn cover_alpha_matches_opaque_cover() {
         let image = Rgb555Image::decode(&[0x00, 0x7C, 0xE0, 0x03], 2, 1).unwrap();
@@ -2433,6 +2466,8 @@ mod fidelity_tests {
         assert_eq!(plain, faded);
     }
 
+    /// seam: port bitmap fallback face (5x7); exe text uses GDI
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn big_digits_match_their_bitmaps() {
         for digit in 0..10u8 {
@@ -2454,6 +2489,8 @@ mod fidelity_tests {
         assert_eq!(big_digit_glyph(10), None);
     }
 
+    /// seam: port bitmap fallback face (5x7)
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn big_letters_match_their_bitmaps() {
         for ch in b'A'..=b'Z' {
@@ -2474,6 +2511,8 @@ mod fidelity_tests {
         }
     }
 
+    /// seam: port bitmap fallback layout (5x7 advance 6)
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn big_text_lays_out_with_spacing() {
         // Bitmap large face: the missing-font fallback layout.
@@ -2493,6 +2532,8 @@ mod fidelity_tests {
         assert_eq!(big_glyph_for(64), None);
     }
 
+    /// seam: port bitmap fallback decimal layout
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn big_number_renders_without_leading_zeros() {
         assert_eq!(bitmap_big_number_width(0), BIG_GLYPH_W);
@@ -2508,6 +2549,8 @@ mod fidelity_tests {
         assert_eq!(frame.buf[0], 0xFFFFFF);
     }
 
+    /// seam: port rect-border helper; no exe counterpart
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn rect_border_paints_only_the_ring() {
         let mut buf = vec![0u32; 4 * 4];
@@ -2544,6 +2587,8 @@ mod fidelity_tests {
         assert_eq!(frame.buf[5], 0);
     }
 
+    /// seam: port panel inset helper
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn panel_content_insets_by_border() {
         let rect = Rect {
@@ -2564,6 +2609,8 @@ mod fidelity_tests {
         assert_eq!(panel_content_rect(&rect, 99).w, 0);
     }
 
+    /// seam: port panel paint helper
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn panel_paints_fill_with_opaque_border() {
         let mut buf = vec![0u32; 5 * 5];
@@ -2588,6 +2635,8 @@ mod fidelity_tests {
         assert_eq!(frame.buf[2 * 5 + 2], 0x112233);
     }
 
+    /// seam: port panel alpha helper; no exe alpha arm
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn translucent_panel_blends_fill_keeps_border() {
         let mut buf = vec![0x000000u32; 3 * 3];
@@ -2618,6 +2667,14 @@ mod fidelity_tests {
 mod tests {
     use super::*;
 
+    /// OPEN DEVIATION: primaries agree, but the exe's 16bpp upload path
+    /// converts 555 words to 565 (`FUN_0042a970`, VA `0x42a970`, file
+    /// `0x2a970`, ev
+    /// `ev_bfe617d846d7e051fdf455597a3e7cabbee35069d8afa17406fdf0741b465ea0`),
+    /// so 0x03e0 becomes 565 0x07c0 (green 251 under 565->888 expansion); the
+    /// port currently uses the 15bpp direct expansion (raw copy path). Next
+    /// evidence step: a rendered diff of a green sprite against the 16bpp exe
+    /// capture to settle the display path before changing `expand_rgb555`.
     #[test]
     fn expand_maps_primaries() {
         assert_eq!(expand_rgb555(0x7C00), (255, 0, 0));
@@ -2626,6 +2683,8 @@ mod tests {
         assert_eq!(expand_rgb555(0x0000), (0, 0, 0));
     }
 
+    /// seam: port rect-overflow guard; no exe counterpart
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn intersect_rect_treats_over_wide_rect_as_reaching_the_far_edge() {
         // Audit #102-era: a dimension past i32 must not read as
@@ -2665,6 +2724,9 @@ mod tests {
         );
     }
 
+    /// seam: port frame-clip helper; exe blits clip to the viewport
+    /// (`FUN_0042b5e0`, ev
+    /// `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`).
     #[test]
     fn fill_clips_to_frame() {
         let mut buf = vec![0u32; 4 * 4];
@@ -2689,6 +2751,11 @@ mod tests {
         assert_eq!(frame.buf[15], 0);
     }
 
+    /// Exe colorkey is installed for a nonzero key only and compared on
+    /// the converted pixels (`FUN_004249f0` / `FUN_00422f60` / `FUN_0042ba00`,
+    /// ev `ev_7075da36700db6a8566838eb8fa08ec252338d71483c2b2c340699edbe48f762`),
+    /// and blits clip to the viewport (`FUN_0042b5e0`, ev
+    /// `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`).
     #[test]
     fn blit_skips_colorkey_and_clips() {
         // 2x2 sprite: red, key / green, blue.
@@ -2711,9 +2778,11 @@ mod tests {
         assert_eq!(frame.buf[8], pack_xrgb(0, 0, 255));
     }
 
+    /// Exe `FUN_004249f0` installs a DirectDraw source colorkey only when
+    /// the stored u16 key field at `+0x11e` is nonzero (`FUN_00422f60` calls
+    /// `FUN_0042ba00` only for nonzero keys), so key 0 leaves black opaque
+    /// (ev `ev_7075da36700db6a8566838eb8fa08ec252338d71483c2b2c340699edbe48f762`).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn zero_color_key_leaves_black_pixels_opaque() {
         // 7.55 installs a source colorkey only for a nonzero stored
         // key (docs/claims-render.md rule 4); key 0 must cover the
@@ -2740,6 +2809,8 @@ mod tests {
         assert_eq!(buf[1], pack_xrgb(255, 0, 0));
     }
 
+    /// seam: port geometry guard; no exe counterpart
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn blit_rejects_bad_geometry() {
         let mut buf = vec![0u32; 4];
@@ -2765,15 +2836,23 @@ mod tests {
         assert_eq!(frame.buf, vec![0u32; 4]);
     }
 
+    /// The exe's 480-row note canvas (rows `0..=0x1df`).
     fn highway() -> Rect {
         Rect {
             x: 10,
             y: 0,
             w: 70,
-            h: 100,
+            h: 480,
         }
     }
 
+    /// Exe `FUN_0056eca0` has no cull arm for mode 0 (Full, no ring), file
+    /// `0x16eca0`, ev
+    /// `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`.
+    /// seam: pure band helper call; `visible_spans` has no live caller in
+    /// the shell now (shell admission uses `exe_curtain_admits` in
+    /// `o2jam-shell/src/playing.rs`, covered by
+    /// `reverse_dark_mode_four_passes_the_band_switch` and the mode 1/2/3 test).
     #[test]
     fn full_curtain_keeps_the_whole_highway() {
         assert_eq!(
@@ -2782,126 +2861,120 @@ mod tests {
         );
     }
 
+    /// Exe `FUN_0056eca0` mode 1 (hidden ring, `FUN_0056f900` kind 5 -> 1)
+    /// returns early only when the note row `> 0xf0`; rows `0..=0xf0` stay
+    /// (ev `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`).
     #[test]
-    fn hidden_curtain_covers_the_bottom_fifth() {
+    fn hidden_curtain_keeps_rows_through_the_240_line() {
         assert_eq!(
             visible_spans(LaneCurtain::Hidden, &highway()),
             vec![Rect {
                 x: 10,
                 y: 0,
                 w: 70,
-                h: 80,
+                h: 241,
             }]
         );
     }
 
+    /// Exe `FUN_0056eca0` mode 2 (sudden ring, kind 6 -> 2) culls when the
+    /// note row `< 0xf0`; rows `0xf0..` stay (ev
+    /// `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`).
     #[test]
-    fn sudden_curtain_shows_only_the_bottom_fifth() {
+    fn sudden_curtain_keeps_rows_from_the_240_line() {
         assert_eq!(
             visible_spans(LaneCurtain::Sudden, &highway()),
             vec![Rect {
                 x: 10,
-                y: 80,
+                y: 240,
                 w: 70,
-                h: 20,
+                h: 240,
             }]
         );
     }
 
+    /// Exe `FUN_0056eca0` mode 3 (dark ring, kind 7 -> 3) culls `< 0xcc`
+    /// and `> 0x113`; rows `204..=275` stay (ev
+    /// `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`).
     #[test]
-    fn dark_curtain_shows_only_the_middle_fifth() {
+    fn dark_curtain_keeps_rows_204_through_275() {
         assert_eq!(
             visible_spans(LaneCurtain::Dark, &highway()),
             vec![Rect {
                 x: 10,
-                y: 40,
+                y: 204,
                 w: 70,
-                h: 20,
+                h: 72,
             }]
         );
     }
 
+    /// Exe `FUN_0056f900` maps reverse-dark kind 9 to mode 4, and the
+    /// `FUN_0056eca0` band switch tests modes 1/2/3 only, so the note draw
+    /// keeps the whole highway (ev
+    /// `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`).
+    /// OPEN (overlay only, separate from this note-admission row): the
+    /// effect sub-object `FUN_00582980` (modes 5/6) is untraced; next
+    /// evidence step: trace the effect overlay and a matched capture.
     #[test]
-    fn reverse_dark_curtain_splits_top_and_bottom_fifths() {
+    fn reverse_dark_mode_is_not_band_culled_by_the_note_dispatcher() {
         assert_eq!(
             visible_spans(LaneCurtain::ReverseDark, &highway()),
-            vec![
-                Rect {
-                    x: 10,
-                    y: 0,
-                    w: 70,
-                    h: 40,
-                },
-                Rect {
-                    x: 10,
-                    y: 60,
-                    w: 70,
-                    h: 40,
-                },
-            ]
+            vec![highway()]
         );
     }
 
+    /// Exe bands are absolute note-row thresholds, not fractional heights:
+    /// a partial highway intersects each band by the same 0xf0 / 0xcc..=0x113
+    /// edges (ev `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`).
     #[test]
-    fn curtain_bands_round_on_heights_off_the_100_grid() {
-        // 48 rows: 20% is 10 (9.6 rounds up), 40% is 19 (19.2 rounds
-        // down); truncated fifths would slide every edge one pixel.
-        let highway = Rect {
+    fn curtain_bands_pin_the_480_row_thresholds() {
+        let partial = Rect {
             x: 10,
-            y: 0,
+            y: 200,
             w: 70,
-            h: 48,
+            h: 100,
         };
         assert_eq!(
-            visible_spans(LaneCurtain::Hidden, &highway),
+            visible_spans(LaneCurtain::Hidden, &partial),
             vec![Rect {
                 x: 10,
-                y: 0,
+                y: 200,
                 w: 70,
-                h: 38,
+                h: 41,
             }]
         );
         assert_eq!(
-            visible_spans(LaneCurtain::Sudden, &highway),
+            visible_spans(LaneCurtain::Sudden, &partial),
             vec![Rect {
                 x: 10,
-                y: 38,
+                y: 240,
                 w: 70,
-                h: 10,
+                h: 60,
             }]
         );
         assert_eq!(
-            visible_spans(LaneCurtain::Dark, &highway),
+            visible_spans(LaneCurtain::Dark, &partial),
             vec![Rect {
                 x: 10,
-                y: 19,
+                y: 204,
                 w: 70,
-                h: 10,
+                h: 72,
             }]
         );
         assert_eq!(
-            visible_spans(LaneCurtain::ReverseDark, &highway),
-            vec![
-                Rect {
-                    x: 10,
-                    y: 0,
-                    w: 70,
-                    h: 19,
-                },
-                Rect {
-                    x: 10,
-                    y: 29,
-                    w: 70,
-                    h: 19,
-                },
-            ]
+            visible_spans(LaneCurtain::ReverseDark, &partial),
+            vec![partial]
         );
     }
 
+    /// The helper keeps the staged highway extent (lanes 5..193, bottom
+    /// 487) and applies the same absolute 480-row boundaries; the shell
+    /// maps native rows through `exe_canvas_row` before the band test
+    /// (`FUN_0056eca0`, ev
+    /// `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`).
     #[test]
-    fn curtain_bands_round_from_the_staged_487_row_highway() {
-        // Native staged highway (lanes 5..193, judgement row 487):
-        // 20% edge 97, 40% band 195 — integer fifths gave 2 * 97 = 194.
+    fn curtain_spans_keep_the_staged_487_row_highway_extent() {
         let highway = Rect {
             x: 5,
             y: 0,
@@ -2914,31 +2987,38 @@ mod tests {
                 x: 5,
                 y: 0,
                 w: 188,
-                h: 390,
+                h: 241,
+            }]
+        );
+        assert_eq!(
+            visible_spans(LaneCurtain::Sudden, &highway),
+            vec![Rect {
+                x: 5,
+                y: 240,
+                w: 188,
+                h: 247,
+            }]
+        );
+        assert_eq!(
+            visible_spans(LaneCurtain::Dark, &highway),
+            vec![Rect {
+                x: 5,
+                y: 204,
+                w: 188,
+                h: 72,
             }]
         );
         assert_eq!(
             visible_spans(LaneCurtain::ReverseDark, &highway),
-            vec![
-                Rect {
-                    x: 5,
-                    y: 0,
-                    w: 188,
-                    h: 195,
-                },
-                Rect {
-                    x: 5,
-                    y: 292,
-                    w: 188,
-                    h: 195,
-                },
-            ]
+            vec![highway]
         );
     }
 
+    /// Seam: an empty highway has no span; the exe canvas is never empty, so
+    /// this is the port helper's input guard (seam suffices). The band constants
+    /// are `FUN_0056eca0` (ev
+    /// `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn empty_highway_has_no_visible_spans() {
         let flat = Rect {
             x: 0,
@@ -2949,9 +3029,14 @@ mod tests {
         assert!(visible_spans(LaneCurtain::Sudden, &flat).is_empty());
     }
 
+    /// Seam: clip-span blitter guard. The exe blit clips to the viewport
+    /// (`FUN_0042b5e0`, file `0x2b5e0`, ev
+    /// `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`);
+    /// the clip rect rides the optional argument. Sudden span starts at row
+    /// 240 and the dark span is 204..=275 (`FUN_0056eca0`).
     #[test]
     fn clipped_blit_drops_pixels_outside_the_curtain() {
-        // 1x4 red note strip blitted over the whole highway.
+        // 1x4 red note strip blitted across the Sudden span's top edge.
         let sprite = Sprite {
             pixels: &[0x7C00, 0x7C00, 0x7C00, 0x7C00],
             w: 1,
@@ -2959,38 +3044,36 @@ mod tests {
             stride: 1,
         };
         let red = pack_xrgb(255, 0, 0);
-        for curtain in [LaneCurtain::Sudden, LaneCurtain::Dark] {
-            let spans = visible_spans(
-                curtain,
-                &Rect {
-                    x: 0,
-                    y: 0,
-                    w: 1,
-                    h: 20,
-                },
-            );
-            assert_eq!(spans.len(), 1);
-            let mut buf = vec![0u32; 20];
-            let mut frame = Frame {
-                buf: &mut buf,
+        let span = visible_spans(
+            LaneCurtain::Sudden,
+            &Rect {
+                x: 0,
+                y: 0,
                 w: 1,
-                h: 20,
-            };
-            blit_rgb555_clipped(&mut frame, &sprite, 0, 16, None, spans.first());
-            let lit: Vec<usize> = frame
-                .buf
-                .iter()
-                .enumerate()
-                .filter(|(_, pixel)| **pixel == red)
-                .map(|(row, _)| row)
-                .collect();
-            match curtain {
-                LaneCurtain::Sudden => assert_eq!(lit, vec![16, 17, 18, 19]),
-                _ => assert_eq!(lit, Vec::<usize>::new()),
-            }
-        }
+                h: 480,
+            },
+        );
+        assert_eq!(span.len(), 1);
+        let mut buf = vec![0u32; 480];
+        let mut frame = Frame {
+            buf: &mut buf,
+            w: 1,
+            h: 480,
+        };
+        blit_rgb555_clipped(&mut frame, &sprite, 0, 238, None, span.first());
+        let lit: Vec<usize> = frame
+            .buf
+            .iter()
+            .enumerate()
+            .filter(|(_, pixel)| **pixel == red)
+            .map(|(row, _)| row)
+            .collect();
+        assert_eq!(lit, vec![240, 241]);
     }
 
+    /// seam: clip argument absent equals plain viewport blit; exe viewport
+    /// clip `FUN_0042b5e0` (ev
+    /// `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`).
     #[test]
     fn clipped_blit_without_clip_matches_plain_blit() {
         let sprite = Sprite {
@@ -3027,6 +3110,8 @@ mod tests {
         assert_eq!(plain, clipped);
     }
 
+    /// seam: port bitmap micro fallback face (3x5)
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn all_digits_match_their_bitmaps() {
         for digit in 0..10u8 {
@@ -3048,6 +3133,8 @@ mod tests {
         assert_eq!(digit_glyph(10), None);
     }
 
+    /// seam: port bitmap micro glyph frame clip
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn digit_draw_clips_off_frame() {
         let mut buf = vec![0u32; 2 * 2];
@@ -3061,6 +3148,8 @@ mod tests {
         assert_eq!(frame.buf, vec![0, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF]);
     }
 
+    /// seam: port bitmap micro decimal layout
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn number_renders_decimal_without_leading_zeros() {
         // Bitmap micro face: the missing-font fallback layout.
@@ -3081,6 +3170,8 @@ mod tests {
         assert_eq!(frame.buf[8], 0xFFFFFF);
     }
 
+    /// seam: port bitmap micro letter face
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn all_letters_match_their_bitmaps() {
         for ch in b'A'..=b'Z' {
@@ -3101,6 +3192,8 @@ mod tests {
         }
     }
 
+    /// seam: port bitmap face lowercase folding and undrawable mark
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn lowercase_maps_to_upper() {
         assert_eq!(glyph_for(b'a'), glyph_for(b'A'));
@@ -3109,6 +3202,8 @@ mod tests {
         assert_eq!(glyph_for(b'@'), None);
     }
 
+    /// seam: port bitmap micro line layout (3 px glyph + 1 px gap)
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn text_lays_out_with_spacing() {
         // Bitmap micro face: the missing-font fallback layout.
@@ -3130,6 +3225,10 @@ mod tests {
         assert_eq!(frame.buf[6], 0xFFFFFF);
     }
 
+    /// seam: port modern rasterizer contract (owner decision: GDI replaced
+    /// by embedded Noto subset; exe pins cells only, `FUN_0041c860` /
+    /// `FUN_004e47a0` ev
+    /// `ev_8b8272876a80635d75b9019784167cb8fcb68df97f25682447a13ced45302ef0`).
     #[test]
     fn text_draws_through_the_embedded_ttf() {
         let mut buf = vec![0u32; 32 * 24];
@@ -3146,6 +3245,8 @@ mod tests {
         assert!(buf.iter().any(|pixel| *pixel != 0));
     }
 
+    /// seam: port rasterizer undrawable byte advances blank
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn text_skips_undrawable_bytes_blank() {
         let mut buf = vec![0u32; 8 * GLYPH_H];
@@ -3160,6 +3261,10 @@ mod tests {
         assert!(frame.buf[4..8].iter().all(|pixel| *pixel == 0));
     }
 
+    /// Exe reads sprite frames as little-endian 16-bit words
+    /// (`FUN_004249f0`, ev
+    /// `ev_7075da36700db6a8566838eb8fa08ec252338d71483c2b2c340699edbe48f762`);
+    /// the RGB555 enum decode is the port frame codec.
     #[test]
     fn rgb555_image_decodes_and_blits() {
         // 2x1: red, green (little-endian words).
@@ -3175,6 +3280,8 @@ mod tests {
         assert_eq!(frame.buf, vec![pack_xrgb(255, 0, 0), pack_xrgb(0, 255, 0)]);
     }
 
+    /// seam: port frame-size guard; no exe counterpart
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn rgb555_image_rejects_size_mismatch() {
         assert_eq!(Rgb555Image::decode(&[0x00, 0x00], 2, 1), None);
@@ -3184,6 +3291,8 @@ mod tests {
         );
     }
 
+    /// seam: port JPEG album-art RGB888 holder; no exe counterpart
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn rgb888_image_requires_exact_byte_count() {
         assert!(Rgb888Image::from_rgb888(&[1, 2, 3, 4, 5], 2, 1).is_none());
@@ -3193,6 +3302,8 @@ mod tests {
         assert_eq!(image.rgb(9, 9), (0, 0, 0));
     }
 
+    /// seam: port RGB888 cover blit
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn rgb888_blit_lands_and_clips() {
         // 2x1: red, green — blitted at (1, 0) over a 3x1 frame.
@@ -3210,6 +3321,8 @@ mod tests {
         );
     }
 
+    /// seam: port RGB888 geometry guard
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn rgb888_blit_ignores_empty_geometry() {
         let image = Rgb888Image::from_rgb888(&[1, 2, 3], 1, 1).unwrap();
@@ -3225,6 +3338,8 @@ mod tests {
         assert_eq!(buf, vec![0x123456u32; 4]);
     }
 
+    /// seam: port nearest-neighbour stretch helper
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn stretch_doubles_each_pixel() {
         let src = vec![0xAA, 0xBB, 0xCC, 0xDD];
@@ -3239,6 +3354,8 @@ mod tests {
         );
     }
 
+    /// seam: port nearest-neighbour stretch helper
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn stretch_shrinks_from_top_left_samples() {
         let src: Vec<u32> = (0..16).collect();
@@ -3247,6 +3364,8 @@ mod tests {
         assert_eq!(dst, vec![0, 2, 8, 10]);
     }
 
+    /// seam: port stretch geometry guard
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn stretch_ignores_bad_geometry() {
         let mut dst = vec![0u32; 4];
@@ -3255,6 +3374,8 @@ mod tests {
         assert_eq!(dst, vec![0u32; 4]);
     }
 
+    /// seam: port bitmap micro zero glyph
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn number_zero_renders_single_glyph() {
         let mut buf = vec![0u32; GLYPH_W * GLYPH_H];
@@ -3270,6 +3391,9 @@ mod tests {
         assert_eq!(frame.buf[4], 0);
     }
 
+    /// seam: port bridge only; the exe pairs each entry's rect by
+    /// ordinal `(code & 0xfff) - 1` (`FUN_00548640`, dossier
+    /// `ev_3a869bb7…`), never by position (docs/claims-render.md verdict 5).
     #[test]
     fn bind_bridges_codes_sprites_and_rects_in_order() {
         let rects = vec![
@@ -3294,6 +3418,8 @@ mod tests {
         assert_eq!(bound[1].rect, rects[1]);
     }
 
+    /// seam: port bridge truncates to the shortest input; the exe ordinal
+    /// pairing is `FUN_00548640` (ev_3a869bb7…), not positional.
     #[test]
     fn bind_bridges_inputs_positionally_truncating_short() {
         // Positional bridge: zip stops at the shortest input, so
@@ -3309,6 +3435,8 @@ mod tests {
         assert_eq!(bound[0].code, 1);
     }
 
+    /// seam: port corner-to-rect helper
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn corners_build_sized_rects() {
         let rect = rect_from_corners(30, 3, 612, 595);
@@ -3325,6 +3453,9 @@ mod tests {
         assert_eq!(rect_from_corners(9, 9, 5, 5).w, 0);
     }
 
+    /// seam: port legacy scaler identity at 800x600; the exe canvas is
+    /// native 800x600 (`FUN_00415c80`/`FUN_00415ca0`, ev
+    /// `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`).
     #[test]
     fn scale_keeps_native_identity() {
         let rect = Rect {
@@ -3336,6 +3467,8 @@ mod tests {
         assert_eq!(scale_rect_to_frame(&rect, 800, 600), rect);
     }
 
+    /// seam: port legacy scaler
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn scale_shrinks_proportionally() {
         let rect = Rect {
@@ -3355,6 +3488,8 @@ mod tests {
         );
     }
 
+    /// seam: port native compose keeps the rect verbatim
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn native_dest_keeps_verbatim_rect() {
         let rect = Rect {
@@ -3366,12 +3501,16 @@ mod tests {
         assert_eq!(native_dest(&rect), rect);
     }
 
+    /// Exe canvas is 800x600 (`FUN_00415c80` width / `FUN_00415ca0` height,
+    /// ev `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`).
     #[test]
     fn native_frame_detection_matches_800x600() {
         assert!(is_native_frame(800, 600));
         assert!(!is_native_frame(80, 60));
     }
 
+    /// seam: port window presentation geometry; exe is fixed 800x600
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn native_present_fits_wide_window_with_side_bars() {
         assert_eq!(
@@ -3385,6 +3524,8 @@ mod tests {
         );
     }
 
+    /// seam: port window presentation geometry
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn native_present_fits_tall_window_with_top_bars() {
         assert_eq!(
@@ -3398,12 +3539,16 @@ mod tests {
         );
     }
 
+    /// seam: port presentation geometry guard
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn native_present_rejects_zero_window() {
         assert_eq!(native_present(0, 600), None);
         assert_eq!(native_present(800, 0), None);
     }
 
+    /// seam: port window presentation scaler
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn present_native_frame_letterboxes_and_scales_content() {
         let native_w = usize::try_from(NATIVE_WIDTH).unwrap();
@@ -3429,6 +3574,9 @@ mod tests {
         ));
     }
 
+    /// Presenter seam (`docs/channel-fill.md`): the exe issues no backbuffer
+    /// clear, so stale native pixels stay visible and present copies them
+    /// verbatim (OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn present_native_frame_preserves_stale_pixels_verbatim() {
         // Pinned presenter policy (`docs/channel-fill.md`): the exe
@@ -3450,6 +3598,8 @@ mod tests {
         assert_eq!(window, native);
     }
 
+    /// seam: port centering helper
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn center_places_box_mid_frame() {
         assert_eq!(
@@ -3472,6 +3622,8 @@ mod tests {
         );
     }
 
+    /// seam: port cover blit equals plane blit at same size
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn cover_matches_plain_blit_at_same_size() {
         let image = Rgb555Image::decode(&[0x00, 0x7C, 0xE0, 0x03], 2, 1).unwrap();
@@ -3494,6 +3646,9 @@ mod tests {
         assert_eq!(buf, vec![pack_xrgb(255, 0, 0), pack_xrgb(0, 255, 0)]);
     }
 
+    /// seam: port nearest-neighbour cover blit; nonzero key rule
+    /// `FUN_004249f0`/`FUN_0042ba00` (ev
+    /// `ev_7075da36700db6a8566838eb8fa08ec252338d71483c2b2c340699edbe48f762`).
     #[test]
     fn cover_stretches_and_skips_colorkey() {
         // 2x1 red/key stretched over 4x1: key columns stay background.
@@ -3518,6 +3673,8 @@ mod tests {
         assert_eq!(buf, vec![red, red, 0x123456, 0x123456]);
     }
 
+    /// seam: port cover geometry guard
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn cover_ignores_empty_targets() {
         let image = Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap();
@@ -3540,6 +3697,9 @@ mod tests {
         assert_eq!(buf, vec![0x123456u32; 4]);
     }
 
+    /// Scene layers paint file order back to front; the exe child-array
+    /// walk ascends index 0..count-1 (`FUN_0050dea0`, file `0x50dea0`, ev
+    /// `ev_9bb9528191b0391234fc9c4f954deba06f59830735dae32c735105fc174127b9`).
     #[test]
     fn scene_layers_paint_back_to_front() {
         let red = Rgb555Image::decode(&[0x00, 0x7C, 0x00, 0x7C], 2, 1).unwrap();
@@ -3579,6 +3739,8 @@ mod tests {
         assert_eq!(buf[1], pack_xrgb(0, 255, 0));
     }
 
+    /// seam: port anchor-footprint helper
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn anchor_rect_marks_native_footprint() {
         assert_eq!(
@@ -3596,6 +3758,11 @@ mod tests {
         );
     }
 
+    /// Exe anchored draw adds the frame-record signed offsets at +0/+2 to
+    /// the staged position (`FUN_0041df80`, file `0x1df80`, ev
+    /// `ev_58a98252c65476253d78c6be1980c4a6155d59f547f31d90fda44547c8d9b64c`),
+    /// clips to the viewport (`FUN_0042b5e0`, ev
+    /// `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`).
     #[test]
     fn anchor_blit_lands_byte_exact_on_matching_rect() {
         let image = Rgb555Image::decode(&[0x00, 0x7C, 0xE0, 0x03], 2, 1).unwrap();
@@ -3623,6 +3790,9 @@ mod tests {
         assert_eq!(buf[3], 0);
     }
 
+    /// Exe blit clips to the viewport bounds, never the bound `.bnd` rect
+    /// (`FUN_0042b5e0`, file `0x2b5e0`, ev
+    /// `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`).
     #[test]
     fn anchor_blit_clips_to_viewport_not_rect() {
         // The exe draw has no rect bound: the green pixel beyond the
@@ -3652,6 +3822,11 @@ mod tests {
         assert_eq!(buf[3], 0x123456);
     }
 
+    /// Exe draw never reads the bound rect; viewport-only clip
+    /// (`FUN_0041df80` ev
+    /// `ev_58a98252c65476253d78c6be1980c4a6155d59f547f31d90fda44547c8d9b64c`,
+    /// `FUN_0042b5e0` ev
+    /// `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`).
     #[test]
     fn anchor_blit_paints_even_with_empty_bound_rect() {
         let image = Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap();
@@ -3677,6 +3852,8 @@ mod tests {
         assert_eq!(buf[1], 0x123456);
     }
 
+    /// seam: port anchored-blit geometry guard
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn anchor_blit_ignores_empty_geometry() {
         let image = Rgb555Image::decode(&[], 0, 0).unwrap();
@@ -3701,6 +3878,9 @@ mod tests {
         assert_eq!(buf, vec![0x123456u32; 4]);
     }
 
+    /// Exe `FUN_0041df80` adds the frame record's signed x/y offsets
+    /// (`+0x0`/`+0x2`, stride `0x14`) to the staged position (ev
+    /// `ev_58a98252c65476253d78c6be1980c4a6155d59f547f31d90fda44547c8d9b64c`).
     #[test]
     fn anchored_blit_adds_signed_anchor_to_position() {
         // Frame-record +0/+2 anchors are signed offsets from the
@@ -3724,6 +3904,8 @@ mod tests {
         assert_eq!(buf[3 * 5 + 3], 0x123456);
     }
 
+    /// Exe blit clips to the viewport only (`FUN_0042b5e0`, ev
+    /// `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`).
     #[test]
     fn anchored_blit_clips_to_frame_only() {
         let image = Rgb555Image::decode(&[0x00, 0x7C, 0xE0, 0x03], 2, 1).unwrap();
@@ -3745,6 +3927,14 @@ mod tests {
         assert_eq!(buf[1], pack_xrgb(255, 0, 0));
     }
 
+    /// Exe converts every 16bpp pixel and the stored key 555->565
+    /// (`FUN_0042a970` ev
+    /// `ev_bfe617d846d7e051fdf455597a3e7cabbee35069d8afa17406fdf0741b465ea0`;
+    /// `FUN_004249f0` ev
+    /// `ev_7075da36700db6a8566838eb8fa08ec252338d71483c2b2c340699edbe48f762`),
+    /// so the compare is on decoded pixels; both encodes are injective on
+    /// 555 words; the port's direct 555 expansion is the OPEN display-depth
+    /// convention noted on `expand_maps_primaries`.
     #[test]
     fn anchor_blit_compares_colorkey_after_decode() {
         // The authored key 0x7D5F is the file's u16 field: the compare
@@ -3770,10 +3960,21 @@ mod tests {
             },
         );
         assert_eq!(buf[0], 0x123456);
-        assert_eq!(buf[1], pack_xrgb(247, 165, 255));
+        assert_ne!(buf[1], 0x123456, "the raw 565-shaped word stays opaque");
+        assert_eq!(buf[1] >> 16, 247, "red is stable across 555/565 expansion");
+        assert_eq!(
+            buf[1] & 0xFF,
+            255,
+            "blue is stable across 555/565 expansion"
+        );
         assert_eq!(buf[2], 0x123456);
     }
 
+    /// Exe anchored draw paints 1:1 at the staged position (anchor offsets
+    /// added, no stretch; `FUN_0041df80`, ev
+    /// `ev_58a98252c65476253d78c6be1980c4a6155d59f547f31d90fda44547c8d9b64c`)
+    /// and clips to the viewport (`FUN_0042b5e0`, ev
+    /// `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`).
     #[test]
     fn native_scene_paints_layers_one_to_one_at_positions() {
         // Scene layers draw 1:1 at dest.x/dest.y: a 3x1 layer over a
@@ -3805,6 +4006,9 @@ mod tests {
         assert_eq!(buf[20 * native_w + 12], pack_xrgb(0, 255, 0));
     }
 
+    /// Exe paints layers in file order (child array 0..count-1,
+    /// `FUN_0050dea0`, ev
+    /// `ev_9bb9528191b0391234fc9c4f954deba06f59830735dae32c735105fc174127b9`).
     #[test]
     fn native_scene_paints_file_order_over_background() {
         let native_w = usize::try_from(NATIVE_WIDTH).unwrap_or(0);
@@ -3848,6 +4052,10 @@ mod tests {
         assert_eq!(buf[native_w], 0x000000);
     }
 
+    /// Exe colorkey skip is installed only for a nonzero stored key
+    /// (`FUN_004249f0` ev
+    /// `ev_7075da36700db6a8566838eb8fa08ec252338d71483c2b2c340699edbe48f762`);
+    /// the stretch sampler is the port nearest-neighbour helper.
     #[test]
     fn stretch_blit_rgb555_skips_the_staged_portrait_backdrop_key() {
         let key = 0x5294_u16;
@@ -3880,6 +4088,9 @@ mod tests {
         assert_eq!(buf[3], ink);
     }
 
+    /// seam: port native-canvas guard (exe canvas 800x600 via `FUN_00415c80`/
+    /// `FUN_00415ca0`, ev
+    /// `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`).
     #[test]
     fn native_scene_rejects_off_size_frames() {
         let mut buf = vec![0x123456u32; 8 * 8];
@@ -3896,12 +4107,15 @@ mod tests {
         assert_eq!(buf, vec![0x123456u32; 8 * 8]);
     }
 
+    /// Exe `FUN_00416410` (VA `0x416410`, file `0x16410`, ev
+    /// `ev_7075da36700db6a8566838eb8fa08ec252338d71483c2b2c340699edbe48f762`):
+    /// each run record is `(word_count, offset_x, offset_y, words...)`;
+    /// the record copy is a raw `memcpy` with no colour-key test and a zero
+    /// word count ends the list. Caller `FUN_00416250` (file `0x16250`) adds
+    /// the signed offsets to the point; frame clipping is the port bound.
+    /// Seam: pure pixel copy; no live caller in this crate.
     #[test]
     fn packed_run_blit_lands_each_run_at_its_recorded_offsets() {
-        // seam: packed-run copy is pure pixel math with no live
-        // caller in this lane; the Tier 3 leg pins the staged
-        // `Playing_ChatWindow.oji` body through the shell painter.
-        // Exe pin 0x416410 / ev fdf8.4bf8…: zero length ends the list.
         let runs = [
             PackedRun {
                 offset_x: 1,
@@ -3939,8 +4153,8 @@ mod tests {
         assert_eq!(buf[5 * 16 + 4], pack_xrgb(255, 0, 0));
         assert_eq!(
             buf[5 * 16 + 5],
-            0x123456,
-            "the stored key stays transparent"
+            pack_xrgb(255, 82, 255),
+            "the raw run copies the stored word without a colour-key test"
         );
         assert_eq!(buf[4 * 16 + 2], pack_xrgb(0, 255, 0));
         assert_eq!(
@@ -3950,12 +4164,13 @@ mod tests {
         );
     }
 
+    /// Exe `FUN_0041e120` (VA `0x41e120`, file `0x1e120`, ev
+    /// `ev_58a98252c65476253d78c6be1980c4a6155d59f547f31d90fda44547c8d9b64c`)
+    /// returns the current-frame word at `+0x134`; `FUN_0041e0f0` writes it
+    /// only when `index < FUN_0041e140` (`+0x11c` frame count).
+    /// Seam: frame selection is pure arithmetic; no live caller here.
     #[test]
     fn exe_frame_index_word_selects_the_painted_frame() {
-        // seam: frame-word selection is pure math with no live
-        // caller beyond this seam; the Tier 3 leg uses it as the
-        // oracle for the frame the booted scene paints. Exe pin
-        // 0x41e120 / ev aec1.1f01… reads +0x134, not file order.
         let first = Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap();
         let second = Rgb555Image::decode(&[0xE0, 0x03], 1, 1).unwrap();
         let frames = [first, second];
@@ -3977,11 +4192,12 @@ mod tests {
         assert_eq!(buf[0], pack_xrgb(0, 255, 0));
     }
 
+    /// Exe `FUN_0041e140` reads the u16 frame count at `+0x11c`; the index
+    /// write `FUN_0041e0f0` admits only `index < count` (fresh batch ev
+    /// `ev_58a98252c65476253d78c6be1980c4a6155d59f547f31d90fda44547c8d9b64c`).
+    /// Seam: the count bound is pure arithmetic; no live caller here.
     #[test]
     fn frame_count_word_clamps_the_animation_to_the_staged_bodies() {
-        // seam: the exe count word is a pure bound on frame selection
-        // (pins 0x41e140 / ev e368… and 0x42f760 / ev 4a8d…); the
-        // Tier 3 legs stage the same count from the installed body.
         let frames = [Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap()];
         assert_eq!(
             frame_image_for_words(&frames, 0, 1).map(|image| image.words[0]),
@@ -3991,11 +4207,14 @@ mod tests {
         assert_eq!(frame_image_for_words(&frames, 0, 0), None);
     }
 
+    /// Exe control staging `FUN_0042fcd0` (VA `0x42fcd0`, file `0x2fcd0`)
+    /// copies the body frame count (`FUN_0041e140`) into control `+0x148`
+    /// through `FUN_0042f760`; `FUN_0042f870`/`FUN_0042f040` clamp and wrap
+    /// the current frame against `+0x148` (fresh batch ev
+    /// `ev_5589df2a8c85dbd0aea6d9d878e8ecc55c47962d0e5a9547f794ef9b4e9b12b7`).
+    /// Seam: the count bound is pure arithmetic; no live caller here.
     #[test]
     fn control_count_word_bounds_the_staged_frame_table() {
-        // seam: a control's staged frame count is the bound read by
-        // frame selection (exe 0x42f760 / ev 4a8d…), not the table's
-        // decoded length; the Tier 3 leg stages the same control body.
         let frames: Vec<Rgb555Image> = (0..3)
             .map(|_| Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap())
             .collect();
@@ -4008,6 +4227,10 @@ mod tests {
 mod image_draw_mode_tests {
     use super::*;
 
+    /// Exe keeps only the 4-bit of control `+0x54` (`FUN_004160e0`, file
+    /// `0x160e0`) and branches on it in `FUN_00415730` (fresh batch ev
+    /// `ev_7075da36700db6a8566838eb8fa08ec252338d71483c2b2c340699edbe48f762`).
+    /// The branch names stay OPEN until the Tier 3 mode-change capture.
     #[test]
     fn mode_word_four_mask_split_is_pinned_and_branch_names_are_assumed() {
         // Tier 0: this exercises only the pure mask-to-branch seam.

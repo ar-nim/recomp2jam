@@ -25,7 +25,7 @@ use o2jam_net::GameSpeed;
 use o2jam_render::{
     blit_rgb555, blit_rgb555_clipped, blit_rgb555_scaled, draw_number, draw_text, fill_rect,
     intersect_rect, number_width, pack_xrgb, panel_content_rect, scale_rect_to_frame, text_width,
-    visible_spans, Frame, LaneCurtain, Rect, Rgb555Image, GLYPH_H, NATIVE_HEIGHT, NATIVE_WIDTH,
+    Frame, LaneCurtain, Rect, Rgb555Image, GLYPH_H, NATIVE_HEIGHT, NATIVE_WIDTH,
 };
 use std::cell::Cell;
 
@@ -2906,8 +2906,10 @@ fn digit_font(archive: &[u8], entry_name: &str) -> Option<DigitFont> {
 /// `PlayingView::exe_canvas_row`): at native 800x600 (line_y 487) the
 /// edges are mode 1 shell y<=244, mode 2 y>=244, mode 3 207..280.
 /// `Hidden`/`Sudden`/`Dark` carry the exe mode from `FUN_0056f900`;
-/// `ReverseDark` modes 4/5/6 feed the untraced effect sub-object and
-/// keep the provisional spans.
+/// `ReverseDark` mode 4 passes the band switch untouched (it is not a
+/// band cull), and the mode 4/6/5 effect overlay is untraced
+/// (`FUN_00582980`, ev
+/// `ev_816c1bb1`/`ev_621327cb`).
 fn exe_curtain_admits(
     geom: &HighwayGeometry,
     curtain: LaneCurtain,
@@ -2918,12 +2920,10 @@ fn exe_curtain_admits(
     if !gate_open || mode == 0 {
         return true;
     }
-    if curtain == LaneCurtain::ReverseDark {
-        return visible_spans(curtain, &geom.highway_rect())
-            .iter()
-            .any(|span| y >= span.y && y < span.y + span.h as i32);
-    }
-    if curtain == LaneCurtain::Full {
+    if curtain == LaneCurtain::Full || curtain == LaneCurtain::ReverseDark {
+        // Reverse-dark (kind 9 -> mode 4) passes the band switch untouched
+        // (`FUN_0056eca0`, ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1);
+        // its effect overlay stays untraced.
         return true;
     }
     let exe_row = if geom.line_y > 0 {
@@ -2998,17 +2998,11 @@ impl HighwayGeometry {
     /// (ev_0ceb10dc23a977fc6bd2fcf6a839bca53295c611d80aacfe1fa8f1989b81b23e,
     /// ev_65b4047ba26c9ad86fc7506ce2cef815dc2932644c1bb6c7323d21ba055b8173).
     /// The lane-column cut is therefore a shell deviation, kept for the
-    /// procedural fallback's lane boxes; `ReverseDark` keeps the
-    /// untraced effect sub-object's provisional spans.
+    /// procedural fallback's lane boxes. No curtain variant changes the
+    /// lane-column clip.
     #[must_use]
-    pub fn lane_clip_rects(&self, lane: u8, curtain: LaneCurtain) -> Vec<Rect> {
+    pub fn lane_clip_rects(&self, lane: u8, _curtain: LaneCurtain) -> Vec<Rect> {
         let column = self.lane_rect(lane);
-        if curtain == LaneCurtain::ReverseDark {
-            return visible_spans(curtain, &self.highway_rect())
-                .into_iter()
-                .filter_map(|span| intersect_rect(&column, &span))
-                .collect();
-        }
         intersect_rect(&column, &self.highway_rect())
             .into_iter()
             .collect()
@@ -3553,8 +3547,8 @@ impl PlayingView {
     /// `FUN_0056f900` (code byte 5/6/7 -> mode 1/2/3, ev_621327cbe6245c04b614ffb1b63c06a80984454fbb5d94f7e000d44fb35c731c)
     /// cull each note by its top row in `FUN_0056eca0` (mode 1 y<=240,
     /// mode 2 y>=240, mode 3 204..275; ev_0ceb10dc23a977fc6bd2fcf6a839bca53295c611d80aacfe1fa8f1989b81b23e).
-    /// `ReverseDark` (modes 4/5/6, effect sub-object) keeps the
-    /// provisional spans pending a trace. `Full` paints everything.
+    /// `ReverseDark` (mode 4 passes the band switch; the effect overlay is
+    /// untraced) paints every note row. `Full` paints everything.
     pub fn paint_curtained(
         &self,
         frame: &mut Frame<'_>,
@@ -3788,9 +3782,8 @@ impl PlayingView {
 
 /// Shell curtain selector for one skill ring. `Hidden`/`Sudden`/`Dark`
 /// carry exe modes 1/2/3 (screen-y bands in [`exe_curtain_admits`]);
-/// `ReverseDark` modes 4/5/6 stay on the provisional
-/// `o2jam-render::visible_spans` spans pending an effect trace; lane
-/// rings show everything.
+/// `ReverseDark` mode 4 passes the band switch untouched (its effect
+/// overlay is untraced); lane rings show everything.
 fn curtain_for_ring(ring: SkillRing) -> LaneCurtain {
     match ring {
         SkillRing::Hidden => LaneCurtain::Hidden,
@@ -8701,6 +8694,50 @@ mod live_play_tests {
         assert!(!low_buf.contains(&lane_note_ink(0).core));
     }
 
+    /// Exe `FUN_0056eca0` band switch tests modes 1/2/3 only; mode 4
+    /// (reverse-dark kind 9) passes any row regardless of the gate/mode
+    /// (`ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`,
+    /// `ev_816c1bb1`/`ev_621327cb`). Live chain: `ScreenGame::paint_playing`
+    /// -> `PlayingView::paint_curtained` -> `paint_notes_over_staged` ->
+    /// `exe_curtain_admits`; seam: pure helper call.
+    #[test]
+    fn reverse_dark_mode_four_passes_the_band_switch() {
+        let geom = HighwayGeometry::centered(800, 600);
+        for y in [0, 206, 243, 244, 280, 300, 480] {
+            assert!(exe_curtain_admits(
+                &geom,
+                LaneCurtain::ReverseDark,
+                4,
+                true,
+                y
+            ));
+            assert!(exe_curtain_admits(
+                &geom,
+                LaneCurtain::ReverseDark,
+                4,
+                false,
+                y
+            ));
+        }
+    }
+
+    /// Reverse-dark has no separate lane-column clip: `lane_clip_rects`
+    /// returns the same one column/highway intersection as Full (the exe
+    /// blits the lane sprite with no lane-column clip, ev_0ceb10dc...,
+    /// ev_65b4047b...; band switch evidence
+    /// ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1).
+    /// seam: pure geometry helper.
+    #[test]
+    fn reverse_dark_lane_clip_rects_cover_the_whole_column() {
+        let geom = HighwayGeometry::centered(800, 600);
+        let full = geom.lane_clip_rects(0, LaneCurtain::Full);
+        let reverse = geom.lane_clip_rects(0, LaneCurtain::ReverseDark);
+        assert_eq!(reverse, full);
+        assert_eq!(reverse.len(), 1);
+        assert_eq!(reverse[0].y, 0);
+        assert_eq!(reverse[0].h, u32::try_from(geom.line_y).unwrap_or(0));
+    }
+
     /// OPEN: shell lane-column clip deviation; exe FUN_0056eca0 -> FUN_0056b730 blits the lane sprite at the lane x offset with the sprite extent clamped to the 480 row and no lane-column clip was found (ev_3d5e2485..., ev_65b4047b...). Next evidence step: stopped-state clip trace. Seam: shell clip only; mode 2 admits the y=366 head.
     #[test]
     fn sudden_curtain_culls_wide_note_head_overhang_past_its_lane_column() {
@@ -9979,7 +10016,7 @@ mod live_play_tests {
         assert_eq!(second[4 * 70 + 6], solid_ink(0x001F));
     }
 
-    // OPEN: the Sudden span rule is the shell visible_spans mapping; the exe skill
+    // OPEN: the Sudden band is the exe FUN_0056eca0 mode 2 cull; the exe skill
     // ring occlusion geometry is not verified in this audit. The tail ink is the
     // ADR-0003 fallback TAIL_BEAM. next evidence step: verify the exe item-effect
     // curtain spans and tail occlusion #916. Live seam: LivePlay::paint ->
@@ -12668,8 +12705,7 @@ mod highway_tests {
     }
 
     /// Seam: synthetic note and curtain. The shell's `LaneCurtain::Sudden`
-    /// spans (bottom 20% visible, `visible_spans`) are the skill-ring
-    /// presentation mapping; the exe draw dispatcher `FUN_0056e170`
+    /// band is the skill-ring presentation mapping; the exe draw dispatcher `FUN_0056e170`
     /// (file `0x16e170`,
     /// ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4)
     /// passes the note row to `FUN_0056eca0` after the item-visibility gate,

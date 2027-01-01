@@ -1187,6 +1187,8 @@ impl LatencyProbe {
 mod tests {
     use super::*;
 
+    /// seam: port PCM duration helper; no exe counterpart
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn pcm_duration_math() {
         let pcm = PcmSamples {
@@ -1197,6 +1199,10 @@ mod tests {
         assert_eq!(pcm.duration_ms(), 1000);
     }
 
+    /// seam: port recording harness. Exe Playing teardown `FUN_004d9070`
+    /// calls chart teardown `FUN_0056ff50` and scene/one-shot stop
+    /// `FUN_0048a190` (`FUN_00551850(1)` + `FUN_00551ae0`; fresh batch ev
+    /// ev_9bb9528191b0391234fc9c4f954deba06f59830735dae32c735105fc174127b9).
     #[test]
     fn recording_backend_counts_a_song_stop_separately_from_scene_cues() {
         let recorder = SceneBgmRecorder::new();
@@ -1209,6 +1215,9 @@ mod tests {
         assert_eq!(recorder.captures().len(), 1, "the stop is not a scene cue");
     }
 
+    /// seam: port cue recorder. Exe selector `FUN_0054bc50` latches bit
+    /// 0x10 for loop and stores the id (`FUN_0054bd60` worker; fresh batch ev
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
     #[test]
     fn recording_backend_captures_the_exact_scene_pcm_and_loop_flag() {
         let pcm = stereo_pcm(&[1000, -1000, 2000, -2000]);
@@ -1224,6 +1233,9 @@ mod tests {
         assert_eq!(backend.samples_played(), 2, "the sink stays clock-only");
     }
 
+    /// seam: port cue recorder; exe stop cue is selector id `-1` or
+    /// `FUN_00551850` (`FUN_0054bc50` / `FUN_0054bce0`, fresh batch ev
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
     #[test]
     fn recording_backend_captures_a_stop_cue_without_pcm() {
         let recorder = SceneBgmRecorder::new();
@@ -1238,6 +1250,8 @@ mod tests {
         assert!(!captures[0].repeat());
     }
 
+    /// seam: port FNV-1a digest helper; no exe counterpart
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn pcm_content_hash_changes_with_samples_and_metadata() {
         let original = stereo_pcm(&[1000, -1000]);
@@ -1251,6 +1265,8 @@ mod tests {
         assert_eq!(original.content_hash(), original.clone().content_hash());
     }
 
+    /// seam: port silent sink frame accounting; no exe counterpart
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn null_backend_counts_frames() {
         let mut b = NullBackend::new();
@@ -1269,6 +1285,8 @@ mod tests {
     /// this one decision. A test arm asks for no live player, or holds
     /// the rig fence, or both — never hardware. Asserts the choice
     /// only: `SinkChoice::open` is the call that opens a device.
+    /// seam: port containment contract; no exe counterpart (identity ev
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn sink_choice_never_reaches_hardware_for_a_test_arm() {
         assert_eq!(SinkChoice::for_session(false, false), SinkChoice::Null);
@@ -1281,6 +1299,11 @@ mod tests {
         );
     }
 
+    /// seam: port decoder error contract (lewton replaces libvorbis). Exe
+    /// OJM body decode goes through `FUN_0054f580` -> `FUN_00412620` ->
+    /// `FUN_004125b0` (fresh ev
+    /// ev_6c74602ba70f5449b8ad001e3d406ab647cd2b1a2f0f510585dba11ea3917bbd,
+    /// ev_d61587610d1c26b280550a4f2656a39e7a773a3ef61363adb60db0061f38fc18).
     #[test]
     fn garbage_is_not_valid_ogg() {
         assert!(matches!(
@@ -1289,9 +1312,14 @@ mod tests {
         ));
     }
 
-    /// Local-only parity gate: decodes the real `bgRoom.ogg` from a
-    /// 7.55 install. Skips when `install-root` is absent.
-    /// Verified 2026-11-05: stereo 44100 Hz, 4746240 samples, 53.8 s.
+    /// OPEN DEVIATION: decodes the real `bgRoom.ogg` from a 7.55 install and
+    /// compares the lewton decoder's PCM shape against a 2026-11-05 local
+    /// read (stereo 44100 Hz, 4746240 samples, 53.8 s). The exe decodes OJM
+    /// bodies through `FUN_0054f580` -> `FUN_00412620` (fresh ev
+    /// ev_6c74602ba70f5449b8ad001e3d406ab647cd2b1a2f0f510585dba11ea3917bbd) and
+    /// libvorbis; lewton/decoder parity is data-pinned, not exe-static. Next
+    /// evidence step: decode the same blob with libvorbis (or capture exe
+    /// output) and compare PCM hashes. Skips when `install-root` is absent.
     #[test]
     fn decodes_real_bgm_sample() {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -1316,12 +1344,20 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: port linear resampler replaces DirectSound's device
+    /// rate conversion; the exe code has no software resample path (DSOUND
+    /// only creates the device, ADR-0011 context). Next evidence step: capture
+    /// exe output at a non-matching device rate and compare. seam: port
+    /// resampler; OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn resample_keeps_rate_matched_audio_exact() {
         let frames = vec![0.25, -0.25, 0.5, -0.5];
         assert_eq!(resample_linear(&frames, 2, 44100, 44100), frames);
     }
 
+    /// OPEN DEVIATION: port linear resampler (no exe software resample path;
+    /// next evidence step: matched-rate capture comparison). seam: port
+    /// resampler; OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn resample_doubles_constant_frames() {
         let frames = vec![1.0, 1.0, 1.0, 1.0];
@@ -1348,6 +1384,11 @@ mod tests {
         frames
     }
 
+    /// OPEN DEVIATION: port device-frame counter stands in for the DirectSound
+    /// device clock; the exe's audio playback/mixing order is OPEN
+    /// (`docs/parity/coverage/playing.md` Music row). Next evidence step: REA
+    /// dossier of the DirectSound mode or a loopback capture. seam: port
+    /// queue; OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn queue_counts_consumed_device_frames() {
         let mut queue = PcmQueue::default();
@@ -1359,6 +1400,10 @@ mod tests {
         assert_eq!(queue.consumed_frames, 2);
     }
 
+    /// OPEN DEVIATION: port channel conversion; DirectSound buffer
+    /// format/channel conversion is not statically traceable in exe code
+    /// (next evidence step: device-rate capture comparison). seam: port
+    /// queue; OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn queue_duplicates_mono_to_stereo() {
         let mut queue = PcmQueue::default();
@@ -1373,6 +1418,10 @@ mod tests {
         assert_eq!(out, [0.5, 0.5]);
     }
 
+    /// OPEN DEVIATION: software mixing order/level replaces the exe
+    /// DirectSound multi-buffer mix (coverage Music row OPEN; next evidence
+    /// step: DirectSound playback-order read or loopback capture). seam: port
+    /// mix; OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn key_voice_mixes_over_pending_audio_at_playhead() {
         let mut queue = PcmQueue::default();
@@ -1385,6 +1434,10 @@ mod tests {
         assert_eq!(queue.consumed_frames, 2);
     }
 
+    /// OPEN DEVIATION: port playhead/clock contract; exe plays the voice on
+    /// a DirectSound buffer and the clock source is wall time (ADR-0011). Next
+    /// evidence step: loopback capture. seam: port playhead; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn key_voice_rings_past_tail_without_moving_clock() {
         let mut queue = PcmQueue::default();
@@ -1408,6 +1461,10 @@ mod tests {
     /// `ScreenGame::cue_ui_effect` → `AudioBackend::play_key` →
     /// `CpalBackend::play_key` → `PcmQueue::mix_at_playhead`; callback →
     /// `PcmQueue::pop_sample`. No hardware needed for the mixing seam.
+    /// OPEN DEVIATION: mixing order/level over continuous BGM is a port
+    /// software mix (coverage Music row OPEN; next evidence step: DirectSound
+    /// mix capture). seam: port mix; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn bgm_keeps_its_sample_sequence_while_a_ui_effect_cue_plays() {
         let mut queue = PcmQueue::default();
@@ -1431,6 +1488,10 @@ mod tests {
 
     /// Live chain: same cue path as the single-effect guard above; two
     /// `ScreenGame::cue_ui_effect` calls land in quick succession.
+    /// OPEN DEVIATION: overlapping software voices are a port replacement for
+    /// DirectSound buffers (coverage Music row OPEN; next evidence step:
+    /// loopback capture). seam: port mix; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn two_overlapping_ui_effect_cues_mix_over_continuous_bgm() {
         let mut queue = PcmQueue::default();
@@ -1457,6 +1518,10 @@ mod tests {
         assert_eq!(pull_samples(&mut queue, 1), [0.375]);
     }
 
+    /// Exe selector loop flag bit 0x10 is latched in `FUN_0054bc50` and the
+    /// worker decodes/plays a loop accordingly (`FUN_0054bd60`, fresh batch ev
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
+    /// Seam: port queue wrap timing.
     #[test]
     fn looping_bgm_repeats_until_replaced() {
         let mut queue = PcmQueue::default();
@@ -1471,6 +1536,12 @@ mod tests {
         assert_eq!(queue.pop_sample(), 0.0);
     }
 
+    /// seam: backend half of Playing exit. Exe teardown `FUN_004d9070` frees
+    /// chart samples/volumes through `FUN_0056ff50` and stops scene BGM and
+    /// one-shots through `FUN_0048a190` (`FUN_00551850(1)` + `FUN_00551ae0`;
+    /// fresh batch ev_9bb9528191b0391234fc9c4f954deba06f59830735dae32c735105fc174127b9).
+    /// The port splits it: `clear_one_shots` drops chart voices while the
+    /// shell separately calls `set_scene_bgm(None)`.
     #[test]
     fn playing_exit_clears_queued_song_voices_but_keeps_the_scene_bgm() {
         let mut queue = PcmQueue::default();
@@ -1491,6 +1562,10 @@ mod tests {
         assert_eq!(queue.consumed_frames, before, "the clock does not move");
     }
 
+    /// Exe loop bit clear (selector `FUN_0054bc50` sets bit 0x10 only for a
+    /// nonzero loop argument) leaves the worker one-shot (ev
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
+    /// Seam: port queue timing.
     #[test]
     fn once_bgm_plays_the_track_once_then_stops() {
         let mut queue = PcmQueue::default();
@@ -1500,6 +1575,10 @@ mod tests {
         assert_eq!(queue.pop_sample(), 0.0);
     }
 
+    /// Exe selector worker `FUN_0054bd60` stops the active buffer before
+    /// starting the new slot (fresh batch ev
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
+    /// Seam: port queue slot replacement.
     #[test]
     fn new_bgm_selection_replaces_the_looping_voice() {
         let mut queue = PcmQueue::default();
@@ -1509,6 +1588,10 @@ mod tests {
         assert_eq!(queue.pop_sample(), -0.5);
     }
 
+    /// OPEN DEVIATION: software layering of queue over BGM replaces the
+    /// DirectSound mix (coverage Music row OPEN; next evidence step: DirectSound
+    /// mix read or loopback capture). seam: port mix; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn queued_audio_layers_over_the_bgm_voice() {
         let mut queue = PcmQueue::default();
@@ -1518,9 +1601,11 @@ mod tests {
         assert_eq!(queue.pop_sample(), 0.5);
     }
 
+    /// Exe worker `FUN_0054bd60` skips decode/play when the selected slot
+    /// pointer is null or decoding yields no length (fresh batch ev
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
+    /// Seam: port queue empty-voice guard.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn empty_bgm_starts_no_voice() {
         let mut queue = PcmQueue::default();
         let empty = PcmSamples {
@@ -1532,6 +1617,8 @@ mod tests {
         assert!(!queue.has_bgm());
     }
 
+    /// seam: port silent sink counts struck frames; no exe counterpart
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn null_backend_key_hit_counts_frames_like_struck_note() {
         let mut backend = NullBackend::new();
@@ -1545,9 +1632,11 @@ mod tests {
         assert_eq!(backend.pending_frames(), 0);
     }
 
+    /// seam: port `AudioBackend::play_key` silent-gain guard (`gain <= 0` is a
+    /// no-op). The exe cue volume formula `(100 - vol*step/255*6.25)*-30`
+    /// floors at -3000 hundredths dB and is never zero (`FUN_00551b20`, ev
+    /// ev_450ebdd88e0048f5ccfa2e17547fe44d4689580e0c2d35a61792544a8ddab86c).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn null_backend_silent_key_gain_leaves_clock_untouched() {
         let mut backend = NullBackend::new();
         let pcm = PcmSamples {
@@ -1559,6 +1648,10 @@ mod tests {
         assert_eq!(backend.samples_played(), 0);
     }
 
+    /// OPEN DEVIATION: `PcmQueue` depth is port mixer bookkeeping; exe
+    /// DirectSound buffer sizing/order is OPEN (coverage Music row; next
+    /// evidence step: DirectSound district REA plus capture). seam: port
+    /// queue; OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn mixer_voice_conversion_matches_live_queue_depth() {
         let pcm = stereo_pcm(&[16384, -16384, 16384, -16384]);
@@ -1575,6 +1668,12 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: `SongMixer` per-voice linear gain is the port offline
+    /// mixer; exe sets DirectSound buffer volume in hundredths dB
+    /// (`FUN_00551b20`, ev
+    /// ev_450ebdd88e0048f5ccfa2e17547fe44d4689580e0c2d35a61792544a8ddab86c`)
+    /// and the device mix order is OPEN (coverage Music row). Next evidence
+    /// step: DirectSound mix dossier or capture.
     #[test]
     fn mixer_applies_per_note_gain() {
         let mut mixer = SongMixer::new(44100, 1);
@@ -1586,12 +1685,14 @@ mod tests {
         assert!((mixed.samples[1] - 15000).abs() <= 2);
     }
 
-    // Exe pin: `FUN_00551b20` (file `0x151b20`) passes the pan term
-    // to the voice `SetPan` slot `+0x40` (`FUN_0054cd20`, file
-    // `0x14cd20`), whose value is hundredths of a decibel with one
-    // channel full and the other attenuated by |pan| (Microsoft
-    // `IDirectSoundBuffer::SetPan` contract; assembly
-    // ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a).
+    /// Exe pin: `FUN_00551b20` (VA `0x551b20`, file `0x151b20`) computes the
+    /// pan value `(100 - step*12.5)*-30` and passes it to the voice `SetPan`
+    /// slot `+0x40` (`FUN_0054cd20`, file `0x14cd20`); assembly ev
+    /// ev_450ebdd88e0048f5ccfa2e17547fe44d4689580e0c2d35a61792544a8ddab86c,
+    /// `FUN_0054cd20` batch ev
+    /// ev_1a64540e5a665e4a68193e0dcdafe547d703f45a0cac015fa23c815de866336e.
+    /// The attenuation law is the DirectSound `SetPan` contract (hundredths of
+    /// a decibel, one channel full, other by |pan|).
     #[test]
     fn pan_channel_gains_follow_the_directsound_hundredths_law() {
         assert_eq!(pan_channel_gains(0), (1.0, 1.0), "center leaves both full");
@@ -1608,10 +1709,13 @@ mod tests {
         assert_eq!(pan_channel_gains(99_999), (1e-5, 1.0));
     }
 
-    // Seam: `voice_frames_panned` is the conversion `CpalBackend::
-    // play_key_panned` mixes at the playhead (live chain:
-    // `ScreenGame::pump_sounds` -> `play_key_panned` -> queue mix).
-    // File `0x151b20` pan term, ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a.
+    /// Seam: `voice_frames_panned` is the conversion `CpalBackend::
+    /// play_key_panned` mixes at the playhead (live chain:
+    /// `ScreenGame::pump_sounds` -> `play_key_panned` -> queue mix).
+    /// File `0x151b20` pan term ev
+    /// ev_450ebdd88e0048f5ccfa2e17547fe44d4689580e0c2d35a61792544a8ddab86c;
+    /// pan setter `FUN_0054cd20` ev
+    /// ev_1a64540e5a665e4a68193e0dcdafe547d703f45a0cac015fa23c815de866336e.
     #[test]
     fn panned_voice_frames_attenuate_only_the_opposite_channel() {
         let mono = mono_pcm(&[16384]);
@@ -1625,9 +1729,11 @@ mod tests {
         assert_eq!(mono_out, vec![0.5], "a mono device cannot pan");
     }
 
-    // Seam: `SongMixer::add_voice_panned` is the offline twin of the
-    // live panned mix; same file `0x151b20` pan term as above
-    // (ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a).
+    /// OPEN DEVIATION: `SongMixer::add_voice_panned` is the offline twin of
+    /// the live panned mix; the pan law is pinned (`FUN_00551b20`, ev
+    /// ev_450ebdd88e0048f5ccfa2e17547fe44d4689580e0c2d35a61792544a8ddab86c) but
+    /// the mixer itself replaces the DirectSound mix (coverage Music row OPEN;
+    /// next evidence step: DirectSound dossier or capture).
     #[test]
     fn mixer_panned_voice_attenuates_only_the_opposite_channel() {
         let mut mixer = SongMixer::new(44_100, 2);
@@ -1646,9 +1752,11 @@ mod tests {
         );
     }
 
-    // Seam: the default `play_key_panned` routes gain-only sinks
-    // through `play_key`, so clock counting matches a centered cue.
-    // Live chain: `ScreenGame::pump_sounds` -> backend seam.
+    /// Seam: the default `play_key_panned` routes gain-only sinks
+    /// through `play_key`, so clock counting matches a centered cue.
+    /// Live chain: `ScreenGame::pump_sounds` -> backend seam. Exe pan value
+    /// pass through `FUN_00551b20`/`FUN_0054cd20` (ev
+    /// ev_450ebdd88e0048f5ccfa2e17547fe44d4689580e0c2d35a61792544a8ddab86c).
     #[test]
     fn null_backend_panned_key_counts_frames_like_play_key() {
         let mut backend = NullBackend::new();
@@ -1663,6 +1771,10 @@ mod tests {
         assert_eq!(backend.samples_played(), 50, "silent gain stays a no-op");
     }
 
+    /// OPEN DEVIATION: `SongMixer` output clamp replaces DirectSound device
+    /// mixing (coverage Music row OPEN; next evidence step: DirectSound
+    /// dossier or capture). seam: port mixer; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn mixer_clamps_instead_of_wrapping() {
         let mut mixer = SongMixer::new(44100, 1);
@@ -1672,6 +1784,10 @@ mod tests {
         assert_eq!(mixed.samples, vec![32767]);
     }
 
+    /// OPEN DEVIATION: `SongMixer` late-voice frame offset is port offline
+    /// mixing; exe DirectSound buffer schedule is OPEN (coverage Music row;
+    /// next evidence step: DirectSound dossier). seam: port mixer; OTwo 7.55
+    /// identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn mixer_offsets_late_voices_with_silence() {
         let mut mixer = SongMixer::new(44100, 1);
@@ -1684,6 +1800,10 @@ mod tests {
         assert!((mixed.samples[2] - 20000).abs() <= 2);
     }
 
+    /// OPEN DEVIATION: `SongMixer` gain filtering is port offline mixing
+    /// (coverage Music row OPEN; next evidence step: DirectSound dossier). seam:
+    /// port mixer; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn mixer_ignores_silent_and_negative_gains() {
         let mut mixer = SongMixer::new(44100, 1);
@@ -1693,6 +1813,11 @@ mod tests {
         assert!(mixer.mix().samples.is_empty());
     }
 
+    /// OPEN DEVIATION (ADR-0011): the exe song clock is wall time from
+    /// `timeGetTime` (`FUN_00575d70`), and the port sample counter is kept only
+    /// as an audio probe. Do not claim song-time parity from this conversion;
+    /// next evidence step: device-drift loopback capture. seam: probe;
+    /// OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn song_position_converts_frames_to_ms() {
         assert_eq!(song_position_ms(44100, 44100), 1000);
@@ -1700,6 +1825,10 @@ mod tests {
         assert_eq!(song_position_ms(22050, 0), 0);
     }
 
+    /// OPEN DEVIATION (ADR-0011): audio-time clock and drift stay as an
+    /// audio-only probe; live song time is wall clock. Next evidence step:
+    /// loopback timing on the sample clock under Wine. seam: probe; OTwo 7.55
+    /// identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn song_clock_tracks_audio_time_and_drift() {
         let clock = SongClock::new(44100, 44100);
@@ -1709,6 +1838,10 @@ mod tests {
         assert_eq!(clock.drift_ms(88200, 1100), -100);
     }
 
+    /// OPEN DEVIATION: port probe accounting; the device-base latency number
+    /// is OPEN until the loopback rig fills it (`docs/parity/coverage/playing.md`
+    /// Music row). Next evidence step: loopback timing under Wine. seam: probe;
+    /// OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn latency_probe_reports_pending_and_total() {
         let probe = LatencyProbe::new(44100, 4410, 4410);
@@ -1754,6 +1887,10 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: synthetic-clock probe shape; the device-number arm is
+    /// OPEN (coverage Music row; next evidence step: loopback re-sync capture).
+    /// seam: probe; OTwo 7.55 identity
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn probe_measures_queued_depth_on_a_synthetic_clock() {
         let mut clock = SyntheticClockBackend::default();
@@ -1767,13 +1904,11 @@ mod tests {
         assert_eq!(drained.total_ms(), 150);
     }
 
-    /// Guard for the probe claim (claim C40 / B51): the measured
-    /// synthetic-clock latency is recorded against the milestone-3
-    /// budget gate. The budget number itself hangs on #76, so this
-    /// guard pins the accounting shape (pending + device base =
-    /// total) and the recorded synthetic value; the device-number arm
-    /// is OPEN with the named rig step: loopback timing on the sample
-    /// clock under Wine fills `device_latency_frames`.
+    /// OPEN DEVIATION: probe accounting on a synthetic clock (claim C40 /
+    /// B51); the milestone-3 budget number hangs on #76 and the device-number
+    /// arm is OPEN. Next evidence step: loopback timing on the sample clock
+    /// under Wine fills `device_latency_frames`; exe identity ev
+    /// ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8.
     #[test]
     fn latency_probe_guard_records_measurement_for_budget_gate() {
         let mut clock = SyntheticClockBackend::default();
