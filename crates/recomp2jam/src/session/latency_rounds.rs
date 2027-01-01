@@ -155,6 +155,7 @@ mod tests {
         (probes, answers)
     }
 
+    /// Live chain: OnlineSession::drain_peer_echoes 4013 arm -> LatencyRounds::begin -> 4048; exe 0x563db0/0x586600/0x4eae40 and probe builder 0x4dd460 (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881; ev_4cb54862c9832462e3b275c1327b30b82afa4bce762b26565554fa0d3bb5f002).
     #[test]
     fn rounds_after_4013_send_eleven_probes_and_flag_only_the_last_one() {
         // Live chain: main.rs::run_play -> assembled OnlineSession ->
@@ -177,6 +178,7 @@ mod tests {
         assert!(!rounds.is_active());
     }
 
+    /// Live chain: LatencyRounds::on_answer; exe 0x5864c0 doubles unsigned delta and 0x586590 sums rows 1..10 then divides by 10 (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881).
     #[test]
     fn the_eleventh_answer_averages_ten_doubled_differences() {
         // Exe: VA `0x586590` (file `0x186590`) sums rows `1..=10` and
@@ -192,6 +194,7 @@ mod tests {
         assert_eq!(rounds.round(), 10);
     }
 
+    /// Live chain: LatencyRounds::on_answer; exe 0x5864c0 advances only when answer member equals local id and gate set (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881).
     #[test]
     fn a_foreign_member_answer_does_not_advance_the_round() {
         // Exe: `0x5864c0` gates sample staging on the answer's member

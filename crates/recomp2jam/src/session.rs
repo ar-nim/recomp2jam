@@ -3675,10 +3675,12 @@ impl OnlineSession {
     }
 
     /// Move one gift-claim attempt leg: drain until the socket goes
-    /// quiet, folding a valid 5024 answer into the staged bag. The
-    /// exe gates the success path on the validity word alone (file
-    /// `0xa6135`); the verdict byte is Memoryer-only and never read
-    /// (file `0xa6156`). Returns the attempt while it awaits an answer.
+    /// quiet, folding a valid 5024 answer into the staged bag. The exe
+    /// handler (`FUN_00563010`, VA `0x563010`) reads the validity word
+    /// first; on zero it reads the verdict byte and switches notices
+    /// (1/2 undefined, 3 and 4 captions), on nonzero it reads no
+    /// verdict. The success gate here is the validity word. Returns the
+    /// attempt while it awaits an answer.
     fn drain_gift_claim(&mut self, attempt: GiftClaimAttempt) -> Option<GiftClaimAttempt> {
         loop {
             match self.gateway.next_frame() {
@@ -3687,7 +3689,7 @@ impl OnlineSession {
                         Ok(GiftClaimReply::Completed(response)) => {
                             tracing::debug!(
                                 verdict = response.result_code,
-                                "valid gift claim; verdict byte ignored like the exe"
+                                "valid gift claim; validity word gates the fold"
                             );
                             self.game.apply_gift_claim_success(attempt.gift_id);
                             self.game.apply_gift_claim_reply(
@@ -5044,9 +5046,10 @@ impl OnlineSession {
         self.apply_placeholder_key_mode_change(frame);
     }
 
-    /// Hand the pinned 3001 descriptor fields to the shell. The room
-    /// number comes from the join attempt, as it does for 2023; with
-    /// no staged number the raw bytes still reach the descriptor.
+    /// Hand the pinned 3001 descriptor fields to the shell. The exe
+    /// handler (`FUN_0055ca00`, VA `0x55ca00`) writes the descriptor
+    /// into the room-info word (`DAT_007789d8`) and never writes a room
+    /// row's member word, so no row staging happens here.
     fn stage_key_mode_descriptor(&mut self, change: KeyModeDescriptorChanged) {
         if !self.joined_waiting || self.game.screen() != Screen::Waiting {
             return;
@@ -5057,10 +5060,6 @@ impl OnlineSession {
             second_string: change.second_string,
             flag_bytes: change.flag_bytes,
         });
-        if let Some(number) = self.game.waiting_room_number() {
-            self.game
-                .stage_room_member_word(number, change.member_word_flag);
-        }
     }
 
     /// Fold the old one-byte key-mode placeholder. The exe's master
@@ -6146,6 +6145,7 @@ pub(super) mod session_tests {
         (OnlineSession::new(game, gateway), server)
     }
 
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> flush_arena_send; exe Waiting map arrow 0x4b81e0/0x4bb570 sends 4002 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524; ev_4cb54862c9832462e3b275c1327b30b82afa4bce762b26565554fa0d3bb5f002).
     #[test]
     fn map_arrow_click_sends_4002_from_the_live_boot_path() {
         // Ticket #766 live caller chain: `waiting_session` walks boot
@@ -6542,6 +6542,7 @@ pub(super) mod session_tests {
         decode_frame(&bytes).ok().map(|frame| frame.id)
     }
 
+    /// Live chain: main.rs::run_play -> OnlineSession::flush_chat; 3011 raw-line codec seam (exe send sites pinned in docs/net-protocol §4c).
     #[test]
     fn flush_sends_pending_draft_as_3011() {
         let (mut session, server) = waiting_session(|mut stream| {
@@ -6555,9 +6556,8 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// OPEN DEVIATION: empty-draft Enter guard is our session rule; next evidence step: exe empty-edit Enter trace (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn flush_sends_nothing_while_the_draft_is_empty() {
         let (mut session, server) = waiting_session(|mut stream| {
             assert_quiet(&mut stream);
@@ -6619,9 +6619,8 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: main.rs::run_play -> menu_key(Confirm) -> flush_chat -> 3011 raw-line codec; seam contract; next evidence step: exe waiting Enter send site (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn confirm_sends_the_draft_and_stays_waiting() {
         let (mut session, server) = waiting_session(|mut stream| {
             let frame = read_frame(&mut stream);
@@ -6645,9 +6644,8 @@ pub(super) mod session_tests {
         assert_eq!(session.game.screen(), Screen::Loading);
     }
 
+    /// OPEN DEVIATION: Confirm state gate is our session rule; next evidence step: exe Enter handler state branch (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn confirm_outside_waiting_sends_nothing() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -6667,6 +6665,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.chat_input(), "typed early");
     }
 
+    /// Live chain: main.rs::run_play -> OnlineSession::flush_channel; 2012 raw-line codec seam (exe handler 2013 ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
     #[test]
     fn flush_channel_sends_pending_draft_as_2012() {
         let (mut session, server) = channel_session(|mut stream| {
@@ -6680,9 +6679,8 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// OPEN DEVIATION: empty-draft Enter guard is our session rule; next evidence step: exe empty-edit Enter trace (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn flush_channel_sends_nothing_while_the_draft_is_empty() {
         let (mut session, server) = channel_session(|mut stream| {
             assert_quiet(&mut stream);
@@ -6691,9 +6689,8 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: main.rs::run_play -> menu_key(Confirm) -> flush_channel -> 2012 raw-line codec; seam contract; next evidence step: exe channel Enter send site (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn channel_confirm_sends_the_draft_and_stays_in_channel() {
         let (mut session, server) = channel_session(|mut stream| {
             let frame = read_frame(&mut stream);
@@ -6739,6 +6736,7 @@ pub(super) mod session_tests {
     }
 
     /// One listed channel row behind the interactive entry tests.
+    /// Live chain: OnlineSession::paint -> poll_shop_buy -> drain_shop_buy; exe 5001 FUN_00560a40 (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); 5000 reply probe is synthetic per W-a NULL (seam).
     #[test]
     fn shop_buy_round_trips_through_scripted_gateway() {
         use o2jam_net::frame::encode_frame;
@@ -6813,6 +6811,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.shop_gem_caption(), "GEM 626");
     }
 
+    /// Live chain: OnlineSession::paint -> poll_shop_buy; exe 5001 FUN_00560a40 reads wallet words and no verdict (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); capture f6f3177f; seam.
     #[test]
     fn low_gem_reply_completes_without_a_failure_verdict() {
         // Live caller chain:
@@ -6887,6 +6886,7 @@ pub(super) mod session_tests {
         assert!(session.game.shop_cart().is_empty());
     }
 
+    /// Live chain: OnlineSession::paint -> poll_shop_buy; exe 5001 wallet words FUN_00560a40 (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); synthetic reply probe seam.
     #[test]
     fn wallet_single_source_refreshes_shop_and_myroom_after_item_buy() {
         // Live caller chain:
@@ -6903,6 +6903,9 @@ pub(super) mod session_tests {
         use std::collections::HashMap;
 
         let (port, server) = fake_gateway(|mut stream| {
+            // A funded cart approves the exe checkout ladder and sends 5015
+            // before the reply probe.
+            assert_eq!(read_frame(&mut stream).id, 5015);
             let frame = read_frame(&mut stream);
             assert_eq!(frame.id, 5000);
             let mut payload = vec![0u8; 152];
@@ -6980,6 +6983,7 @@ pub(super) mod session_tests {
         assert_eq!(myroom_o2.as_deref(), Some("450"));
     }
 
+    /// Live chain: OnlineSession::paint -> poll_shop_buy; exe 5001 FUN_00560a40 152-byte prefix words (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); synthetic reply probe seam.
     #[test]
     fn item_buy_folds_the_full_live_152_byte_reply_into_one_wallet() {
         // Live caller chain:
@@ -7066,6 +7070,7 @@ pub(super) mod session_tests {
         assert!(session.game.shop_cart().is_empty());
     }
 
+    /// Live chain: OnlineSession::paint -> poll_wallet_answer -> apply_shop_cash_point; exe 5029 FUN_00563900 reads gem/cash words (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad).
     #[test]
     fn wallet_refresh_reads_the_live_626_over_zero_5029_body() {
         // Live caller chain:
@@ -7105,6 +7110,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.wallet().cash_point, Some(0));
     }
 
+    /// Live chain: flush_exit_shop -> poll_wallet_answer -> late 5029 fold; exe 5029 handler (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); deadline replay is client drain seam #1163.
     #[test]
     fn late_5029_after_the_wallet_deadline_still_reaches_the_waiting_wallet() {
         // Live caller chain:
@@ -7158,6 +7164,7 @@ pub(super) mod session_tests {
         (OnlineSession::new(game, gateway), server)
     }
 
+    /// Live chain: flush_exit_shop -> lobby drain defer -> replay_deferred_frames; exe 5029 handler (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); client drain seam #1157.
     #[test]
     fn lobby_drain_hands_a_late_5029_to_the_waiting_wallet() {
         // Live caller chain:
@@ -7227,6 +7234,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: OnlineSession::paint -> flush_exit_shop; exe 5007 empty arm FUN_004a4df0 case 0x138f (ev_4cb54862c9832462e3b275c1327b30b82afa4bce762b26565554fa0d3bb5f002); 5028 empty send seam.
     #[test]
     fn item_shop_back_sends_the_empty_5007_exit() {
         // Live caller chain:
@@ -7289,6 +7297,7 @@ pub(super) mod session_tests {
     ///   shop_charge_confirm_open -> commit_shop_charge_confirm ->
     ///   click_shop(BackToLobby) -> flush_exit_shop ->
     ///   GatewayConnection::send_frame(5007, 5028).
+    /// Live chain: click_shop(BUYITEM) then BACK -> flush_exit_shop; buy arm sends no 5000/5015 (W-a NULL, docs/shop.md); 5007 empty arm FUN_004a4df0 0x138f (ev_4cb54862c9832462e3b275c1327b30b82afa4bce762b26565554fa0d3bb5f002); seam.
     #[test]
     fn cart_row_buy_leg_is_wire_quiet_except_the_back_5007_family() {
         use o2jam_shell::avatar::{PlacementRole, ScenePlacement};
@@ -7371,6 +7380,7 @@ pub(super) mod session_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> click_shop(BAGSORT) -> flush_refresh_bag; exe FUN_004a4df0 case 0x13ae empty body (ev_4cb54862c9832462e3b275c1327b30b82afa4bce762b26565554fa0d3bb5f002).
     #[test]
     fn bagsort_press_sends_one_empty_5038_on_the_game_socket() {
         // Live caller chain:
@@ -7426,6 +7436,7 @@ pub(super) mod session_tests {
         assert_eq!(opcodes, vec![5038], "one press sends one empty 5038");
     }
 
+    /// Live chain: main.rs::run_play -> click_shop(BUYITEM) -> flush_start_payment; exe shop arm FUN_00499760 sends empty 5015 (ev_4cb54862c9832462e3b275c1327b30b82afa4bce762b26565554fa0d3bb5f002).
     #[test]
     fn a_valid_cart_sends_one_empty_5015_after_the_buy_ladder() {
         // Live caller chain:
@@ -7504,6 +7515,7 @@ pub(super) mod session_tests {
         assert_eq!(opcodes, vec![5015], "one approved press sends one 5015");
     }
 
+    /// Live chain: main.rs::run_play -> click_music_shop(CartBuy) -> flush_start_payment; exe FUN_004c7f70 sends one empty 5015, no 5010 click arm (ev_4cb54862c9832462e3b275c1327b30b82afa4bce762b26565554fa0d3bb5f002).
     #[test]
     fn a_music_shop_cart_buy_sends_one_empty_5015_after_the_checkout_ladder() {
         // Live caller chain:
@@ -7590,6 +7602,7 @@ pub(super) mod session_tests {
         );
     }
 
+    /// Live chain: OnlineSession::paint -> poll_sell_response -> apply_shop_sell; exe 5003 FUN_00560c80 result 0 + refund word (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad).
     #[test]
     fn sell_refund_updates_the_gem_wallet_from_a_live_5003_body() {
         // Live caller chain:
@@ -7631,6 +7644,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.shop_gem_caption(), "GEM 14626");
     }
 
+    /// Live chain: OnlineSession::paint -> poll_sell_response; exe 5003 FUN_00560c80 result 0 + refund word (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); scripted reply race seam #1218.
     #[test]
     fn tier2_sell_refund_waits_for_the_scripted_write_before_it_drains() {
         // #1218 race pin, tier 2 scripted gateway. Same live chain as the
@@ -7679,9 +7693,8 @@ pub(super) mod session_tests {
         assert_eq!(session.game.shop_gem_caption(), "GEM 14626");
     }
 
+    /// Live chain: OnlineSession::paint -> poll_sell_response; exe 5003 FUN_00560c80 nonzero result reads no refund (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn sell_failure_leaves_the_gem_wallet_untouched() {
         // Same live chain as the refund guard. The invalid sell leg
         // `9c9af74a…50d67` answers 5002 slot999 with 5003 `01000000`:
@@ -7712,6 +7725,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.shop_gem_caption(), "GEM 626");
     }
 
+    /// Live chain: OnlineSession::paint -> flush_music_buy -> poll_music_buy; exe 5011 FUN_00560d70 reads wallet/list rows (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); seam.
     #[test]
     fn music_buy_round_trips_through_scripted_gateway() {
         // Live caller chain:
@@ -7827,9 +7841,8 @@ pub(super) mod session_tests {
         assert_eq!(myroom_music.as_deref(), Some("120"));
     }
 
+    /// Live chain: OnlineSession::paint -> poll_music_buy; exe 5011 FUN_00560d70 full body with empty list leaves rows unowned (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); seam.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn music_buy_failure_round_trip_leaves_the_song_unowned_in_the_scripted_gateway() {
         // Live caller chain (same as the success guard):
         //   OnlineSession::paint -> flush_music_buy (5010) ->
@@ -7909,9 +7922,8 @@ pub(super) mod session_tests {
             .any(|song| song.song_id == 757));
     }
 
+    /// OPEN DEVIATION: 4-byte 5011 is a synthetic failure body; exe handler reads full body (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); next evidence step: capture 5011 failure shape (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn scripted_music_buy_failure_opens_the_native_notice_and_invents_no_wire() {
         // Live caller chain:
         //   OnlineSession::paint (GameLoop, the windowed frame entry
@@ -8243,9 +8255,10 @@ pub(super) mod session_tests {
     }
 
     /// Stage one present-box gift and answer its MOVE press with a
-    /// scripted 5024 body. The exe's 5024 success path (file `0xa6156`)
-    /// reads the validity word only; the verdict byte stays
-    /// Memoryer-only, so callers supply the body verbatim.
+    /// scripted 5024 body. The exe handler `FUN_00563010` (VA
+    /// `0x563010`, ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad)
+    /// reads the validity word; on zero it reads the verdict byte and
+    /// switches notices, on nonzero it reads no further byte.
     fn gift_claim_reply_session(reply_body: [u8; 5]) -> (OnlineSession, thread::JoinHandle<()>) {
         use o2jam_net::frame::encode_frame;
         use o2jam_render::Rect;
@@ -8396,6 +8409,7 @@ pub(super) mod session_tests {
         );
     }
 
+    /// Live chain: OnlineSession::paint -> flush_gift_claim -> poll_gift_claim; exe 5024 FUN_00563010 validity 0, verdict 4 success caption (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad).
     #[test]
     fn payment2_completion_body_round_trip_proceeds_with_the_gift_claim() {
         // Live caller chain:
@@ -8431,15 +8445,16 @@ pub(super) mod session_tests {
         );
     }
 
+    /// Live chain: OnlineSession::paint -> poll_gift_claim -> apply_gift_claim_success; exe 5024 reads verdict on validity zero, verdict 4 success caption (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad); comment corrected.
     #[test]
     fn valid_5024_with_memoryer_verdict_four_moves_the_gift_into_the_bag() {
         // Live caller chain:
         //   OnlineSession::paint -> flush_gift_claim (5023) ->
         //   poll_gift_claim -> drain_gift_claim (5024 valid body
         //   `0000000004`) -> ScreenGame::apply_gift_claim_success.
-        // The exe's 5024 handler never reads the verdict slot
-        // (`0x14(%ebp)`, `o2jam-net/gift.rs`); only the validity word
-        // gates its success path. Tier 2 scripted gateway.
+        // Exe FUN_00563010 (VA 0x563010) reads the validity word; on
+        // zero it reads the verdict byte and switches its notice
+        // (verdict 4 = the success caption). Tier 2 scripted gateway.
         let (mut session, server) = gift_claim_reply_session([0, 0, 0, 0, 4]);
         paint_until(&mut session, |s| {
             s.gift_claim_attempt.is_none()
@@ -8457,6 +8472,7 @@ pub(super) mod session_tests {
         assert!(hero.inventory.contains(&1), "claimed item lands in the bag");
     }
 
+    /// OPEN DEVIATION: 5024 failure mcash band presentation is assumed older-version tone; next evidence step: capture 5024 failure notice (#916).
     #[test]
     fn payment2_failure_body_posts_the_mcash_tone_notice_and_keeps_the_gift_box() {
         // Live caller chain:
@@ -8501,6 +8517,7 @@ pub(super) mod session_tests {
         assert!(session.game.take_shop_buy().is_none());
     }
 
+    /// Live chain: OnlineSession::paint -> poll_gift_claim; exe 5024 FUN_00563010 nonzero validity reads no verdict (ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad).
     #[test]
     fn invalid_5024_keeps_the_present_box_row() {
         // Live caller chain: OnlineSession::paint -> flush_gift_claim ->
@@ -9276,6 +9293,7 @@ pub(super) mod session_tests {
         assert!(session.game.myroom_character().is_none());
     }
 
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_room_join; exe 3003 FUN_0055cad0 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); nonblocking session flow seam.
     #[test]
     fn room_join_without_reply_keeps_painting_until_late_reply() {
         // Ticket #172 for the Room Confirm join: the 3002 wait must
@@ -9305,6 +9323,7 @@ pub(super) mod session_tests {
         assert!(session.game.is_room_master());
     }
 
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_song_select; exe 4003 echo FUN_0055f3c0 (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881) and 4001 FUN_0055f2d0 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); seam.
     #[test]
     fn song_select_without_reply_keeps_painting_until_late_reply() {
         // Ticket #172 for the master Waiting select: the 4000/4002
@@ -9350,6 +9369,7 @@ pub(super) mod session_tests {
         );
     }
 
+    /// seam: session audio-bank staging returns empty for a missing chart.
     #[test]
     fn bank_for_unnamed_song_stages_silent() {
         let (session, server) = channel_session(|mut stream| {
@@ -9462,9 +9482,8 @@ pub(super) mod session_tests {
         assert_eq!(session.game.channel_input(), "");
     }
 
+    /// OPEN DEVIATION: slash /help local branch not freshly traced; next evidence step: exe slash parser branch read (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn slash_help_sends_nothing_and_clears_the_channel_draft() {
         let (mut session, server) = channel_session(|mut stream| {
             assert_quiet(&mut stream);
@@ -9476,9 +9495,8 @@ pub(super) mod session_tests {
         assert_eq!(session.game.channel_input(), "");
     }
 
+    /// OPEN DEVIATION: slash /h local branch not freshly traced; next evidence step: exe slash parser branch read (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn slash_help_sends_nothing_and_clears_the_waiting_draft() {
         let (mut session, server) = waiting_session(|mut stream| {
             assert_quiet(&mut stream);
@@ -9490,6 +9508,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.chat_input(), "");
     }
 
+    /// seam: slash parser fallback sends 2012 raw line; exe lobby parser files pinned in docs/net-protocol §4c.
     #[test]
     fn unknown_slash_command_falls_back_to_plain_chat() {
         let (mut session, server) = channel_session(|mut stream| {
@@ -9503,6 +9522,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.channel_input(), "");
     }
 
+    /// seam: waiting slash fallback sends 3011 raw line; exe handler pair 3012 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
     #[test]
     fn waiting_unknown_slash_command_falls_back_to_plain_chat() {
         let (mut session, server) = waiting_session(|mut stream| {
@@ -9516,6 +9536,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.chat_input(), "");
     }
 
+    /// Live chain: main.rs::run_play -> menu_key(Confirm) -> poll_room_join; exe 3003 FUN_0055cad0 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn room_confirm_joins_pending_room_and_enters_waiting() {
         use o2jam_net::{JoinRoom, JoinRoomResponse};
@@ -9800,6 +9821,7 @@ pub(super) mod session_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> menu_key(Confirm) -> flush_room_chat_action; 2012 raw-line codec (exe 2013 handler ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); seam.
     #[test]
     fn room_enter_sends_the_draft_as_one_2012() {
         // Ticket #37: the room lobby chat is the main-room chat, so
@@ -9817,6 +9839,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.lobby_chat(LobbyChat::Room).draft(), "");
     }
 
+    /// Live chain: main.rs::run_play -> menu_key(Confirm) -> enter_screen(Waiting); session dispatch seam.
     #[test]
     fn room_enter_without_a_draft_advances_to_waiting() {
         let (mut session, server) = room_session(|mut stream| {
@@ -9841,6 +9864,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.lobby_chat(LobbyChat::Room).draft(), "hello");
     }
 
+    /// Live chain: main.rs::run_play -> poll_lobby_chat -> push_lobby_user_message; exe 2013 FUN_0055bfa0 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34) and entry hints (prior pin).
     #[test]
     fn room_lobby_folds_inbound_2013_into_the_room_history() {
         use o2jam_net::rooms::MainRoomUserMessage;
@@ -9883,6 +9907,7 @@ pub(super) mod session_tests {
         assert!(session.game.channel_chat().is_empty());
     }
 
+    /// Live chain: main.rs::run_play -> ingest_snapshot -> begin_room_join -> poll_room_join; exe 3002/3003 exchange (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); seam.
     #[test]
     fn room_click_joins_numbered_room_and_enters_waiting() {
         // Clicks mirror Confirm: the clicked row's number joins first,
@@ -9932,6 +9957,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: main.rs::run_play -> apply_room_created -> upsert_room; exe 2005 FUN_0055b9a0 fields (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn room_created_maps_the_wire_descriptor_to_a_listed_row() {
         use o2jam_net::{GameMode, KeyMode, RoomCreated};
@@ -9969,6 +9995,7 @@ pub(super) mod session_tests {
     /// `734631eb452bfecc815360d9568841fb8b71a4cb7faf0cbdc3f6acc4e43a196c`.
     /// Caller chain: boot → Room → scripted 2005 → `apply_room_created`
     /// → `ScreenGame::upsert_room` → the row's staged lock badge.
+    /// Live chain: boot -> Room -> scripted 2005 -> apply_room_created; exe 2005 FUN_0055b9a0 lock flag read (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); captured 2004 bodies seam.
     #[test]
     fn create_lock_flag_survives_the_2005_broadcast_into_the_row() {
         use o2jam_net::{CreateRoom, RoomCreated};
@@ -10007,6 +10034,7 @@ pub(super) mod session_tests {
         }
     }
 
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> apply_room_created; exe 2005 FUN_0055b9a0 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn room_created_broadcast_stages_a_live_row_for_a_peer_already_in_room() {
         // Live caller chain: `Shell::run` -> `OnlineSession::paint` ->
@@ -10058,6 +10086,7 @@ pub(super) mod session_tests {
         })
     }
 
+    /// Live chain: main.rs::run_play -> poll_lobby_chat -> apply_room_removed; exe 2007 FUN_0055bc60 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn last_leave_broadcast_removes_the_disbanded_room_row() {
         // Live caller chain: `Shell::run` -> `OnlineSession::paint` ->
@@ -10103,6 +10132,7 @@ pub(super) mod session_tests {
     ///   apply_room_removed -> ScreenGame::remove_room -> paint_channel.
     /// Wire pin: `S2C 2007 len=8 hex=00000000` from the WAVE 1 leg2 tap
     /// `e326e3f7…`, with the observer's 2003 poll `d4fa3dc6…`.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> apply_room_removed -> paint_channel; exe 2007 FUN_0055bc60 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); live before/after capture stays OPEN.
     #[test]
     fn observer_paint_drops_the_row_named_by_the_2007_disband_broadcast() {
         let (mut session, server) = room_session(|mut stream| {
@@ -10141,6 +10171,7 @@ pub(super) mod session_tests {
     /// observer's paint keeps painting both rows. Same live chain as
     /// the disband guard, with the non-removing opcode from the pinned
     /// two-client probe (`~/scratch/p380-wire-probe.log`).
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> apply_user_left; exe 3007 FUN_0055d820 posts 0xbbf not 2007 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn observer_paint_keeps_the_row_when_only_a_3007_leave_event_arrives() {
         let (mut session, server) = room_session(|mut stream| {
@@ -10431,6 +10462,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: Shell::run -> OnlineSession::paint -> poll_room_user_list_fuse -> deferred replay -> apply_room_removed; exe 2007 FUN_0055bc60 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); ignored wall-clock poll.
     #[test]
     #[ignore = "wall-clock socket poll; run alone in release (#874): cargo test --release --bin recomp2jam disband_broadcast_read_by_the_07da_fuse_still_removes_the_row -- --ignored --nocapture"]
     fn disband_broadcast_read_by_the_07da_fuse_still_removes_the_row() {
@@ -10483,6 +10515,7 @@ pub(super) mod session_tests {
         assert!(session.game.listed_rooms().is_empty());
     }
 
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> apply_user_left; exe 3007 FUN_0055d820 is not a disband (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn non_last_leave_keeps_the_room_row_for_the_remaining_peer() {
         // The same probe's 13:05:01 leg: guest leaves while the host
@@ -10504,6 +10537,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.listed_rooms()[0].title, "P380ROOM");
     }
 
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> apply_user_left; exe 3007 promotes master, no 2007 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn master_leave_with_a_seated_peer_keeps_the_room_row() {
         // Probe phase 3 (13:05:06): the master leaves with one peer
@@ -10531,6 +10565,7 @@ pub(super) mod session_tests {
     /// hex=0001000000000000` (peer promotion) and `2007 len=4
     /// hex=00000000` (last exit). Both must reach the staged Room
     /// board: 3007 clears the seat but keeps the row, 2007 removes it.
+    /// Live chain: OnlineSession::paint -> apply_user_left/apply_room_removed; exe 3007/2007 handlers (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); captured bodies seam.
     #[test]
     fn evidence_room_3007_keeps_the_row_and_2007_removes_it() {
         use o2jam_net::frame::encode_frame;
@@ -10571,6 +10606,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: main.rs::run_play -> poll_room_join; session skips foreign 2005 while waiting for 3003 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); seam.
     #[test]
     fn pending_join_skips_interleaved_broadcasts() {
         // Live servers interleave broadcasts (our own RoomCreated echo
@@ -10596,9 +10632,8 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: main.rs::run_play -> poll_room_join; exe 3003 FUN_0055cad0 nonzero result posts refusal, no room (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn room_confirm_rejected_stays_in_room() {
         use o2jam_net::{JoinRoom, JoinRoomResponse};
         let (mut session, server) = room_session(|mut stream| {
@@ -10621,9 +10656,8 @@ pub(super) mod session_tests {
         assert!(!session.game.is_room_master());
     }
 
+    /// Live chain: main.rs::run_play -> poll_room_join; session keeps waiting on foreign 2013 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); seam.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn room_confirm_foreign_frame_stays_in_room() {
         use o2jam_net::{JoinRoom, MainRoomUserMessage};
         let (mut session, server) = room_session(|mut stream| {
@@ -10646,6 +10680,7 @@ pub(super) mod session_tests {
         assert!(!session.game.is_room_master());
     }
 
+    /// Live chain: main.rs::run_play -> menu_key(Confirm) -> enter_screen(Waiting); session local-advance seam.
     #[test]
     fn room_confirm_without_pending_advances_locally() {
         let (mut session, server) = room_session(|mut stream| {
@@ -10657,9 +10692,8 @@ pub(super) mod session_tests {
         assert!(!session.game.is_room_master());
     }
 
+    /// Live chain: menu_key(Confirm) -> confirm_guest_ready -> 4008 empty body; seam codec; next evidence step: exe guest READY send site (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn guest_confirm_sends_ready_toggle_and_stays_waiting() {
         let (mut session, server) = joined_waiting_session(guest_snapshot(), |mut stream| {
             // The 4008 toggle rides an empty body (exe send sites push
@@ -10681,6 +10715,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.screen(), Screen::Waiting);
     }
 
+    /// Live chain: menu_key(Confirm) -> flush_chat -> 3011 raw line; seam (exe 3012 ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
     #[test]
     fn guest_chat_draft_sends_chat_not_ready() {
         let (mut session, server) = joined_waiting_session(guest_snapshot(), |mut stream| {
@@ -10696,6 +10731,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.chat_input(), "");
     }
 
+    /// Live chain: menu_key(Confirm) -> confirm_master_start -> 4010 only when all peers ready; exe start gate FUN_004b5560 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
     #[test]
     fn master_blocked_until_every_peer_ready() {
         let mut room = joined_snapshot();
@@ -10731,9 +10767,8 @@ pub(super) mod session_tests {
         room
     }
 
+    /// Live chain: main.rs::run_play -> apply_acquire_music -> answer_acquire_music; exe 4035 UI arms 0x4ab330/0x4b0a50 case 0xfc3/0xfc5 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn no_music_member_blocks_start_and_kicks_the_room_song_download() {
         // docs/music-availability.md §4, live chain: `main.rs::run_play`
         // -> `assemble_online_session` -> `OnlineSession::paint`
@@ -10805,6 +10840,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.screen(), Screen::Loading);
     }
 
+    /// Live chain: main.rs::run_play -> poll_music_downloads -> MusicDownload::pump; 4038/5012 codec seam (synthetic mirror).
     #[test]
     fn a_promoted_song_download_reports_progress_completion_and_becomes_ready() {
         // docs/music-availability.md §4, live chain: `main.rs::run_play`
@@ -10853,6 +10889,7 @@ pub(super) mod session_tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Live chain: main.rs::run_play -> apply_start_game_answer; exe 4011 result nonzero posts refusal and keeps Waiting (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn a_refused_start_broadcast_keeps_the_room_in_waiting() {
         // §4: the server answers `StartResult::None` (-1) while a member
@@ -10882,6 +10919,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.screen(), Screen::Waiting);
     }
 
+    /// Live chain: main.rs::run_play -> apply_waiting_music_changed -> announce_music_state; exe 4001 FUN_0055f2d0 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); 4025 send sites pinned in docs/music-availability §2.
     #[test]
     fn the_room_song_change_announces_the_music_state() {
         // §2/§4, live chain: `main.rs::run_play` -> `OnlineSession::paint`
@@ -10953,6 +10991,7 @@ pub(super) mod session_tests {
         ]
     }
 
+    /// Live chain: main.rs::run_play -> apply_waiting_music_changed -> set_room_music -> paint_waiting; exe 4001 FUN_0055f2d0 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); shell caption seam.
     #[test]
     fn a_4001_room_echo_keeps_the_staged_pick_on_bpm_and_speed_captions() {
         // Ticket #553 (master and peer captions follow the room echo):
@@ -11044,6 +11083,7 @@ pub(super) mod session_tests {
         }
     }
 
+    /// Live chain: OnlineSession::paint -> apply_waiting_frame -> set_room_music; exe 4001 FUN_0055f2d0 lifts high nibble into 0x7789d8 bits 28..31 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn waiting_music_change_stages_the_random_flag_from_the_4001_id() {
         // Ticket #759, live chain: OnlineSession::paint (Waiting) ->
@@ -11086,6 +11126,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: OnlineSession::paint -> apply_key_mode_changed -> take_music_send; exe 3001 posts 0xbb9 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0) and UI case 0xbb9 resends 4000 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524); one-byte body is legacy placeholder seam.
     #[test]
     fn key_mode_change_requeues_the_room_song_after_clearing_rows() {
         // Ticket #758, live chain: OnlineSession::paint (Waiting) ->
@@ -11127,6 +11168,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: OnlineSession::paint -> apply_user_left -> auto_pick_waiting_song; exe 0x4b42d0 lane/cap pick and UI case 0xbbf (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
     #[test]
     fn master_auto_picks_a_matching_chart_when_a_3007_leave_arrives() {
         // Ticket #757, live chain: OnlineSession::paint (Waiting) ->
@@ -11172,6 +11214,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: OnlineSession::paint -> apply_waiting_frame -> announce_music_state; exe 4024/4058 handlers (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0) and UI event arms pinned in docs/music-availability; one-byte synthetic trigger seam.
     #[test]
     fn a_member_leaving_the_game_and_a_skill_change_reannounce_the_music_state() {
         // §2: the exe's 4022 (VA `0x4ab658`), 4024 (`0x4ab90c`) and 4058
@@ -13867,6 +13910,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.screen(), Screen::Room);
     }
 
+    /// Live chain: main.rs::run_play -> drain_waiting_chat -> push_waiting_user_message; exe 3012 FUN_0055e740 reads sender/content/seat (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
     #[test]
     fn waiting_user_message_drains_into_waiting_history() {
         use o2jam_net::rooms::WaitingUserMessage;
@@ -13893,10 +13937,11 @@ pub(super) mod session_tests {
     /// `S2C 3012 len=25 hex=7465737465720068656c6c6f68656c6c6f32393100`.
     /// Caller chain: boot → Room → Waiting → chat draft → Confirm →
     /// gateway 3011 → inbound 3012 → paint → staged history row.
+    /// Live chain: boot -> Waiting -> Confirm -> 3011 -> inbound 3012; exe 3012 handler FUN_0055e740 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34) reads sender NUL string, content NUL string, then seat byte (ev_9c307b7b3c6ec680f1b3abe5b2fa75fe0f5d5e76ba75b03d331d95e26e320d3e); the CP05 wire body lacks the content terminator, so the fixture adds it.
     #[test]
     fn waiting_chat_round_trip_matches_the_cp05_tap() {
         use o2jam_net::frame::encode_frame;
-        let tapped_answer = b"tester\x00hellohello291\x00";
+        let tapped_answer = b"tester\x00hellohello291\x00\x00";
         let (mut session, server) = waiting_session(|mut stream| {
             let sent = read_frame(&mut stream);
             assert_eq!(sent.id, 3011);
@@ -13925,9 +13970,10 @@ pub(super) mod session_tests {
     /// `ScreenGame::push_waiting_user_message` -> `paint_waiting_chat`.
     /// The guest's send half is pinned by #600; this is the other seat's
     /// receive half. No install-root read (synthetic gateway).
+    /// Live chain: OnlineSession::paint -> poll_waiting_chat -> apply_waiting_user_message; exe 3012 FUN_0055e740 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34) reads sender NUL string, content NUL string, then seat byte (ev_9c307b7b3c6ec680f1b3abe5b2fa75fe0f5d5e76ba75b03d331d95e26e320d3e); the CP34 wire body lacks the content terminator, so the fixture adds it.
     #[test]
     fn peer_chat_from_cp34_lands_as_a_master_waiting_row() {
-        let cp34_echo = b"tester2\x00WIRE291\x01";
+        let cp34_echo = b"tester2\x00WIRE291\x00\x01";
         let (mut session, server) =
             joined_waiting_session(room_with_peer("tester2"), move |mut stream| {
                 stream.write_all(&encode_frame(3012, cp34_echo)).unwrap();
@@ -13951,6 +13997,7 @@ pub(super) mod session_tests {
     /// `drain_waiting_chat` -> `apply_ready_echo` ->
     /// `ScreenGame::set_member_ready` -> `start_gate_verdict`. The two
     /// client frame pair stays OPEN; this gate pins the wire leg.
+    /// Live chain: OnlineSession::paint -> poll_waiting_chat -> apply_ready_echo -> start_gate_verdict; exe 4009 FUN_0055f5b0 and ready reader 0x540d70 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5; ev_b1337c3e344546eba5fef9e0d5142bdbe72f44e6a4da9e3be0078e28f0a0a0a6).
     #[test]
     fn peer_ready_echo_from_cp33_opens_the_master_start_gate() {
         let mut room = room_with_peer("tester2");
@@ -13989,6 +14036,7 @@ pub(super) mod session_tests {
     /// -> `ScreenGame::set_member_ready` -> `start_gate_verdict` ->
     /// `confirm_master_start` -> `StartGame` 4010. The channel-readable
     /// 2009/2003 half stays OPEN per #291.
+    /// Live chain: guest Confirm -> 4004/4008 -> master 4009 echo -> 4010; exe 4009 FUN_0055f5b0 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5); ignored wall-clock two-gateway race.
     #[test]
     #[ignore = "wall-clock two-gateway race; run alone in release (#874): cargo test --release --bin recomp2jam peer_ready_click_echo_opens_the_master_gate_and_mirror -- --ignored --nocapture"]
     fn peer_ready_click_echo_opens_the_master_gate_and_mirror() {
@@ -14064,6 +14112,7 @@ pub(super) mod session_tests {
         master_server.join().unwrap();
     }
 
+    /// Live chain: main.rs::run_play -> Confirm -> 3011 -> apply_waiting_user_message; exe 3012 FUN_0055e740 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); seam.
     #[test]
     fn master_chat_send_lands_as_a_waiting_row_from_the_3012_echo() {
         // Ticket #567 live chain (docs/live-path-reachability.md):
@@ -14101,6 +14150,7 @@ pub(super) mod session_tests {
         assert!(!rows[0].admin, "3012 is a player row");
     }
 
+    /// Live chain: main.rs::run_play -> drain_waiting_chat -> push_waiting_admin_message; exe 3013 FUN_0055eca0 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
     #[test]
     fn waiting_admin_message_drains_into_waiting_history() {
         use o2jam_net::rooms::WaitingAdminMessage;
@@ -14121,6 +14171,7 @@ pub(super) mod session_tests {
         assert!(session.game.waiting_chat()[0].admin);
     }
 
+    /// seam: strict decoder drops empty 3012 then drains next frame; exe reader FUN_00555ea0 raw (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
     #[test]
     fn undecodable_waiting_line_drops_and_drain_continues() {
         use o2jam_net::rooms::{WaitingAdminMessage, WaitingUserMessage};
@@ -14143,6 +14194,7 @@ pub(super) mod session_tests {
         assert!(session.game.waiting_chat()[0].admin);
     }
 
+    /// Live chain: main.rs::run_play -> drain_waiting_chat -> apply_slot_update; exe 3009 FUN_0055e120 action bytes (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn slot_update_drains_into_the_slot_mirror() {
         use o2jam_net::{RoomSlotAction, RoomSlotUpdate};
@@ -14162,6 +14214,7 @@ pub(super) mod session_tests {
         assert_eq!(session.slot_action(1), None);
     }
 
+    /// Live chain: main.rs::run_play -> drain_waiting_chat -> apply_ready_echo; exe 4009 FUN_0055f5b0 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn ready_echo_drains_into_the_ready_mirror() {
         use o2jam_net::MemberReadyStateChanged;
@@ -14284,6 +14337,7 @@ pub(super) mod session_tests {
         room
     }
 
+    /// Live chain: main.rs::run_play -> owner host path -> drain_waiting_chat; exe 3004 FUN_0055d420 member fields (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn master_seats_the_joining_peer_from_the_3004_broadcast() {
         // Live caller chain (docs/live-path-reachability.md):
@@ -14309,6 +14363,7 @@ pub(super) mod session_tests {
         assert_eq!(peer.team, 1);
     }
 
+    /// Live chain: drain_waiting_chat -> apply_user_joined -> push_waiting_join_notice; exe 3004 FUN_0055d420 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5) and join notice format 0x649944 (prior pin).
     #[test]
     fn five_joined_seats_ink_the_exe_notice_line() {
         // Statics: `FUN_004af3f0`/`FUN_004b59f0` format the seat name at
@@ -14352,6 +14407,7 @@ pub(super) mod session_tests {
     /// `paint_waiting_seat_avatars`. The one-pixel figure and seat art
     /// are synthetic, so the hidden-install-root arm is N/A here: the
     /// wire-to-seat staging is guarded above, this pins the paint arm.
+    /// Live chain: OnlineSession::paint -> apply_user_joined -> seat_waiting_member -> paint_waiting; exe 3004 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5); synthetic paint seam.
     #[test]
     fn joined_peer_figure_paints_in_the_master_seat_slot() {
         use o2jam_render::{pack_xrgb, Rect, Rgb555Image};
@@ -14435,6 +14491,7 @@ pub(super) mod session_tests {
     /// poll_waiting_chat -> drain_waiting_chat -> apply_user_joined ->
     /// JoinedRoom::seat_member. The channel-observer 2009/2003 half
     /// stays OPEN: evidence-room taps saw no 2009 on any observer.
+    /// Live chain: main.rs::run_play -> apply_user_joined -> JoinedRoom::seat_member; exe 3004 FUN_0055d420 count update (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn join_broadcast_raises_the_headcount_from_the_pinned_3004_member_id() {
         let body = hex_bytes(EVIDENCE_ROOM_JOIN_BROADCAST_HEX);
@@ -14453,6 +14510,7 @@ pub(super) mod session_tests {
         assert_eq!(room.slots[1].index, 1);
     }
 
+    /// Live chain: room join -> poll_room_join -> resolve_room_join; exe 3003 FUN_0055cad0 seat records (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn joining_peer_seats_the_master_from_the_3003_answer() {
         // The other direction of the owner's matrix: the joiner reads
@@ -14478,6 +14536,7 @@ pub(super) mod session_tests {
         );
     }
 
+    /// Live chain: OnlineSession::paint -> apply_waiting_music_changed; exe 3003 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0) and 4001 FUN_0055f2d0 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); captured tap seam.
     #[test]
     fn a_joining_peer_keeps_the_master_seated_across_a_song_and_speed_echo() {
         // Ticket #541 live chain (docs/live-path-reachability.md):
@@ -14522,6 +14581,7 @@ pub(super) mod session_tests {
         assert_eq!(room.speed, 6, "room speed follows the echo");
     }
 
+    /// Live chain: main.rs::run_play -> apply_user_left; exe 3007 FUN_0055d820 clears departing seat (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn leave_broadcast_removes_the_peer_seat_on_the_master() {
         // 3007 is sent to the remaining room members only. The master's
@@ -14540,6 +14600,7 @@ pub(super) mod session_tests {
         assert!(session.game.staged_waiting_member(1).is_none());
     }
 
+    /// Live chain: main.rs::run_play -> apply_user_left; exe 3007 FUN_0055d820 departing/promoted bytes (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn leave_broadcast_removes_the_master_seat_on_the_guest() {
         // Guest leg of the leave matrix: member 0 left, member 1 (us)
@@ -14561,6 +14622,7 @@ pub(super) mod session_tests {
         );
     }
 
+    /// Live chain: OnlineSession::paint -> apply_user_left -> promote_waiting_master; exe 3007 compares local id to announced master (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn master_leave_promotes_the_resident_peer_to_room_master() {
         // Live caller chain (docs/live-path-reachability.md):
@@ -14608,6 +14670,7 @@ pub(super) mod session_tests {
     /// -> `JoinedRoom::clear_member` / promoted-seat master flag ->
     /// `ScreenGame::promote_waiting_master`. CP38's final 2007 branch
     /// is pinned by `evidence_room_3007_keeps_the_row_and_2007_removes_it`.
+    /// Live chain: OnlineSession::paint -> apply_user_left; exe 3007 FUN_0055d820 sets promoted seat master (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); seam mirror.
     #[test]
     fn leave_handoff_updates_the_joined_room_master_readout() {
         let (mut session, server) = joined_waiting_session(guest_snapshot(), |mut stream| {
@@ -14645,6 +14708,7 @@ pub(super) mod session_tests {
     ///   press::dispatch_room_press -> begin_room_join -> poll_room_join
     ///   (3002/3003) -> master BACK -> 3005 -> peer poll_waiting_chat
     ///   -> apply_user_left -> promote_waiting_master.
+    /// Live chain: click BACK -> 3005 -> room row press -> 3002/3003 -> master 3007; exe 3007 handler (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); ignored wall-clock race.
     #[test]
     #[ignore = "wall-clock two-gateway race; run alone in release (#874): cargo test --release --bin recomp2jam rejoined_peer_survives_the_masters_leave_without_a_disband_broadcast -- --ignored --nocapture"]
     fn rejoined_peer_survives_the_masters_leave_without_a_disband_broadcast() {
@@ -14713,9 +14777,8 @@ pub(super) mod session_tests {
     ///   ScreenGame::disband_waiting_room -> discard_music_send ->
     ///   room-row press -> begin_room_join -> poll_room_join ->
     ///   resolve_room_join -> ScreenGame::set_joined_room.
+    /// Live chain: waiting BACK -> enter_screen(Room) -> disband_waiting_room -> room row press; 3005/3002/3003 flow (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); seam.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn rejoin_after_a_disbanded_pick_posts_no_stale_music_select() {
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
             assert_eq!(read_frame(&mut stream).id, 3005);
@@ -14747,6 +14810,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: OnlineSession::paint -> apply_ready_echo; exe 4009 FUN_0055f5b0 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5; ev_b1337c3e344546eba5fef9e0d5142bdbe72f44e6a4da9e3be0078e28f0a0a0a6).
     #[test]
     fn ready_echo_lights_the_joining_peer_seat_on_the_master() {
         let (mut session, server) =
@@ -14764,6 +14828,7 @@ pub(super) mod session_tests {
         assert!(session.game.staged_waiting_member(1).unwrap().ready);
     }
 
+    /// Live chain: OnlineSession::paint -> apply_ready_echo; exe 4009 FUN_0055f5b0 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5; ev_b1337c3e344546eba5fef9e0d5142bdbe72f44e6a4da9e3be0078e28f0a0a0a6).
     #[test]
     fn ready_echo_lights_the_master_seat_on_the_guest() {
         let mut room = guest_snapshot();
@@ -14801,6 +14866,7 @@ pub(super) mod session_tests {
     /// -> ScreenGame::apply_pointer_down -> click_waiting_button ->
     /// ScreenGame::queue_waiting_exit -> OnlineSession::poll_wire ->
     /// ExitWaiting 3005 on the fake gateway.
+    /// Live chain: ingest_snapshot -> click_waiting_button -> queue_waiting_exit -> flush_waiting_exit; 3005 u16 exit body seam; exe send site pinned in docs/net-protocol.
     #[test]
     fn waiting_back_click_sends_the_room_leave_on_the_live_snapshot_path() {
         let (reported, report) = mpsc::channel();
@@ -14824,6 +14890,7 @@ pub(super) mod session_tests {
     /// Ticket #734 room-disappear leg: the 3005 send must be
     /// followed by the pinned 2007 disband, which removes the row
     /// from the Room list the other clients paint.
+    /// Live chain: ingest_snapshot -> click_waiting_button -> 3005 -> 2007 -> apply_room_removed; exe 2007 FUN_0055bc60 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn waiting_back_click_disband_answer_removes_the_room_row() {
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
@@ -14858,6 +14925,7 @@ pub(super) mod session_tests {
     /// OnlineSession::ingest_snapshot -> click_waiting_button ->
     /// ScreenGame::queue_waiting_exit -> enter(Room) ->
     /// ScreenGame::disband_waiting_room -> discard_music_send.
+    /// Live chain: ingest_snapshot -> click_waiting_button -> enter(Room) -> disband_waiting_room; 3005 body seam (#732).
     #[test]
     fn waiting_back_click_disbands_the_staged_pick_before_a_reentry() {
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
@@ -14880,6 +14948,7 @@ pub(super) mod session_tests {
     /// Ticket #734 menu-key leg: the live Menu edge through a
     /// snapshot (what the window queues for Escape) keeps its
     /// existing 3005 send after the click arm is fixed.
+    /// Live chain: snapshot Menu Back -> OnlineSession -> 3005 once; seam (exe 3005 send pinned in docs/net-protocol).
     #[test]
     fn waiting_back_menu_edge_sends_the_room_leave_once() {
         let (reported, report) = mpsc::channel();
@@ -14899,6 +14968,7 @@ pub(super) mod session_tests {
         assert_eq!(report.recv().unwrap(), Some(3005));
     }
 
+    /// Live chain: menu_key(Back) -> 3005 u16 exit body -> enter Room; seam codec (docs/net-protocol §4c).
     #[test]
     fn waiting_back_sends_the_room_leave_on_the_live_gateway() {
         // Memoryer's 3005 body is a u16 exit type (`0` = Normal);
@@ -14921,6 +14991,7 @@ pub(super) mod session_tests {
     /// 4037/4039 remain wire state only: neither arms the seat badge
     /// or bar. The peer-seat START verdict is pinned separately by
     /// `start_stays_closed_while_a_peer_reports_downloading`.
+    /// Live chain: apply_member_music_state/apply_download_progress; exe 4037 FUN_00559990 writes seat state (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34), 4039 FUN_00559a10 posts event only (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); +0xa4 paint consumer OPEN.
     #[test]
     fn music_state_4037_and_progress_4039_leave_the_local_badge_unarmed_from_the_gateway() {
         use o2jam_net::SyncMemberMusicStateEvent;
@@ -14964,6 +15035,7 @@ pub(super) mod session_tests {
     /// `ScreenGame::arm_local_download_badge` -> `paint_at` ->
     /// `paint_waiting_scene_with_confirm` -> `staged_seats` ->
     /// `paint_waiting_seat_marks`.
+    /// Live chain: apply_acquire_music -> answer_acquire_music -> arm_local_download_badge; exe 4035 FUN_005598b0 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34) and UI case 0xfc3 local arm (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524); badge paint pin capture-backed.
     #[test]
     fn acquire_music_4035_arms_only_the_local_badge_from_the_gateway() {
         let acquire = AcquireMusic {
@@ -14998,6 +15070,7 @@ pub(super) mod session_tests {
     /// #559. Live chain: session frame ingest -> `poll_waiting_chat` ->
     /// `drain_waiting_chat` -> `apply_acquire_music` ->
     /// `answer_acquire_music` -> `ScreenGame::clear_local_download_badge`.
+    /// OPEN DEVIATION: 4035 Ready clears the shell badge but exe static arm does not name a badge clear; next evidence step: pixel-clear capture (#559/#916).
     #[test]
     fn ready_4035_clears_the_local_badge_from_the_gateway() {
         let downloading = AcquireMusic {
@@ -15037,6 +15110,7 @@ pub(super) mod session_tests {
     /// `drain_waiting_chat` -> `apply_download_progress` (4039) /
     /// `apply_member_music_state` (4037) ->
     /// `ScreenGame::set_member_music_state` -> `start_gate_verdict`.
+    /// OPEN DEVIATION: 4037 Ready clear of the 4039 percentage is a client-side rule (#773); next evidence step: stopped-state control +0xa4 read (#916).
     #[test]
     fn ready_state_clears_the_seats_download_progress_and_opens_start() {
         use o2jam_net::SyncMemberMusicStateEvent;
@@ -15086,9 +15160,8 @@ pub(super) mod session_tests {
     /// the same press sends the pinned 4010. Live chain: `menu_key` ->
     /// `ScreenGame::press_start` -> `StartGateVerdict::MusicDownloading`
     /// -> `OnlineSession` send/no-send.
+    /// Live chain: menu_key -> press_start -> start_gate_verdict; exe 4035 arms 0x4ab330/0x4b0a50 case 0xfc3/0xfc5 block 4010 while non-ready (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn start_stays_closed_while_a_peer_reports_downloading() {
         let mut room = joined_snapshot();
         room.slots[1].member = Some(member_on_team("peer", true, 1));
@@ -15115,6 +15188,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: OnlineSession::paint -> apply_member_music_state/apply_acquire_music; exe 4037/4035 handlers and seat writer 0x541460 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34; ev_79e5edeb1b9574917e598c7369351531f857f64eb0fd1a032120d8bb33ae2dad).
     #[test]
     fn waiting_seats_take_the_music_state_family() {
         // Live caller chain (docs/live-path-reachability.md):
@@ -15180,6 +15254,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.member_music_state(3), None);
     }
 
+    /// seam: strict decoder rejects the wide 3009 index (exe 3009 guard FUN_0055e120 ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5) and drain continues.
     #[test]
     fn undecodable_member_update_drops_and_drain_continues() {
         use o2jam_net::{MemberReadyStateChanged, RoomSlotUpdate};
@@ -15202,6 +15277,7 @@ pub(super) mod session_tests {
         assert_eq!(session.member_ready(3), Some(false));
     }
 
+    /// seam: waiting drain skips keepalive and 2013 frames and still reads 3012; exe 3012 handler (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
     #[test]
     fn keepalive_and_foreign_frames_skip_during_waiting_drain() {
         use o2jam_net::rooms::{MainRoomUserMessage, WaitingUserMessage};
@@ -15227,6 +15303,7 @@ pub(super) mod session_tests {
         assert!(session.game.channel_chat().is_empty());
     }
 
+    /// Live chain: main.rs::run_play -> apply_lobby_frame; exe 2013/2014 FUN_0055bfa0/0x55c020 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
     #[test]
     fn channel_user_and_admin_messages_drain_into_history() {
         use o2jam_net::rooms::{MainRoomAdminMessage, MainRoomUserMessage};
@@ -15278,6 +15355,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.last_whisper_peer(), Some("host"));
     }
 
+    /// seam: strict decoder drops invalid UTF-8 2013 and drains next; exe string reader raw (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
     #[test]
     fn undecodable_channel_line_drops_and_drain_continues() {
         use o2jam_net::rooms::{MainRoomAdminMessage, MainRoomUserMessage};
@@ -15300,6 +15378,7 @@ pub(super) mod session_tests {
         assert!(session.game.channel_chat()[0].admin);
     }
 
+    /// Live chain: main.rs::run_play -> apply_announcement; exe 2016 FUN_0055c0a0 reads one string (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
     #[test]
     fn announcement_drains_into_channel_history() {
         use o2jam_net::rooms::Announcement;
@@ -15317,6 +15396,7 @@ pub(super) mod session_tests {
         assert!(session.game.channel_chat()[0].admin);
     }
 
+    /// OPEN DEVIATION: exe 2029 FUN_0055b4d0 reads fields (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34), caption format VA not re-read this pass; next evidence step: pin caption format (#916).
     #[test]
     fn rank_notice_drains_into_channel_history() {
         use o2jam_net::rooms::RankNotification;
@@ -15340,9 +15420,8 @@ pub(super) mod session_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> apply_rank_notice; exe 2029 FUN_0055b4d0 drops on nonzero invalid word (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn invalid_rank_notice_stages_no_row_over_the_wire() {
         use o2jam_net::rooms::RankNotification;
         let notice = RankNotification {
@@ -15360,9 +15439,8 @@ pub(super) mod session_tests {
         assert!(session.game.channel_chat().is_empty());
     }
 
+    /// OPEN DEVIATION: exe 2016 FUN_0055c0a0 has no empty-string branch (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); next evidence step: UI append/capture for empty notice (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn empty_announcement_stages_no_row_over_the_wire() {
         use o2jam_net::rooms::Announcement;
         let notice = Announcement {
@@ -15377,6 +15455,7 @@ pub(super) mod session_tests {
         assert!(session.game.channel_chat().is_empty());
     }
 
+    /// seam: channel notice drain skips keepalive and 4015 frames; exe 4015 handler is separate (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881).
     #[test]
     fn keepalive_and_foreign_frames_skip_silently_during_notice_drain() {
         use o2jam_net::rooms::Announcement;
@@ -15404,6 +15483,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.channel_chat()[0].text, "hello");
     }
 
+    /// seam: strict decoder drops truncated 2029 and drains 2016 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); exe raw reader has no bounds check.
     #[test]
     fn undecodable_rank_notice_drops_and_drain_continues() {
         use o2jam_net::rooms::{Announcement, RankNotification};
@@ -15423,6 +15503,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.channel_chat()[0].text, "hello");
     }
 
+    /// seam: lobby notice drain runs only on Channel/Room; Waiting ignores 2016 (exe 2016 handler ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
     #[test]
     fn notices_stay_undrained_outside_channel() {
         use o2jam_net::rooms::Announcement;
@@ -15438,6 +15519,7 @@ pub(super) mod session_tests {
         assert!(session.game.channel_chat().is_empty());
     }
 
+    /// seam: live-stats tick sends 4014 Life only for score change; exe 4014 send arms pinned in docs/gameplay.
     #[test]
     fn tier2_life_tick_carries_live_score_without_a_jam_level_up() {
         // The exe sends Jam only from Cool/Good level-up arms
@@ -15461,6 +15543,7 @@ pub(super) mod session_tests {
     }
 
     // Exe pin: 4014 arms in `FUN_0056e170`, files `0x16e660`/`0x16e7dd`, `ev_8d12957…`.
+    /// seam: live-stats dedupes unchanged snapshot; no extra 4014.
     #[test]
     fn tier2_repeat_snapshots_send_no_ticks() {
         let (mut session, server) = playing_session(|mut stream| {
@@ -15475,6 +15558,7 @@ pub(super) mod session_tests {
     }
 
     // Exe pin: Cool/Good-only 4014 sends in `FUN_0056e170`, file `0x16e170`, `ev_8d12957…`.
+    /// seam: live-stats sends 4014 Life per score step with incrementing sequence.
     #[test]
     fn tier2_score_change_without_a_jam_level_up_stays_on_one_channel() {
         let (mut session, server) = playing_session(|mut stream| {
@@ -15496,6 +15580,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// seam: jam level rise emits 4014 Jam then Life; threshold from JamState (docs/gameplay).
     #[test]
     fn tier2_jam_4014_fires_when_the_cool_streak_raises_the_level() {
         // Twenty-six Cools feed 52 progress; the exe grants level 1
@@ -15525,6 +15610,7 @@ pub(super) mod session_tests {
     }
 
     // Exe pin: Bad/Miss arms send no 4014, files `0x16e660`/`0x16e7dd`, `ev_8d12957…`.
+    /// seam: Miss lowers life with no Jam 4014; exe Bad/Miss arms send none (docs/gameplay).
     #[test]
     fn tier2_life_tick_after_a_miss_carries_no_jam_channel() {
         // A Miss drains the Easy bar 1000 -> 950. The exe's Bad/Miss
@@ -15560,6 +15646,7 @@ pub(super) mod session_tests {
         assert!(session.peer_queue().is_none());
     }
 
+    /// Live chain: OnlineSession::paint -> drain peer echoes -> apply_stats_exchange; exe 4015 FUN_0055fa20 selector 0 (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881).
     #[test]
     fn echo_applies_to_peer_mirror() {
         let echo = GameStatsUpdate {
@@ -15606,6 +15693,7 @@ pub(super) mod session_tests {
     /// Exe FUN_0055fa20 checks member < 8 at 0x55fa42-0x55fa49; a
     /// 13-byte selector-0 frame with member 8 is dropped before stats or
     /// ranks (EV_QA `ev_d1cd9c25…`, QA pin `ev_47a06c90…`).
+    /// Live chain: OnlineSession::paint -> drain peer echoes; exe 4015 FUN_0055fa20 member<8 guard (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881).
     #[test]
     fn member_at_bound_4015_echo_is_dropped() {
         let bad = encode_frame(4015, &[8, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -15624,6 +15712,7 @@ pub(super) mod session_tests {
         assert_eq!(session.peers().jam(0), Some(0));
     }
 
+    /// OPEN DEVIATION: duplicate all-zero rank ids remap: exe outer loop overwrites +0x217d; next evidence step: stopped-state read and model port (#916).
     #[test]
     fn unknown_channel_echo_keeps_bars_but_broadcasts_ranks() {
         let echo = o2jam_net::play::RankExchange {
@@ -15647,6 +15736,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.live_play().peers().rank_row(0), Some(0));
     }
 
+    /// OPEN DEVIATION: duplicate all-zero rank ids remap: exe outer loop overwrites +0x217d; next evidence step: stopped-state read and model port (#916).
     #[test]
     fn keepalive_skips_silently_during_echo_drain() {
         let echo = GameStatsUpdate {
@@ -15672,6 +15762,7 @@ pub(super) mod session_tests {
         assert_eq!(session.peers().rank_row(0), Some(0));
     }
 
+    /// seam: pure saturate_bonus u64->i32 helper contract.
     #[test]
     fn bonus_saturates_instead_of_wrapping() {
         assert_eq!(saturate_bonus(u64::from(u32::MAX) + 1), i32::MAX);
@@ -15780,6 +15871,7 @@ pub(super) mod session_tests {
         stream.write_all(&listed.encode()).unwrap();
     }
 
+    /// seam: OJNList parse/stage contract; exe song table lookup FUN_0052dba0 (ev_4cb54862c9832462e3b275c1327b30b82afa4bce762b26565554fa0d3bb5f002).
     #[test]
     fn catalog_stages_dialog_rows_and_tokens() {
         let (mut session, server) = waiting_session(|mut stream| {
@@ -15797,6 +15889,7 @@ pub(super) mod session_tests {
         assert!(session.chart_path_for_song(9999).is_none());
     }
 
+    /// Live chain: Confirm -> poll_song_select -> flush_music_send; exe 4003 handler FUN_0055f3c0 (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881) and 4001 FUN_0055f2d0 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); seam.
     #[test]
     fn select_song_sends_4000_4002_4030_and_stages_pick() {
         // Ticket #172: Confirm only queues the pick (the scripted
@@ -15878,6 +15971,7 @@ pub(super) mod session_tests {
         );
     }
 
+    /// Live chain: OnlineSession::paint -> apply_room_arena_echo -> paint_playing; exe 4003 FUN_0055f3c0 i32 echo (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881); install-guarded shell seam.
     #[test]
     fn arena_19000080_echo_stages_venue_frame_zero() {
         // The negative assertion needs the REAL playing re-stage;
@@ -15917,6 +16011,7 @@ pub(super) mod session_tests {
         );
     }
 
+    /// Live chain: OnlineSession::paint -> apply_room_arena_echo -> paint_playing; exe 4003 FUN_0055f3c0 i32 echo (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881); install-guarded shell seam.
     #[test]
     fn arena_1e000080_echo_stages_venue_frame_two() {
         if !o2jam_file::data_root::install_root()
@@ -15951,6 +16046,7 @@ pub(super) mod session_tests {
         );
     }
 
+    /// Live chain: Confirm -> poll_song_select; exe 4003 echo FUN_0055f3c0 (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881); mismatch stops flow seam.
     #[test]
     fn select_song_rejects_arena_mismatch_without_staging() {
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
@@ -15980,6 +16076,7 @@ pub(super) mod session_tests {
         assert_eq!(session.selected_song(), None);
     }
 
+    /// Live chain: guest Confirm -> confirm_guest_ready -> 4008; exe role gate/empty 4008 seam.
     #[test]
     fn guest_confirm_with_pending_pick_sends_ready_not_select() {
         let (mut session, server) = joined_waiting_session(guest_snapshot(), |mut stream| {
@@ -15995,6 +16092,7 @@ pub(super) mod session_tests {
         assert!(session.pending_song.is_some());
     }
 
+    /// Live chain: master Confirm -> poll_song_select -> next Confirm -> 4010; exe start gate FUN_004b5560 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524); seam.
     #[test]
     fn master_confirm_selects_pending_song_then_starts_next_press() {
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
@@ -16170,6 +16268,7 @@ pub(super) mod session_tests {
     /// `docs/adr/0011-wall-clock-playing-song-time.md`) ->
     /// `ScreenGame::strike_at` -> `LivePlay::strike_lane` (judge).
     /// Skips cleanly when install-root is absent (CI has no game data).
+    /// Live chain: main.rs::run_play -> assemble_online_session -> paint -> strike_at; wall clock ADR-0011; install-guarded seam.
     #[test]
     fn live_chain_scripted_press_scores_on_wall_clock() {
         let chart_path = o2jam_file::data_root::install_root().join("O2Jam/Music/o2ma757.ojn");
@@ -16377,6 +16476,7 @@ pub(super) mod session_tests {
     /// (`~/scratch/boot-verify-2/buyitem`, BV2-BUYITEM-03) showed every
     /// mounted-side paint blocking one full resting socket timeout,
     /// so the window kept painting the Room board.
+    /// seam: session paint timeout budget #BV2; ignored wall-clock paint budget.
     #[test]
     #[ignore = "wall-clock paint budget; run alone in release (#874): cargo test --release --bin recomp2jam mounted_shop_side_paints_without_waiting_for_a_quiet_gateway -- --ignored --nocapture"]
     fn mounted_shop_side_paints_without_waiting_for_a_quiet_gateway() {
@@ -16420,6 +16520,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// seam: drain section restores the resting gateway timeout (SESSION_IO_TIMEOUT).
     #[test]
     fn timeout_restore_after_drain_section() {
         let (mut session, server) = channel_session(|_stream| {});
@@ -16432,6 +16533,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// seam: session attempt kept for retry on a quiet socket.
     #[test]
     fn retry_keeps_attempt_on_quiet_socket() {
         let (mut session, server) = channel_session(|_stream| {});
@@ -16445,6 +16547,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// seam: pending wire attempt pauses lobby drain priority contract.
     #[test]
     fn poll_order_pending_pauses_lobby_drain() {
         // With an attempt in flight, wire_attempt_pending must be true
@@ -16457,6 +16560,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// seam: OJN difficulty code clamping to three level slots.
     #[test]
     fn level_maps_difficulty_codes_onto_slots() {
         assert_eq!(level_for_difficulty(0), 0);
@@ -16527,6 +16631,7 @@ pub(super) mod session_tests {
         assert!(!session.game_mut().select_music_dialog_open());
     }
 
+    /// Live chain: ingest_snapshot MUSELECT pick -> flush_music_send -> 4000/4002 -> 4001 echo; exe 4001 FUN_0055f2d0 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); seam.
     #[test]
     fn master_row_pick_echoes_4000_and_4001_over_the_scripted_gateway() {
         // Ticket #564 live chain (docs/live-path-reachability.md):
@@ -16569,6 +16674,7 @@ pub(super) mod session_tests {
         assert_eq!(room.speed, 2, "the 4001 echo stages the room speed");
     }
 
+    /// Live chain: click_select_music OK -> flush_music_send -> 4000/4002; seam scripted gateway.
     #[test]
     fn waiting_select_music_ok_with_staged_pick_reaches_4000_over_scripted_gateway() {
         // Ticket #232 wire guard: a real session walk, row click through
@@ -16614,6 +16720,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.screen(), Screen::Waiting);
     }
 
+    /// Live chain: menu_key(Back) -> 3005 -> enter Room -> disband_waiting_room; seam (#268/#732).
     #[test]
     fn waiting_back_disbands_the_staged_pick_before_a_reentry_can_flush_4000() {
         // Ticket #732, exe pin #268 (W8 `wa-pick-okback2`): master BACK
@@ -16659,6 +16766,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: waiting BACK -> reenter -> fresh pick -> flush_music_send; 4000/4002 seam.
     #[test]
     fn fresh_pick_after_a_waiting_exit_still_sends_the_pinned_4000() {
         // Ticket #732: the exit clear must not break the pinned wire
@@ -16703,9 +16811,8 @@ pub(super) mod session_tests {
         }
     }
 
+    /// OPEN DEVIATION: negative 4051/4053 absence not freshly swept; next evidence step: immediate sweep for 0xfd3/0xfd5 send sites (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn mu_select_open_sends_no_4051_or_4053_over_scripted_gateway() {
         // Ticket #407: no exe send pin names StartSelectMusic 4051 or
         // CancelSelectMusic 4053, so a master's MUSELECT open must put
@@ -16742,9 +16849,8 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// OPEN DEVIATION: negative 4051/4053 absence not freshly swept; next evidence step: immediate sweep for 0xfd3/0xfd5 send sites (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn music_select_ok_close_sends_no_4051_or_4053_over_scripted_gateway() {
         // Ticket #407 close leg: the OK confirm closes the dialog and
         // flushes the staged 4000, but never invents a 4051/4053 pair.
@@ -16817,6 +16923,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: staged CREATE sheet OK -> flush_create_room -> 2004/2006/2003/4000; exe 2006 FUN_0055bb40/2003 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); seam.
     #[test]
     fn waiting_create_room_commit_stages_room_over_scripted_gateway() {
         use o2jam_net::frame::encode_frame;
@@ -16919,6 +17026,7 @@ pub(super) mod session_tests {
     /// Live caller chain: staged CREATE sheet -> OK -> `flush_create_room`
     /// -> 2004/2005 + 2002/2003 -> 4000 -> `apply_waiting_music_changed`
     /// -> `ScreenGame::set_room_music` -> `announce_music_state` 4025.
+    /// Live chain: staged CREATE OK -> 2004/2006/2002/2003 -> 4000 -> 4001; exe 4001 FUN_0055f2d0 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); seam.
     #[test]
     fn create_commit_sends_the_4000_echo_and_folds_4001_into_room_music() {
         use o2jam_net::frame::encode_frame;
@@ -17028,9 +17136,8 @@ pub(super) mod session_tests {
     /// `1058be51698dc3c2c0ba61ba0d3e56b42311a68ba4fcb135900a5555ff27a658`.
     /// Caller chain: boot → Room → staged CREATE sheet → clear title →
     /// Commit → paint → the creator socket stays silent.
+    /// OPEN DEVIATION: exe tap shows no 2004 on empty title; static create OK gate not re-read; next evidence step: read FUN_00436360 create arm (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn refused_empty_title_sends_no_create_frame_on_the_gateway() {
         use o2jam_render::Rect;
         use o2jam_shell::avatar::{PlacementRole, ScenePlacement};
@@ -17076,6 +17183,7 @@ pub(super) mod session_tests {
     /// `70318790067b14ba91b45cec4ecd47df14ba7aad5bc54fbefef6147db3db671d`).
     /// Caller chain: boot → Room → staged CREATE sheet → Commit →
     /// `flush_create_room` → `create_and_join_room` → gateway 2004.
+    /// Live chain: boot -> Room -> CREATE sheet -> flush_create_room; exe 2004 builder pinned in prior net audit; this pass verified 2005/2006/2003 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); seam.
     #[test]
     fn create_commit_keeps_the_staged_form_fields_on_the_live_gateway() {
         use o2jam_net::frame::encode_frame;
@@ -17192,6 +17300,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: assemble_online_session -> stage_hosted_room -> paint_waiting; install-guarded shell paint seam (#277).
     #[test]
     fn live_created_room_master_paints_start_not_ready() {
         // Live-path guard (ticket #277): a real scripted-gateway
@@ -17515,6 +17624,7 @@ pub(super) mod session_tests {
         count
     }
 
+    /// Live chain: main::run_online -> Session::paint -> paint_waiting_confirm_face; exe ready face VA 0x4b5850 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524); install-guarded.
     #[test]
     fn live_guest_ready_shows_the_armed_third_record() {
         // Ticket #284 live guard: a guest's READY body carries 3 raw
@@ -17571,6 +17681,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: main::run_online -> Session::paint -> paint_waiting_confirm_face; exe 0x4b22d0/0x4b5850 (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524); install-guarded.
     #[test]
     fn live_master_start_arm_shows_the_armed_third_record() {
         // Ticket #284 live guard (master side): the START click arms the
@@ -17621,6 +17732,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Live chain: password dialog OK -> 3002 JoinRoom -> 3003 snapshot; exe 3003 FUN_0055cad0 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); seam.
     #[test]
     fn password_join_commit_stages_room_over_scripted_gateway() {
         // Ticket #269 wire guard (join side): a real session walk,
@@ -17742,6 +17854,7 @@ pub(super) mod session_tests {
         (port, counts_rx, server)
     }
 
+    /// seam: Room side-entry fuse sends one 2010/2011 pair per visit (#858); exe 2011 handler (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); ignored wall-clock handoff.
     #[test]
     #[ignore = "wall-clock gateway handoff; run alone in release (#874): cargo test --release --bin recomp2jam side_entry_sends_exactly_one_user_list_pair_on_the_scripted_gateway -- --ignored --nocapture"]
     fn side_entry_sends_exactly_one_user_list_pair_on_the_scripted_gateway() {
@@ -17784,6 +17897,7 @@ pub(super) mod session_tests {
         );
     }
 
+    /// seam: 07DA/07DB fuse single poll tracking (#367); exe 2011 handler (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); ignored wall-clock handoff.
     #[test]
     #[ignore = "wall-clock gateway handoff; run alone in release (#874): cargo test --release --bin recomp2jam relay_down_room_poll_sends_07da_and_clears_on_07db -- --ignored --nocapture"]
     fn relay_down_room_poll_sends_07da_and_clears_on_07db() {
@@ -17825,9 +17939,8 @@ pub(super) mod session_tests {
     /// `information_ok_hit` -> `post_room_no_response_dismissal` ->
     /// `pump_dialog_queue`. Enter/Escape/Space share the OK path
     /// through [`ScreenGame::menu_key`] / lane key 3.
+    /// OPEN DEVIATION: OK dismissal posts queue type 100 and no FFF0 per #367 dossier, not freshly read; next evidence step: read OK arm and FFF0 sweep (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn room_fuse_ok_posts_queue_type_100_and_sends_no_fff0() {
         let (port, server) = fake_gateway(|mut stream| {
             stream
@@ -17886,9 +17999,8 @@ pub(super) mod session_tests {
     /// `post_room_no_response_dismissal` -> `ScreenGame::paint` ->
     /// `pump_dialog_queue`. Named exe click: #367 dossier TEXT
     /// `0x21400003` / OK `0x21200002`; no qualified tapped pack yet.
+    /// OPEN DEVIATION: stacked dismissal type-100 rule from #689 dossier, not freshly read; next evidence step: read dialog queue arm (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn fuse_ok_pops_one_dialog_level_and_leaves_the_room_sheet_below() {
         let (port, server) = fake_gateway(|mut stream| {
             stream
@@ -17963,9 +18075,8 @@ pub(super) mod session_tests {
     /// `GameLoop::ingest_snapshot` -> `OnlineSession::ingest_snapshot`
     /// -> `ScreenGame::click_planet_modal` ->
     /// `ScreenGame::cancel_quit_confirm`.
+    /// OPEN DEVIATION: qualified exe quit-cancel pack still GAP; next evidence step: exe before/after CANCEL capture and wire tap (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn quit_cancel_closes_only_the_sheet_and_emits_no_wire_frame() {
         let (port, server) = fake_gateway(|mut stream| {
             stream
@@ -18022,6 +18133,7 @@ pub(super) mod session_tests {
     /// `GameLoop::quit_requested` -> `OnlineSession::quit_requested`
     /// -> `ScreenGame::quit_confirmed`, fed by the sheet OK edge
     /// through `ScreenGame::confirm_quit`.
+    /// OPEN DEVIATION: post-OK exe process-state and socket tap still OPEN; next evidence step: bounded exe quit-OK boot (#916).
     #[test]
     fn quit_ok_requests_exit_without_a_wire_frame() {
         let (port, server) = fake_gateway(|mut stream| {
@@ -18078,6 +18190,7 @@ pub(super) mod session_tests {
     /// `deferred_frames` -> `replay_deferred_frames` ->
     /// `apply_lobby_frame` -> `ScreenGame::set_rooms`. No qualified
     /// exe frame pair exists yet (story evidence is OPEN).
+    /// OPEN DEVIATION: story modal replay has no qualified exe frame pair; exe 2003 handler (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); next evidence step: exe frame pair (#916).
     #[test]
     fn starved_room_poll_replays_a_2003_row_state_probe_while_the_modal_is_up() {
         let waiting = listed_p380_room(0, "STALLED");
@@ -18140,6 +18253,7 @@ pub(super) mod session_tests {
 
     /// Enter, Escape, and Space (our lane-3 key) share the one OK
     /// path; a second dismissal posts nothing once the dialog is gone.
+    /// OPEN DEVIATION: key dismissal type-100 path from #689 dossier, not freshly read; next evidence step: read dialog queue arm (#916).
     #[test]
     fn room_fuse_key_dismissals_share_the_type_100_path() {
         for key in [MenuKey::Confirm, MenuKey::Back] {
@@ -18256,6 +18370,7 @@ pub(super) mod session_tests {
     ///   ScreenGame::refresh_visible_rooms (local rows; no wire).
     /// The peer's second seat is the scripted `recording_room_client`
     /// above, so the tap covers both clients of one room-list leg.
+    /// seam: local Room filter view sends no per-click wire; two-client scripted room leg.
     #[test]
     fn resident_peer_keeps_its_room_filter_and_rows_while_the_master_switches_tabs() {
         use o2jam_net::{GameMode, RoomListEntry};
@@ -18362,9 +18477,8 @@ pub(super) mod session_tests {
     ///   open_create_room_dialog (master sheet stays up) ||
     ///   peer: MenuKey::Confirm -> begin_room_join -> poll_room_join ->
     ///   JoinRoom 3002 -> JoinRoomResponse 3003 -> resolve_room_join.
+    /// OPEN DEVIATION: exe cross-dialog frame S316-CROSS-DIALOG-05 stays OPEN; next evidence step: qualified exe sheet+join pack (#916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn peer_join_pair_leaves_the_create_room_sheet_and_master_frame_unchanged() {
         use o2jam_net::rooms::{JoinRoom, JoinRoomResponse};
         use o2jam_net::Request;
@@ -18538,6 +18652,7 @@ pub(super) mod session_tests {
     /// `ScreenGame::remove_room`, then `OnlineSession::ingest_snapshot`
     /// -> `dispatch_pointer_edge` -> `ScreenGame::press_kind_at` ->
     /// `ScreenGame::click_dispatch` -> `click_room_dialog`.
+    /// OPEN DEVIATION: exe cross-dialog click S316-CROSS-DIALOG-05 stays OPEN; exe 2007 handler (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); next evidence step: qualified exe sheet+2007 pack (#916).
     #[test]
     fn room_sheet_blocks_the_row_click_while_a_disband_event_arrives() {
         let incoming = vec![(2007, 0i32.to_le_bytes().to_vec())];
@@ -18594,6 +18709,7 @@ pub(super) mod session_tests {
     /// then `OnlineSession::ingest_snapshot` -> `dispatch_pointer_edge`
     /// -> `ScreenGame::press_kind_at` -> `ScreenGame::click_dispatch` ->
     /// `click_waiting` -> `click_select_music`.
+    /// OPEN DEVIATION: exe cross-dialog click S316-CROSS-DIALOG-05 stays OPEN; exe 3007 handler (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); next evidence step: qualified exe pack (#916).
     #[test]
     fn peer_sheet_keeps_the_master_leave_event_and_blocks_its_own_ready_click() {
         use o2jam_render::Rect;
@@ -18671,6 +18787,7 @@ pub(super) mod session_tests {
     /// `replay_deferred_frames` -> `apply_room_list` ->
     /// `ScreenGame::set_rooms`; the observer reaches the same fold through
     /// `poll_lobby_chat` -> `apply_room_list`.
+    /// OPEN DEVIATION: exe relay/modal leg S316-RELAY-TAP-06 stays OPEN; exe 2003 handler (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); next evidence step: qualified exe pack (#916).
     #[test]
     fn observer_2003_row_state_holds_while_another_client_keeps_its_fuse_sheet() {
         use o2jam_net::RoomList;
@@ -18746,6 +18863,7 @@ pub(super) mod session_tests {
     /// (#874, #862 precedent). This guard pins that isolation: an
     /// unmarked guard would return to the parallel normal suite and
     /// flake again under lane contention.
+    /// seam: test-harness hygiene #874 pins the ignored wall-clock guard list.
     #[test]
     fn wall_clock_session_guards_are_isolated_from_the_normal_suite() {
         const ISOLATED: &[&str] = &[

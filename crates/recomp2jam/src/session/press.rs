@@ -304,6 +304,7 @@ mod tests {
         assert_eq!(trace, expected, "golden press sequence");
     }
 
+    /// seam: tier-1 snapshot press dispatch; 1004 login path (exe duplicate-1004 rejection pinned in docs/net-protocol §4c); golden hashes are shell fingerprints.
     #[test]
     fn channel_enter_face_golden_press_sequence_echoes_once() {
         // Live chain: main.rs::run_play -> window snapshot ->
@@ -433,6 +434,7 @@ mod tests {
         live_channel_face_press_cues_slot_9_and_selects_the_row(true);
     }
 
+    /// seam: tier-1 resident channel echo replays locally without 1004; exe duplicate ChannelLogin rejected server-side (docs/net-protocol §4c).
     #[test]
     fn resident_channel_face_golden_press_sequence_echoes_once_without_wire() {
         // Live chain: window snapshot -> OnlineSession::ingest_snapshot
@@ -467,6 +469,7 @@ mod tests {
         );
     }
 
+    /// seam: tier-1 snapshot press dispatch; 3002 join and 3003 snapshot via scripted gateway; golden hashes are shell fingerprints.
     #[test]
     fn room_row_golden_press_sequence_echoes_once_after_join() {
         // Live chain: window snapshot -> OnlineSession::ingest_snapshot
@@ -504,6 +507,7 @@ mod tests {
         );
     }
 
+    /// seam: tier-1 resident room echo replays locally with title heuristic (no wire room id in state).
     #[test]
     fn resident_room_row_golden_press_sequence_echoes_once_without_wire() {
         // Live chain: window snapshot -> OnlineSession::ingest_snapshot
@@ -539,6 +543,7 @@ mod tests {
         );
     }
 
+    /// seam: tier-1 snapshot confirm -> one 4008 ready; golden hashes are shell fingerprints.
     #[test]
     fn waiting_confirm_golden_press_sequence_sends_one_ready_toggle() {
         // Live chain: window snapshot -> OnlineSession::ingest_snapshot
@@ -578,6 +583,7 @@ mod tests {
         );
     }
 
+    /// seam: ticket #230 resident channel face replays locally; no second 1004 (docs/net-protocol §4c).
     #[test]
     fn tt230_resident_face_press_replays_without_wire() {
         // Ticket #230: a face press naming the resident channel replays
@@ -610,6 +616,7 @@ mod tests {
         server.join().unwrap();
     }
 
+    /// seam: ticket #331 resident Confirm replays locally; no second 1004 (docs/net-protocol §4c).
     #[test]
     fn tt331_resident_channel_confirm_replays_without_second_login() {
         // Live chain: run_online boot 1004/1005 -> set_resident_channel
@@ -642,6 +649,7 @@ mod tests {
         server.join().unwrap();
     }
 
+    /// seam: ticket #231 resident room press replays locally by title heuristic; no 3002 on the wire.
     #[test]
     fn tt231_resident_room_press_replays_without_wire() {
         // Ticket #231: a row press naming the resident room replays
@@ -692,6 +700,7 @@ mod tests {
         server.join().unwrap();
     }
 
+    /// seam: tier-1 snapshot confirm sends one 4008 and stays Waiting.
     #[test]
     fn waiting_confirm_click_sends_ready_and_stays() {
         // Staged confirm buttons ride the networked Confirm gate (4008
@@ -724,6 +733,7 @@ mod tests {
         assert_eq!(session.game.screen(), Screen::Waiting);
     }
 
+    /// seam: tier-1 click pair sends one 4008; 4011 FUN_0055f630 success arm advances to Loading (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
     #[test]
     fn one_ready_click_pair_posts_one_4008_and_the_host_start_reaches_loading() {
         // Ticket #860, matched READY aim from wave 3. Evidence:
@@ -782,6 +792,7 @@ mod tests {
         server.join().unwrap();
     }
 
+    /// seam: tier-1 snapshot Menu Confirm sends one 4008 ready.
     #[test]
     fn waiting_menu_confirm_sends_ready_through_snapshot() {
         // The session's Confirm gates ride the snapshot too: a Menu

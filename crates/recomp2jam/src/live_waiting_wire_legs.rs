@@ -371,8 +371,9 @@ fn live_3001_descriptor_frame_stages_the_waiting_room_descriptor_from_boot() {
     // connect::connect_and_login_with_transport -> assemble_online_session
     // -> boot pointer walk -> OnlineSession::paint -> poll_waiting_chat
     // -> drain_waiting_chat -> apply_waiting_frame -> apply_key_mode_changed
-    // -> stage_key_mode_descriptor -> ScreenGame::stage_waiting_descriptor
-    // + ScreenGame::stage_room_member_word.
+    // -> stage_key_mode_descriptor -> ScreenGame::stage_waiting_descriptor.
+    // Exe FUN_0055ca00 (VA 0x55ca00, ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5)
+    // writes no room row member word.
     // Archives absent -> skip cleanly (CI has no game data).
     if !archives_present() {
         println!("SKIP live_3001_descriptor_frame_stages_the_waiting_room_descriptor_from_boot: missing install-root interface archive");
@@ -401,8 +402,8 @@ fn live_3001_descriptor_frame_stages_the_waiting_room_descriptor_from_boot() {
     assert_eq!(session.game_mut().waiting_descriptor(), &expected);
     assert_eq!(
         session.game_mut().room_member_word(3),
-        Some(0x000F_0123),
-        "the flag word keeps the pinned high-nibble member write"
+        None,
+        "the 3001 handler writes no room row member word"
     );
     let pixels = paint_frame(&mut session);
     assert!(

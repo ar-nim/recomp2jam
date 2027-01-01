@@ -726,6 +726,7 @@ fn billing_rebuild_arm_needs_the_app_event_billing_state_and_a_live_handle() {
     assert_eq!(billing_window_arm(0x232, 99, true), BillingWindowArm::None);
 }
 
+/// seam: exe 0x5a5190 key 0x2c outside states 10/11 -> 0x418dc0 -> 0x42d0a0 writer; 800x600 q80, ScreenShot%03d.jpg and CP949 folder literals (ev_8a4ae6ec1ef7cce1c0e2734d8fc9128a2e714bdcbb90fa6e45c96ba83f4e5b5c; ev_eae0502c75ce16319929926851ff95d96123b29bb88b62b29b58d45322f39aaf; ev_8a30280d3ab8f043cfe9adae75ce178dadb90d6fa10cb6583bbaa4ee7ad6d67b; ev_7a9b0adcaf6adb7cca51b41f348df9c8d53d8deb548fa4b499b4098875bab0c1; ev_5adb9bd9683e511e1875fc51d51d41d11e6740489e7541e9ca16103d5e16a9b2).
 #[test]
 fn print_screen_names_numbered_jpegs_outside_states_ten_and_eleven() {
     // seam: no player Print Screen writer exists in this client, so
@@ -788,6 +789,7 @@ fn print_screen_names_numbered_jpegs_outside_states_ten_and_eleven() {
     assert_eq!(counter.remaining(), 0);
 }
 
+/// seam: exe 0x418dc0 posts UI event (0x12,0x67) when remaining counter +0x9c is zero (ev_eae0502c75ce16319929926851ff95d96123b29bb88b62b29b58d45322f39aaf).
 #[test]
 fn print_screen_with_an_exhausted_counter_posts_a_notice_instead_of_a_file() {
     // seam: the depleted branch calls the UI queue instead of the
@@ -1379,6 +1381,7 @@ fn recording_gateway() -> ReportedGateway {
     (port, received, server)
 }
 
+/// Live chain: main.rs::run_play -> menu_key(Confirm) -> flush_room_chat_action -> lobby_slash_command -> staged web target -> C2S 2017; exe web bridge SelectedUserNickName (docs/web-surfaces.md) and 2018/2019 codec handlers (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); seam.
 #[test]
 fn web_nickname_report_back_sends_the_staged_2017_body() {
     // #1150. Live caller chain: main.rs::run_play -> menu_key(Confirm)

@@ -68,6 +68,7 @@ fn answer_created_room_music(stream: &mut TcpStream) {
     assert_eq!(state.id, Request::UpdateMusicState.id());
 }
 
+/// Live chain: main.rs::run_play -> poll_lobby_chat -> apply_room_list -> paint_room_list; exe 2003 FUN_0055b710/row stager (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
 #[test]
 fn snapshot_2003_from_the_gateway_repaints_the_staged_room_rows() {
     // Live caller chain: main.rs::run_play -> assemble_online_session ->
@@ -100,6 +101,7 @@ fn snapshot_2003_from_the_gateway_repaints_the_staged_room_rows() {
     assert_eq!(titles, ["Fresh"]);
 }
 
+/// Live chain: main.rs::run_play -> flush_create_room -> apply_create_room; exe 2006 FUN_0055bb40 clears seats (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
 #[test]
 fn create_2006_success_lands_in_waiting_with_fresh_empty_seats() {
     // Live caller chain: main.rs::run_play -> staged CREATE sheet OK ->
@@ -176,6 +178,7 @@ fn create_2006_success_lands_in_waiting_with_fresh_empty_seats() {
     }
 }
 
+/// Live chain: main.rs::run_play -> apply_room_removed; exe 2007 FUN_0055bc60 i32 room number (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
 #[test]
 fn scripted_2007_disband_drops_the_named_row_without_a_new_snapshot() {
     // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
@@ -198,6 +201,7 @@ fn scripted_2007_disband_drops_the_named_row_without_a_new_snapshot() {
     assert_eq!(session.game.listed_rooms()[0].title, "Stays");
 }
 
+/// Live chain: main.rs::run_play -> apply_room_descriptor; exe 2008 FUN_0055bcb0 fields (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
 #[test]
 fn scripted_2008_descriptor_change_rewrites_the_named_row_in_place() {
     // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
@@ -230,6 +234,7 @@ fn scripted_2008_descriptor_change_rewrites_the_named_row_in_place() {
     assert_eq!(session.game.listed_rooms()[0].number, 3);
 }
 
+/// Live chain: main.rs::run_play -> apply_room_user_count; exe 2009 FUN_0055bdf0 fields (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
 #[test]
 fn scripted_2009_user_count_updates_the_room_row_occupancy_readout() {
     // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
@@ -259,6 +264,7 @@ fn scripted_2009_user_count_updates_the_room_row_occupancy_readout() {
     assert_eq!((row.capacity, row.user_count), (8, 5));
 }
 
+/// Live chain: main.rs::run_play -> poll_room_user_list_fuse; exe 2011 FUN_0055bec0 count rows (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
 #[test]
 fn scripted_2011_user_list_answer_is_not_dropped_by_the_lobby_drain() {
     // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
@@ -285,6 +291,7 @@ fn scripted_2011_user_list_answer_is_not_dropped_by_the_lobby_drain() {
     assert!(session.deferred_frames.is_empty());
 }
 
+/// Live chain: main.rs::run_play -> apply_lobby_frame; exe 2013/2014 FUN_0055bfa0/0x55c020 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
 #[test]
 fn scripted_2013_and_2014_broadcasts_stage_two_distinct_lobby_rows() {
     // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
@@ -406,6 +413,7 @@ fn scripted_2019_whisper_names_the_sender_and_keeps_the_recipient() {
     assert_eq!(session.game.last_whisper_peer(), Some("peer"));
 }
 
+/// seam: pure 2019 codec with pinned frame literal; exe 2019 FUN_0055c280 reads two NUL strings (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
 #[test]
 fn pinned_2019_frame_decodes_the_sender_and_body_in_order() {
     // seam: pure wire codec; the frame bytes and expected fields are
@@ -459,6 +467,7 @@ fn scripted_2019_whisper_stages_the_stored_display_name() {
     assert_eq!(session.game.last_whisper_peer(), Some("peer"));
 }
 
+/// Live chain: main.rs::run_play -> apply_room_state; exe 2020 FUN_0055c600 room index and state byte (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
 #[test]
 fn scripted_2020_state_change_moves_the_row_state_marker() {
     // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
@@ -483,6 +492,7 @@ fn scripted_2020_state_change_moves_the_row_state_marker() {
     assert_eq!(session.game.listed_rooms()[0].state_code, 2);
 }
 
+/// Live chain: main.rs::run_play -> apply_room_skills; exe 2025 FUN_0055c940 skill list (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
 #[test]
 fn scripted_2025_skill_change_replaces_the_row_skill_badges() {
     // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
@@ -517,6 +527,7 @@ fn listed_row_with_skills(number: i32, title: &str) -> RoomListEntry {
     room
 }
 
+/// Live chain: main.rs::run_play -> apply_room_parameter; exe 2023 FUN_0055c790 keeps low 12 bits in the row word (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
 #[test]
 fn scripted_2023_parameter_change_updates_the_staged_music_word() {
     // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
@@ -544,6 +555,7 @@ fn scripted_2023_parameter_change_updates_the_staged_music_word() {
     assert_eq!(session.game.listed_rooms()[0].music_id, 0x0123);
 }
 
+/// Live chain: main.rs::run_play -> apply_room_list -> paint_room_list; exe 2003 handler (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
 #[test]
 fn painting_a_gateway_room_list_uses_the_session_paint_not_a_staged_shell_list() {
     // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
@@ -569,6 +581,7 @@ fn painting_a_gateway_room_list_uses_the_session_paint_not_a_staged_shell_list()
     assert_ne!(before, after, "the 2003 frame changed the painted board");
 }
 
+/// Live chain: main.rs::run_play -> apply_lobby_frame -> set_room_user_sheet; exe 2011 FUN_0055bec0 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
 #[test]
 fn scripted_2011_user_list_populates_the_staged_user_sheet() {
     // #970 wiring. Live caller chain: main.rs::run_play ->
@@ -605,6 +618,7 @@ fn scripted_2011_user_list_populates_the_staged_user_sheet() {
     assert_eq!(sheet[1].level, 30);
 }
 
+/// Live chain: main.rs::run_play -> apply_whisper_answer; exe 2018 FUN_0055c190 invalid word arm (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); zero-ink hand-off is shell seam.
 #[test]
 fn scripted_2018_refusal_stages_the_zero_ink_row() {
     // #973 wiring. Live caller chain: main.rs::run_play ->
@@ -635,6 +649,7 @@ fn scripted_2018_refusal_stages_the_zero_ink_row() {
 /// Every negative 3003 result must stage the pinned one-OK caption
 /// without entering Waiting. The seven caption strings cover eight
 /// result words: `-6` and `-4` share the room-full text.
+/// Live chain: main.rs::run_play -> poll_room_join -> stage_join_answer_refusal; exe 3003 FUN_0055cad0 cases -8..-1 with 0x64d9a0 shared by -6/-4 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
 #[test]
 fn scripted_3003_refusals_post_a_sheet_for_every_pinned_result_code() {
     // Live caller chain: main.rs::run_play -> assemble_online_session ->
@@ -685,6 +700,7 @@ fn scripted_3003_refusals_post_a_sheet_for_every_pinned_result_code() {
     }
 }
 
+/// WRONG CODE fixed: exe 2023 FUN_0055c790 stores (param&0xfff)|((param&0xf000)<<16) (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); test expectation now 0x8000_0123.
 #[test]
 fn scripted_2023_parameter_stages_the_member_word_high_nibble() {
     // #990 wiring. Live caller chain: main.rs::run_play ->
@@ -702,13 +718,14 @@ fn scripted_2023_parameter_stages_the_member_word_high_nibble() {
     });
     session.game_mut().set_rooms(vec![listed_row(3, "Jam")]);
     paint_until(&mut session, |session| {
-        session.game.room_member_word(3) == Some(0x0008_0123)
+        session.game.room_member_word(3) == Some(0x8000_0123)
     });
     server.join().unwrap();
-    assert_eq!(session.game.room_member_word(3), Some(0x0008_0123));
+    assert_eq!(session.game.room_member_word(3), Some(0x8000_0123));
     assert_eq!(session.game.listed_rooms()[0].music_id, 0x123);
 }
 
+/// Live chain: main.rs::run_play -> resolve_room_join -> set_room_roster_from_joined; exe 3003 FUN_0055cad0 seat records (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
 #[test]
 fn scripted_3003_snapshot_seats_the_native_room_roster() {
     use super::session_tests::{joined_snapshot, member_on_team};
@@ -736,6 +753,7 @@ fn scripted_3003_snapshot_seats_the_native_room_roster() {
     assert_eq!(sheet[1].id, 1, "the seat index is the roster id");
 }
 
+/// Live chain: main.rs::run_play -> apply_user_joined -> seat_room_roster_member; exe 3004 FUN_0055d420 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5).
 #[test]
 fn scripted_3004_join_broadcast_adds_one_roster_row() {
     // #1134. Live caller chain: main.rs::run_play -> OnlineSession::poll_wire
@@ -762,6 +780,7 @@ fn scripted_3004_join_broadcast_adds_one_roster_row() {
     assert_eq!(sheet[0].nickname, "NewPeer");
 }
 
+/// Live chain: main.rs::run_play -> apply_user_left; exe 3007 FUN_0055d820 departing and promoted bytes (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
 #[test]
 fn scripted_3007_leave_broadcast_removes_the_row_and_promotes_the_master() {
     // #1134. Live caller chain: main.rs::run_play -> OnlineSession::poll_wire
@@ -858,6 +877,7 @@ fn absent_2028_answer_leaves_the_native_top100_rows_unstaged() {
 /// caption and no local refusal branch in `0x493a50`; the row press must
 /// reach the server, whose 3003 result -5 carries the pinned in-progress
 /// sheet (`0x24d988`).
+/// Live chain: main.rs::run_play -> dispatch_room_press -> poll_room_join -> stage_3003_refusal; exe 3003 -5 caption 0x64d988 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); row press 0x493a50 has no local started branch (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).
 #[test]
 fn scripted_started_room_press_posts_3002_and_the_minus_five_answer_posts_the_in_progress_sheet() {
     // Live caller chain: main.rs::run_play -> session pointer edge ->

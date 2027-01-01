@@ -4552,18 +4552,13 @@ impl ScreenGame {
         self
     }
 
-    /// OR the shifted high nibble of one 2023 parameter into the row's
-    /// 32-bit member word, keeping the low twelve bits the wire row
-    /// already stages (#990).
+    /// Store the 2023 parameter word into the row's 32-bit member word
+    /// (`+0x88`): low twelve bits kept, high nibble shifted 16 bits up
+    /// (`FUN_0055c790`, VA `0x55c790`, ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34`).
     pub fn stage_room_member_word(&mut self, number: i32, parameter: u16) -> u32 {
         let low = u32::from(parameter & 0x0FFF);
-        // The high nibble moves four bits up into the 32-bit word,
-        // matching the room-row map at `docs/room-enums.md` (`+0x86`
-        // u16, low twelve kept, high nibble shifted into `+0x88`).
-        let shifted_high = u32::from(parameter & 0xF000) << 4;
-        let word = low
-            | shifted_high
-            | (self.room_member_words.get(&number).copied().unwrap_or(0) & 0xFFFF_0000);
+        let shifted_high = u32::from(parameter & 0xF000) << 16;
+        let word = low | shifted_high;
         self.room_member_words.insert(number, word);
         self.bind_room_detail();
         word

@@ -617,8 +617,8 @@ fn live_room_2023_high_nibble_reaches_the_painted_member_word() {
         .stage_room_member_word(change.number, change.parameter);
     assert_eq!(
         session.game_mut().room_member_word(change.number),
-        Some(0xA_0123),
-        "the high nibble sits above the low twelve bits"
+        Some(0xA000_0123),
+        "the high nibble sits at bits 28..31 above the low twelve bits"
     );
     let painted = staged_screen_pixels(&mut session, Screen::Room, "IDC_TEXT_SROOM_MUSICTITLE");
     assert_ne!(rest, painted, "the shifted nibble changes the member word");

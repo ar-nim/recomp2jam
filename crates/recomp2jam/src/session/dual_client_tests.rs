@@ -61,6 +61,7 @@ fn skip_if_no_archives(guard: &str) -> bool {
 /// #967 Tier 2. Live chain: `main.rs::run_play` → connect → assembly →
 /// `OnlineSession::paint` → `poll_lobby_chat` → `apply_room_removed` →
 /// `ScreenGame::remove_room` → `paint_room_list`.
+/// Live chain: main.rs::run_play -> OnlineSession::paint -> apply_room_removed -> ScreenGame::remove_room; exe 2007 FUN_0055bc60 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); tier-2 dual gateway.
 #[test]
 fn two_room_clients_drop_the_disbanded_row() {
     let guard = "two_room_clients_drop_the_disbanded_row";
@@ -127,6 +128,7 @@ fn two_room_clients_drop_the_disbanded_row() {
 /// `apply_lobby_whisper` → `paint_room_chat`. The painted sender equals the
 /// wire sender; our client has no friend-record display-name lookup
 /// (docs/pins/net-b.md:338-344), so that lookup stays OPEN.
+/// Live chain: Room chat keys -> flush_room_chat_action -> 2017 -> 2019 -> apply_lobby_whisper; exe 2019 FUN_0055c280 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); display-name lookup stays OPEN.
 #[test]
 fn one_whisper_reaches_both_room_chat_lists() {
     let guard = "one_whisper_reaches_both_room_chat_lists";
@@ -222,6 +224,7 @@ fn one_whisper_reaches_both_room_chat_lists() {
 /// `start_gate_verdict`. 4026/4037/3009 stay wire-only; 4035 is the pinned
 /// paint arm. Two Rust frames are compared to each other only; comparison
 /// to the exe A/B badge slice stays OPEN.
+/// OPEN DEVIATION: wire sequence 4026/4037/3009 is pinned (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5; ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34), but exe A/B badge crop stays OPEN; next evidence step: qualified two-member badge pack (#916).
 #[test]
 fn master_and_guest_agree_on_badge_and_start_gate() {
     let guard = "master_and_guest_agree_on_badge_and_start_gate";
@@ -412,6 +415,7 @@ fn master_and_guest_agree_on_badge_and_start_gate() {
 /// S2C 4011 to both → `poll_start` → Loading → master Confirm and guest
 /// paced gate → C2S 4012 from both. `harness_tag` is a harness label only;
 /// a reserved trace id and an independent Memoryer PID/epoch stay OPEN.
+/// Live chain: master Confirm -> C2S 4010 -> S2C 4011 to both -> Loading -> C2S 4012; exe 4011 FUN_0055f630 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5); wall pacing proxy is capture-pinned (seam).
 #[test]
 fn both_clients_log_the_start_fanout() {
     let guard = "both_clients_log_the_start_fanout";
