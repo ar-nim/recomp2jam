@@ -5536,11 +5536,9 @@ mod tests {
             );
             return;
         };
-        // The walked chart holds a handful of records, far below the
-        // 27-record floor of `grade_max_reference` — so the walked
-        // grade is honestly `None` and no plate paints (a tiny walk
-        // cannot grade; plate painting itself is proven at paint
-        // level). This test pins the absence, not the plate.
+        // The walked chart holds a handful of records below 26, so the
+        // exe reference `FUN_004c22c0` wraps unsigned and the low score
+        // lands in the lowest band (frame 2).
         let plate = load_archive_sprite(&archive, o2jam_shell::screens::paint::RESULT_RANK_SPRITE)
             .expect("the block's grade plate decodes");
         assert_eq!(plate.len(), 8, "eight stored frames");
@@ -5550,7 +5548,7 @@ mod tests {
         game.strike_at(0, SCRIPTED_HOLD_STRIKE_MS);
         game.release_at(0, SCRIPTED_HOLD_RELEASE_MS);
         assert_eq!(game.screen(), Screen::Playing);
-        assert_eq!(game.grade(), None, "tiny walk charts cannot grade");
+        assert_eq!(game.grade(), Some(2), "below-26 reference wraps to frame 2");
         let mut actual = native_probe();
         paint_probe(&mut actual, |frame| game.paint_at(frame, 7_000));
         assert_eq!(game.screen(), Screen::Result);
@@ -5647,11 +5645,10 @@ mod tests {
     #[test]
     fn solo_shot_paints_the_walked_grade_plate() {
         // Same struck records as the battle walk on a tiny chart:
-        // below the 27-record floor, so the walked grade is honestly
-        // `None` and no plate paints (plate painting itself is proven
-        // at paint level).
+        // below 26, the exe reference wraps unsigned and the low score
+        // lands in the lowest band (frame 2).
         let mut game = drive_solo_to_result();
-        assert_eq!(game.grade(), None, "tiny walk charts cannot grade");
+        assert_eq!(game.grade(), Some(2), "below-26 reference wraps to frame 2");
         let mut actual = native_probe();
         paint_probe(&mut actual, |frame| game.paint_at(frame, 7_000));
         assert_eq!(game.screen(), Screen::Result);

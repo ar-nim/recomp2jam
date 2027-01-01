@@ -8102,6 +8102,11 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION (ADR-0003): the flat screen colours are the shell's
+    /// no-archive fallback; the exe paints the staged Interface scenes
+    /// (`FUN_0048c570` control walk, ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f).
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_screen.
+    /// Next evidence step: stage the real archive and prove no flat fill survives.
     #[test]
     fn flat_fallback_covers_bare_frames() {
         // While no art is staged the flat colors remain (the flat
@@ -8126,6 +8131,10 @@ mod paint_tests {
         }
     }
 
+    /// Seam: synthetic staged art paints through each scene composer and hides
+    /// the flat fallback; the exe paints the staged scene bodies in order
+    /// (`FUN_0048c570`, ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f).
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_*_scene.
     #[test]
     fn every_art_scene_hides_flat_fill() {
         // Staged art-first composition: the logo pixel survives at
@@ -8149,6 +8158,9 @@ mod paint_tests {
         }
     }
 
+    /// Seam: pure shell enum map giving each Screen one SceneArt slot; no exe
+    /// arithmetic. The state ids themselves are listed by `FUN_00477990`
+    /// (ev_25bb6557b76be899e16313c0e15b8f8856eef2a61fc92ea81220aee9021d3ef5).
     #[test]
     fn scene_indexes_cover_every_screen_once() {
         let indexes = [
@@ -8675,6 +8687,9 @@ mod paint_tests {
         assert_eq!(seat_origin(7, 80, 64).0, seat_origin(3, 80, 64).0);
     }
 
+    /// Seam: pure bounds guard for a zero-size frame; the exe painter never
+    /// receives a 0x0 surface (control walk `FUN_0048c570`,
+    /// ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f).
     #[test]
     fn paint_is_safe_on_empty_frame() {
         let mut buf = vec![];
@@ -8721,6 +8736,9 @@ mod paint_tests {
         );
     }
 
+    /// Seam: pure ControlList projection; a screen block with no sprite entry
+    /// yields no art. The exe stage/control list staging is `FUN_004e7850`
+    /// (ev_322134d28c57ff1307a4e73cd46e626790b1bf5f22de73268e564dccb6946fec).
     #[test]
     fn main_sprites_fall_back_to_single_art() {
         let list = o2jam_file::parse_control_list(&scene_control_text()).unwrap();
@@ -8749,6 +8767,12 @@ mod paint_tests {
         figure
     }
 
+    /// Exe order: `FUN_004dc750` stages the NormalBG backdrop before the
+    /// gauges/buttons and `FUN_0048c570` paints the control vector in order
+    /// (ev_322134d28c57ff1307a4e73cd46e626790b1bf5f22de73268e564dccb6946fec,
+    /// ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f).
+    /// Live chain: main.rs::run_play -> paint_playing (the loop splits
+    /// backdrop/foreground; this combined painter is the direct seam).
     #[test]
     fn playing_overlay_layers_bound_panels_over_backdrop() {
         // Backdrop-first file order: the bound button pixel wins
@@ -8814,6 +8838,9 @@ mod paint_tests {
         assert_eq!(buf[100 * 800 + 10], pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
+    /// Seam: pure painter contract; a named placement with no decoded figure
+    /// blits nothing and leaves the highway ink intact (exe control walk
+    /// `FUN_0048c570`, ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f).
     #[test]
     fn playing_overlay_skips_panels_without_figures() {
         // A named-but-undecodable panel paints nothing: the highway
@@ -8873,6 +8900,11 @@ mod paint_tests {
         }
     }
 
+    /// Exe lane x row 1 at `0x680038` is `[3,33,57,87,124,154,178]` with
+    /// widths `28/22/28/32/28/22/28`; the backdrop is staged first
+    /// (ev_85201694ecf569a84f9c3d29375ab66ef2ab279ea585001e11d1b62e512f061f,
+    /// ev_322134d28c57ff1307a4e73cd46e626790b1bf5f22de73268e564dccb6946fec).
+    /// Live chain: main.rs::run_play -> paint_playing -> backdrop/highway/final blits.
     #[test]
     fn playing_overlay_keeps_only_the_lanes_clear_of_behind_scene() {
         // Exe paint order: the backdrop sits at the bottom (applier
@@ -8896,6 +8928,10 @@ mod paint_tests {
         assert_eq!(buf[540 * 800 + 600], pack_xrgb(255, 0, 0));
     }
 
+    /// Exe backdrop-first order (`FUN_004dc750`; control walk `FUN_0048c570`,
+    /// ev_322134d28c57ff1307a4e73cd46e626790b1bf5f22de73268e564dccb6946fec,
+    /// ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f).
+    /// Live chain: main.rs::run_play -> paint_playing -> paint_playing_backdrop -> over_staged_backdrop.
     #[test]
     fn playing_backdrop_paints_unclipped_before_highway() {
         // The pre-highway API paints the whole scene body with no
@@ -8927,6 +8963,14 @@ mod paint_tests {
         assert_eq!(buf[100 * 800 + 400], pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
+    /// Exe `FUN_004b3a70` sets the waiting-map venue body frame `stage % 3`
+    /// (0 -> 3) and `FUN_0042f870` selects image frame-1;
+    /// `FUN_0048c570` paints the placement in vector order
+    /// (ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316,
+    /// ev_4b1cdf6e378e9cba10098bd8e48c7b97677a8e0518a333961b59a60763a6fab1,
+    /// ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f).
+    /// Live chain: boot 4003 echo -> stage_venue_theme -> paint_playing backdrop.
+    /// Seam: synthetic three-frame theme figure at the stage anchor.
     #[test]
     fn playing_backdrop_paints_the_staged_arena_theme_placement() {
         // The themed placement reaches the same behind-scene painter
@@ -8964,6 +9008,11 @@ mod paint_tests {
         );
     }
 
+    /// Exe order: backdrop `FUN_004dc750` before the gauge/exit controls
+    /// (`FUN_004ed650`) and control-vector paint `FUN_0048c570`
+    /// (ev_322134d28c57ff1307a4e73cd46e626790b1bf5f22de73268e564dccb6946fec,
+    /// ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f).
+    /// Live chain: main.rs::run_play -> paint_playing.
     #[test]
     fn playing_overlay_layers_gauges_over_behind_scene() {
         // Bound gauges keep their top slot: the shared strip pixel
@@ -9916,6 +9965,11 @@ mod paint_tests {
         assert!(!buf.contains(&pack_xrgb(0xFF, 0xFF, 0x40)));
     }
 
+    /// OPEN DEVIATION: the `0xE0E0E0` judgement line is the no-archive
+    /// fallback ink; the exe paints no line over the staged keycap top
+    /// (highway shell comment; control walk ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f).
+    /// Live chain: main.rs::run_play -> paint_at -> paint_screen -> paint_playing_overlay.
+    /// Next evidence step: stage real Playing1.opi and pin the staged highway marks.
     #[test]
     fn playing_overlay_keeps_highway_marks() {
         let buf = paint_art(Screen::Playing, &corner_art(), 70, 60);
@@ -9923,6 +9977,11 @@ mod paint_tests {
         assert!(buf.contains(&pack_xrgb(0xE0, 0xE0, 0xE0)));
     }
 
+    /// OPEN DEVIATION (ADR-0003): the no-art screen colours and title scrims
+    /// are shell fallbacks; the exe paints staged Interface art
+    /// (`FUN_0048c570` control walk, ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f).
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_art/paint_screen.
+    /// Next evidence step: stage the real archive and verify the no-art paths never run live.
     #[test]
     fn empty_art_falls_back_to_flat() {
         // No figures staged anywhere: Avi paints nothing at all (no
@@ -10986,12 +11045,13 @@ mod paint_tests {
 
     // (7.55, word `0x778a00`)
     #[test]
-    fn live_plate_stays_off_without_a_chart_word() {
-        // No word, or a word with no reference (26 unscored records):
-        // no plate. A live but low score still paints the worst
-        // band (frame 2) — the ladder has no empty band.
-        assert_eq!(result_grade_frame(&scored_plate(5_250, 0), 0), None);
-        assert_eq!(result_grade_frame(&scored_plate(0, 0), 26), None);
+    fn live_plate_reference_wraps_below_26_and_keeps_26_base() {
+        // `FUN_004c22c0` subtracts 26 in 32-bit unsigned arithmetic: at 26
+        // the reference is 5 200 (no wrap), below 26 it wraps unsigned;
+        // both low scores sit under the 0.30 band -> frame 2.
+        assert_eq!(result_grade_frame(&scored_plate(5_250, 0), 0), Some(2));
+        assert_eq!(result_grade_frame(&scored_plate(0, 0), 26), Some(2));
+        assert_eq!(result_grade_frame(&scored_plate(0, 0), 25), Some(2));
         assert_eq!(result_grade_frame(&scored_plate(1_574, 0), 51), Some(2));
     }
 
@@ -16001,9 +16061,12 @@ mod paint_tests {
         assert!(has_ink_near(&buf, pack_xrgb(0xFF, 0xFF, 0xFF)));
     }
 
+    /// OPEN: the negative assertion is not yet exe-pinned; the exe paint walk
+    /// `FUN_0048c570` iterates only present controls
+    /// (ev_42b5c469d26f4b76e47d646a285c64639ba8af8919b492dcd8014f7faebdc56f).
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> SceneArt::paint_backdrop.
+    /// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn staged_empty_backdrop_leaves_every_frame_untouched() {
         // The exe contributes zero pixels behind art-less states, so
         // an empty stage paints nothing on any screen: a patterned
@@ -18049,8 +18112,12 @@ mod paint_tests {
 
         // #294 T4 removed the walked-OJN cover layer; the new pin
         // certifies the OPI-only painter at the same staged inputs.
+        // The note-count 0 fold reads frame 2 (the exe `FUN_004c22c0`
+        // reference wraps unsigned below 26; not `None`). The row speed
+        // label now follows `FUN_004c3b40`'s space-after-X strings, so
+        // speed code 1 paints `X 1` instead of `X1`.
         assert_eq!(
-            hash, 0xE9DC_1521_FF3B_BA1A,
+            hash, 0x5402_617A_7D96_06D9,
             "result paint generation changed; re-check the exe pins before updating"
         );
     }
