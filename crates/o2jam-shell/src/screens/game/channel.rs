@@ -402,9 +402,10 @@ mod channel_tests {
         assert_eq!(frame_hash(&buf), 0xffca_c0b0_ecfb_f88a);
     }
 
-    /// Highlighted row (the keyboard Confirm and session-login
-    /// target): a fresh list opens on row 0; only a body click moves
-    /// the highlight — arrow steps and keys leave it alone (#189).
+    /// OPEN DEVIATION — highlighted row target/body-click split is
+    /// shell/capture-pinned; exe row handler only shows the extend-cell
+    /// 1004 send (`FUN_00475260`, `ev_38cd70ac…`). Next evidence step:
+    /// key-table and row-widget static reads.
     #[test]
     fn highlighted_channel_names_the_confirm_target() {
         let mut scene = ChannelScene::default();
@@ -417,7 +418,11 @@ mod channel_tests {
         assert_eq!(scene.highlighted().map(|row| row.channel_id), Some(9));
     }
 
-    /// Mouse entry target: only an enter-face click names its row.
+    /// OPEN DEVIATION — enter-face vs body split and rects come from
+    /// capture/live-memory geometry (`docs/channel-fill.md`), not fresh
+    /// exe statics; exe hit handler `FUN_00475260` only names the four
+    /// extend rects (`ev_38cd70ac…`). Next evidence step: stopped-state
+    /// read of `this+0x188`/row controls.
     #[test]
     fn channel_enter_at_names_only_face_clicks() {
         let mut scene = ChannelScene::default();

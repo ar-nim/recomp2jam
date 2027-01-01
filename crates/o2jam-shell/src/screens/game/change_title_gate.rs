@@ -9,7 +9,11 @@
 //! the scan is `FUN_00437460` (VA `0x437460`, file `0x37460`; assembly
 //! `ev_d1bf6f692925911354d7b5fe329e52d4a2afcb78be621271ddaea360319dee60`).
 //! The prose spec is `docs/parity/room-live-input-statics.md` §
-//! Create-room dialog.
+//! Create-room dialog. Fresh audit reads: `FUN_00436360` batch
+//! `ev_e67a3939bb66db220975bcbea81c0d1422f2cae7d2c3cdb4ed1b44e42eefe3fa`
+//! and assembly `ev_d5398e3fbed1e70c3544ce05f354f190f4da4e1abda4fde035ac71c41d51b6ee`;
+//! `FUN_00437460` batch `ev_3f99aeb28630f3244f8a4c34a11e845e19c4137406222272f3f37e08c2671ade`
+//! and assembly `ev_0c85915490f9c4467b22b1495aac5afe5b9afcc4fd690e303d364e619c05ced9`.
 
 use super::super::side::MyRoomNotice;
 

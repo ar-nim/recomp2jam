@@ -2117,73 +2117,54 @@ mod live_boot_gate_tests {
     /// Live caller chain: `run_online` -> `relay_gate::relay_down_now` ->
     /// `stage_channel_list_after_relay_gate` -> `set_channel_mode_gate` ->
     /// channel entry -> `click_dispatch` -> `click_channel_row` ->
-    /// `press_channel_mode` (mode notice arm). Exe fresh read of
-    /// `FUN_00474630` VA `0x474630` (file `0x74630`, batch
-    /// ev_4fbdafa05f3be9dbf424f40194caab189a0318bfb48e1bee418b7efd56b90e2c):
-    /// every family code `0x8c201011..15` passes the `FUN_004f7a10()` gate
-    /// before the offset/reconnect arm, so the notice blocks all five modes.
+    /// `press_channel_mode` (whole five-code notice arm). Exe
+    /// `FUN_004f7a10()` gate in `FUN_00474630` file `0x74630`;
+    /// REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559,
+    /// `ev_df13fd9cd450b54c41f61f7b793b84d5a5c3ae2f1517f2715a52f48fe4da6631`.
     #[test]
-    fn relay_down_boot_gates_a_hard_mode_click_into_the_normal_only_notice() {
-        let mut game = o2jam_shell::ScreenGame::new();
-        crate::stage_channel_list_after_relay_gate(&mut game, Vec::new(), true);
-        game.enter_screen(Screen::Planet);
-        game.enter_screen(Screen::Channel);
-        assert!(
-            game.dismiss_relay_down_dialog(),
-            "notice OK clears input ownership"
-        );
-        game.load_scene(
-            Screen::Channel,
-            vec![ScenePlacement {
-                role: PlacementRole::Single,
-                id: "IDC_BUTTON_CHANNEL_INFO_HARD".to_owned(),
-                code: 0x8C20_1011,
-                sprite: None,
-                rect: o2jam_render::Rect {
-                    x: 10,
-                    y: 10,
-                    w: 20,
-                    h: 20,
-                },
-            }],
-            std::collections::HashMap::new(),
-        );
-        game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
-        assert!(game.information_dialog_open(), "NORMAL-only notice is up");
-        assert_eq!(game.channel_mode(), None, "gated HARD selects no family");
-        assert_eq!(
-            game.channel_reconnect(),
-            None,
-            "gated HARD stages no refetch"
-        );
-        assert!(game.dismiss_channel_refusal_dialog());
-        game.load_scene(
-            Screen::Channel,
-            vec![ScenePlacement {
-                role: PlacementRole::Single,
-                id: "IDC_BUTTON_CHANNEL_INFO_NORMAL".to_owned(),
-                code: 0x8C20_1012,
-                sprite: None,
-                rect: o2jam_render::Rect {
-                    x: 10,
-                    y: 10,
-                    w: 20,
-                    h: 20,
-                },
-            }],
-            std::collections::HashMap::new(),
-        );
-        game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
-        assert!(
-            game.information_dialog_open(),
-            "the same gate blocks a NORMAL click"
-        );
-        assert_eq!(game.channel_mode(), None, "gated NORMAL selects no family");
-        assert_eq!(
-            game.channel_reconnect(),
-            None,
-            "gated NORMAL stages no refetch"
-        );
+    fn relay_down_boot_gates_every_channel_mode_click_into_the_normal_only_notice() {
+        use o2jam_shell::screens::lobby_controls::{CHANNEL_MODE_COUNT, CHANNEL_MODE_FIRST_CODE};
+        for offset in 0..CHANNEL_MODE_COUNT {
+            let mut game = o2jam_shell::ScreenGame::new();
+            crate::stage_channel_list_after_relay_gate(&mut game, Vec::new(), true);
+            game.enter_screen(Screen::Planet);
+            game.enter_screen(Screen::Channel);
+            assert!(
+                game.dismiss_relay_down_dialog(),
+                "notice OK clears input ownership"
+            );
+            game.load_scene(
+                Screen::Channel,
+                vec![ScenePlacement {
+                    role: PlacementRole::Single,
+                    id: String::new(),
+                    code: CHANNEL_MODE_FIRST_CODE + offset,
+                    sprite: None,
+                    rect: o2jam_render::Rect {
+                        x: 10,
+                        y: 10,
+                        w: 20,
+                        h: 20,
+                    },
+                }],
+                std::collections::HashMap::new(),
+            );
+            game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+            assert!(
+                game.information_dialog_open(),
+                "mode {offset} posts the NORMAL-only notice"
+            );
+            assert_eq!(
+                game.channel_mode(),
+                None,
+                "gated mode {offset} selects no family"
+            );
+            assert_eq!(
+                game.channel_reconnect(),
+                None,
+                "gated mode {offset} stages no refetch"
+            );
+        }
     }
 
     /// Boot boundary (#348): the live chain
@@ -2738,28 +2719,34 @@ mod live_boot_gate_tests {
     /// the same staging seam at tier 3; only the socket and `Instant`
     /// are injected.
     #[test]
-    fn room_fuse_sheet_opens_only_in_room_after_07da_poll_starves() {
+    fn room_fuse_sheet_skips_avi_and_planet_scenes_and_fires_elsewhere_after_07da_starves() {
         use std::time::Instant;
 
         let mut game = o2jam_shell::ScreenGame::new();
         crate::stage_channel_list_after_relay_gate(&mut game, vec![], true);
 
         game.pump_room_user_list_fuse();
-        assert!(!game.room_no_response_fuse_enabled(), "fuse is Room-only");
+        assert!(
+            !game.room_no_response_fuse_enabled(),
+            "scene 7 (Avi) is skipped"
+        );
         assert!(
             !game.room_no_response_dialog_open(),
-            "boot Avi never shows the Room fuse"
+            "boot Avi never shows the fuse"
         );
         game.enter_screen(Screen::Planet);
         game.pump_room_user_list_fuse();
         assert!(!game.room_no_response_fuse_enabled());
         assert!(
             !game.room_no_response_dialog_open(),
-            "the bare planet board never shows the Room fuse"
+            "scene 8 (Planet) never shows the fuse"
         );
 
         game.enter_screen(Screen::Channel);
-        assert!(!game.room_no_response_fuse_enabled());
+        assert!(
+            !game.room_no_response_fuse_enabled(),
+            "Channel is the scene-8 Planet state"
+        );
         game.enter_screen(Screen::Room);
         assert!(game.room_no_response_fuse_enabled());
         let now = Instant::now();
@@ -2767,10 +2754,15 @@ mod live_boot_gate_tests {
             now.checked_sub(Duration::from_secs(21))
                 .expect("clock margin")
         ));
+        assert!(game.enter_screen(Screen::Waiting));
+        assert!(
+            game.room_no_response_fuse_enabled(),
+            "every scene except 7/8 watches the global node"
+        );
         game.pump_room_user_list_fuse_at(now);
         assert!(
             game.room_no_response_dialog_open(),
-            "starved 07DA node opens the sheet in Room"
+            "starved 07DA node opens the sheet after leaving Room"
         );
     }
 

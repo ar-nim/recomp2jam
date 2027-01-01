@@ -560,6 +560,7 @@ fn planet_without_art_keeps_the_flat_card() {
     );
 }
 
+/// CONFIRMED — `FUN_00492300` clears/binds row bodies after the sheet; `ev_589c17fc…`. Seam: real `STATE_ROOM` art layers, archive-gated.
 #[test]
 fn room_layers_rows_over_bound_room_art() {
     let path = archive_path(INTERFACE_ARCHIVE);
@@ -586,6 +587,7 @@ fn room_layers_rows_over_bound_room_art() {
     assert_composed(&frame, &staged, &[WHITE_TEXT, AMBER_CURSOR], "room");
 }
 
+/// CONFIRMED — `FUN_0050fcc0` lift + `FUN_0050ee50` track-origin thumb layout; `ev_460d6e0e…`. Seam: shipped sheet parse, archive-gated.
 #[test]
 fn room_chat_thumb_lifts_from_the_staged_sheet() {
     // The sheet stages the strip as the exe arranges it: the track pair
@@ -648,6 +650,7 @@ fn room_chat_thumb_lifts_from_the_staged_sheet() {
     );
 }
 
+/// CONFIRMED — seam: shipped `Interface1.opi` `.bnd` data gives BACK id/rect `711,569,83,24`; code `0x13200002` (`ev_3f99aeb2…`). Archive-gated.
 #[test]
 fn room_stages_pinned_back_button() {
     let path = archive_path(INTERFACE_ARCHIVE);
@@ -673,6 +676,7 @@ fn room_stages_pinned_back_button() {
     assert_eq!((placed.rect.w, placed.rect.h), (83, 24));
 }
 
+/// CONFIRMED — seam: shipped `.bnd` data gives OPTION id/rect `727,1,60,32`; code `0x1320000b` opens options via type 6 (`ev_3f99aeb2…`). Archive-gated.
 #[test]
 fn room_stages_pinned_option_button() {
     let path = archive_path(INTERFACE_ARCHIVE);

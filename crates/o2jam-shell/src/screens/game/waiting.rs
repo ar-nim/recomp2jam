@@ -8,7 +8,8 @@ use o2jam_net::shop::{
 };
 use o2jam_net::wallet::StartPayment;
 use o2jam_net::{
-    CreateRoom, ExitPlaying, ExitWaiting, JoinRoom, Ready, SetRoomParams, SetRoomTeam, StartGame,
+    ChannelState, CreateRoom, ExitPlaying, ExitWaiting, JoinRoom, Ready, SetRoomParams,
+    SetRoomTeam, StartGame,
 };
 
 /// UI message posted by a staged Waiting ambient control. The exe
@@ -129,6 +130,10 @@ pub(crate) struct PendingOutbox {
     /// button owns it). The shell advances locally on the click; the
     /// session flushes this before its next wire poll.
     pub(crate) pending_waiting_exit: Option<ExitWaiting>,
+    /// Queued channel row-hit login awaiting the 1004 send
+    /// (`FUN_00475260` emits only opcode `0x3ec`; no local Room
+    /// transition exists in that arm).
+    pub(crate) pending_channel_login: Option<ChannelState>,
     /// Queued channel leave awaiting the session (`ChannelLogout`
     /// 2021, empty — the exe's channel-exit dispatch sends it, ticket
     /// #175 pin; the Room Back key and BACK button own it). Memoryer
@@ -247,6 +252,10 @@ impl PendingOutbox {
     /// replaces the unsent leave.
     pub(crate) fn take_waiting_exit(&mut self) -> Option<ExitWaiting> {
         self.pending_waiting_exit.take()
+    }
+    /// Queued channel row-hit login, if any (`ChannelLogin` 1004).
+    pub(crate) fn take_channel_login(&mut self) -> Option<ChannelState> {
+        self.pending_channel_login.take()
     }
     /// Queued channel leave for the session bridge, if any
     /// (`ChannelLogout` 2021, empty — ticket #175 pin). One take sends

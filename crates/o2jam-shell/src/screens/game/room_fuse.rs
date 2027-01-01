@@ -6,7 +6,7 @@
 //! `S367-1`/`S367-3`; live node pin in issue #367 comment 5). Our
 //! client has no 36 s relay connect block, so the arm is our own
 //! 07DA/07DB poll pair on a boot that observed the relay down. The
-//! pair is latched once per Room visit: no exe refresh trigger is
+//! pair is latched once per client visit: no exe refresh trigger is
 //! pinned (#858), so an answer or an overdue sheet never re-arms it.
 //! This module owns that wall-clock node and the sheet's type-100
 //! dismissal queue; the session owns the socket and the game owns
@@ -95,7 +95,7 @@ struct TrackedUserListPoll {
 
 /// Fuse state carried by `ScreenGame`. The relay observation comes
 /// from boot; the tracked node comes from the session's Room poll.
-/// `user_list_requested` latches the one 07DA allowed per Room visit:
+/// `user_list_requested` latches the one 07DA allowed per client visit:
 /// the 7.55 taps pin no refresh trigger, so a processed 07DB or an
 /// overdue sheet must never re-arm the request (#858).
 #[derive(Debug, Default)]
@@ -128,22 +128,26 @@ impl RoomNoResponseFuse {
         self.relay_down_observed
     }
 
-    /// `true` only in Room after a down relay was observed at boot.
+    /// `true` after a down relay was observed at boot while the current
+    /// exe scene passes the watchdog gate (`FUN_00478a00() != 7 && != 8`;
+    /// `ev_8a4161ac77f18e0ae9e6a86067cf10a882fda01e1c8299bafdfca1eedad6502f`).
+    /// The gate is not Room-only; `scene_watched` carries that screen
+    /// decision.
     #[must_use]
-    pub(super) fn enabled(&self, in_room: bool) -> bool {
-        self.relay_down_observed && in_room
+    pub(super) fn enabled(&self, scene_watched: bool) -> bool {
+        self.relay_down_observed && scene_watched
     }
 
     /// Stamp the node created when our own 07DA goes on the wire.
     /// One node at a time, exactly like the exe's single surviving
     /// node at `[state+0x4348]`.
-    pub(super) fn track_send(&mut self, in_room: bool) -> bool {
-        self.track_send_at(in_room, self.clock.now())
+    pub(super) fn track_send(&mut self, scene_watched: bool) -> bool {
+        self.track_send_at(scene_watched, self.clock.now())
     }
 
     /// Stamp a node at an explicit instant (the wall-clock gate leg).
-    fn track_send_at(&mut self, in_room: bool, now: Instant) -> bool {
-        if !self.enabled(in_room)
+    fn track_send_at(&mut self, scene_watched: bool, now: Instant) -> bool {
+        if !self.enabled(scene_watched)
             || self.user_list_requested
             || self.poll.is_some()
             || self.sheet_open
@@ -168,7 +172,7 @@ impl RoomNoResponseFuse {
         self.poll.is_some()
     }
 
-    /// Whether this Room visit already put its one 07DA on the wire.
+    /// Whether this visit already put its one 07DA on the wire.
     #[must_use]
     pub(super) const fn user_list_requested(&self) -> bool {
         self.user_list_requested
@@ -176,13 +180,13 @@ impl RoomNoResponseFuse {
 
     /// Walk the node queue. On the first overdue pass, erase the
     /// node and stage one sheet; a fresh node can arm a later modal.
-    pub(super) fn pump(&mut self, in_room: bool, covered: &[DialogLayer]) -> bool {
-        self.pump_at(in_room, self.clock.now(), covered)
+    pub(super) fn pump(&mut self, scene_watched: bool, covered: &[DialogLayer]) -> bool {
+        self.pump_at(scene_watched, self.clock.now(), covered)
     }
 
     /// Watchdog pass at an explicit instant (the wall-clock gate leg).
-    fn pump_at(&mut self, in_room: bool, now: Instant, covered: &[DialogLayer]) -> bool {
-        if !self.enabled(in_room) || self.sheet_open {
+    fn pump_at(&mut self, scene_watched: bool, now: Instant, covered: &[DialogLayer]) -> bool {
+        if !self.enabled(scene_watched) || self.sheet_open {
             return false;
         }
         let overdue = self.poll.is_some_and(|poll| {
@@ -232,8 +236,10 @@ impl RoomNoResponseFuse {
         Some(layer)
     }
 
-    /// Leaving Room drops the node and any open sheet, but keeps the
-    /// boot relay observation for the next Room visit.
+    /// Test seam: drop the tracked node, one-visit latch and sheet while
+    /// keeping the boot relay observation. Production scenes no longer
+    /// clear the node on a scene change (exe global watcher gate).
+    #[cfg(test)]
     pub(super) fn clear(&mut self) {
         self.poll = None;
         self.user_list_requested = false;
@@ -264,6 +270,9 @@ mod room_fuse_tests {
     /// `Instant`, and the exe's overdue test is strictly greater than
     /// 20 s (exact 20 s leaves the node pending). Every other fuse
     /// guard drives [`FuseClock::Virtual`] instead (#743).
+    /// Fresh exe: `FUN_00558b10` pushes 20,000 ms at `0x558f6b` and
+    /// `FUN_00411ea0` (`ev_c3b59e2e…`, `ev_3905e090…`) compares
+    /// strictly (`JBE`); batch `ev_561e8122…`.
     #[test]
     fn fuse_uses_a_strict_twenty_second_wall_clock_gate() {
         let mut fuse = RoomNoResponseFuse::default();
@@ -286,6 +295,8 @@ mod room_fuse_tests {
 
     /// A virtual deadline never moves by itself: the sheet opens only
     /// after the guard advances the injected instant past 20 s.
+    /// Exe gate: `FUN_00558b10`/`FUN_00411ea0` strict 20,000 ms
+    /// (`ev_561e8122…`, `ev_c3b59e2e…`). Seam: virtual clock.
     #[test]
     fn fuse_waits_for_the_virtual_deadline_before_staging_a_sheet() {
         let sent_at = Instant::now();
@@ -299,11 +310,10 @@ mod room_fuse_tests {
         assert!(fuse.sheet_open());
     }
 
-    /// seam: the latch is the whole behavior here; the live scripted
-    /// gateway leg in `recomp2jam::session_tests` counts the pair.
+    /// OPEN DEVIATION — the one-07DA-per-visit latch is a shell stand-in;
+    /// no exe static pins the per-visit refresh trigger (#858).
+    /// next evidence step: statics pin + live 07DA/07DB count #858 #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn one_room_visit_requests_the_user_list_once_until_it_leaves_room() {
         let sent_at = Instant::now();
         let mut fuse = fuse_stamped_at(sent_at);
@@ -322,23 +332,31 @@ mod room_fuse_tests {
         assert!(!overdue.track_send(true), "the sheet never re-arms");
     }
 
-    /// Relay-down alone never stages; without the Room state the
-    /// watchdog has no sheet to paint, whatever the virtual clock reads.
+    /// CONFIRMED — `FUN_00558b10` is a global watcher: it checks only
+    /// `FUN_00478a00() != 7 && != 8` before the 20 s node timer
+    /// (`0x558c2c`/`0x558c4c`, `ev_8a4161ac77f18e0ae9e6a86067cf10a882fda01e1c8299bafdfca1eedad6502f`).
+    /// Scene 7 is Avi and scene 8 is Planet/Channel; every other scene
+    /// watches and fires. The shell `scene_watched` word mirrors that
+    /// gate (`Screen::fuse_watcher_watched`), not a Room-only test.
     #[test]
-    fn fuse_ignores_a_starved_node_outside_room() {
+    fn fuse_watcher_fires_on_other_scenes_and_skips_the_two_gated_ones() {
         let mut fuse = RoomNoResponseFuse::default();
         let now = Instant::now();
         assert!(!fuse.track_send(true), "no relay observation yet");
         fuse.set_clock(FuseClock::virtual_at(now));
         fuse.set_relay_down_observed(true);
-        assert!(!fuse.track_send(false), "no node outside Room");
+        assert!(!fuse.track_send(false), "a gated scene takes no node");
+        assert!(fuse.track_send(true), "a watched scene arms the node");
         fuse.set_clock(FuseClock::virtual_at(now + Duration::from_secs(21)));
-        assert!(!fuse.pump(false, &[]));
+        assert!(!fuse.pump(false, &[]), "a gated scene skips the timer");
         assert!(!fuse.sheet_open());
+        assert!(fuse.pump(true, &[]), "a watched scene fires the sheet");
+        assert!(fuse.sheet_open());
     }
 
     /// OK's entire effect is one queued dismissal; the queue type is
-    /// pinned, and no second pump finds a record to close.
+    /// pinned (`FUN_00433f50` posts 100 on `0x21200002`, `ev_402465f5…`),
+    /// and no second pump finds a record to close. Seam: shell queue.
     #[test]
     fn dismissal_queue_carries_only_type_100() {
         let sent_at = Instant::now();
@@ -354,6 +372,8 @@ mod room_fuse_tests {
 
     /// seam: the dismissal order is the whole behavior here; the
     /// live two-tap chain is guarded in `recomp2jam::session_tests`.
+    /// Exe pump `FUN_00476330` case 100 pops one dialog layer
+    /// (`ev_460d6e0e…`), matching the stack order.
     #[test]
     fn type_100_records_pop_the_fuse_before_its_covered_sheet() {
         let sent_at = Instant::now();

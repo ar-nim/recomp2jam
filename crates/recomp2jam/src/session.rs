@@ -2027,17 +2027,24 @@ impl OnlineSession {
         Some(attempt)
     }
 
-    /// Stage a completed channel login: the fetched identity lands
-    /// through [`crate::stage_online_identity`], then the advance
-    /// replays the originating input — the old synchronous Confirm
-    /// shape, deferred to the poll.
+    /// Stage a completed channel login after the 1005 answer and the
+    /// 2001 identity: the fetched identity lands through
+    /// [`crate::stage_online_identity`], then a Press origin completes
+    /// the local Room entry while Confirm replays the menu edge. The
+    /// exe Room-transition trigger after login is OPEN: `FUN_0055a110`
+    /// case 0 only posts request 4030 and calls no `ChangeState`.
     fn resolve_channel_login(&mut self, hero: CharacterInfo, origin: EntryEcho) {
         if let Some(attempt) = &self.login_attempt {
             self.game
                 .set_waiting_channel_number(u16::try_from(attempt.channel_id).unwrap_or_default());
         }
         crate::stage_online_identity(&mut self.game, Some(&hero));
-        self.echo_entry(origin);
+        match origin {
+            EntryEcho::Press { .. } => {
+                self.game.complete_channel_login();
+            }
+            EntryEcho::Confirm => self.echo_entry(origin),
+        }
     }
 
     /// Whether the boot already logged into this row. Both entry
@@ -5638,7 +5645,7 @@ impl OnlineSession {
         // `0x476330`; case 16 at VA `0x476d5c`). The mount therefore
         // reaches the player from the same per-frame pass that paints.
         self.game.pump_shop_add_sheet();
-        if self.game.screen() == Screen::Room {
+        if self.game.screen().fuse_watcher_watched() {
             self.poll_room_user_list_fuse();
         }
         self.poll_stats();
@@ -17120,7 +17127,14 @@ pub(super) mod session_tests {
             .load_create_room_scene(staged, HashMap::new());
         session.game_mut().open_create_room_dialog();
         // Fresh create open leaves the key group gates zero, so the
-        // NORMAL mode press must arm them before 7KEY can take effect.
+        // NORMAL mode press must arm them before 7KEY can take effect;
+        // 7KEY also needs the staged level-4 identity word (`0x77cd20`).
+        session
+            .game_mut()
+            .set_myroom_character(o2jam_net::CharacterInfo {
+                level: 4,
+                ..o2jam_net::CharacterInfo::default()
+            });
         session.game_mut().click_room_dialog(90, 20);
         session.game_mut().click_room_dialog(50, 20);
         for letter in "EMPTYPS".chars() {

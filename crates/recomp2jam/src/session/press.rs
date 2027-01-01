@@ -162,16 +162,22 @@ impl OnlineSession {
     }
 
     /// A resident channel face replays locally; a non-resident one
-    /// queues the login for the poll's echo.
+    /// queues the login for the poll's completion. Both paths run the
+    /// exe row-arm feedback first: highlight the row and cue slot 9
+    /// (`FUN_00474630`/`FUN_00475260`, `ev_b57e9b4a…`).
     fn dispatch_channel_press(
         &mut self,
         channel: ChannelState,
         x: i32,
         y: i32,
     ) -> PressDisposition {
+        self.game.channel_face_press_feedback(channel);
         if self.is_resident_channel(&channel) {
             self.resident_echo = Some(PressEcho::Channel { x, y });
-            self.echo_entry(EntryEcho::Press { x, y });
+            // The resident path skips the 1004 round trip. The exe
+            // Room-transition trigger after login is OPEN; complete the
+            // shell's local entry seam.
+            self.game.complete_channel_login();
             return PressDisposition::Swallow;
         }
         self.begin_channel_login(channel, EntryEcho::Press { x, y });
@@ -325,6 +331,106 @@ mod tests {
                 "poll|room|<staged-identity>|login=false|join=false|echo=None|ready=false",
             ],
         );
+    }
+
+    /// Live channel face presses (non-resident and resident) must cue slot
+    /// 9 and move the highlight to the clicked row, as the exe row arm
+    /// `FUN_00474630`/`FUN_00475260` does on down (`ev_b57e9b4a…`).
+    fn live_channel_face_press_cues_slot_9_and_selects_the_row(resident: bool) {
+        use o2jam_audio::{AudioBackend, AudioError, NullBackend, PcmSamples};
+        use o2jam_shell::screens::game::UI_EFFECT_SLOT_COUNT;
+        use std::cell::RefCell;
+        use std::collections::HashMap;
+        use std::rc::Rc;
+
+        struct CueProbe {
+            inner: NullBackend,
+            slots: Rc<RefCell<Vec<u8>>>,
+        }
+        impl AudioBackend for CueProbe {
+            fn play_pcm(&mut self, pcm: &PcmSamples) -> Result<(), AudioError> {
+                self.inner.play_pcm(pcm)
+            }
+            fn play_key(&mut self, pcm: &PcmSamples, gain: f32) -> Result<(), AudioError> {
+                if let Some(&slot) = pcm.samples.first() {
+                    self.slots.borrow_mut().push(slot as u8);
+                }
+                self.inner.play_key(pcm, gain)
+            }
+            fn samples_played(&self) -> u64 {
+                self.inner.samples_played()
+            }
+        }
+
+        let (mut session, server) = channel_session(move |mut stream| {
+            if resident {
+                use std::io::Read;
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
+                let mut header = [0u8; 4];
+                assert!(
+                    stream.read_exact(&mut header).is_err(),
+                    "resident face press sent a frame on the wire"
+                );
+            } else {
+                answer_entry_login(&mut stream);
+            }
+        });
+        let rows = vec![
+            entry_channel(),
+            ChannelState {
+                channel_id: 10,
+                ..entry_channel()
+            },
+        ];
+        session.game.set_channels(rows.clone());
+        if resident {
+            session.set_resident_channel(rows[1]);
+        }
+        let slots = Rc::new(RefCell::new(Vec::new()));
+        session.game.with_audio(
+            Box::new(CueProbe {
+                inner: NullBackend::new(),
+                slots: Rc::clone(&slots),
+            }),
+            HashMap::new(),
+        );
+        let bank = (0..UI_EFFECT_SLOT_COUNT)
+            .map(|slot| {
+                Some(PcmSamples {
+                    samples: vec![i16::try_from(slot).expect("slot fits i16")],
+                    sample_rate: 8000,
+                    channels: 1,
+                })
+            })
+            .collect();
+        session.game.stage_ui_effect_bank(bank);
+        assert_eq!(session.game.channel_highlight_index(), Some(0));
+        session.ingest_snapshot(&InputSnapshot::press_at(524, 297));
+        assert_eq!(session.game.channel_highlight_index(), Some(1));
+        if !resident {
+            assert_eq!(session.game.highlighted_channel(), Some(rows[1]));
+        }
+        assert_eq!(*slots.borrow(), vec![9], "the down arm cues slot 9");
+        session.ingest_snapshot(&InputSnapshot::release_at(524, 297));
+        if !resident {
+            paint_until(&mut session, |s| s.game.screen() == Screen::Room);
+        } else {
+            paint_frame(&mut session);
+            assert_eq!(session.game.screen(), Screen::Room);
+        }
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn nonresident_live_channel_face_press_cues_slot_9_and_sets_highlight() {
+        live_channel_face_press_cues_slot_9_and_selects_the_row(false);
+    }
+
+    #[test]
+    fn resident_live_channel_face_press_cues_slot_9_and_sets_highlight() {
+        live_channel_face_press_cues_slot_9_and_selects_the_row(true);
     }
 
     #[test]

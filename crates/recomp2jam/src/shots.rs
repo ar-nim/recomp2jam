@@ -4372,14 +4372,16 @@ mod tests {
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         assert_eq!(game.screen(), Screen::Channel);
-        // Ticket #56: only the enter face advances — row 0 face
-        // (501,235)-(545,256).
+        // Ticket #56: only the enter face queues the 1004 login — row 0
+        // face (501,235)-(545,256); the offline raw GameLoop drains it
+        // into the local Room entry. The exe Room trigger is OPEN.
         game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
         assert_eq!(
             game.screen(),
             Screen::Room,
-            "a row face click advances to the room list"
+            "the offline GameLoop local entry reaches the room list"
         );
+        assert_eq!(game.queued_channel_login(), None);
         let mut game = seeded_game();
         game.menu_key(MenuKey::Back, true);
         game.ingest_snapshot(&InputSnapshot::click_at(577, 171));

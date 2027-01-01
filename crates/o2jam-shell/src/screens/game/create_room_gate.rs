@@ -9,7 +9,10 @@
 //! the decompiled view
 //! `ev_6cd1a0c49edb031afaf295c1ab2c78d7b552ce56efa9978bc7bcc464cada1ecc`.
 //! The prose spec is `docs/parity/room-live-input-statics.md` §
-//! Create-room button.
+//! Create-room button. Fresh audit reads: `FUN_0048fd20` batch
+//! `ev_3f99aeb28630f3244f8a4c34a11e845e19c4137406222272f3f37e08c2671ade`,
+//! mask bytes `ev_ee411e9ffc54faa5ba5a86396ca64c139352ca2562525f3e4e86a53fcc228e84`
+//! (`0x680724` = 1,2,4), refusal literal `ev_979bbe8ee86e2c5b8090f767ecc8675f5cf215d092eed863276ed369054faa45`.
 
 use super::super::side::SelectMusicSong;
 

@@ -227,6 +227,7 @@ fn channel_lists_entries_with_highlight_cursor() {
     assert!(buf.contains(&pack_xrgb(0xFF, 0xD0, 0x20)));
 }
 
+/// OPEN DEVIATION — flat fallback row text/`!` mark is shell presentation (ADR-0003), not exe static. Next evidence step: staged row art or exe lock marker read.
 #[test]
 fn room_marks_locked_room_row() {
     // The row line is 96 px wide here: the proportional TTF run is
@@ -387,6 +388,7 @@ fn result_retries_to_waiting_and_leaves_to_room() {
     assert_eq!(leave.screen(), Screen::Room);
 }
 
+/// OPEN DEVIATION — Waiting menu Back to Room is ours-by-design (#735: no exe Waiting key handler). Next evidence step: static key table or ADR acceptance.
 #[test]
 fn waiting_backs_out_to_room_list() {
     // #735: menu-edge Back from Waiting is ours-by-design; the exe
@@ -593,6 +595,7 @@ fn channel_layers_list_over_staged_art() {
     assert!(!buf.contains(&pack_xrgb(0xFF, 0xD0, 0x20)));
 }
 
+/// CONFIRMED — painter order: rows ink over staged sheet; `FUN_00492300`/`FUN_00495a80` (`ev_589c17fc…`). Seam: synthetic staged sheet.
 #[test]
 fn room_layers_rows_over_staged_art() {
     let mut game = ScreenGame::new();

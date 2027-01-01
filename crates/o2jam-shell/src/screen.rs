@@ -97,6 +97,19 @@ pub struct ScreenFlow {
 }
 
 impl Screen {
+    /// Whether the exe's global network watchdog `FUN_00558b10` runs on
+    /// this screen. The watchdog tests `FUN_00478a00() != 7 && != 8`
+    /// before the 20 s node timer (`0x558c2c`/`0x558c4c`, REA
+    /// `ev_8a4161ac77f18e0ae9e6a86067cf10a882fda01e1c8299bafdfca1eedad6502f`).
+    /// Scene 7 is the Avi splash (`CStateAvi` ctor `FUN_004f5630`,
+    /// factory case 7 `0x477990`) and scene 8 is Planet (`CStatePlanet`
+    /// ctor `FUN_0048db90`), which also hosts the Channel dialog; every
+    /// other shell screen passes the gate.
+    #[must_use]
+    pub const fn fuse_watcher_watched(self) -> bool {
+        !matches!(self, Self::Avi | Self::Planet | Self::Channel)
+    }
+
     /// Scene-BGM cue this screen enters with: the `(id, repeat)` its
     /// entry passes the exe's scene-music selector (file `0x151820`
     /// = VA `0x551820`, 35 B, forwards `(id, loop)` to the bank
@@ -343,5 +356,30 @@ mod screen_flow_tests {
         assert_eq!(Screen::Channel.bgm_cue(), (9, true));
         assert_eq!(Screen::Loading.bgm_cue(), (-1, false));
         assert_eq!(Screen::Playing.bgm_cue(), (-1, false));
+    }
+
+    /// CONFIRMED — `FUN_00558b10` checks `FUN_00478a00() != 7 && != 8`
+    /// before the 20 s node timer (files `0x558c2c`/`0x558c4c`, REA
+    /// `ev_8a4161ac77f18e0ae9e6a86067cf10a882fda01e1c8299bafdfca1eedad6502f`);
+    /// scene 7 is Avi (`FUN_004f5630`) and scene 8 is Planet
+    /// (`FUN_0048db90`), which hosts the Channel dialog.
+    #[test]
+    fn fuse_watcher_skips_only_avi_and_planet_channel_scenes() {
+        for screen in [Screen::Avi, Screen::Planet, Screen::Channel] {
+            assert!(!screen.fuse_watcher_watched(), "{screen:?} is gated");
+        }
+        for screen in [
+            Screen::Room,
+            Screen::Waiting,
+            Screen::Loading,
+            Screen::Playing,
+            Screen::Result,
+            Screen::Lanking,
+            Screen::Myroom,
+            Screen::Shop,
+            Screen::MusicShop,
+        ] {
+            assert!(screen.fuse_watcher_watched(), "{screen:?} is watched");
+        }
     }
 }
