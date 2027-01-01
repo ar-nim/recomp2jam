@@ -222,6 +222,9 @@ mod screen_flow_tests {
         assert_eq!(ScreenFlow::new().current(), Screen::Avi);
     }
 
+    /// OPEN DEVIATION: pure shell transition table; the exe state-machine
+    /// edges through Waiting are not freshly traced here. Next evidence step:
+    /// read the state-manager edge table (Waiting state id context ev_98ee4c505dfabb8350bfd7728ff7099122b93628cec9aea80cceb36682b237d4).
     #[test]
     fn walks_full_session_to_results() {
         let mut flow = ScreenFlow::new();
@@ -239,6 +242,9 @@ mod screen_flow_tests {
         assert_eq!(flow.current(), Screen::Result);
     }
 
+    /// OPEN DEVIATION: Result -> Waiting retry edge is shell transition data,
+    /// not freshly traced exe statics. Next evidence step: trace the Result
+    /// retry edge in the exe state manager.
     #[test]
     fn retries_from_result_back_to_waiting() {
         let mut flow = ScreenFlow::new();
@@ -257,9 +263,9 @@ mod screen_flow_tests {
         assert_eq!(flow.current(), Screen::Waiting);
     }
 
+    /// OPEN DEVIATION: Result -> Room edge is not exe-pinned here.
+    /// next evidence step: trace the Result exit edge in the exe state manager (statics pin, #916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn leaves_result_for_room_list() {
         let mut flow = ScreenFlow::default();
         flow.go(Screen::Planet).unwrap();
@@ -273,6 +279,8 @@ mod screen_flow_tests {
         assert_eq!(flow.current(), Screen::Room);
     }
 
+    /// Seam: pure transition table; the Waiting BACK arm sends 3005
+    /// (FUN_004b81e0 case 0x16200002, ev_cc639d0f6c8ae855d7051a57eddd561a0858f445dc6a8082d8936be48d47d731).
     #[test]
     fn backs_out_of_waiting_to_room() {
         let mut flow = ScreenFlow::new();
@@ -297,6 +305,8 @@ mod screen_flow_tests {
         assert_eq!(flow.current(), Screen::Avi);
     }
 
+    /// Seam: pure side-lobby enum membership; Waiting is a lobby state
+    /// (ev_98ee4c505dfabb8350bfd7728ff7099122b93628cec9aea80cceb36682b237d4).
     #[test]
     fn lobbies_host_side_screens() {
         for screen in [Screen::Channel, Screen::Room, Screen::Waiting] {
@@ -318,6 +328,7 @@ mod screen_flow_tests {
         }
     }
 
+    /// Seam: pure transition-table rejection check; no exe runtime claim.
     #[test]
     fn rejects_reentering_loading_from_results() {
         let mut flow = ScreenFlow::new();

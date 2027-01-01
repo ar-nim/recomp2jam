@@ -1558,15 +1558,20 @@ fn empty_staged_seat() -> StagedSeat {
     }
 }
 
-/// Member line the exe prints in one occupied seat's team plate. The
-/// quiesced 7.55 capture inks `Lv.1:t207probe` and `Lv.1:tester`; no
-/// team letter, role word or ready flag reaches this TEXT child (#883).
+/// Member line the exe prints in one occupied seat's team plate.
+/// `FUN_0052a7d0` (VA `0x52a7d0`, file `0x12a7d0`) formats
+/// `"Lv:%2d %s"` (literal VA `0x64c764`) into the seat child, so the
+/// exe text is `Lv: 9 name` with a width-2 level and no team letter,
+/// role word or ready flag (fresh REA
+/// `ev_4c6cda9a85e0fe7521017a6c75e1e8487de29e38f67ce794c3380de3c967646e`,
+/// `ev_466e2530cb404e03299bae5315e00f394d79cfe1fc6dac9c33424f812b8ca937`).
+/// A missing level keeps the shell's `-` placeholder.
 #[must_use]
 pub(crate) fn waiting_seat_caption(seat: &StagedSeat) -> String {
     let level = seat
         .level
-        .map_or_else(|| "-".to_owned(), |level| level.to_string());
-    format!("Lv.{level}:{}", seat.name)
+        .map_or_else(|| " -".to_owned(), |level| format!("{level:>2}"));
+    format!("Lv:{level} {}", seat.name)
 }
 
 /// Ink origin of one seat's `AVATARINFO` TEXT child: the template rect
@@ -1883,13 +1888,17 @@ pub(crate) fn waiting_level_layer(level: WaitingLevel) -> Option<usize> {
     })
 }
 
-/// `Wait_Level.ojs` AX-family base frame (`speed + 0x25`, files
-/// `0x4b33d4`-`0x4b33e9` in `FUN_004b2e30`). A variant-flagged song
-/// drops the difficulty family entirely: even the MX shift is reset to
-/// zero when the flag stands.
-const WAITING_LEVEL_AX_BASE: usize = 0x25;
+/// `Wait_Level.ojs` AX-family base layer: `FUN_004b2e30` sets the
+/// frame arg to `speed + 0x25` (files `0x4b33d4`-`0x4b33e9`), and the
+/// setter `FUN_0042f870` draws record `frame - 1`, so the layer is
+/// `speed + 0x24` (fresh REA
+/// `ev_eae6f2283941df39fe44eac132aeee0102a4501c4013ab33332e1a974d34fc94`,
+/// `ev_cc639d0f6c8ae855d7051a57eddd561a0858f445dc6a8082d8936be48d47d731`).
+/// A variant-flagged song drops the difficulty family entirely: even
+/// the MX shift is reset to zero when the flag stands.
+const WAITING_LEVEL_AX_BASE: usize = 0x24;
 
-/// Frame the badge paints for one level plus the song's random flag.
+/// Layer the badge paints for one level plus the song's random flag.
 #[must_use]
 pub(crate) fn waiting_badge_layer(level: WaitingLevel, random: bool) -> Option<usize> {
     if random {
@@ -2630,17 +2639,17 @@ pub fn waiting_map_cycle(arena: i32, step: WaitingMapStep, frame_count: i32) -> 
 const WAITING_MAP_CYCLE_NAMES: [&str; 4] =
     ["None", "한가한대전장의오후", "패자의역습", "원하지않은결말"];
 
-/// Map-cycle slot for one room word (files `0xb3cc6`–`0xb3ce3`):
-/// the low word, with word 0 selecting slot 3. Byte access keeps
-/// the low word without a narrowing cast (PERF-07).
+/// Map-cycle slot for one room word (`FUN_004b3a70`, file `0xb3a70`,
+/// VA `0x4b3a70`): unsigned `arena % 3`, with remainder 0 selecting
+/// slot 3. The table's slot 0 (`None`) is never selected by this path
+/// (fresh REA `ev_d6d87e31570e035d8c9aa87bea9d481ac713a2ed5c1631587e1a083d3e3a8806`).
 #[must_use]
 fn waiting_map_cycle_slot(arena: i32) -> usize {
-    let bytes = arena.to_le_bytes();
-    let low = u16::from_le_bytes([bytes[0], bytes[1]]);
-    if low == 0 {
+    let slot = usize::try_from((arena as u32) % 3).unwrap_or(0);
+    if slot == 0 {
         WAITING_MAP_CYCLE_NAMES.len() - 1
     } else {
-        usize::from(low) % WAITING_MAP_CYCLE_NAMES.len()
+        slot
     }
 }
 
@@ -2713,22 +2722,26 @@ pub(crate) fn paint_waiting_bpm(
 }
 
 /// `SKILLCOUNT` caption for one inventory slot: the count word at
-/// owned-item vector `+8` as decimal, space-padded to width 3
-/// (helper `0x62c109`); slots 2–3 additionally clamp at 999, so
-/// wider counts show `999` there.
+/// owned-item vector `+8` as decimal, space-padded to width 3 when
+/// shorter than 3 (helper `0x62c109`, compare file `0x4bbea5`); the
+/// second and third rings replace the exact text `999` with
+/// `" ∞"` (string VA `0x64a184`, compare file `0x4bbec9`). Wider
+/// counts pass through unclamped (fresh REA
+/// `ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6`,
+/// `ev_6f8e9abee5c694e800614b2cdd339bcc8c6c880e8575f978f727211bf7edfe11`).
 #[must_use]
-pub fn waiting_skillcount_text(count: u32, cap_at_999: bool) -> String {
-    let shown = if cap_at_999 && count > 999 {
-        999
+pub fn waiting_skillcount_text(count: u32, replace_999: bool) -> String {
+    let padded = format!("{count:>3}");
+    if replace_999 && padded == "999" {
+        " ∞".to_owned()
     } else {
-        count
-    };
-    format!("{shown:>3}")
+        padded
+    }
 }
 
 /// Skill counts at the `1/2/3SKILLCOUNT` rects: the staged inventory
-/// counts beside the rings (slot 1 uncapped, slots 2–3 capped at
-/// 999). An unstaged rect stays untouched.
+/// counts beside the rings (slot 1 plain width-3; slots 2–3 replace
+/// the exact text `999` with `" ∞"`). An unstaged rect stays untouched.
 pub(crate) fn paint_waiting_skillcounts(
     frame: &mut Frame<'_>,
     counts: &[u32; 3],

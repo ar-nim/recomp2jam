@@ -8261,6 +8261,11 @@ mod paint_tests {
         }
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> staged_seats. Exe: eight seat records at
+    /// 0x16015022..0x16015029 (FUN_004b5560 loop `< 8`, FUN_004b7c60 range;
+    /// ev_98ee4c505dfabb8350bfd7728ff7099122b93628cec9aea80cceb36682b237d4,
+    /// ev_e384b6647183c1c48192753849a5be1ad1e5035904525f66687cf559f8386d78).
     #[test]
     fn waiting_seats_follow_wire_slots_and_pad_to_eight() {
         let seats = waiting_seats(&waiting_room());
@@ -8272,6 +8277,10 @@ mod paint_tests {
         assert!(seats[3..].iter().all(|seat| seat.kind == SeatKind::Empty));
     }
 
+    /// OPEN DEVIATION: flat fallback row text (`0 B host R`); the exe seat
+    /// line is `Lv:%2d %s` via FUN_0052a7d0 (ev_4c6cda9a85e0fe7521017a6c75e1e8487de29e38f67ce794c3380de3c967646e).
+    /// Next evidence step: retire the flat fallback once archive staging is
+    /// always present, then pin the seat line.
     #[test]
     fn waiting_row_text_shows_name_team_and_ready() {
         // #955: the local seat shows the derived team byte (wire 0
@@ -8282,6 +8291,11 @@ mod paint_tests {
         assert_eq!(waiting_row_text(2, &seats[2]), "2 - LOCK");
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> paint_waiting_header_numbers. Exe:
+    /// FUN_004bcaa0 frame args (DAT_00769e70+1)/10+1 and %10+1 for CHNUM,
+    /// room 0 -> frame 1 in all three RMNUM wells (ev_1d147729fb2a76ed5c49ce95d32993acbed86648f868c3e23f4630d6cbd9f5df,
+    /// ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6).
     #[test]
     fn waiting_header_wells_show_one_wire_digit_each() {
         // Live caller chain:
@@ -8341,6 +8355,10 @@ mod paint_tests {
         assert_eq!(buf[22 * 800 + 196], digit_ink(0), "No.000 ones");
     }
 
+    /// OPEN DEVIATION: negative chip paint is capture-pinned (p343 frame);
+    /// no staged wire source for 0x16500047/48 (ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6
+    /// has no chip write). Next evidence step: trace any chip writer or keep
+    /// the capture pin.
     #[test]
     fn waiting_header_class_chips_stay_unpainted_without_a_source() {
         // Live caller chain: same as
@@ -8384,6 +8402,10 @@ mod paint_tests {
         assert_ne!(buf[13 * 800 + 571], red, "free-room chip stays hidden");
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> staged_seats. Seam: pure wire-slot view;
+    /// exe 3003 reader stores seats by slot byte < 8 and keeps the local
+    /// member_id (FUN_0055cad0, ev_d6d87e31570e035d8c9aa87bea9d481ac713a2ed5c1631587e1a083d3e3a8806).
     #[test]
     fn guest_sees_the_wire_master_on_the_left_cover() {
         // Live caller chain:
@@ -8409,6 +8431,10 @@ mod paint_tests {
         assert!(!seats[1].master, "no duplicate master emblem");
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> staged_seats. Seam: pure wire-slot view;
+    /// exe 3003 reader seats each record by slot byte, self at member_id
+    /// (FUN_0055cad0, ev_d6d87e31570e035d8c9aa87bea9d481ac713a2ed5c1631587e1a083d3e3a8806).
     #[test]
     fn guest_self_seat_lands_at_its_member_id_cover() {
         // Live caller chain:
@@ -8473,6 +8499,11 @@ mod paint_tests {
         buf[10 * 800 + 10]
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> waiting_control_armed_for_role. Exe master
+    /// enables START 0x16202012 and guest enables READY 0x16202013
+    /// (FUN_004ae350/FUN_004b4a00/FUN_004b4d30,
+    /// ev_98ee4c505dfabb8350bfd7728ff7099122b93628cec9aea80cceb36682b237d4).
     #[test]
     fn waiting_master_paints_start_while_guest_paints_ready() {
         // docs/room-enums.md "Waiting master gate": the master arm
@@ -8492,9 +8523,12 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> waiting_control_armed_for_role. Exe master
+    /// branch resets both inactive overlays 0x1650006e/6f to frame 0; the
+    /// guest role-3 branch sets them frame 1 (FUN_004ae350,
+    /// ev_98ee4c505dfabb8350bfd7728ff7099122b93628cec9aea80cceb36682b237d4).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn waiting_master_paints_no_inactive_dress_over_the_confirm_rect() {
         // The master arm frame-resets both inactive-dress overlays
         // (fetch file 0xae796/0xae7cb, reset at file 0xae7c6/0xae7fb).
@@ -8572,6 +8606,11 @@ mod paint_tests {
         buf[10 * 800 + 10]
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> paint_waiting_confirm_face. Exe kind-0x2000
+    /// press arm sets frame 3 (layer 2) for START/READY (FUN_004f6a30,
+    /// FUN_004f72b0, ev_081a273d43e56bab0e6f386a3da09a107e18e7326164d080a5121e85632afab7,
+    /// ev_98ee4c505dfabb8350bfd7728ff7099122b93628cec9aea80cceb36682b237d4).
     #[test]
     fn waiting_confirm_face_paints_the_armed_record_for_either_role() {
         // #284: `Wait_Start.ojs`/`Wait_Ready.ojs` carry 3 raw records and
@@ -8598,6 +8637,10 @@ mod paint_tests {
         }
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> paint_waiting_confirm_face. Exe setter
+    /// FUN_0042f870 clamps a frame past max to max, so a one-record body keeps
+    /// its rest record (ev_cc639d0f6c8ae855d7051a57eddd561a0858f445dc6a8082d8936be48d47d731).
     #[test]
     fn waiting_confirm_face_keeps_the_rest_record_without_pressed_art() {
         // A body staged without a third record keeps its rest record
@@ -8610,9 +8653,12 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> waiting_control_armed_for_role. Exe master
+    /// arm disables READY 0x16202013 and guest arm disables START 0x16202012
+    /// (FUN_004ae350/FUN_004b4a00/FUN_004b4d30,
+    /// ev_98ee4c505dfabb8350bfd7728ff7099122b93628cec9aea80cceb36682b237d4).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn waiting_confirm_face_leaves_the_other_role_control_unpainted() {
         // The role filter stays the single home for which control shows
         // (`waiting_control_armed_for_role`): arming the local face never
@@ -8626,6 +8672,9 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: flat fallback seat rows and ready dots are the
+    /// no-archive ADR-0003 presentation; exe paints staged seat art. Next
+    /// evidence step: stage the real archive and prove the fallback path never runs.
     #[test]
     fn waiting_paints_ready_dots_for_seats() {
         let room = waiting_room();
@@ -8664,6 +8713,9 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: four-by-two fallback grid is capture-pinned (Wine
+    /// ab-wait.png), not an exe static. Next evidence step: stage the real
+    /// Waiting archive and pin the seat origins from the bound controls.
     #[test]
     fn waiting_seat_grid_is_four_columns_by_two_rows() {
         // Wine `ab-wait.png` (+ `ad-wait.png`, `z-wait.png` siblings):
@@ -9889,6 +9941,9 @@ mod paint_tests {
         assert!(!buf.contains(&pack_xrgb(0x90, 0x90, 0x90)));
     }
 
+    /// OPEN DEVIATION: ready-dot overlay over art is shell fallback ink;
+    /// exe ready state lives in the staged seat child record. Next evidence
+    /// step: pin the seat ReadyPlate record from exe statics.
     #[test]
     fn waiting_scene_keeps_ready_dots_over_art() {
         let art = corner_art();
@@ -12564,6 +12619,9 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: zero-word `Lanking_NoticeBoard.oji` transparency is
+    /// an archive decoder property, not freshly traced here. Next evidence
+    /// step: read the exe .oji/.ojs key-0 blit rule; requires install-root.
     #[test]
     fn waiting_notice_board_zero_words_leave_the_header_backdrop_visible() {
         // Live caller chain: main.rs::run_play -> setup_online ->
@@ -13298,6 +13356,10 @@ mod paint_tests {
         }
     }
 
+    /// OPEN DEVIATION: cover rects and seat-line scrim/ink are shell
+    /// presentation; exe seat records sit at codes 0x1650003d..44 but the
+    /// text cell draw is capture-pinned. Next evidence step: pin the text
+    /// cell render; EV_W_ROLE/FUN_0052a7d0 source is static.
     #[test]
     fn waiting_covers_paint_per_seat_rects() {
         // `Wait_Cover_Avatar.ojs` anchors at (0,0): its eight rect-
@@ -13378,6 +13440,9 @@ mod paint_tests {
     /// stages only on the creator's seat. The host is seat 0; a
     /// duplicate of its own wire slot in the peer list would paint a
     /// second emblem on seat 1.
+    /// Seam: pure master-flag seat filter (the clone paint only when the seat
+    /// is master); the wire master flag comes from the room snapshot. Exe seat
+    /// records and local master byte are static (ev_98ee4c505dfabb8350bfd7728ff7099122b93628cec9aea80cceb36682b237d4).
     #[test]
     fn master_emblem_stages_only_on_the_creator_seat() {
         let mut room = waiting_room();
@@ -13502,6 +13567,11 @@ mod paint_tests {
     /// #343 red guard: a two-record `State_Waiting.ojs` backdrop
     /// must paint record 0 (the eight light-blue cards) at base-ready,
     /// and the Challenger-only popup must stay unpainted.
+    /// OPEN DEVIATION: plain vs VS `State_Waiting.ojs` record selection is
+    /// not freshly traced; the Challenger popup 0x16500074 is armed only by
+    /// role 2 (FUN_004aac80/004ae350,
+    /// ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6).
+    /// Next evidence step: read the State_Waiting backdrop record setter.
     #[test]
     fn base_ready_waits_on_the_plain_backdrop_without_a_select_popup() {
         let buf = painted_waiting_role(MemberRole::Spectator);
@@ -13515,6 +13585,9 @@ mod paint_tests {
 
     /// The exe arms the VS sheet and popup in its MemberRole 2 branch
     /// (waiting setup `0x4aac80`, state update `0x4ae350`).
+    /// OPEN DEVIATION: VS backdrop record is not freshly traced; Challenger
+    /// (role 2) arms popup 0x16500074 frame 1 (ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6).
+    /// Next evidence step: read the State_Waiting backdrop record setter.
     #[test]
     fn challenger_waits_on_the_versus_sheet_with_the_select_popup() {
         let buf = painted_waiting_role(MemberRole::Challenger);
@@ -13531,6 +13604,9 @@ mod paint_tests {
     }
 
     /// Champion selects the VS sheet but never arms the Challenger popup.
+    /// OPEN DEVIATION: VS backdrop record is not freshly traced; role 2
+    /// alone arms popup 0x16500074 (ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6).
+    /// Next evidence step: read the State_Waiting backdrop record setter.
     #[test]
     fn champion_waits_on_the_versus_sheet_without_the_select_popup() {
         let buf = painted_waiting_role(MemberRole::Champion);
@@ -13587,6 +13663,10 @@ mod paint_tests {
         room
     }
 
+    /// OPEN DEVIATION: text now matches exe `Lv:%2d %s`
+    /// (FUN_0052a7d0, ev_4c6cda9a85e0fe7521017a6c75e1e8487de29e38f67ce794c3380de3c967646e),
+    /// but the cell bearing (+1,+4) and ready-dot ink are capture-pinned.
+    /// Next evidence step: read the exe text-cell draw origin.
     #[test]
     fn waiting_cover_names_ink_the_template_text_cell() {
         // Quiesced 7.55 pair `~/scratch/paired-shots-v3/states/waiting-master/exe.png`:
@@ -13637,7 +13717,7 @@ mod paint_tests {
                 },
                 parent_x + 1 + 1,
                 55 + 157 + 4,
-                "Lv.9:host",
+                "Lv: 9 host",
                 art_title_ink(),
             );
         }
@@ -13658,6 +13738,10 @@ mod paint_tests {
         assert_eq!(buf[55 * 800 + 165], pack_xrgb(0x30, 0xE0, 0x30));
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> paint_waiting_skillcounts. Exe writes the
+    /// empty string at 0x644d87 for a zero count (FUN_004bbb30/FUN_004bbf20,
+    /// ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6).
     #[test]
     fn waiting_zero_skill_counts_leave_the_x_boxes_bare() {
         // Exe oracle: the three SKILL X plates are ink-free when no
@@ -14111,6 +14195,11 @@ mod paint_tests {
         assert_figure_fills_slot(&buf, &bare, slot);
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> paint_waiting_seat_avatar. Exe origin
+    /// FUN_0052a6a0 subtracts (0x5a,0x3c) from the slot origin
+    /// (ev_50a494a29ac4bcff0e73a7eb850823fa65bfe80a11f2cce726fb71e6c347462c);
+    /// seam skips without avatar.opa.
     #[test]
     fn waiting_seat_avatar_centers_the_stacked_worn_figure_in_its_slot() {
         // The proven reference for #171: the same hero stack through
@@ -14188,6 +14277,9 @@ mod paint_tests {
     ///   -> paint_waiting_scene -> paint_waiting_seat_avatar
     ///   -> paint_figure_in_seat_slot -> AvatarFigure::paint_at_stored_origin.
     /// Archives absent -> skipped (CI has no game data).
+    /// OPEN DEVIATION: face-only kit fallback arm item and archive pixels are
+    /// install-data composition, not freshly traced exe statics.
+    /// Next evidence step: pin the exe default-body/arm item selection.
     #[test]
     fn waiting_seat_paints_bare_arms_for_the_face_only_row() {
         let mut face_only = [0i32; 17];
@@ -14320,6 +14412,10 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> paint_waiting_seat_avatar. Exe origin
+    /// FUN_0052a6a0 subtracts (0x5a,0x3c) and the draw adds +1 x
+    /// (ev_50a494a29ac4bcff0e73a7eb850823fa65bfe80a11f2cce726fb71e6c347462c).
     #[test]
     fn waiting_seat_avatar_paints_the_local_figure_into_its_slot() {
         // `IDC_IMAGE_SWAIT_AVATAR 0x1670002E` carries a seat-relative
@@ -14467,6 +14563,10 @@ mod paint_tests {
         figure
     }
 
+    /// Seam: each occupied wire slot maps to its own clone rect plus the exe
+    /// stored origin; occupied rows are the 3003/3004 seat records
+    /// (FUN_0055cad0/FUN_0055d420, ev_d6d87e31570e035d8c9aa87bea9d481ac713a2ed5c1631587e1a083d3e3a8806;
+    /// origin ev_50a494a29ac4bcff0e73a7eb850823fa65bfe80a11f2cce726fb71e6c347462c).
     #[test]
     fn waiting_seat_avatars_paint_each_occupied_seat_slot() {
         // `waiting_room` has one occupied wire slot (the host at
@@ -14531,6 +14631,8 @@ mod paint_tests {
         );
     }
 
+    /// Seam: vacant and locked seats keep no figure; the exe empty-seat branch
+    /// clears the seat children (FUN_004b2e30, ev_eae6f2283941df39fe44eac132aeee0102a4501c4013ab33332e1a974d34fc94).
     #[test]
     fn waiting_seat_avatars_skip_empty_and_locked_seats() {
         // Figures staged for the empty seat 2 and the locked seat 3
@@ -14555,6 +14657,9 @@ mod paint_tests {
         assert!(buf.iter().all(|pixel| *pixel == 0));
     }
 
+    /// Seam: empty cover slot paints nothing; the exe empty-seat branch sets
+    /// no live seat line (FUN_0052a2b0/004b2e30,
+    /// ev_50a494a29ac4bcff0e73a7eb850823fa65bfe80a11f2cce726fb71e6c347462c).
     #[test]
     fn empty_covers_leave_the_staged_panels_untouched() {
         // Cover rect 61 `(170,53,311,228)` is wire slot 1: empty in
@@ -14580,6 +14685,9 @@ mod paint_tests {
         assert!(!buf.contains(&scrim_color()));
     }
 
+    /// OPEN DEVIATION: suppressing the baked cover sketch when worn figures
+    /// stage is a shell presentation rule (capture pin #336). Next evidence
+    /// step: read the exe cover-record selection when avatar art loads.
     #[test]
     fn staged_worn_figures_hide_the_baked_cover_sketch() {
         // Live caller chain: recomp2jam e2e -> E2eWalker::walk ->
@@ -14624,6 +14732,12 @@ mod paint_tests {
         );
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> paint_waiting_team_highlight. Exe entry
+    /// resets all eight team codes to frame 0 and lights own team through
+    /// FUN_004b06a0/FUN_0048c890; FUN_0042f7c0 selects record 1 (FUN_004ae350,
+    /// ev_98ee4c505dfabb8350bfd7728ff7099122b93628cec9aea80cceb36682b237d4,
+    /// ev_fdccf9a73b15372aa3703e51b4db6fd0846a6387b474619d2b2c6dff47fd9f8b).
     #[test]
     fn lit_team_button_paints_record_1_and_unlit_tiles_stay_bare() {
         // Team rects 3/4 `(652,65,676,89)`/`(682,65,706,89)` with
@@ -14683,6 +14797,10 @@ mod paint_tests {
         assert_eq!(buf[65 * 800 + 652], 0);
     }
 
+    /// OPEN DEVIATION: WINNERSCORE 0x1640006d is written by FUN_004aac80/
+    /// FUN_004ae350 from room words, but the champion-streak source and the
+    /// scrim/ink presentation are not freshly traced. Next evidence step:
+    /// trace the streak writer into DAT_0077ee8c/0x1640006d.
     #[test]
     fn wins_box_shows_the_champion_streak() {
         // `WINNERSCORE` rect 108 `(190,95,240,115)`: the wire
@@ -14706,9 +14824,9 @@ mod paint_tests {
         assert!(has_ink_near(&buf, art_title_ink()));
     }
 
+    /// OPEN DEVIATION: negative champion-less WINNERSCORE ink is not exe-pinned.
+    /// next evidence step: trace the 0x1640006d writer and its empty-value branch (statics pin, #916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn wins_box_stays_empty_without_a_champion() {
         let placements = vec![waiting_probe(
             "IDC_TEXT_SWAIT_WINNERSCROE",
@@ -14728,6 +14846,10 @@ mod paint_tests {
         assert!(!buf.contains(&scrim_color()));
     }
 
+    /// OPEN DEVIATION: fallback text chain `X3` and bare bearing are
+    /// capture-pinned; exe draws SPEED_NUM 0x16500066 as an image frame
+    /// (FUN_004bcaa0, ev_1d147729fb2a76ed5c49ce95d32993acbed86648f868c3e23f4630d6cbd9f5df).
+    /// Next evidence step: pin the image record render.
     #[test]
     fn speed_suffix_inks_the_bound_chip_without_a_shell_plate() {
         // `SPEED_NUM` rect 101 `(681,378,735,413)`: speed code 5 reads
@@ -14766,6 +14888,10 @@ mod paint_tests {
         assert_eq!(buf, expected, "speed ink must use the bare GDI bearing");
     }
 
+    /// OPEN DEVIATION: SPEED_NUM frame = speed is static (FUN_004bcaa0,
+    /// ev_1d147729fb2a76ed5c49ce95d32993acbed86648f868c3e23f4630d6cbd9f5df),
+    /// but the RANDMAP rest-record ink is capture-pinned. Next evidence
+    /// step: pin the 0x1650004f frame choice from the exe.
     #[test]
     fn waiting_speed_and_random_cards_paint_one_record_each() {
         // Exe oracle: SPEED_NUM shows one `X1` record for code 1, and
@@ -14832,6 +14958,9 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: speed-arrow rest record is capture-pinned (quiesced
+    /// pair); exe control frames are not freshly traced. Next evidence step:
+    /// read the 0x16200064/65 frame state.
     #[test]
     fn waiting_speed_arrows_keep_the_bright_rest_record() {
         // Quiesced pair `(720,400)`: exe shows bright blue arrows,
@@ -14887,6 +15016,10 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: arena-0 RANDMAP/MAPNAME leave-out is capture-pinned
+    /// (the applier FUN_004b3a70 has a nonzero %3 map-name branch,
+    /// ev_d6d87e31570e035d8c9aa87bea9d481ac713a2ed5c1631587e1a083d3e3a8806).
+    /// Next evidence step: qualified arena-0 capture/static trace.
     #[test]
     fn waiting_map_cell_keeps_the_baked_random_label() {
         // Exe region `(640,480)`: an arena-0 room leaves `Random` from
@@ -14914,6 +15047,10 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: ring ids paint as shell text with a scrim; exe loads
+    /// the catalog item image for 0x16500058..5a (FUN_004bb760/FUN_004bbb30,
+    /// ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6).
+    /// Next evidence step: paint the catalog item body.
     #[test]
     fn skill_slots_show_staged_ring_ids_only() {
         // `1SKILL` rect 87 `(701,208,731,238)`: the staged ring id;
@@ -14937,6 +15074,10 @@ mod paint_tests {
         assert_eq!(buf[246 * 800 + 701], 0);
     }
 
+    /// OPEN DEVIATION: bare GDI bearing (6,7) and no-scrim ink are
+    /// capture-pinned; the caption text writer is FUN_004b2e30
+    /// (ev_eae6f2283941df39fe44eac132aeee0102a4501c4013ab33332e1a974d34fc94).
+    /// Next evidence step: pin the text draw origin/background.
     #[test]
     fn song_title_inks_the_bound_plate_without_a_shell_plate() {
         // `MUSICNAME` rect 22 `(573,15,773,38)`: bare song id while
@@ -14979,6 +15120,9 @@ mod paint_tests {
         assert_eq!(buf, expected, "title ink must use the bare GDI bearing");
     }
 
+    /// Seam: pure caption preference; exe FUN_004b2e30 sets the MUSICNAME
+    /// text from the matching catalog title when found (file 0x4b2e30,
+    /// ev_eae6f2283941df39fe44eac132aeee0102a4501c4013ab33332e1a974d34fc94).
     #[test]
     fn waiting_music_caption_prefers_the_catalog_title() {
         // Room-fill string flow: the staged catalog names the
@@ -14986,6 +15130,10 @@ mod paint_tests {
         assert_eq!(waiting_music_caption(757, Some("First")), "First");
     }
 
+    /// OPEN DEVIATION: bare `M{id}` fallback is shell presentation; exe
+    /// FUN_004b2e30 leaves the control unset when no catalog record matches
+    /// (ev_eae6f2283941df39fe44eac132aeee0102a4501c4013ab33332e1a974d34fc94).
+    /// Next evidence step: pin the no-catalog MUSICNAME state.
     #[test]
     fn waiting_music_caption_falls_back_to_song_id() {
         // No staged title (or a blank one): the bare id, never an
@@ -14995,6 +15143,9 @@ mod paint_tests {
         assert_eq!(waiting_music_caption(0, None), "M0");
     }
 
+    /// OPEN DEVIATION: caption source is FUN_004b2e30 (ev_eae6f2283941df39fe44eac132aeee0102a4501c4013ab33332e1a974d34fc94),
+    /// but the ink bearing/scrim are capture-pinned. Next evidence step:
+    /// pin the MUSICNAME text draw origin.
     #[test]
     fn waiting_musicname_paints_the_catalog_title() {
         // Same rect as the id fallback, but the staged title ink:
@@ -15022,9 +15173,11 @@ mod paint_tests {
         assert!(has_ink_near(&buf, art_title_ink()));
     }
 
+    /// OPEN DEVIATION: negative MUSICNAME source is not exe-pinned; the
+    /// no-record branch of FUN_004b2e30 (ev_eae6f2283941df39fe44eac132aeee0102a4501c4013ab33332e1a974d34fc94)
+    /// sets the found flag 0 without writing the caption. Next evidence
+    /// step: pin the initial no-song control text.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn musicname_paints_nothing_without_a_song_source() {
         // No joined room and no staged pick: the caption has no song
         // to name and leaves the pinned rect untouched (the staged
@@ -15049,10 +15202,15 @@ mod paint_tests {
         assert_eq!(buf[13 * 800 + 569], 0);
     }
 
+    /// Exe: `FUN_0052a7d0` (file `0x12a7d0`) formats the seat child
+    /// text as `"Lv:%2d %s"` (literal VA `0x64c764`; fresh REA
+    /// `ev_4c6cda9a85e0fe7521017a6c75e1e8487de29e38f67ce794c3380de3c967646e`,
+    /// `ev_466e2530cb404e03299bae5315e00f394d79cfe1fc6dac9c33424f812b8ca937`).
+    /// Seam: pure caption formatter; the seated-member path is
+    /// `FUN_004b2e30`/`FUN_004b5850` on each seat refresh. The missing-level
+    /// `-` placeholder is the shell fallback (unit only).
     #[test]
     fn waiting_seat_caption_prints_level_and_name_only() {
-        // Quiesced 7.55 pair: `Lv.1:t207probe`, not the legacy row text
-        // with team letter, champion role or ready flag (#883).
         let host = StagedSeat {
             name: "host".to_owned(),
             level: Some(9),
@@ -15068,7 +15226,7 @@ mod paint_tests {
             pc_room: false,
             team_plate_hidden: false,
         };
-        assert_eq!(waiting_seat_caption(&host), "Lv.9:host");
+        assert_eq!(waiting_seat_caption(&host), "Lv: 9 host");
         let local = StagedSeat {
             name: "YOU".to_owned(),
             level: None,
@@ -15084,12 +15242,13 @@ mod paint_tests {
             pc_room: false,
             team_plate_hidden: false,
         };
-        assert_eq!(waiting_seat_caption(&local), "Lv.-:YOU");
+        assert_eq!(waiting_seat_caption(&local), "Lv: - YOU");
     }
 
+    /// OPEN DEVIATION: negative chat history without a source is capture/
+    /// model pinned; exe list reset is FUN_00511ce0 (ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813).
+    /// Next evidence step: pin the wire-to-list text source.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn waiting_chat_box_paints_no_history_without_a_source() {
         // Chat controls (`EDIT_SWAIT_CHAT` rect 19 `(20,563,460,583)`,
         // `LIST_SWAIT_CHAT` rect 42 `(24,455,511,553)`) name the history
@@ -15116,6 +15275,9 @@ mod paint_tests {
         assert!(buf.iter().all(|pixel| *pixel == 0));
     }
 
+    /// Seam: pure format; exe FUN_0055eca0 uses wsprintfA `[%12s] %s`
+    /// (literal VA 0x64d8d4, ev_16d46edf0382ba2063dc84eff36b848e39a702534412aa10af02b04fb901ef23,
+    /// ev_cbbebd8b410bcd3ff0bb3a044f59dafbe207c38e895fe322e538a426ed6f37ff).
     #[test]
     fn waiting_chat_row_text_right_aligns_the_sender_in_a_12_wide_field() {
         // The enqueue printf formats `[%12s] %s` (format VA `0x64d8d4`,
@@ -15125,6 +15287,10 @@ mod paint_tests {
         assert_eq!(waiting_chat_row_text(&row), "[        host] hello");
     }
 
+    /// OPEN DEVIATION: row top 455 and pitch 17 are rig-measured; the list
+    /// height/17 visible-row rule is static in FUN_00511ce0
+    /// (ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813).
+    /// Next evidence step: pin the row top from the staged list control.
     #[test]
     fn waiting_chat_rows_stack_at_the_exe_measured_pitch() {
         // Exe-measured 2026-11-09 (rig session, six live 3011 rows in
@@ -15136,6 +15302,9 @@ mod paint_tests {
         assert_eq!(WAITING_CHAT_VISIBLE_ROWS, 5);
     }
 
+    /// Seam: pure format; the same `[%12s] %s` printf at 0x64d8d4 serves
+    /// both row kinds (ev_16d46edf0382ba2063dc84eff36b848e39a702534412aa10af02b04fb901ef23,
+    /// ev_cbbebd8b410bcd3ff0bb3a044f59dafbe207c38e895fe322e538a426ed6f37ff).
     #[test]
     fn waiting_chat_row_text_brackets_admin_rows_like_user_rows() {
         // The 3013 stub enqueues the same `[%12s] %s` line; only the
@@ -15145,6 +15314,9 @@ mod paint_tests {
         assert_eq!(waiting_chat_row_text(&row), "[          op] quiet");
     }
 
+    /// OPEN DEVIATION: caret inset (3,7) and 2x9 bar are capture-pinned
+    /// (rig session 2026-11-09). Next evidence step: pin the edit control
+    /// caret geometry from exe statics.
     #[test]
     fn waiting_chat_without_live_rows_paints_only_the_caret() {
         // No packets → no history (the no-invention pin); the input
@@ -15182,6 +15354,10 @@ mod paint_tests {
         }
     }
 
+    /// OPEN DEVIATION: user row ink 0xdedede is static (FUN_004b9dc0,
+    /// ev_1f58bca721558a06045a9879a48d4167cfdf1a6d8da431546b03f27067abe506),
+    /// but the no-scrim/list-rect presentation is capture-pinned. Next
+    /// evidence step: pin the list text background.
     #[test]
     fn waiting_chat_paints_user_rows_in_the_exe_gray_at_the_list_rect() {
         // The 3012 append ink is COLORREF `0xdedede` (call file
@@ -15223,6 +15399,10 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: admin row ink 0x71e6 is static (FUN_004b9dc0,
+    /// ev_80c948b2d3419190d9d48980aa62b655787f0d00b28bbb2873630ec18fc6fad7),
+    /// but the no-scrim/list-rect presentation is capture-pinned. Next
+    /// evidence step: pin the list text background.
     #[test]
     fn waiting_chat_paints_admin_rows_in_the_exe_amber() {
         // The 3013 append ink is COLORREF `0x71e6` (call file
@@ -15258,6 +15438,10 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: newest-5 window selection is capture-pinned; the
+    /// 98/17=5 visible count is static (FUN_00511ce0,
+    /// ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813).
+    /// Next evidence step: read the list paint direction from the exe.
     #[test]
     fn waiting_chat_shows_only_the_newest_rows() {
         let placements = vec![waiting_probe(
@@ -15287,6 +15471,9 @@ mod paint_tests {
         assert!(!buf.contains(&scrim_color()), "no scrim bands");
     }
 
+    /// OPEN DEVIATION: caret inset and typed-width position are
+    /// capture-pinned (rig session 2026-11-09). Next evidence step: pin
+    /// the edit control text/caret origin.
     #[test]
     fn waiting_chat_paints_the_draft_at_the_edit_rect_with_the_caret_after_it() {
         let placements = vec![waiting_probe(
@@ -15316,6 +15503,9 @@ mod paint_tests {
         assert_eq!(buf[578 * 800 + (caret_x + 1) as usize], art_title_ink());
     }
 
+    /// OPEN DEVIATION: caret ink at (23,570)..(24,578) is capture-pinned
+    /// (rig session 2026-11-09). Next evidence step: pin the edit caret
+    /// origin from exe statics.
     #[test]
     fn waiting_chat_paints_the_caret_on_an_empty_input() {
         let placements = vec![waiting_probe(
@@ -15340,6 +15530,8 @@ mod paint_tests {
         assert_eq!(buf[578 * 800 + 24], art_title_ink());
     }
 
+    /// Seam: pure constants; the two rects are `State_Waiting.bnd` ordinals
+    /// 42 and 19 (archive pairing), no exe runtime claim.
     #[test]
     fn waiting_chat_native_fallback_rects_match_the_state_waiting_bnd() {
         // File-traced (geometry-audit.md Waiting rows): the no-art
@@ -15367,6 +15559,9 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: no-staged-art fallback ink is ADR-0003 shell
+    /// presentation. Next evidence step: stage real Waiting art and prove
+    /// the fallback path never runs.
     #[test]
     fn waiting_chat_falls_back_to_native_rects_without_staged_art() {
         let rows = vec![WaitingChatMessage::user("host", "hello")];
@@ -15515,9 +15710,11 @@ mod paint_tests {
         assert!(text.contains("곡에 새로운 랭킹 [2]위가 되셨습니다~"));
     }
 
+    /// OPEN DEVIATION: negative card-data ink is a capture pin; the random
+    /// applier mounts bodies on the EFFECT_1/2 rects (FUN_004ad350,
+    /// ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6).
+    /// Next evidence step: pin the plain-song rect state.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn waiting_random_cards_carry_no_card_data() {
         // The `?` cards name no per-card wire data: the big card sits
         // on `RANDMAP` (rect 78 `(619,468,708,533)`) and the small cards
@@ -15544,6 +15741,11 @@ mod paint_tests {
         assert!(buf.iter().all(|pixel| *pixel == 0));
     }
 
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
+    /// -> paint_waiting_scene -> paint_waiting_staged -> paint_waiting_random_effect_cards.
+    /// Exe random branch mounts Wait_Effect_Rand1/2.ojs on the EFFECT_1/2 rects
+    /// (FUN_004ad350/FUN_004b3a70, ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6);
+    /// the synthetic blit seam pins the painter.
     #[test]
     fn random_song_inks_both_mini_cards_from_the_staged_card_body() {
         // Statics: a random song mounts `Wait_Effect_Rand1/2.ojs` onto
@@ -15601,6 +15803,10 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: the 800 ms start / stop arms are static
+    /// (FUN_004c0690, ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6),
+    /// but the rest-hidden and record-0 alert ink are capture-pinned.
+    /// Next evidence step: pin the lamp animation records.
     #[test]
     fn messenger_lamps_hide_at_rest_and_ink_only_on_an_alert() {
         // Statics: `FUN_004c0690(0)` stops the two lamp animations
@@ -15669,6 +15875,10 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION: caption bearing (6,7) and no-scrim presentation are
+    /// capture-pinned; the ROOMNAME control code 0x16400016 is static
+    /// (FUN_004b0a50/FUN_004ae350, ev_98ee4c505dfabb8350bfd7728ff7099122b93628cec9aea80cceb36682b237d4).
+    /// Next evidence step: pin the TEXT cell draw origin.
     #[test]
     fn room_title_anchors_to_the_roomname_rect() {
         // `ROOMNAME` rect 21 `(274,15,466,38)`: the joined-room title
@@ -15706,6 +15916,9 @@ mod paint_tests {
         assert_eq!(buf, expected, "title ink must use the bare caption bearing");
     }
 
+    /// OPEN DEVIATION: the notice over ROOMNAME is a shell stand-in; the
+    /// exe notice box sits above START and its sheet is not pinned.
+    /// Next evidence step: pin the exe notice box control.
     #[test]
     fn the_waiting_notice_takes_the_room_title_line() {
         // docs/music-availability.md §4: the START gate's refusal notice
@@ -15758,9 +15971,9 @@ mod paint_tests {
         assert_ne!(titled, noticed, "the notice inks its own glyphs");
     }
 
+    /// OPEN DEVIATION: empty placement list paints nothing; pure shell bounds guard.
+    /// next evidence step: exe control-walk empty-list pin (statics pin, #916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn unstaged_regions_paint_nothing() {
         // Missing placements paint nothing: the exe leaves untouched
         // icons alone — no invented coordinates anywhere.
@@ -15780,6 +15993,8 @@ mod paint_tests {
         assert!(buf.iter().all(|pixel| *pixel == 0));
     }
 
+    /// Seam: painter consumes staged `.bnd` anchors and leaves the legacy
+    /// grid corner untouched; no exe runtime claim.
     #[test]
     fn staged_scene_prefers_bnd_anchors_over_the_legacy_grid() {
         // Covers staged: the seat line anchors to the template
@@ -15813,6 +16028,9 @@ mod paint_tests {
         assert_eq!(buf[150 * 800 + 100], 0);
     }
 
+    /// OPEN DEVIATION: the owner-decided role rule (#278) swaps MUSELECT and
+    /// COVERMUSIC; the exe display rule stays OPEN (no qualified capture).
+    /// Next evidence step: qualified exe host/peer capture (#312).
     #[test]
     fn host_paints_the_select_button_while_peer_keeps_the_bpm_cover() {
         // Owner decision 2026-11-16 (ticket #278): the host sees the
@@ -15908,6 +16126,10 @@ mod paint_tests {
         assert_eq!(peer[460 * 800 + 536], 0, "album panel stays off for peers");
     }
 
+    /// OPEN DEVIATION: the song-rect swap is the owner decision #278 (exe
+    /// display rule OPEN); the map/skill/cover arms are static role gates
+    /// (FUN_004b4a00/FUN_004b4d30, ev_98ee4c505dfabb8350bfd7728ff7099122b93628cec9aea80cceb36682b237d4).
+    /// Next evidence step: qualified exe capture for the song rect.
     #[test]
     fn waiting_song_rect_bodies_swap_with_the_role() {
         // Rule pin for the two pixel guards above (owner decision
@@ -15965,9 +16187,13 @@ mod paint_tests {
         }
     }
 
+    /// Seam: pure map-step; exe FUN_004bb570 adds the step (MAPLEFT -1,
+    /// MAPRIGHT +1), skips the four table words 140/170/180/240 at 0x649ac4,
+    /// and returns the random arm at frame-count/1 boundaries (fresh REA
+    /// ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6,
+    /// ev_c6879bcbe45c7894ef8e1d5bf71746b6b9a8258705d8443edfcd5c166a325dac).
+    /// Live click path guarded in screens::game::game_tests.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn map_arrow_cycle_skips_the_pinned_stages_and_leaves_random_wrap_open() {
         // Seam pin for the pure cycle: the live click path is guarded
         // in `screens::game::game_tests`, and this table leg needs no
@@ -15987,6 +16213,8 @@ mod paint_tests {
         );
     }
 
+    /// Seam: pure control-id table matching the archive `STATE_WAITING`
+    /// ControlList sprite names; no exe runtime claim.
     #[test]
     fn waiting_control_ids_match_their_staged_bodies() {
         // The seat covers stage one named body; the team grid stages
@@ -17746,6 +17974,10 @@ mod paint_tests {
         assert_eq!(buf[599 * 800 + 799], 0, "no-fill corner untouched");
     }
 
+    /// Seam: pure control-code/table constants; the codes 0x16400018,
+    /// 0x16400069 and 0x1640005e..60 are the exe lookups (FUN_004b3a70,
+    /// FUN_004bdfa0, FUN_004bb760; ev_d6d87e31570e035d8c9aa87bea9d481ac713a2ed5c1631587e1a083d3e3a8806,
+    /// ev_eae6f2283941df39fe44eac132aeee0102a4501c4013ab33332e1a974d34fc94).
     #[test]
     fn waiting_caption_ids_name_the_pinned_controls() {
         // Codes from `docs/caption-sources.md`: MAPNAME `0x16400018`,
@@ -17762,18 +17994,29 @@ mod paint_tests {
         );
     }
 
+    /// Exe: `FUN_004b3a70` (file `0xb3a70`) takes unsigned
+    /// `DAT_007789dc % 3` (divisor 3 at file `0xb3ccd`) and maps a zero
+    /// remainder to slot 3, indexing the four-pointer table at
+    /// `0x649990` (fresh REA
+    /// `ev_d6d87e31570e035d8c9aa87bea9d481ac713a2ed5c1631587e1a083d3e3a8806`,
+    /// `ev_b37e382ba27e588971917ec5ef1887c90f60f9274a6f80733848110b9dfc081d`).
+    /// Seam: pure table math; the live click path is guarded in
+    /// `screens::game::game_tests`.
     #[test]
     fn waiting_mapname_cycles_the_room_word_table() {
-        // Map-cycle path: word 0 selects slot 3, otherwise the low
-        // word modulo 4 (files `0xb3cc6`–`0xb3ce3`). The three
-        // CP949-sourced Korean names ride the embedded TTF.
         assert_eq!(waiting_map_name(0), "원하지않은결말");
         assert_eq!(waiting_map_name(1), "한가한대전장의오후");
         assert_eq!(waiting_map_name(2), "패자의역습");
         assert_eq!(waiting_map_name(3), "원하지않은결말");
-        assert_eq!(waiting_map_name(4), "None");
+        assert_eq!(waiting_map_name(4), "한가한대전장의오후");
+        assert_eq!(waiting_map_name(5), "패자의역습");
+        assert_eq!(waiting_map_name(6), "원하지않은결말");
     }
 
+    /// OPEN DEVIATION: the map-name source is static (FUN_004b3a70,
+    /// ev_ff31f740e4703bce7c38e71ad8821b77bda949ff42b5759a6e2dc2cac1ee5fdf),
+    /// but the scrim/ink bearing in this test is capture-pinned. Next
+    /// evidence step: pin the caption draw origin/background.
     #[test]
     fn waiting_mapname_paints_at_the_staged_rect() {
         // MAPNAME probe `(480,15,570,38)`: room word 1 names slot 1,
@@ -17800,6 +18043,10 @@ mod paint_tests {
         assert!(has_ink_near(&buf, art_title_ink()));
     }
 
+    /// Seam: pure `%0.f` formatter; exe FUN_004bdfa0 formats the catalog BPM
+    /// column with `%0.f` at VA 0x64a1d4
+    /// (ev_eae6f2283941df39fe44eac132aeee0102a4501c4013ab33332e1a974d34fc94,
+    /// ev_81335cf226ed9fe1e5241ca85dd848e66613b0a879aa10850e3c906ad1fe471a).
     #[test]
     fn waiting_bpm_formats_whole_tempos() {
         // `%0.f` over the catalog column (store file `0xbe1d5`).
@@ -17808,6 +18055,10 @@ mod paint_tests {
         assert_eq!(waiting_bpm_caption(Some(168.8)), "169");
     }
 
+    /// OPEN DEVIATION: the missing-record `-0-` default is static (FUN_004bdfa0
+    /// pushes VA 0x64a1d0, ev_81335cf226ed9fe1e5241ca85dd848e66613b0a879aa10850e3c906ad1fe471a),
+    /// but the non-finite guard has no exe static (exe calls sprintf `%0.f`).
+    /// Next evidence step: MSVCRT `%0.f` on NaN/Inf.
     #[test]
     fn waiting_bpm_defaults_to_mismatch_without_a_record() {
         // Mismatch default `-0-` (rdata file `0x24a1d0`): no staged
@@ -17817,6 +18068,10 @@ mod paint_tests {
         assert_eq!(waiting_bpm_caption(Some(f32::INFINITY)), "-0-");
     }
 
+    /// OPEN DEVIATION: caption source is FUN_004bdfa0
+    /// (ev_81335cf226ed9fe1e5241ca85dd848e66613b0a879aa10850e3c906ad1fe471a),
+    /// but the no-scrim/bearing pixel check is capture-pinned. Next evidence
+    /// step: pin the BPM text draw origin.
     #[test]
     fn waiting_bpm_paints_at_the_staged_rect() {
         // BPM probe `(620,60,680,80)`: staged 124 BPM inks the rect.
@@ -17839,6 +18094,10 @@ mod paint_tests {
         assert!(has_ink_near(&buf, art_title_ink()));
     }
 
+    /// OPEN DEVIATION: the `-0-` string is static (FUN_004bdfa0,
+    /// ev_81335cf226ed9fe1e5241ca85dd848e66613b0a879aa10850e3c906ad1fe471a),
+    /// but the pixel ink/bearing check is capture-pinned. Next evidence
+    /// step: pin the BPM text draw origin.
     #[test]
     fn waiting_bpm_paints_the_mismatch_default() {
         // Same rect without a staged record: `-0-` inks it, never a
@@ -17862,16 +18121,29 @@ mod paint_tests {
         assert!(has_ink_near(&buf, art_title_ink()));
     }
 
+    /// Exe: width-3 decimal (`0x62c109` at file `0x4bbe52`); the second
+    /// and third rings replace the exact text `999` (`strcmp` with
+    /// `0x64a184` at file `0x4bbec9`) with the string at `0x64a180`
+    /// (`" ∞"`), and wider counts pass through unclamped (fresh REA
+    /// `ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6`,
+    /// `ev_6f8e9abee5c694e800614b2cdd339bcc8c6c880e8575f978f727211bf7edfe11`;
+    /// `ev_d5c9044f029f39ad8fb8faf3afa13fa9b4af7f572597cfc2b8325cb78c761c6a`).
+    /// Seam: pure caption formatter; the live click chain is guarded in
+    /// `screens::game::game_tests`.
     #[test]
     fn waiting_skillcounts_pad_and_cap_late_slots() {
-        // Width-3 decimal (helper `0x62c109`); slots 2–3 clamp at
-        // 999 while slot 1 shows the full count.
         assert_eq!(waiting_skillcount_text(7, false), "  7");
         assert_eq!(waiting_skillcount_text(42, true), " 42");
         assert_eq!(waiting_skillcount_text(1500, false), "1500");
-        assert_eq!(waiting_skillcount_text(1500, true), "999");
+        assert_eq!(waiting_skillcount_text(1500, true), "1500");
+        assert_eq!(waiting_skillcount_text(999, true), " ∞");
+        assert_eq!(waiting_skillcount_text(999, false), "999");
     }
 
+    /// OPEN DEVIATION: ring selection/count update is static (FUN_004bb760/
+    /// FUN_004bbb30/FUN_004bbf20, ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6),
+    /// but the id is painted as shell text where the exe loads a catalog image.
+    /// Next evidence step: paint the catalog ring body.
     #[test]
     fn cycled_skill_slot_repaints_its_selected_id_and_count() {
         // #767 paint leg: after a RIGHT cycle the staged selector owns
@@ -17939,10 +18211,15 @@ mod paint_tests {
         assert_eq!(actual, expected);
     }
 
+    /// OPEN DEVIATION: count formatting is static (FUN_004bbb30/FUN_004bbf20,
+    /// ev_d5c9044f029f39ad8fb8faf3afa13fa9b4af7f572597cfc2b8325cb78c761c6a), but the
+    /// scrim/detail-line presentation is shell-only. Next evidence step:
+    /// pin the caption draw origin/background.
     #[test]
     fn waiting_skillcounts_paint_at_their_staged_rects() {
-        // Count probes below the ring rects: `[7, 42, 1500]` inks
-        // all three, the late slots through the 999 cap.
+        // Count probes below the ring rects: `[7, 42, 1500]` inks all
+        // three; the late slots format 1500 unclamped (only exact 999
+        // becomes the pinned infinity text).
         let placements = vec![
             waiting_probe("IDC_TEXT_SWAIT_1SKILLCOUNT", None, (740, 208, 780, 238)),
             waiting_probe("IDC_TEXT_SWAIT_2SKILLCOUNT", None, (740, 246, 780, 276)),
@@ -17965,9 +18242,9 @@ mod paint_tests {
         assert!(has_ink_near(&buf, art_title_ink()));
     }
 
+    /// OPEN DEVIATION: INSTNAME zero code immediate / NOTICE untraced content (existing OPEN 1/2).
+    /// next evidence step: full-image scan for 0x16400019 and trace dialog +0x46c fill (statics pin, #916).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn waiting_leaves_instname_and_notice_rects_unpainted() {
         // `INSTNAME` names zero code immediates (OPEN 1) and the
         // NOTICE dialog `+0x46c` fill is untraced (OPEN 2): their
@@ -18576,6 +18853,10 @@ mod paint_tests {
         art
     }
 
+    /// Seam: observability pin for the waiting paint generator (live chain
+    /// ScreenGame::paint_at -> paint_waiting -> paint_waiting_scene); the
+    /// golden hash was recut after the exe-static fixes for the map-name
+    /// %3 table, seat `Lv:%2d %s` text and `999` infinity replacement.
     #[test]
     fn waiting_scene_generation_pins_captions_faces_and_painted_pixels() {
         // Seam pin for the Waiting paint generator. The live chain is
@@ -18764,7 +19045,7 @@ mod paint_tests {
         // (`FUN_0052a6a0` offset `(0x5a, 0x3c)`) and the room-title line
         // to the bare caption (no shell scrim, #274 rule).
         assert_eq!(
-            hash, 0x8B86_FE23_DD08_A591,
+            hash, 0x08C9_9691_9B34_000F,
             "waiting paint generation changed; re-check the exe pins before updating"
         );
     }
@@ -18781,6 +19062,10 @@ mod paint_tests {
     /// seat-template `.bnd` records (EXTEND1 `(48,127)` / EXTEND2
     /// `(190,127)`, bar y163), not painter literals; the figures are
     /// synthetic so CI runs without art.
+    /// OPEN DEVIATION: the 4035 arm sets the scene flag (FUN_004ab330,
+    /// ev_d0b3ea73897dcaf5117b6948693ae851b5731c654ad7f146a4e3da7baaef1ac6),
+    /// but the Downloading badge/bar record ink is capture-pinned.
+    /// Next evidence step: pin the seat badge/bar frame from the exe.
     #[test]
     fn acquire_music_4035_paints_only_its_own_bnd_badge_and_bar() {
         let mut room = waiting_room();
@@ -18885,6 +19170,9 @@ mod paint_tests {
     /// `OnlineSession::ingest_snapshot` -> `ScreenGame::paint_at` ->
     /// `paint_waiting_scene_with_confirm` -> `paint_waiting_seat_marks`.
     /// Synthetic art pins the band without reading archives.
+    /// OPEN DEVIATION: the 22 px team-plate y correction is capture-pinned
+    /// (paired frames p559-badge-ab4 / av-sweep-waiting). Next evidence step:
+    /// read the exe seat-clone write-back for the plate offset.
     #[test]
     fn seat_two_team_plate_paints_at_the_exe_band_anchor() {
         const PLATE_X: i32 = 179;
@@ -19623,6 +19911,9 @@ mod dialog_paint_tests {
     /// #951. seam: the paired control id is a pure codec choice with
     /// no runtime caller beyond this painter; the booted 3003 leg
     /// proves the staged figure follows it.
+    /// Seam: pure codec pair choice; exe FUN_00540c90 reads the gender byte
+    /// and forwards it to the paired control id selector
+    /// (ev_d6d87e31570e035d8c9aa87bea9d481ac713a2ed5c1631587e1a083d3e3a8806).
     #[test]
     fn gender_control_id_pair_selects_the_seat_figure() {
         assert!(!seat_figure_is_male(0), "zero gender keeps the 0x24 pair");
@@ -19637,6 +19928,9 @@ mod dialog_paint_tests {
     /// #955. seam: the derived team byte is pure member-slot math; the
     /// booted 3003 leg proves the local team plate consumes it while
     /// the wire byte stays on the staged member.
+    /// Seam: pure derived-team math; exe FUN_00540d40 increments the wire
+    /// byte, FUN_005400d0 stores it
+    /// (ev_d6d87e31570e035d8c9aa87bea9d481ac713a2ed5c1631587e1a083d3e3a8806).
     #[test]
     fn local_seat_team_uses_the_derived_slot_byte() {
         assert_eq!(staged_derived_team(0), 1);
