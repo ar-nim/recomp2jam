@@ -33433,13 +33433,20 @@ mod game_tests {
             "unstaged tabs answer nothing"
         );
         game.switch_option_tab(PlanetOptionTab::Key);
+        // Change a working bind so a save on EXIT would rewrite KEY_1=44
+        // into `[3Key]` and fail the before/after comparison.
+        game.options_mut().set_three_key_dik(0, 0x2C);
         let before = std::fs::read_to_string(root.join("option.ini")).unwrap_or_default();
+        assert!(
+            before.contains("[3Key]\nKEY_1=42\nKEY_3=54\nKEY_4=28\n"),
+            "3Key entry wrote the defaults: {before}"
+        );
         click_button(&mut game, 200, 100);
         assert_eq!(game.planet_modal(), None, "EXIT closes");
         let after = std::fs::read_to_string(root.join("option.ini")).unwrap_or_default();
         assert_eq!(
             after, before,
-            "Key EXIT (`0x25200017`) writes nothing; only the 3Key key-sheet entry created defaults; Sound EXIT `0x26200012` commits"
+            "Key EXIT (`0x25200017`) writes nothing; a save would have written KEY_1=44; Sound EXIT `0x26200012` commits"
         );
         std::fs::remove_dir_all(&root).unwrap();
     }
