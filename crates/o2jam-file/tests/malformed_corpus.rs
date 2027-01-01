@@ -230,6 +230,17 @@ fn song_list_seed() -> Vec<u8> {
     bytes
 }
 
+/// OPEN DEVIATION (synthetic corpus pinning our `FileError` variants, not exe behavior).
+/// Exe archive open path `FUN_0040a5e0` (`PackingFile.cpp`, VA `0x40a5e0`, file `0xa5e0`)
+/// pops `FUN_005a35c0` on file-open failure (`0x32`) and otherwise reads `0x10` header bytes
+/// via `FUN_004069b0` with no `TooShort`/`Truncated` return channel
+/// (ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3). Our `parse_opi`
+/// bounds checks and `FileError` variants are a Rust memory-safety seam (production callers
+/// like `load_archive_sprite_for_stage` collapse them to `.ok()?`).
+/// seam: `docs/file-formats/corpus.md` (#905) parser `FileError` contract on synthetic seeds.
+/// next evidence step: trace the directory/table read after `FUN_0040a5e0`'s `0x10` header
+/// read (slot-count and entry-size fields) and boot 7.55 under Wine in a scratch install root
+/// with these three mutated `.opi` files to record popup/crash vs silent load (#905, #916).
 #[test]
 fn opi_parser_rejects_corpus_mutations() {
     let seed = opi_seed();
@@ -271,6 +282,17 @@ fn opi_parser_rejects_corpus_mutations() {
     ]);
 }
 
+/// OPEN DEVIATION (our `TooShort`/`UnknownFormat`/`Truncated` taxonomy on synthetic `.ojn`).
+/// Exe validator `FUN_005718b0` (VA `0x5718b0`, file `0x1718b0`) returns integer `1` (not
+/// `FileError`) when size `< 300`, `stricmp` magic differs, or slice values fail checks
+/// (ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99); parser `FUN_00571d60`
+/// aborts mid-walk on kind `> 0x21` or count `> 0xc0` by freeing the buffer and exiting
+/// (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97). Neither is pinned
+/// to map to our exact `TooShort`/`Truncated` variants.
+/// seam: `docs/file-formats/corpus.md` (#905) parser `FileError` contract on synthetic seeds.
+/// next evidence step: compare `parse_ojn_levels` slice-end checks with `FUN_005718b0` offset
+/// fields (`+0x814` array in `FUN_00571d60`) and run the mutated `.ojn` files in a scratch Wine
+/// install to capture the client-visible failure mode (#905, #916).
 #[test]
 fn ojn_parser_rejects_corpus_mutations() {
     let seed = ojn_seed();
@@ -314,6 +336,16 @@ fn ojn_parser_rejects_corpus_mutations() {
     ]);
 }
 
+/// OPEN DEVIATION (our `FileError` rejection on truncated/OggS-magic synthetic `.ojm`/`.omc`).
+/// Exe sniffer `FUN_0054e7c0` (VA `0x54e7c0`, file `0x14e7c0`) returns descriptor `0` for a
+/// non-`M30`/`OMC`/`OJM` tag (so flipped `M` -> `X` fails sniffer), while init `FUN_0054e930`
+/// and fetcher `FUN_0054eca0` read fixed `0x1c`/`0x14` headers and `0x34`/`0x38`/`0x24` entries
+/// via `FUN_00412620` with no `OggS` check and no `Truncated` enum
+/// (ev_06a7089a04d6da31d927af0c8aae37fba60279715564a916f9b8aad2127e3c23).
+/// seam: `docs/file-formats/corpus.md` (#905) parser `FileError` contract on synthetic seeds.
+/// next evidence step: trace callers of `FUN_0054e7c0` (descriptor `0` handling) and of
+/// `FUN_0054eca0` returning `0` to see whether a short OJM read silently stops playback, then
+/// test mutated `BGM.ojm` / `o2ma*.ojm` in a scratch Wine install (#905, #916).
 #[test]
 fn ojm_parser_rejects_corpus_mutations() {
     let seed = ojm_seed();
@@ -364,6 +396,16 @@ fn ojm_parser_rejects_corpus_mutations() {
     ]);
 }
 
+/// OPEN DEVIATION (synthetic `.bnd` cuts pinned to Rust `FileError` variants).
+/// Fresh read of exe `.bnd` loader `FUN_00548450` (VA `0x548450`, file `0x148450`): on missing
+/// resource it pops `FUN_005a35c0` (`InputManager.cpp` line `0x273`); otherwise it reads a
+/// 4-byte word and only proceeds when it equals `-1` (`0xFFFFFFFF`), reads a u16 count, mallocs
+/// `count * 0x10` bytes and reads `count << 4` bytes via `FUN_004069b0` without checking a
+/// short-read length or returning `TooShort`/`Truncated`
+/// (ev_e3d2a87f9aa690e8f14383f40c8e110c93e7b09655d8a160c04152ddfcc658c2).
+/// seam: `docs/file-formats/corpus.md` (#905) parser `FileError` contract on synthetic seeds.
+/// next evidence step: inspect `FUN_004069b0` (the `CFile::Read` wrapper) for a short-read
+/// error return or exception on EOF and verify count `2` on 6 bytes under Wine (#905, #916).
 #[test]
 fn bnd_parser_rejects_corpus_mutations() {
     let seed = bnd_seed();
@@ -404,6 +446,16 @@ fn bnd_parser_rejects_corpus_mutations() {
     ]);
 }
 
+/// OPEN DEVIATION (our text grammar rejects on hex prefix/braces with `UnknownFormat`).
+/// Exe's ControlList text parser was not located by literal `"ControlList_"` string search
+/// (0 Ghidra string hits, ev_e30b8e7ba4261ff8b5ca72fba3f28259ebc51dcdcfb7d93b25b00e79136d8e4a);
+/// its rect consumer `FUN_00548640` (VA `0x548640`, file `0x48640`) returns an all-zero rect on
+/// an out-of-range ordinal rather than raising a text error
+/// (ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b). Our `UnknownFormat`
+/// choices on `"0X"`, extra `"}"`, and `"0Z"` are Rust parser contracts, not exe-pinned.
+/// seam: `docs/file-formats/corpus.md` (#905) parser `FileError` contract on synthetic seeds.
+/// next evidence step: run `search_bytes` for the `NUMBER_OF_` text prefix in `.rdata`, decompile
+/// its xref (exe ControlList parser), and record its handling of bad hex codes and extra `}` (#905, #916).
 #[test]
 fn control_list_parser_rejects_corpus_mutations() {
     let seed = control_list_seed();
@@ -447,6 +499,19 @@ fn control_list_parser_rejects_corpus_mutations() {
     ]);
 }
 
+/// OPEN DEVIATION (our `TooShort`/`Truncated`/`UnknownFormat` mapping of synthetic table rows).
+/// Fresh read of exe item-table loader `FUN_0052cff0` (VA `0x52cff0`, file `0x12cff0`):
+/// reads a length-prefixed name checked with `stricmp` against `"Itemdata_Korea.dat"`, then a
+/// u32 row count and per-row u32 row id; if `row_id > count` it closes the file and returns `0`
+/// (early abort, not a typed error). It mallocs declared string lengths and reads them via
+/// `FUN_004069b0` (and has 42 `0x2a` counted filename slots and `0x184`-byte records), so a
+/// declared text length `999` is not a checked `Truncated` return
+/// (ev_d1666820f36e13b9b51c3de5b1bc1a02816792536eb70407277c327b2e2a87e9). `parse_set_info_table`'s
+/// `TooShort` on flipped id `2` is our stop-and-rewrap mapping.
+/// seam: `docs/file-formats/corpus.md` (#905) parser `FileError` contract on synthetic seeds.
+/// next evidence step: read `FUN_00406af0`/`FUN_004069b0` to pin length-prefix and short-read
+/// behavior, confirm whether `SetInfo` and avatar item tables share `FUN_0052cff0` or a sibling
+/// reader, and run mutated tables in a scratch Wine install (#905, #916).
 #[test]
 fn item_table_parsers_reject_corpus_mutations() {
     let items = item_table_seed();
@@ -524,6 +589,19 @@ fn item_table_parsers_reject_corpus_mutations() {
     ]);
 }
 
+/// OPEN DEVIATION (seed uses `parse_ojn_list`'s non-exe compatibility arm; exe skips no magic check).
+/// The seed sets word 0 to `0` and puts `b"ojn"` at `+8`, which takes the documented legacy
+/// record-only compatibility arm of `parse_ojn_list` (its rustdoc states this layout is NOT
+/// accepted by the exe). Fresh read of the exe `OJNList.dat` reader `FUN_00479f90` (VA `0x479f90`,
+/// file `0x79f90`): on open failure it posts `FUN_00478c90(1, 0xffe, &DAT_006479c0, 0)`; otherwise
+/// it reads u32 count `local_260` and loops that many times reading 300-byte records via
+/// `FUN_004069b0(local_3a8, 300)` and `FUN_0047dd60` with NO per-record `ojn` magic check — so a
+/// flipped `ojn` byte or a 1-byte short tail is NOT rejected by the exe the way this test asserts
+/// (ev_e3d2a87f9aa690e8f14383f40c8e110c93e7b09655d8a160c04152ddfcc658c2).
+/// seam: `docs/file-formats/corpus.md` (#905) compatibility-arm `FileError` contract on synthetic bytes.
+/// next evidence step: decompile `FUN_0047dd60` (record ingest) to check for field-level magic
+/// validation inside a 300-byte record, and run the 299-byte/flipped-magic `OJNList.dat` files
+/// in a scratch Wine root (#905, #916).
 #[test]
 fn song_list_parser_rejects_corpus_mutations() {
     let seed = song_list_seed();

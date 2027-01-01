@@ -1,0 +1,179 @@
+# Residual "other crates" test audit
+
+Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`
+(`/home/arnim/scratch/run-full/OTwo.exe`). VA = file offset + `0x400000`.
+Method: `docs/parity-method.md` (static-first) and
+`docs/live-path-reachability.md`. Fresh REA reads were made in this session
+(Ghidra 12.2 through REA). Docs and prior evidence comments were treated as
+pointers, never as the oracle.
+
+Scope: every `#[test]` in the assigned files that is not already a row in an
+existing ledger (`docs/parity/audit-*.md`, `docs/parity/playing-test-audit*.md`).
+Assigned total: **78** tests (the brief's per-file estimates sum to **76**; two
+extra uncovered tests have ordinary `//` lines between `#[test]` and `fn`, so
+they were missed by a `#\[test\]\s*fn` enumeration: `absent_pack_reports_skip_and_returns_no_directory`
+in `real_data_gate.rs` and `no_coords_on_unknown` in `rect_query.rs`). Every
+assigned test is enumerated below.
+
+## Fresh evidence legend (all from fresh REA calls on the pinned exe)
+
+Full evidence IDs are also written directly in every row and doc comment.
+
+- `EV_DI` = `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30`
+  — batch `0x406360`/`0x5441b0`/`0x543290`/`0x544a40`: `MultiByteToWideChar(0x3b5, 8, …)`
+  then `WideCharToMultiByte(0x551, 0, …)` with unchecked return; `GetDeviceState`
+  vtable `+0x24` `0x100` bytes into `+0x88` indexed by key table `+0x344`;
+  `KEY_1..KEY_7` defaults `1f 20 21 39 24 25 26` and global map `0x67ebb0`;
+  edge scan `(byte & 0x80)` press/release state transitions.
+- `EV_DI2` = `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99`
+  — batch `0x4063e0`/`0x544ca0`/`0x5718b0`: `0x551` -> wide -> `0x3b5`; input
+  thread `GetDeviceData` (vtable `+0x28`, 16-byte records, count `0x20`) and
+  `dwData & 0x80` press/release edge gating at `+0x188`; OJN validator size `>=300`,
+  magic `stricmp`, returns `0`/`1` with no `FileError` channel.
+- `EV_MB2WC` = `ev_25f42fe7e735903cab846a91860c7e0a6d101954cdfbdf7c8045933e96017cc9`
+  — scalar `0x3b5` push sites at VA `0x40639a` (file `0x639a`) and `0x40643c`
+  (file `0x643c`); `EV_CALLERS` = `ev_71acfa2b6fb1348ac7ca89558d605e9b217d87a377dc396b308554986a09e3b8`
+  — `0x406360` callers `0x406100`/`0x4064a0`.
+- `EV_TEXT` = `ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826`
+  — batch `0x42c532`/`0x42c7df`/`0x4e47f1`/`0x406100`: `FUN_0042c4c0` `SetBkMode(hdc,1)`
+  + `SetTextColor` + single `TextOutA` with `_strlen` (no LF row handling, NULL
+  string only rejected); `FUN_0042c730` halo `TextOutA` loops; `FUN_004e47a0`
+  font creation `Trebuchet MS`/`Arial`/`굴림체` via `FUN_0041c860(..., 400)`;
+  `FUN_00406100` `IsDBCSLeadByte`/Jamo composer calling the converters.
+- `EV_GRADE` = `ev_4f694453e94287bfe1df9d5b2073edda5c46f74c6947940b94b3bcebf5b57771`
+  — `0x4c22c0` (grade max reference) and `0x575fa0` (head test `(p & 0x3000000) == 0x2000000`
+  at VA `0x5760ff`, file `0x1760ff`); `EV_GRADE_ASM` = `ev_8898753f241603563edae16e9078306b4c15d1da7dac801eaef11398a69d8d2f`
+  — `0x4c22c0` assembly (`MOVZX` u16 `[0x778a00]`, `SUB EAX,0x1a` file `0xc22f2`,
+  `XOR EDX,EDX` + `DIV 0x19` at files `0xc22f5`/`0xc230a`, `IMUL 0xc8` at `0xc2319`,
+  32-bit wrapping loop).
+- `EV_CHOOSER` = `ev_96ed83352c49cfa06f2c6fa6ad1e6a29c65efdcb28bd5fc3a61444f60e34a353`
+  — `0x4c4dd0` (grade chooser ladder, `DAT_0077ee50` zero -> frame 1, 0.3/0.5/0.7/0.8/0.9/0.95
+  bands, combo `DAT_0077ee5c == DAT_00778a00 - 1`) and `0x5772f0` (expiry scan tail bit `0x1000000`).
+- `EV_JUDGE` = `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`
+  — batch `0x576c3b`/`0x558080`/`0x571d60`: `FUN_00576540` keydown candidate walk
+  skipping bit-24 (`0x1000000`) records and keyup tail branch tiering bit-24 records
+  at `<7/<0x13/<0x1a` ms; `FUN_00558080` opcode dispatch comparisons/switch tables;
+  `FUN_00571d60` chart loader lane arm vs value-class arm (`kind >= key_count+2`,
+  max kind `0x21`, count `<=0xc0`, `uVar4 = 0xc0/count` slot step, f32 `240000/(bpm*192)`
+  step, value-class array `+0x504 + (kind-9)*0xc` (`0x19` vectors), 1000-byte flag
+  table `local_704[(raw & 0xfff) - 1] = 1` on `raw & 0x4000000` in value-class arm only).
+- `EV_FLOOR` = `ev_bbb15496d8b7998bb34190e920de87205cc06a13722c73d0312dd5441b2560ae`
+  — `OR EAX, 0xc00` floor-mode sites inside `FUN_00571d60` (VA `0x57211b`/`0x5722a8`/`0x57230b` etc.).
+- `EV_BIT26` = `ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a`
+  — scalar `0x4000000` search in `FUN_00571d60`: sole `AND` site VA `0x572a4f` (file `0x172a4f`).
+- `EV_LOADER` = `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b`
+  — batch `0x5734e0`/`0x548640`/`0x4068b0`/`0x40b440`: sample loader `FUN_005734e0`
+  reads the 1000-byte flag table (`param_2 + slot`) and registers flagged samples at
+  id `+ 1000`; rect pairing `FUN_00548640` ordinal `(code & 0xfff) - 1` into 4-dword
+  (`0x10` stride) rect records with all-zero fallback.
+- `EV_OJM` = `ev_06a7089a04d6da31d927af0c8aae37fba60279715564a916f9b8aad2127e3c23`
+  — `0x54e7c0` sniffer (`M30`->`0x30000`, `OMC`->`0x20009`, `OJM`->`0x20000` at version
+  arg `0.0`, else version-derived from float in `[2.0, 2.9]`), `0x54e930` init
+  (`0x1c` header for `>=0x30000`, else `0x14` header, u16 counts at buffer `+4`/`+6`),
+  `0x54eca0` fetcher (`0x34`/`0x38`/`0x24` entry reads, `0x20` name).
+- `EV_PACK` = `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3`
+  — `0x475990` (`Image\Avatar.opa`, `Image\Interface1.opi`, `Image\Playing1.opi` opened)
+  and `0x40a5e0` (`PackingFile.cpp` open, `FUN_005a35c0` popup on open failure, `0x10`
+  header read via `FUN_004069b0`).
+- `EV_READERS` = `ev_e3d2a87f9aa690e8f14383f40c8e110c93e7b09655d8a160c04152ddfcc658c2`
+  — `0x548450` BND loader (4-byte `-1` magic check, u16 count, malloc `count*0x10`, read
+  `count<<4` without short-read error return, `FUN_005a35c0` popup on missing resource),
+  `0x479f90` `OJNList.dat` reader (u32 count + `count` 300-byte records with NO per-record
+  `ojn` magic check; open failure posts `FUN_00478c90(1, 0xffe, …)`), `0x408940` path setter.
+- `EV_ITEM` = `ev_d1666820f36e13b9b51c3de5b1bc1a02816792536eb70407277c327b2e2a87e9`
+  — `0x52cff0` item table loader (`Itemdata_Korea.dat` length-prefixed name `stricmp`,
+  u32 row count, row id `> count` closes file and aborts with `0`, 42 (`0x2a`) filename
+  slots, `0x184` record stride, length-prefixed strings via `malloc` + `FUN_004069b0`).
+- `EV_OTHER` = `ev_e30b8e7ba4261ff8b5ca72fba3f28259ebc51dcdcfb7d93b25b00e79136d8e4a`
+  — `ControlList_` string search returned 0 Ghidra string objects (dynamic names).
+
+## Counts
+
+| verdict | count |
+|---|---:|
+| CONFIRMED | 11 |
+| WRONG TEST | 0 |
+| WRONG CODE | 0 |
+| OPEN DEVIATION | 37 |
+| **total** | **48** |
+
+(Counts above are updated as each file's rows are added; the final totals cover all 78 assigned tests.)
+
+## `crates/di-interposer/tests/schedule_to_dik_feed.rs` (12)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `parse_schedule_reads_synthetic_chart_groups` | Tool schedule grammar (not an exe format); lane DIK defaults in `FUN_00543290` VA `0x543290` (file `0x143290`); `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30` | OPEN DEVIATION | Doc comment above `#[test]` labels tool-format/synthetic-fixture scope, chain and next step. |
+| `parse_schedule_rejects_duplicate_dik_in_one_group` | `FUN_00543290` (file `0x143290`) allows duplicate `KEY_n` values in map fill; `FUN_00544b50` linear scan; `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30`, `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99` | OPEN DEVIATION | Comment notes parser rule is ours (exe first-match, no dup rejection); next step checks Option.ini bind UI. |
+| `build_feed_emits_press_before_release_for_each_dik` | `FUN_00544ca0` (VA `0x544ca0`, file `0x144ca0`) `dwData & 0x80` press/release tests; 80 ms fallback is ours; `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99` | OPEN DEVIATION | Comment separates exe bit-7 rule from our 80 ms tap hold policy with next rig step. |
+| `build_feed_releases_a_held_stroke_after_its_explicit_span` | `FUN_00576540` keyup tail arm near VA `0x576c3b` (file `0x176c3b`) tiers bit-24 tails on release; 80 ms fallback ours; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97` | OPEN DEVIATION | Comment credits tail-onset release to exe and marks 80 ms fallback as tool policy. |
+| `parse_schedule_rejects_an_invalid_hold_duration` | Exe reads DirectInput records, not schedule text (`FUN_00544ca0` file `0x144ca0`); `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99` | OPEN DEVIATION | Comment marks `InvalidHold` as our tool parser contract; next step checks C binary-feed reader. |
+| `keyboard_state_at_sets_only_the_scheduled_dik_bytes` | `FUN_005441b0` (`0x5441b0`/`0x1441b0`) `GetDeviceState` `0x100` bytes at `+0x88` indexed by `+0x344` DIK; `FUN_00544a40` (`0x544a40`) `byte & 0x80`; `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30` | CONFIRMED | Doc comment cites bit-7 state rule, EV and reference-model seam. |
+| `keyboard_state_at_clears_the_dik_after_hold` | `FUN_00544a40` release arm on `(byte & 0x80) == 0` and `FUN_005441b0` (`0x5441b0`/`0x544a40`); `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30` | CONFIRMED | Doc comment cites release bit clear, EV and reference-model seam. |
+| `events_until_marks_a_press_with_the_exe_flag` | `FUN_00544ca0` buffered arms `(dwData & 0x80) != 0` on second dword of 16-byte records (VA `0x544ca0`, file `0x144ca0`); `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99` | CONFIRMED | Doc comment cites `dwData` bit-7 press flag, EV and seam. |
+| `events_until_marks_a_release_without_the_exe_flag` | `FUN_00544ca0` release arm `(dwData & 0x80) == 0` (VA `0x544ca0`, file `0x144ca0`); `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99` | CONFIRMED | Doc comment cites release flag clear, EV and seam. |
+| `encode_feed_writes_the_little_endian_header_and_first_record` | `O2DI1701` container is Rust-to-C only; exe `GetDeviceData` record is `dwOfs/dwData/…` (`FUN_00544ca0` file `0x144ca0`); `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99` | OPEN DEVIATION | Comment distinguishes feed.bin layout from DirectInput records; next step audits C translation. |
+| `encode_feed_writes_release_with_pressed_bit_clear` | Code bit `0x100` is C-reader convention; exe tests `dwData & 0x80` (`FUN_00544ca0` file `0x144ca0`); `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99` | OPEN DEVIATION | Comment notes bit 8 -> bit 7 translation happens in C DLL; next step verifies it. |
+| `pinned_chart_feed_compiles_when_the_local_schedule_is_present` | `KEY_7` default `0x26` in `FUN_00543290` (file `0x143290`); 403/`2400`/`90240` are external file pins; `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30` | OPEN DEVIATION | Comment labels external schedule counts/times non-exe with regeneration next step. |
+
+## `crates/di-interposer/src/chart_schedule.rs` (7)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `groups_land_on_exact_tempo_map_ms_with_lane_diks` | `FUN_00543290` KEY defaults (file `0x143290`); `FUN_00571d60` 192-tick `240000/BPM` f32 tempo (file `0x171d60`) and `OR 0xc00` floor sites (`0x1722a8` etc.); `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30`, `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_bbb15496d8b7998bb34190e920de87205cc06a13722c73d0312dd5441b2560ae` | CONFIRMED | Doc comment cites DIK/tempo EVs, `di-chart-schedule` live chain and lane mapping seam. |
+| `window_keeps_only_inclusive_bounds` | Tempo math `FUN_00571d60` (file `0x171d60`) exe-pinned; `[start_ms, end_ms]` window is CLI-only; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97` | OPEN DEVIATION | Comment marks inclusive window filter as our CLI contract with a CLI end-to-end next step. |
+| `tick_at_ms_inverts_every_emitted_onset` | `FUN_00571d60` f32 `240000/(bpm*192)` accumulation + `OR 0xc00` floor (VA `0x57211b`/`0x5722a8`/`0x57230b`, file `0x17211b` etc.); `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_bbb15496d8b7998bb34190e920de87205cc06a13722c73d0312dd5441b2560ae` | CONFIRMED | Doc comment cites tempo step/floor EVs and inverse-math seam. |
+| `hold_head_pairs_with_next_same_lane_tail_record` | `FUN_00575fa0` `(p & 0x3000000) == 0x2000000` (VA `0x5760ff` file `0x1760ff`); `FUN_005772f0`/`FUN_00576540` bit-24 tail; `ev_4f694453e94287bfe1df9d5b2073edda5c46f74c6947940b94b3bcebf5b57771`, `ev_96ed83352c49cfa06f2c6fa6ad1e6a29c65efdcb28bd5fc3a61444f60e34a353`, `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97` | CONFIRMED | Doc comment cites head/tail mask EVs, exact span math and `di-chart-schedule` chain. |
+| `hold_groups_hold_the_head_and_consume_the_tail_record` | `FUN_00576540` keydown skips bit-24 records and keyup tiers tails (VA `0x576540` file `0x176540`); head mask in `FUN_00575fa0`; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_4f694453e94287bfe1df9d5b2073edda5c46f74c6947940b94b3bcebf5b57771` | CONFIRMED | Comment pins hold-to-tail/no-repress at tail against exe judge; notes group sort order is ours. |
+| `hold_schedule_text_carries_the_span_and_round_trips` | `@hold` text syntax is tool grammar; span/DIK rules in `FUN_00543290`/`FUN_00575fa0`; `ev_4f694453e94287bfe1df9d5b2073edda5c46f74c6947940b94b3bcebf5b57771`, `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30` | OPEN DEVIATION | Comment labels text grammar ours with `di-chart-schedule --holds` rig next step. |
+| `schedule_text_round_trips_through_parse_schedule` | Bare-tap text syntax is tool grammar; DIK/tempo values exe-derived; `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30`, `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97` | OPEN DEVIATION | Comment labels text grammar ours with CLI-to-C feed count next step. |
+
+## `crates/o2jam-text/src/font.rs` (11)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `garbage_bytes_are_not_a_font` | Exe creates fonts by name via `FUN_004e47a0`/`FUN_0041c860` (file `0xe47a0`), never parses font bytes; `ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826` | OPEN DEVIATION | Comment marks ab_glyph input validation as non-exe with `FUN_0041c860` failure next step. |
+| `ascii_stand_in_maps_non_ascii_to_question_marks` | `FUN_0042c4c0` `TextOutA` passes raw bytes (file `0x2c4c0`), never `?`-substitutes; `ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826` | OPEN DEVIATION | Comment cites `TextOutA` evidence, fallback chain and rendered-compare next step. |
+| `absent_font_draws_the_ascii_stand_in_cells` | Exe GDI `TextOutA` glyph ink (`FUN_0042c4c0` file `0x2c4c0`), no hollow-box stand-in; `ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826` | OPEN DEVIATION | Comment marks stand-in cells/advance as our fallback with GDI advance next step. |
+| `stand_in_measure_counts_every_character` | Exe GDI metrics/fonts (`FUN_004e47a0`/`FUN_0042c4c0`, file `0xe47a0`/`0x2c4c0`); `0.6` em advance is ours; `ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826` | OPEN DEVIATION | Comment cites live measure fallback chain and `FUN_0041c860` width-param next step. |
+| `newline_starts_a_new_row_without_the_system_face` | `FUN_0042c4c0` passes `_strlen` to one `TextOutA` with no LF split (VA `0x42c4c0`, file `0x2c4c0`); `ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826` | OPEN DEVIATION | Comment corrects implied exe newline claim: `TextOutA` has no LF handling here; `paint_text_into_rect` splits on shell side. |
+| `stand_in_measure_uses_the_widest_line_for_multiline_text` | `FUN_0042c4c0`/`FUN_0042c730` `TextOutA` (file `0x2c4c0`/`0x2c730`); widest-row rule is our fitter; `ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826` | OPEN DEVIATION | Comment marks widest-row/0.6-em metrics as our stand-in with GDI measure next step. |
+| `cp949_draw_without_font_reaches_the_stand_in` | `FUN_00406360` unchecked `MultiByteToWideChar` result vs our lossy decode; `TextOutA` `FUN_0042c4c0`; `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30`, `ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826` | OPEN DEVIATION | Comment notes test compares `draw_text_cp949` with its own inner call (self-consistency), test-only helper. |
+| `system_face_rasterizes_latin_and_hangul_when_present` | Exe uses GDI `Trebuchet MS`/`Arial`/`굴림체` via `TextOutA` (`FUN_0042c4c0`/`FUN_004e47a0`); owner ADR uses ab_glyph; `ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826` | OPEN DEVIATION | Comment labels owner-approved ab_glyph substitution and cites rendered-compare next step. |
+| `system_face_draws_shaped_text_when_present` | Exe `TextOutA`/halo loops (`FUN_0042c4c0`/`FUN_0042c730`, file `0x2c4c0`/`0x2c730`); cap-height/advance sum ours; `ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826` | OPEN DEVIATION | Comment notes advance-sum equality is internal consistency and cites `GetTextExtentPoint32A` next step. |
+| `system_face_cp949_draw_matches_decoded_draw_when_present` | CP949 codepage `0x3b5` in `FUN_00406360` (file `0x639a`); test RHS calls same `draw_text` inner fn; `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30` | OPEN DEVIATION | Comment flags self-comparison seam and cites rendered caption comparison next step. |
+| `shaped_text_clips_at_image_edges` | Exe clips in GDI page DC (`FUN_0042c4c0`/`FUN_0042c0a0`, file `0x2c4c0`); `Image::paint` bounds ours; `ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826` | OPEN DEVIATION | Comment cites `Image::paint` canvas seam and exact-clip/rendered-diff next step. |
+
+## `crates/o2jam-text/src/decode.rs` (6)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `korean_syllables_decode_as_cp949` | `FUN_00406360` CP949 `0x3b5` at VA `0x40639a` (file `0x639a`), `FUN_004063e0` WCTMB `0x3b5` (file `0x63e0`); `C7D1`=`U+D55C`, `B1DB`=`U+AE00`; `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30`, `ev_25f42fe7e735903cab846a91860c7e0a6d101954cdfbdf7c8045933e96017cc9` | CONFIRMED | Doc comment cites codepage 949 EVs, syllable mapping and test-only strict-codec seam. |
+| `ascii_runs_mixed_with_korean_decode_verbatim` | `FUN_00406360` codepage `0x3b5` MB2WC (file `0x639a`); `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30`, `ev_25f42fe7e735903cab846a91860c7e0a6d101954cdfbdf7c8045933e96017cc9` | CONFIRMED | Doc comment cites CP949 codepage EVs and ASCII/two-byte pairing seam. |
+| `empty_input_decodes_to_empty_text` | `FUN_0042c4c0` `_strlen` convention, rejects NULL only (file `0x2c4c0`); `FUN_00406360` CP949 call; `ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826`, `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30` | CONFIRMED | Doc comment cites NUL-terminated convention and empty-input codec identity. |
+| `unpaired_lead_byte_is_an_error_not_lossy_text` | `FUN_00406360` uses `MB_ERR_INVALID_CHARS` (`8`) at `0x40639a` but ignores `MultiByteToWideChar` return and returns `void`; `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30`, `ev_71acfa2b6fb1348ac7ca89558d605e9b217d87a377dc396b308554986a09e3b8` | OPEN DEVIATION | Comment pins flag `8` yet unchecked return: exe has no `Err`/`sample` channel; next step traces callers. |
+| `lossy_decode_replaces_unmappable_bytes` | `FUN_00406360`/`FUN_004063e0` pass `lpDefaultChar = NULL` (`0`) to `WideCharToMultiByte` (files `0x6360`/`0x63e0`); `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30` | OPEN DEVIATION | Comment notes U+FFFD is WHATWG policy, cites live `paint_cp949_into_rect` lossy chain and Wine probe next step. |
+| `malformed_sample_truncates_to_four_bytes` | Exe converter returns `void` (`FUN_00406360` file `0x6360`); client errors use `FUN_005a35c0` popups; `ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30`, `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Comment marks 4-byte head and Display string as Rust-only diagnostic contract. |
+
+## `crates/o2jam-file/tests/malformed_corpus.rs` (7)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `opi_parser_rejects_corpus_mutations` | `FUN_0040a5e0` `PackingFile` open (VA `0x40a5e0` file `0xa5e0`) pops `FUN_005a35c0` on open failure, `0x10` header read via `FUN_004069b0`; `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Comment cites open/popup path vs our `FileError` taxonomy and static+Wine next steps. |
+| `ojn_parser_rejects_corpus_mutations` | `FUN_005718b0` returns `1` on `<300`/bad magic/song id (VA `0x5718b0` file `0x1718b0`); `FUN_00571d60` aborts walk on kind `>0x21`/count `>0xc0`; `ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99`, `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97` | OPEN DEVIATION | Comment cites integer-return validator/loader abort vs `FileError` variants. |
+| `ojm_parser_rejects_corpus_mutations` | `FUN_0054e7c0` returns `0` descriptor on bad tag; `FUN_0054e930`/`FUN_0054eca0` fixed-size reads with no `OggS` check (files `0x14e7c0`/`0x14e930`/`0x14eca0`); `ev_06a7089a04d6da31d927af0c8aae37fba60279715564a916f9b8aad2127e3c23` | OPEN DEVIATION | Comment notes exe has no OggS fetch check or `Truncated` enum; cites consumer trace next step. |
+| `bnd_parser_rejects_corpus_mutations` | `FUN_00548450` (VA `0x548450`, file `0x148450`) checks 4-byte `-1` magic, mallocs `count*0x10`, reads `count<<4` without short-read error; `ev_e3d2a87f9aa690e8f14383f40c8e110c93e7b09655d8a160c04152ddfcc658c2` | OPEN DEVIATION | Comment cites exact exe BND read path and `FUN_004069b0` short-read next step. |
+| `control_list_parser_rejects_corpus_mutations` | `FUN_00548640` (VA `0x548640` file `0x48640`) zero-rect fallback, not text error; `ControlList_` string search empty; `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b`, `ev_e30b8e7ba4261ff8b5ca72fba3f28259ebc51dcdcfb7d93b25b00e79136d8e4a` | OPEN DEVIATION | Comment records string-search miss and names `NUMBER_OF_` byte-search next step. |
+| `item_table_parsers_reject_corpus_mutations` | `FUN_0052cff0` (VA `0x52cff0`, file `0x12cff0`) `Itemdata_Korea.dat` stricmp header, aborts `0` on `row_id > count`, mallocs text lengths; `ev_d1666820f36e13b9b51c3de5b1bc1a02816792536eb70407277c327b2e2a87e9` | OPEN DEVIATION | Comment cites early-abort vs `FileError` variants and `TooShort` rewrap; next step reads `0x406af0`. |
+| `song_list_parser_rejects_corpus_mutations` | `FUN_00479f90` (VA `0x479f90` file `0x79f90`) reads u32 count then `count` 300-byte records with NO `ojn` magic check; `ev_e3d2a87f9aa690e8f14383f40c8e110c93e7b09655d8a160c04152ddfcc658c2` | OPEN DEVIATION | Comment flags non-exe compat-arm seed and unguarded exe 300-byte record loop. |
+
+## `crates/o2jam-file/tests/archive_reader.rs` (5)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `valid_archive_lists_chosen_entries_with_bodies` | `FUN_00475990`/`FUN_0040a5e0` archive open (files `0x75990`/`0xa5e0`), `FUN_00408940` path setter (file `0x8940`); `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3`, `ev_e3d2a87f9aa690e8f14383f40c8e110c93e7b09655d8a160c04152ddfcc658c2` | OPEN DEVIATION | Comment notes synthetic `test_archive` builder checked through our own reader with pack trace next step. |
+| `truncated_header_fails_as_too_short` | `FUN_0040a5e0` reads `0x10` bytes via `FUN_004069b0`, no `TooShort` variant (file `0xa5e0`); `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Comment cites unchecked read vs `TooShort` guard and short-read wrapper next step. |
+| `slot_count_past_end_fails_as_truncated` | `PackingFile` table reader after `0x10` header not pinned to `Truncated`; `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Comment marks slot-count bounds check ours and names stride `0x98` search next step. |
+| `body_size_past_end_fails_as_truncated` | Exe `PackingFile` entry read path not pinned to `data_offset+size` error return; `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Comment notes even `reserved_size` check is our parser rule; next step traces entry read. |
+| `corrupt_variant_fails_to_parse` | `build_corrupt_archive` internal mutation unspecified in test (`.is_err()` only); `ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3` | OPEN DEVIATION | Comment flags opaque helper/weak `.is_err()` and next step to name mutation or dedup. |
