@@ -6316,8 +6316,12 @@ impl PlanetBand {
 /// Bands in button order (one per `.ojn` level slot).
 pub const PLANET_BANDS: [PlanetBand; OJN_LEVEL_COUNT] =
     [PlanetBand::Easy, PlanetBand::Normal, PlanetBand::Hard];
-/// Free-pick button label (lifecycle §12): any song, any band.
-pub const PLANET_FREE_LABEL: &str = "FREE";
+/// Free-pick button label: the exe `TEXT FREE` (`0x1940000A`)
+/// CP949 text is `튜토리얼` at file `0x247ad4` (VA `0x647ad4`); ASCII
+/// `FREE` does not occur in the mapped image. Evidence:
+/// `ev_757d22ecde9ec513a6272a4a8695bb82ee247c9e3943d816d65a81e3f59749bf`,
+/// `ev_fae1e1b6e4c57c716460c1ab21e3c93b4f0bb5268f601041f3968b228ac6f6c1`.
+pub const PLANET_FREE_LABEL: &str = "튜토리얼";
 
 /// One planet mission: a song offered at one difficulty band.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -6401,9 +6405,9 @@ pub fn planet_band_caption(census: &PlanetBandCensus) -> String {
     format!("{} ({})", census.band.name(), census.song_count)
 }
 
-/// Free-pick caption over the whole catalog (`FREE (12)`): `FREE` takes
-/// any song at any band ([`PLANET_FREE_LABEL`]), so the count is the
-/// full catalog, never one band.
+/// Free-pick caption over the whole catalog (`튜토리얼 (12)`): the
+/// exe `TEXT FREE` label is [`PLANET_FREE_LABEL`] and takes any song
+/// at any band, so the count is the full catalog, never one band.
 #[must_use]
 pub fn planet_free_caption(song_count: usize) -> String {
     format!("{PLANET_FREE_LABEL} ({song_count})")
@@ -7175,8 +7179,11 @@ pub const QUIT_CANCEL_CODE: u32 = 0x2220_0003;
 /// Quit popup message TEXT code.
 pub const QUIT_MESSAGE_CODE: u32 = 0x2240_0004;
 /// Quit message string (CP949 bytes): `게임을 종료하시겠습니까?`
-/// (capture `exit-state.png`, message plate; the exe string
-/// offset is not pinned — the capture is the pin).
+/// Exe bytes at file `0x247258` (VA `0x647258`, used by `0x5a5600`)
+/// and duplicate at file `0x2472af`. Evidence:
+/// `ev_1215eb0b9ff3146680c84b630c52cc4f66298743119c2249544dcbf66b4c4e51`,
+/// `ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1`,
+/// `ev_2f478569dee5b5fa170538a1e32715e23d7d52f47d1c2df8cf78ef4d47c4a074`.
 pub const QUIT_MESSAGE_CP949: &[u8] = &[
     0xB0, 0xD4, 0xC0, 0xD3, 0xC0, 0xBB, 0x20, 0xC1, 0xBE, 0xB7, 0xE1, 0xC7, 0xCF, 0xBD, 0xC3, 0xB0,
     0xDA, 0xBD, 0xC0, 0xB4, 0xCF, 0xB1, 0xEE, 0x3F,
@@ -9591,11 +9598,12 @@ mod side_tests {
         assert_eq!(planet_action_at(&[], 400, 300), None);
     }
 
-    /// OPEN DEVIATION: five emblem captions decode from exe CP949; quit message is capture-pinned only. Evidence: ev_c205e126dd3aadac136d658344a3ff2ed06214b2e9e09f4da09160a6c9ca4fcc; next evidence step: pin the exe quit-message string offset or capture-only status; seam: caption lookup helper.
+    /// CONFIRMED: five emblem captions decode from exe CP949 bytes and the quit message bytes at file 0x247258/0x2472af decode from the exe string. Evidence: ev_c205e126dd3aadac136d658344a3ff2ed06214b2e9e09f4da09160a6c9ca4fcc, ev_1215eb0b9ff3146680c84b630c52cc4f66298743119c2249544dcbf66b4c4e51, ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1; seam: caption lookup helper.
     #[test]
     fn planet_emblem_captions_decode_to_the_pinned_strings() {
         // Each caption's CP949 bytes decode to its `docs/planet.md`
-        // runtime string (file offsets in the table doc above).
+        // runtime string (file offsets in the table doc above); the quit
+        // message is file 0x247258 / duplicate 0x2472af.
         let pinned = [
             (PLANET_TEXT_HARD_CODE, "신의손 (고급)"),
             (PLANET_TEXT_NORMAL_CODE, "고수손 (중급)"),
@@ -12564,11 +12572,7 @@ mod side_tests {
         assert!(live_rank_rows(Some(&side_rank_update([0; 8]))).is_empty());
     }
 
-    /// Seam: pure band table and shell caption literals. The exe's
-    /// `STATE_PLANET` FREE text is `튜토리얼` (`docs/planet.md:153`), while
-    /// [`PLANET_FREE_LABEL`] is the shell free-pick caption over the staged
-    /// catalog (`docs/parity/coverage/planet.md:8`).
-    /// OPEN DEVIATION: level 0/1/2 map to EASY/NORMAL/HARD; shell FREE pick label differs from exe 튜토리얼. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: reconcile FREE caption with the exe FREE text via live paint; seam: pure band table; shell caption deviation.
+    /// CONFIRMED: level 0/1/2 map to EASY/NORMAL/HARD and the FREE button label is the exe CP949 text `튜토리얼` at file 0x247ad4 (ASCII FREE absent). Evidence: ev_757d22ecde9ec513a6272a4a8695bb82ee247c9e3943d816d65a81e3f59749bf, ev_fae1e1b6e4c57c716460c1ab21e3c93b4f0bb5268f601041f3968b228ac6f6c1; seam: pure band table.
     #[test]
     fn planet_bands_cover_every_level_slot() {
         assert_eq!(PlanetBand::of_level(0), Some(PlanetBand::Easy));
@@ -12586,7 +12590,12 @@ mod side_tests {
             ],
             ["EASY", "NORMAL", "HARD"]
         );
-        assert_eq!(PLANET_FREE_LABEL, "FREE");
+        assert_eq!(PLANET_FREE_LABEL, "튜토리얼");
+        assert_eq!(
+            o2jam_text::decode_cp949(PLANET_CAPTIONS[3].cp949).expect("pinned CP949"),
+            PLANET_FREE_LABEL,
+            "FREE label equals the exe TEXT FREE CP949 string"
+        );
     }
 
     /// CONFIRMED: three catalog songs pair with all three bands in order. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure mission builder over synthetic catalog.
@@ -12642,7 +12651,7 @@ mod side_tests {
             .all(|entry| entry.song_count == 0));
     }
 
-    /// CONFIRMED: band/free captions format NAME (count). Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell caption helper.
+    /// CONFIRMED: band/free captions format NAME (count); the free caption uses the exe TEXT FREE label `튜토리얼` at file 0x247ad4. Evidence: ev_757d22ecde9ec513a6272a4a8695bb82ee247c9e3943d816d65a81e3f59749bf, ev_fae1e1b6e4c57c716460c1ab21e3c93b4f0bb5268f601041f3968b228ac6f6c1; seam: shell caption helper.
     #[test]
     fn planet_captions_carry_band_and_song_count() {
         let blob = side_catalog();
@@ -12650,8 +12659,11 @@ mod side_tests {
         let census = planet_band_census(&entries);
         assert_eq!(planet_band_caption(&census[0]), "EASY (2)");
         assert_eq!(planet_band_caption(&census[2]), "HARD (2)");
-        assert_eq!(planet_free_caption(planet_song_count(&entries)), "FREE (2)");
-        assert_eq!(planet_free_caption(0), "FREE (0)");
+        assert_eq!(
+            planet_free_caption(planet_song_count(&entries)),
+            "튜토리얼 (2)"
+        );
+        assert_eq!(planet_free_caption(0), "튜토리얼 (0)");
     }
 
     /// OPEN DEVIATION: Lanking's left list numbering is shell design; the

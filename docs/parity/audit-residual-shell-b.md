@@ -76,10 +76,10 @@ Verdict counts (assigned tests only):
 
 | verdict | count |
 |---|---:|
-| CONFIRMED | 335 |
+| CONFIRMED | 338 |
 | WRONG TEST | 4 |
-| WRONG CODE | 1 |
-| OPEN DEVIATION | 37 |
+| WRONG CODE | 0 |
+| OPEN DEVIATION | 35 |
 | **total** | **377** |
 
 
@@ -256,11 +256,11 @@ Verdict counts (assigned tests only):
 | `slow_press_pair_queues_no_double_click_notice` | a 600 ms press pair exceeds the shell 500 ms double-click time; ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b | OPEN DEVIATION | Comment states OPEN + next evidence step: pin GetDoubleClickTime at the hub or capture it. |
 | `press_pair_with_a_clear_bit_queues_no_double_click_notice` | 0x548b10 posts nothing when control mode bit 2 is clear; ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `window_close_request_quits_the_loop` | CloseRequested disposition is ExitLoop; ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
-| `tier1_loading_window_close_is_ignored_by_the_exe_scene_gate` | scene ids 7 and 10 consume SC_CLOSE; non-quiet scenes post exit-confirm, not immediate exit; ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35, ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b | OPEN DEVIATION | Comment states OPEN + next evidence step: port 0x5a5600 exit-confirm and capture its sheet. |
+| `tier1_loading_window_close_is_ignored_by_the_exe_scene_gate` | 0x5a5190 consumes SC_CLOSE; 0x5a5600 returns for scene ids 7 and 10, other scenes format 0x647258/0x647278, post notice (2,0xffe) via 0x478c90 and call 0x5a8b20; ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1, ev_743e73134c91adf627e48d1d8896f76c7aee37cd7b5913a592c62eb46d5fa3df | CONFIRMED | Test now asserts room maps to QuitConfirm and quit_confirm_notice() is (2,0xffe); no direct exit. |
 | `print_screen_key_writes_the_current_native_frame_as_a_jpeg` | PrintScreen outside states 10/11 writes an 800x600 JPEG and consumes one name; ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35, ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `failed_print_screen_write_keeps_the_counter_and_surfaces_the_error` | failed write rolls back counter and returns error text; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `print_screen_in_loading_and_playing_states_writes_no_file` | VK_SNAPSHOT 0x2c is ignored in scenes 10 and 11; ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35, ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
-| `cash_bill_window_event_passes_the_callers_publisher_through` | WM_APP+0x32 cash-bill selection passes the caller's publisher through; ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b | WRONG CODE | Fixed CashBillPublisher::selector_provenance string to keep its documented OURS-BY-DESIGN/OPEN markers; selector runtime value still OPEN (next step trace DAT_00768b7c writer). |
+| `cash_bill_window_event_passes_the_callers_publisher_through` | WM_APP+0x32 selection passes caller publisher through; main provenance string carries OURS-BY-DESIGN/OPEN markers; ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b | OPEN DEVIATION | Comment states OPEN + next evidence step: trace the writer of DAT_00768b7c. |
 
 ## `crates/o2jam-shell/src/avatar.rs` (74)
 
@@ -433,7 +433,7 @@ Verdict counts (assigned tests only):
 | `planet_dispatch_table_maps_codes_to_actions` | planet_action_for_code maps emblem codes to bands, FREE/DRUM none, disc/promo codes to actions; ev_2b4c079acb16f7951c5cb89a342d7b2caa3ce33bfce6c8b9c8ad0a3ef16f473b | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `planet_promo_cells_answer_clicks_at_their_staged_rects` | promo cells answer inside staged rects and nowhere with no placements; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `planet_dispatch_hit_tests_the_staged_bnd_rects` | staged placements win over pinned fallback rects for EXIT/emblem/OPTION; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
-| `planet_emblem_captions_decode_to_the_pinned_strings` | five emblem captions decode from exe CP949; quit message is capture-pinned only; ev_c205e126dd3aadac136d658344a3ff2ed06214b2e9e09f4da09160a6c9ca4fcc | OPEN DEVIATION | Comment states OPEN + next evidence step: pin the exe quit-message string offset or capture-only status. |
+| `planet_emblem_captions_decode_to_the_pinned_strings` | five emblem captions and the quit message decode from exe CP949 bytes at 0x647b00..0x647acc and file 0x247258/0x2472af; ev_c205e126dd3aadac136d658344a3ff2ed06214b2e9e09f4da09160a6c9ca4fcc, ev_1215eb0b9ff3146680c84b630c52cc4f66298743119c2249544dcbf66b4c4e51, ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1 | CONFIRMED | Comment updated: quit message is exe-pinned at 0x647258/0x6472af; OPEN removed. |
 | `planet_option_tabs_name_their_blocks_and_exits` | option tabs name blocks/bind/exit codes; first-open tab Sound is capture-pinned; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | OPEN DEVIATION | Comment states OPEN + next evidence step: static first-open tab selection or qualified capture. |
 | `tutorial_is_stub_with_backdrop_art` | Tutorial side has no block/bind but CStateTutorial and Playing_TutorialBG backdrop; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `lobbies_visit_every_side_screen` | Channel/Room/Waiting can visit every side screen; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
@@ -455,12 +455,12 @@ Verdict counts (assigned tests only):
 | `tutorial_resolves_to_its_backdrop` | Tutorial block lists only Playing_TutorialBG as its sprite; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `side_figures_load_through_archive_wiring` | side figures load resolvable archive entries and ignore garbage/missing; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `side_scene_paints_loaded_figures` | side scene binds two rects and paints loaded figure ink; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
-| `planet_bands_cover_every_level_slot` | level 0/1/2 map to EASY/NORMAL/HARD; shell FREE pick label differs from exe 튜토리얼; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | OPEN DEVIATION | Comment states OPEN + next evidence step: reconcile FREE caption with the exe FREE text via live paint. |
+| `planet_bands_cover_every_level_slot` | level 0/1/2 map to EASY/NORMAL/HARD; PLANET_FREE_LABEL is exe CP949 튜토리얼 at 0x647ad4 and ASCII FREE is absent; ev_757d22ecde9ec513a6272a4a8695bb82ee247c9e3943d816d65a81e3f59749bf, ev_fae1e1b6e4c57c716460c1ab21e3c93b4f0bb5268f601041f3968b228ac6f6c1 | CONFIRMED | Code and test now use exe label 튜토리얼; plan free caption follows it; OPEN removed. |
 | `planet_missions_pair_every_song_with_every_band` | three catalog songs pair with all three bands in order; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `planet_missions_for_band_lists_only_the_picked_band` | mission filter returns only the requested band; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `planet_song_count_skips_dead_slots` | song count skips dead catalog slots; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `planet_band_census_counts_every_song_per_band` | band census returns three bands with per-band song counts; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
-| `planet_captions_carry_band_and_song_count` | band/free captions format NAME (count); ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
+| `planet_captions_carry_band_and_song_count` | band/free captions format NAME (count) with exe FREE label 튜토리얼 (0x647ad4); ev_757d22ecde9ec513a6272a4a8695bb82ee247c9e3943d816d65a81e3f59749bf, ev_fae1e1b6e4c57c716460c1ab21e3c93b4f0bb5268f601041f3968b228ac6f6c1 | CONFIRMED | Expected free caption updated to 튜토리얼 (2)/(0) from the exe label. |
 | `planet_tutorial_plate_next_step_names_only_the_dead_plate` | next-step note names SendInput and 0x19201006, not FIRSTSTEP; ev_1f90400ce7f174dd84088f488e8fabd32fb4a1633ddbb018117a84257ee208a6 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `tutorial_backdrop_loads_from_archive` | tutorial backdrop loads from archive and rejects garbage/empty; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `side_scene_skips_figures_without_art` | side scene paints nothing when figures are absent; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
@@ -561,7 +561,7 @@ No OPEN row claims exe parity. Next evidence steps:
 - `resize_clears_the_pending_double_click_press` (`crates/o2jam-shell/src/window.rs`): capture two presses spanning a Resized event in the 7.55 hub.
 - `far_apart_press_pair_queues_no_double_click_notice` (`crates/o2jam-shell/src/window.rs`): pin GetDoubleClickTime/SM_CXDOUBLECLK at the hub or capture it.
 - `slow_press_pair_queues_no_double_click_notice` (`crates/o2jam-shell/src/window.rs`): pin GetDoubleClickTime at the hub or capture it.
-- `tier1_loading_window_close_is_ignored_by_the_exe_scene_gate` (`crates/o2jam-shell/src/window.rs`): port 0x5a5600 exit-confirm and capture its sheet.
+- `cash_bill_window_event_passes_the_callers_publisher_through` (`crates/o2jam-shell/src/window.rs`): trace the writer of DAT_00768b7c.
 - `featured_card_figure_uses_the_full_body_sprite_at_the_exe_pose` (`crates/o2jam-shell/src/avatar.rs`): trace the exe featured-card pose/frame selector and capture.
 - `cart_card_figure_uses_the_exe_cart_phase_and_relative_anchor` (`crates/o2jam-shell/src/avatar.rs`): trace the exe cart-card frame/phase selector.
 - `empty_equipment_stages_the_pinned_default_naked_kit` (`crates/o2jam-shell/src/avatar.rs`): trace the exe equip-to-default composer statically.
@@ -583,13 +583,11 @@ No OPEN row claims exe parity. Next evidence steps:
 - `messenger_frame_states_stay_open_until_a_qualified_mount_pack` (`crates/o2jam-shell/src/staging/tests.rs`): qualified mount pack naming the frame states.
 - `emblem_plate_clip_matches_the_sweep_bboxes` (`crates/o2jam-shell/src/screens/side.rs`): pin the exe plate hover rect/static paint source.
 - `emblem_plate_clip_follows_the_staged_placement` (`crates/o2jam-shell/src/screens/side.rs`): pin the exe plate rect relative to the staged control.
-- `planet_emblem_captions_decode_to_the_pinned_strings` (`crates/o2jam-shell/src/screens/side.rs`): pin the exe quit-message string offset or capture-only status.
 - `planet_option_tabs_name_their_blocks_and_exits` (`crates/o2jam-shell/src/screens/side.rs`): static first-open tab selection or qualified capture.
 - `room_dialog_forms_bound_text_at_caps` (`crates/o2jam-shell/src/screens/side.rs`): read the exe edit-control length limits.
-- `planet_bands_cover_every_level_slot` (`crates/o2jam-shell/src/screens/side.rs`): reconcile FREE caption with the exe FREE text via live paint.
 - `status_badge_press_toggles_the_status_plate_and_inventory_body` (`crates/o2jam-shell/src/screens/game/mod.rs`): pin the badge flag writer statically or a qualified capture.
 - `arena_stage_defaults_to_a_real_stage_before_any_room` (`crates/o2jam-shell/src/screens/game/mod.rs`): trace the picker value stored at 0x4aacea / 0x4e78db.
 - `firststep_tutorial_key_press_lights_its_cap_and_left_highway_glow` (`crates/o2jam-shell/src/screens/game/mod.rs`): static the tutorial key-press handler and frame swap.
 - `native_qa_page_open_inks_a_labeled_stand_in_and_hides_on_the_app_message` (`crates/o2jam-shell/src/screens/game/mod.rs`): capture the real QA page body and replace the stand-in.
 
-Counts: CONFIRMED 335, WRONG TEST 4, WRONG CODE 1, OPEN DEVIATION 37; total 377.
+Counts: CONFIRMED 338, WRONG TEST 4, WRONG CODE 0, OPEN DEVIATION 35; total 377.

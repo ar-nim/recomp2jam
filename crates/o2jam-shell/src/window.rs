@@ -725,40 +725,65 @@ pub fn double_click_notice(state_word: u16, x: i32, y: i32) -> Option<UiNotice> 
 }
 
 /// Scene ids whose system close command is consumed without a quit
-/// dialog (`FUN_005a5600`, file `0x1a5600`; `ev_e4eb4461…`).
+/// notice (`FUN_005a5600`, file `0x1a5600`; `ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1`).
 /// Loading is the opening phase of scene 10: the state factory's case
 /// 10 builds the playing states and passes that id to the init slot
-/// (`FUN_004e47a0`, file `0xe47a0`; `ev_0a4ee6a9…`).
+/// (`FUN_004e47a0`, file `0xe47a0`).
 const CLOSE_QUIET_RESULT_SCENE_ID: u32 = 7;
 const CLOSE_QUIET_PLAYING_SCENE_ID: u32 = 10;
 
-/// Exit decision of the window-close arm (`0x5a5190` -> `0x5a5600`
-/// -> `0x5a5020` -> `WM_QUIT`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum QuitDisposition {
-    /// The event loop ends on a close request.
-    ExitLoop,
-    /// The scene gate consumes the close request; no exit is posted.
-    Ignore,
+/// Notice posted by the exe system-close body `0x5a5600` for every
+/// other scene: `FUN_00478c90(2, 0xffe, text, 0)` packs type 2 and
+/// subcode `0xffe` (plain caption `0x647258`, or two-line download
+/// caption `0x647278` while a transfer stands). The body also calls
+/// `0x5a8b20` on the plain-caption arm; that helper only shows the
+/// two stored Win32 web handles, so the winit shell has no handle to
+/// show. `0x5a5190` consumes SC_CLOSE and never exits the loop on
+/// this arm.
+pub const QUIT_CONFIRM_NOTICE_KIND: u16 = 2;
+pub const QUIT_CONFIRM_NOTICE_CODE: u16 = 0xffe;
+
+/// One `0x5a5600` quit-confirm notice.
+#[must_use]
+pub const fn quit_confirm_notice() -> UiNotice {
+    UiNotice::new(QUIT_CONFIRM_NOTICE_KIND, QUIT_CONFIRM_NOTICE_CODE, 0, 0, 0)
 }
 
-/// The legacy exit seam used by the Tier 3 live leg: outside the
-/// two quiet scenes the close arm ends the loop.
+/// Close disposition of the window-close arm (`0x5a5190` WM_SYSCOMMAND
+/// `0x112`/`0xf060` -> `0x5a5600`). The exe consumes SC_CLOSE; scenes
+/// 7 and 10 return with no notice, every other scene posts the
+/// quit-confirm notice `(2, 0xffe)` and never calls `PostQuitMessage`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuitDisposition {
+    /// Legacy exit seam for the Tier 3 boot leg; not produced by the
+    /// exe SC_CLOSE scene gate.
+    ExitLoop,
+    /// The scene gate consumes the close request; no notice is posted.
+    Ignore,
+    /// The close request posts the quit-confirm notice `(2, 0xffe)`;
+    /// the loop keeps running until the sheet confirms.
+    QuitConfirm,
+}
+
+/// The legacy exit seam used by the Tier 3 live leg: kept as a
+/// standalone fixture decision, not the exe SC_CLOSE arm.
 #[must_use]
 pub const fn window_close_disposition() -> QuitDisposition {
     QuitDisposition::ExitLoop
 }
 
 /// The winit close arm passes the current scene id to the exe's
-/// close gate. Scene 10 (Loading/Playing) and scene 7 are refused;
-/// every other scene takes the legacy quit path.
+/// close gate (`0x5a5600`; `ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1`).
+/// Scene ids 7 and 10 return without a notice; every other scene posts
+/// the quit-confirm notice `(2, 0xffe)` (the exe also requires the
+/// shared UI flag and an idle queue before posting).
 #[must_use]
 pub const fn exe_scene_close_disposition(scene_id: Option<u32>) -> QuitDisposition {
     match scene_id {
         Some(CLOSE_QUIET_RESULT_SCENE_ID) | Some(CLOSE_QUIET_PLAYING_SCENE_ID) => {
             QuitDisposition::Ignore
         }
-        _ => QuitDisposition::ExitLoop,
+        _ => QuitDisposition::QuitConfirm,
     }
 }
 
@@ -1523,8 +1548,11 @@ impl ApplicationHandler for WindowHandler {
                 self.log_message_arm(SYS_CLOSE_COMMAND);
                 let scene_id = options::f8_scene_id_of(self.shell.game.screen_name());
                 match exe_scene_close_disposition(scene_id) {
-                    QuitDisposition::ExitLoop => event_loop.exit(),
+                    QuitDisposition::QuitConfirm => {
+                        self.queued_notice_mirror.push(quit_confirm_notice());
+                    }
                     QuitDisposition::Ignore => {}
+                    QuitDisposition::ExitLoop => event_loop.exit(),
                 }
             }
             WindowEvent::Focused(focused) => {
@@ -3161,7 +3189,7 @@ mod tests {
         assert!(handler.queued_ui_notices().is_empty());
     }
 
-    /// CONFIRMED: CloseRequested disposition is ExitLoop. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: winit stand-in for WM_DESTROY/0x5a5020.
+    /// CONFIRMED: legacy Tier 3 fixture disposition is ExitLoop; the exe SC_CLOSE arm returns QuitConfirm/Ignore instead. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: standalone legacy helper, not the exe close gate.
     #[test]
     fn window_close_request_quits_the_loop() {
         // seam: `WindowEvent::CloseRequested` is the winit stand-in
@@ -3175,11 +3203,14 @@ mod tests {
     /// raise a real `CloseRequested`, so the extracted decision is the
     /// exact value that arm consumes. Live chain:
     /// `WindowHandler::window_event` -> `options::f8_scene_id_of` ->
-    /// `exe_scene_close_disposition` -> no `event_loop.exit`.
-    /// Exe pin: `0x5a5190` SC_CLOSE arm -> `0x5a5600` refuses scene
-    /// 10 (`ev_fad54bd3…`, `ev_e4eb4461…`); the state factory's case
-    /// 10 passes that id into `0x4e47a0` (`ev_113f649a…`).
-    /// OPEN DEVIATION: scene ids 7 and 10 consume SC_CLOSE; non-quiet scenes post exit-confirm, not immediate exit. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35, ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; next evidence step: port 0x5a5600 exit-confirm and capture its sheet; seam: Tier1 decision; exit-confirm sheet unimplemented.
+    /// `exe_scene_close_disposition` -> notice queue, never
+    /// `event_loop.exit`.
+    /// Exe pin: `0x5a5190` SC_CLOSE `0x112`/`0xf060` consumes the
+    /// message and calls `0x5a5600` (`ev_743e73134c91adf627e48d1d8896f76c7aee37cd7b5913a592c62eb46d5fa3df`),
+    /// which returns for scene ids 7 and 10, and otherwise formats
+    /// `0x647258`/`0x647278`, posts notice `(2, 0xffe)` through
+    /// `0x478c90` and calls `0x5a8b20` (`ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1`).
+    /// CONFIRMED: scene ids 7 and 10 consume SC_CLOSE; other scenes post the quit-confirm notice (2,0xffe), not ExitLoop. Evidence: ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1, ev_743e73134c91adf627e48d1d8896f76c7aee37cd7b5913a592c62eb46d5fa3df; seam: Tier1 close-disposition decision.
     #[test]
     fn tier1_loading_window_close_is_ignored_by_the_exe_scene_gate() {
         assert_eq!(options::f8_scene_id_of("loading"), Some(10));
@@ -3193,7 +3224,12 @@ mod tests {
         );
         assert_eq!(
             exe_scene_close_disposition(options::f8_scene_id_of("room")),
-            QuitDisposition::ExitLoop
+            QuitDisposition::QuitConfirm
+        );
+        assert_eq!(
+            quit_confirm_notice(),
+            UiNotice::new(2, 0xffe, 0, 0, 0),
+            "non-quiet scenes post the 0x5a5600 notice (2,0xffe)"
         );
     }
 
@@ -3373,7 +3409,7 @@ mod cash_charge_host_tests {
         cash_charge_publisher_for_ui_event, CashBillPublisher, BINGO_UI_EVENT, CASH_BILL_UI_EVENT,
     };
 
-    /// WRONG CODE fixed: provenance string keeps the OURS-BY-DESIGN/OPEN markers; WM_APP+0x32 selection passes the caller's publisher through. Evidence: ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b; next evidence step: trace the writer of DAT_00768b7c; seam: selector DAT_00768b7c runtime value is OPEN.
+    /// OPEN DEVIATION: WM_APP+0x32 selection passes the caller's publisher through; provenance carries the OURS-BY-DESIGN/OPEN markers. Evidence: ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b; next evidence step: trace the writer of DAT_00768b7c; seam: selector DAT_00768b7c runtime value is OPEN.
     #[test]
     fn cash_bill_window_event_passes_the_callers_publisher_through() {
         // Tier 1 seam: the pinned `WM_APP+0x32` code names the cash-bill
