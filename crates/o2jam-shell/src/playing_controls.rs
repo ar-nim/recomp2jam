@@ -135,6 +135,18 @@ pub fn playing_control_state(code: u32) -> PlayingControlState {
 mod tests {
     use super::*;
 
+    // OPEN DEVIATION: the three rest-hidden rows are pinned by the
+    // matched 7.55 capture (`playing/exe.png`), not by exe statics.
+    // The state builders create `0x1B500002` (chat window, slot 0,
+    // `FUN_004ed650` file `0xed650`) and `0x1B50000F`
+    // (Playing_Hottime_Alram, ev_da4f4cc21bc03c7e034696d90764709700c880856d2364163c1ab37ba6230b5e)
+    // but their rest visibility word is not read here; `0x1B500073`
+    // (BACK3) has no immediate reference in the exe
+    // (ev_433124d3068a3572634dad3c93c1d389b15ca8ce479c74425c7e7d6b9b2fbe9c).
+    // Next evidence step: trace the control-record visibility word
+    // the walker `FUN_0050ddf0` reads, and a stopped-state watch on
+    // the BACK3 control at rest.
+    // Seam: pure constant-table assertion.
     #[test]
     fn rest_hidden_rows_match_the_matched_capture() {
         // The matched 7.55 capture paints none of these at rest;
@@ -149,6 +161,17 @@ mod tests {
         }
     }
 
+    // OPEN DEVIATION (JAM row): the BP row `0x1B500004` is exe-pinned:
+    // `FUN_004ed650` creates `BpPoint_Left_bar.ojs` at that code
+    // (ev_da4f4cc21bc03c7e034696d90764709700c880856d2364163c1ab37ba6230b5e)
+    // and `FUN_004ef920` writes the rect top from the pill-stock word
+    // times `bottom/5.0` (ev_5c4d7cfbf69e12e6b78d529d63fd01d215d615b60ab56a7a476f94bf34c3632a).
+    // The JAM gauge row `0x1B50007F` has no immediate reference in
+    // the exe (ev_0c6460132bb117074aecbea0988272d75356d83ab24be6002176cbfdd8f78b19)
+    // and rests on the matched capture. Next evidence step: trace the
+    // jam gauge control's fill writer (pair it with the datum read by
+    // the pt 0x57 paint arm) or drop the row from exe parity.
+    // Seam: pure constant-table assertion.
     #[test]
     fn gauge_rows_carry_their_fill_arms() {
         assert_eq!(
@@ -161,6 +184,16 @@ mod tests {
         );
     }
 
+    // Evidence: the control walker `FUN_0050ddf0` (file `0x50ddf0`)
+    // calls vtable+0x24 for every non-null record without a
+    // visibility test, and the sprite-player chain
+    // (`FUN_0042f040` draws only when the current frame word is
+    // nonzero) is the base record path:
+    // ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8.
+    // `0x1B500071` is a real Playing code (BACK1, `FUN_004dc750`,
+    // ev_fb117f88015988db940fe699f47ea40ee453df6c21e4ae6c830ce3ffcd6b1f17)
+    // with no table row.
+    // Seam: pure table lookup.
     #[test]
     fn unknown_controls_default_to_visible_sprite_player() {
         let state = playing_control_state(0x1B50_0071);

@@ -244,42 +244,34 @@ pub fn paint_playing_slot_chrome(
         let Some(seat) = seat.as_ref() else {
             continue;
         };
-        let Some(base) = avatar_info.get(packed) else {
+        // Every painter takes its x,y from the occupied seat's
+        // packed `Map_Avatar.bnd` record (`FUN_004da630` second
+        // loop); the sprite's own rect is the matching
+        // `Avatar_Info.bnd` record (`FUN_004e01d0`/`0350`/`0490`/
+        // `00d0`/`1470`, ev_3d1499d8…, ev_27976940…).
+        let Some(base) = map_avatar.get(packed).copied() else {
             continue;
         };
-        let level = shifted(template(avatar_info, LEVEL_TEMPLATE), *base);
-        let nickname = shifted(template(avatar_info, NICKNAME_TEXT_TEMPLATE), *base);
-        let plate = shifted(template(avatar_info, NICKNAME_IMAGE_TEMPLATE), *base);
-        // Shadow rect: record 3 offset by the seat's Map origin
-        // (the builder's `OffsetRect` arm), not by the Info base.
-        let map_base = map_avatar.get(packed).copied();
-        if let Some(map_base) = map_base {
-            let shadow_rect = shifted(template(avatar_info, SHADOW_TEMPLATE), map_base);
-            let scaled_shadow = scale_rect_to_frame(&shadow_rect, frame.w, frame.h);
-            match shadow {
-                Some(pad) => {
-                    pad.paint_shadow_average(
-                        frame,
-                        scaled_shadow.x,
-                        scaled_shadow.y,
-                        frame.w,
-                        frame.h,
-                    );
-                }
-                None => fill_rect(frame, &scaled_shadow, SHADOW_COLOR),
+        let level = shifted(template(avatar_info, LEVEL_TEMPLATE), base);
+        let nickname = shifted(template(avatar_info, NICKNAME_TEXT_TEMPLATE), base);
+        let plate = shifted(template(avatar_info, NICKNAME_IMAGE_TEMPLATE), base);
+        let shadow_rect = shifted(template(avatar_info, SHADOW_TEMPLATE), base);
+        let scaled_shadow = scale_rect_to_frame(&shadow_rect, frame.w, frame.h);
+        match shadow {
+            Some(pad) => {
+                pad.paint_shadow_average(frame, scaled_shadow.x, scaled_shadow.y, frame.w, frame.h);
             }
+            None => fill_rect(frame, &scaled_shadow, SHADOW_COLOR),
         }
-        if let (Some(slot), Some(figure)) = (map_avatar.get(packed), figures.get(wire_seat)) {
-            if let Some(figure) = figure.as_ref() {
-                let scaled_slot = scale_rect_to_frame(slot, frame.w, frame.h);
-                figure.paint_at_stored_origin(
-                    frame,
-                    (scaled_slot.x, scaled_slot.y),
-                    frame.w,
-                    frame.h,
-                    now_ms,
-                );
-            }
+        if let Some(figure) = figures.get(wire_seat).and_then(Option::as_ref) {
+            let scaled_slot = scale_rect_to_frame(&base, frame.w, frame.h);
+            figure.paint_at_stored_origin(
+                frame,
+                (scaled_slot.x, scaled_slot.y),
+                frame.w,
+                frame.h,
+                now_ms,
+            );
         }
         let scaled_plate = scale_rect_to_frame(&plate, frame.w, frame.h);
         fill_rect(frame, &scaled_plate, NICKNAME_PLATE_COLOR);
@@ -300,7 +292,7 @@ pub fn paint_playing_slot_chrome(
             NICKNAME_COLOR,
         );
         if seat.rank != 0 {
-            let rank_rect = shifted(template(avatar_info, RANK_TEMPLATE), *base);
+            let rank_rect = shifted(template(avatar_info, RANK_TEMPLATE), base);
             let scaled_rank = scale_rect_to_frame(&rank_rect, frame.w, frame.h);
             draw_number(
                 frame,
@@ -331,6 +323,7 @@ pub fn paint_playing_slot_chrome(
 pub fn paint_playing_chat_bubbles(
     frame: &mut Frame<'_>,
     avatar_info: &[Rect],
+    map_avatar: &[Rect],
     popup_figures: &HashMap<String, AvatarFigure>,
     seats: &[Option<PlayingChromeSeat>; PEER_SLOT_COUNT],
     bubbles: &[Option<PlayingBubble>; PEER_SLOT_COUNT],
@@ -340,15 +333,16 @@ pub fn paint_playing_chat_bubbles(
         let Some(_seat) = seat.as_ref() else {
             continue;
         };
-        let Some(base) = avatar_info.get(packed) else {
+        let Some(base) = map_avatar.get(packed) else {
             continue;
         };
+        let base = *base;
         packed += 1;
         let Some(bubble) = bubbles.get(wire_seat).and_then(Option::as_ref) else {
             continue;
         };
         let line = bubble_line_for_text_len(bubble.text.len());
-        let mut frame_rect = shifted(template(avatar_info, POPUP_FRAME_TEMPLATE), *base);
+        let mut frame_rect = shifted(template(avatar_info, POPUP_FRAME_TEMPLATE), base);
         frame_rect.x = frame_rect.x.saturating_add(POPUP_FRAME_DX);
         let scaled_frame = scale_rect_to_frame(&frame_rect, frame.w, frame.h);
         let placement = ScenePlacement {
@@ -363,7 +357,7 @@ pub fn paint_playing_chat_bubbles(
         } else {
             fill_rect(frame, &scaled_frame, POPUP_FALLBACK_COLOR);
         }
-        let line_rect = shifted(template(avatar_info, POPUP_LINE_TEMPLATES[line]), *base);
+        let line_rect = shifted(template(avatar_info, POPUP_LINE_TEMPLATES[line]), base);
         let scaled_line = scale_rect_to_frame(
             &Rect {
                 x: line_rect.x + POPUP_LINE_DX,
@@ -393,7 +387,7 @@ pub fn paint_playing_chat_bubbles(
 /// presence-and-member test as the rest of the chrome.
 pub fn paint_playing_avatar_animations(
     frame: &mut Frame<'_>,
-    avatar_info: &[Rect],
+    map_avatar: &[Rect],
     seats: &[Option<PlayingChromeSeat>; PEER_SLOT_COUNT],
     skin: &PlaySkin,
     now_ms: u64,
@@ -403,7 +397,9 @@ pub fn paint_playing_avatar_animations(
         if seat.is_none() {
             continue;
         }
-        let Some(base) = avatar_info.get(packed) else {
+        // `FUN_004e0b00`/`FUN_004e0bf0` receive the packed
+        // `Map_Avatar.bnd` seat origin from `FUN_004da630`.
+        let Some(base) = map_avatar.get(packed) else {
             continue;
         };
         let scaled = scale_rect_to_frame(base, frame.w, frame.h);
@@ -537,21 +533,32 @@ mod tests {
         assert_eq!(neighbour, 0, "an empty seat must keep its chrome clear");
     }
 
-    /// One occupied seat takes packed Avatar_Info rect 0; a second
+    /// One occupied seat takes packed Map_Avatar rect 0; a second
     /// occupied seat would take rect 1. The other-seat probe is a
-    /// distant, test-owned box so template rects cannot overlap it.
+    /// distant, test-owned box inside the frame and clear of every
+    /// chrome rect this fixture paints.
     fn other_box(family: Rect) -> Rect {
         Rect {
-            x: family.x + 400,
+            x: 10,
+            y: 500,
             ..family
         }
     }
 
+    /// The occupied seat's packed `Map_Avatar.bnd` record: the exe
+    /// builder (`FUN_004da630`) passes this record's left/top to
+    /// every per-seat painter, which offsets its `Avatar_Info.bnd`
+    /// template by it.
     fn seat_base() -> Rect {
-        INFO[0]
+        MAP[0]
     }
 
-    // Evidence: `FUN_004e0350` file `0xe0350`, `ev_36c779bb…`.
+    // Evidence: `FUN_004e0350` (file `0xe0350`) copies Avatar_Info
+    // record 1 (+0x10) and offsets by the Map_Avatar origin passed
+    // by `FUN_004da630`'s second loop;
+    // ev_3d1499d8c4ceb95eeb89ecddf416551caf14590320d2e9cd0983ef9ece74d698,
+    // ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8.
+    // Live chain: ScreenGame::paint_playing -> paint_playing_slot_chrome.
     #[test]
     fn nickname_chrome_inks_only_the_occupied_seat() {
         let base = seat_base();
@@ -559,7 +566,11 @@ mod tests {
         assert_only_seat_changes(family, other_box(family));
     }
 
-    // Evidence: `FUN_004e01d0` file `0xe01d0`, `ev_36c779bb…`.
+    // Evidence: `FUN_004e01d0` (file `0xe01d0`) copies Avatar_Info
+    // record 0 and offsets by the Map_Avatar origin;
+    // ev_3d1499d8c4ceb95eeb89ecddf416551caf14590320d2e9cd0983ef9ece74d698,
+    // ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8.
+    // Live chain: ScreenGame::paint_playing -> paint_playing_slot_chrome.
     #[test]
     fn level_chrome_inks_only_the_occupied_seat() {
         let base = seat_base();
@@ -567,18 +578,26 @@ mod tests {
         assert_only_seat_changes(family, other_box(family));
     }
 
-    // Evidence: `FUN_004e00d0` file `0xe00d0`, `ev_c1b3104f…`; the
-    // rect is record 3 offset by the seat's Map origin (builder
-    // assembly `ev_f53e9fee…`), so the fallback fill lands at
-    // `shifted(INFO[3], MAP[0])` = (428,355), never at the old
-    // Info-base rect (207,231).
+    // Evidence: `FUN_004e00d0` (file `0xe00d0`) copies Avatar_Info
+    // record 3 (+0x30), offsets it by the Map origin minus the
+    // current sprite anchor, and sets mode 2 / layer 3 (the
+    // half-average kernel `FUN_00421690`); the zeroed anchor lands
+    // the fallback fill at `shifted(INFO[3], MAP[0])` = (428,355),
+    // never at the old Info-base rect (207,231).
+    // ev_3d1499d8c4ceb95eeb89ecddf416551caf14590320d2e9cd0983ef9ece74d698,
+    // ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8.
+    // Live chain: ScreenGame::paint_playing -> paint_playing_slot_chrome.
     #[test]
     fn shadow_chrome_inks_only_the_occupied_seat() {
         let family = shifted(INFO[SHADOW_TEMPLATE], MAP[0]);
         assert_only_seat_changes(family, other_box(family));
     }
 
-    // Evidence: `FUN_004e0490` file `0xe0490`, `ev_3967fe71…`.
+    // Evidence: `FUN_0040490` (file `0xe0490`) copies Avatar_Info
+    // record 2 (+0x20) and offsets by the Map_Avatar origin;
+    // ev_3d1499d8c4ceb95eeb89ecddf416551caf14590320d2e9cd0983ef9ece74d698,
+    // ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8.
+    // Live chain: ScreenGame::paint_playing -> paint_playing_slot_chrome.
     #[test]
     fn nickname_plate_chrome_inks_only_the_occupied_seat() {
         let base = seat_base();
@@ -586,7 +605,12 @@ mod tests {
         assert_only_seat_changes(family, other_box(family));
     }
 
-    // Evidence: `FUN_004e0490` file `0xe0490`, `ev_3967fe71…`.
+    // Evidence: `FUN_004e0490` (file `0xe0490`) places the sign
+    // control at x = nickname-text control rect width + 500 and
+    // y = seat * 0x28 + 0xbe (seat is the wire seat index passed by
+    // `FUN_004da630`);
+    // ev_3d1499d8c4ceb95eeb89ecddf416551caf14590320d2e9cd0983ef9ece74d698.
+    // Live chain: ScreenGame::paint_playing -> paint_playing_slot_chrome.
     #[test]
     fn sign_chrome_inks_only_the_occupied_seat() {
         let nickname = shifted(INFO[NICKNAME_TEXT_TEMPLATE], seat_base());
@@ -599,7 +623,12 @@ mod tests {
         assert_only_seat_changes(box_, other_box(box_));
     }
 
-    // Evidence: `FUN_004e1470` file `0xe1470`, `ev_42f018c6…`.
+    // Evidence: `FUN_004e1470` (file `0xe1470`) copies Avatar_Info
+    // record 9 (+0x90), offsets it by the Map_Avatar origin, and
+    // places the number at (left - 0x30, top + 0x1a);
+    // ev_3d1499d8c4ceb95eeb89ecddf416551caf14590320d2e9cd0983ef9ece74d698,
+    // ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8.
+    // Live chain: ScreenGame::paint_playing -> paint_playing_slot_chrome.
     #[test]
     fn rank_chrome_inks_only_the_occupied_seat() {
         let rank = shifted(INFO[RANK_TEMPLATE], seat_base());
@@ -612,12 +641,14 @@ mod tests {
         assert_only_seat_changes(box_, other_box(box_));
     }
 
-    // Evidence: `FUN_004e08b0` file `0xe08b0`,
-    // `ev_2803f7ea94c0983adc8650a1fd45f1ed78592db434aad329d05c5d8118d532c7`.
-    // Its three emblem families read sheet records 10, 11 and 12, but the
-    // shipped `Avatar_Info.bnd` carries ten. This painter has no exe caller,
-    // so it is not ported; the guard only pins that an absent template
-    // never aliases a rect the shell actually paints.
+    // Evidence: `FUN_004e08b0` (file `0xe08b0`) reads Avatar_Info
+    // records at +0xa0/+0xb0/+0xc0 (10, 11, 12); it has no resolved
+    // caller (`FUN_004da630` never calls it), and the shipped
+    // `Avatar_Info.bnd` carries ten records. OPEN: the emblem arm
+    // stays unported; next evidence step is a caller trace of
+    // `FUN_004e08b0` plus an Archive sheet listing past record 9.
+    // ev_3d1499d8c4ceb95eeb89ecddf416551caf14590320d2e9cd0983ef9ece74d698.
+    // Seam: table-bounds check over the test fixture only.
     #[test]
     fn unreferenced_emblem_templates_have_no_geometry_in_the_ten_record_sheet() {
         assert_eq!(INFO.len(), 10, "shipped Avatar_Info.bnd has ten records");
@@ -631,8 +662,13 @@ mod tests {
     }
 
     /// The caption writer's three byte-length arms are constants the
-    /// 3012/3013 handler actually branches on; a wrong boundary must
-    /// move a line into the wrong bubble frame.
+    /// 3012 handler (`FUN_004ec700`, file `0xec700`) branches on:
+    /// `0x4ed00a` len <= 12 → line record 6 (+0x29c), `0x4ed061`
+    /// len <= 13 → line record 8 (+0x2dc), `0x4ed06a` len <= 24 →
+    /// line record 7 (+0x2bc), else record 8. Evidence:
+    /// ev_6ba2bbe1c90269c84d88ee7c979a1f5242539d9c311e98a1578cd70e7540ea7e,
+    /// ev_3d1499d8c4ceb95eeb89ecddf416551caf14590320d2e9cd0983ef9ece74d698.
+    /// Seam: pure branch table on a byte length.
     #[test]
     fn playing_chat_bubble_line_uses_the_exe_byte_length_arms() {
         assert_eq!(bubble_line_for_text_len(0), 0);
@@ -644,9 +680,14 @@ mod tests {
     }
 
     /// The bubble's frame and caption must move with the wire seat's
-    /// own packed template, not a global origin; a distant seat keeps
-    /// its pixels. The fallback frame is used here because the seam
-    /// stages no sprite body.
+    /// own packed Map_Avatar origin (`FUN_004da630` passes it to
+    /// `FUN_004e11d0`/`FUN_004e12a0`, which copy Avatar_Info records
+    /// 5..8 at +0x50/+0x60/+0x70/+0x80 with the -0x5a and (+10,+4)
+    /// shifts); a distant box keeps its pixels. The fallback frame is
+    /// used here because the seam stages no sprite body. Evidence:
+    /// ev_3d1499d8c4ceb95eeb89ecddf416551caf14590320d2e9cd0983ef9ece74d698,
+    /// ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8.
+    /// Live chain: ScreenGame::paint_playing -> paint_playing_chat_bubbles.
     #[test]
     fn playing_chat_bubble_inks_only_the_speaking_seats_rects() {
         let no_bubbles: [Option<PlayingBubble>; PEER_SLOT_COUNT] = std::array::from_fn(|_| None);
@@ -665,12 +706,13 @@ mod tests {
                     h: 600,
                 },
                 &INFO,
+                &MAP,
                 &figures,
                 &seats(),
                 rows,
             );
         }
-        let base = INFO[0];
+        let base = MAP[0];
         let frame_box = shifted(template(&INFO, POPUP_FRAME_TEMPLATE), base);
         let line_box = shifted(template(&INFO, POPUP_LINE_TEMPLATES[1]), base);
         assert!(changed_in(&empty, &painted, frame_box) > 0);
@@ -678,7 +720,11 @@ mod tests {
         assert_eq!(changed_in(&empty, &painted, rect(600, 500, 40, 40)), 0);
     }
 
-    // Evidence: `FUN_004da630` first loop, file `0xda630`, `ev_c1b3104f…`.
+    // Evidence: `FUN_004da630` first loop (file `0xda630`) stores the
+    // packed Map_Avatar rect left/top at avatar object +0x1e4/+0x1e8;
+    // ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8.
+    // Live chain: ScreenGame::paint_playing -> paint_playing_slot_chrome
+    // -> AvatarFigure::paint_at_stored_origin.
     #[test]
     fn avatar_chrome_uses_the_occupied_seats_map_rect() {
         let (_empty, painted) = frames(&seats());
@@ -712,10 +758,12 @@ mod tests {
 
     /// One-pixel figure at anchor `(10,20)`: the exe blits at the
     /// stored Map origin plus the paint's `+1` x plus the anchor
-    /// (`FUN_0052b9b0` + `FUN_0041df80`, `ev_c4c9cde9…` /
-    /// `ev_c1604201…`), landing at `(318,181)` — never at the
-    /// seat-centered pixel `(466,330)`. Mutation: restoring
-    /// `paint_visible_centered` reds the first assert.
+    /// (`FUN_0052b9b0` calls `FUN_0041df80(0, +0x1e4+1, +0x1e8, 0)`,
+    /// which adds the frame anchor shorts), landing at `(318,181)` —
+    /// never at the seat-centered pixel `(466,330)`. Evidence:
+    /// ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8.
+    /// Live chain: ScreenGame::paint_playing -> paint_playing_slot_chrome
+    /// -> AvatarFigure::paint_at_stored_origin.
     #[test]
     fn avatar_paints_at_stored_origin_plus_one_plus_anchor() {
         let (_empty, painted) = frames(&seats());
@@ -756,9 +804,16 @@ mod tests {
     /// after staging (zero words aliased to `0x7d5f`, first pixel
     /// outside every span): the layer-3 kernel (`FUN_00421690`)
     /// halves the venue under covered pixels and leaves the
-    /// uncovered pixel alone. Mutation: an opaque colour-key blit
-    /// leaves the venue whole at (429,355) and reds the halved
-    /// assert; averaging the alias word would ink magenta there.
+    /// uncovered pixel alone. Evidence: `FUN_004e00d0` sets mode 2 /
+    /// layer 3 (`FUN_00430130(3)`) and offsets Avatar_Info record 3
+    /// by the Map origin; `FUN_00421690` writes
+    /// `((src & 0xf7de) >> 1) + ((dst & 0xf7de) >> 1)` per word
+    /// (ev_3d1499d8c4ceb95eeb89ecddf416551caf14590320d2e9cd0983ef9ece74d698,
+    /// ev_279769408486819b70f02ed4154f9a468c0c6e136a086f432b3b466f8ea01dc8).
+    /// Mutation: an opaque colour-key blit leaves the venue whole at
+    /// (429,355) and reds the halved assert; averaging the alias word
+    /// would ink magenta there. Live chain: ScreenGame::paint_playing
+    /// -> paint_playing_slot_chrome -> AvatarFigure::paint_shadow_average.
     #[test]
     fn shadow_art_paints_at_map_plus_template_for_the_occupied_seat() {
         let (_empty, painted) = frames(&seats());
