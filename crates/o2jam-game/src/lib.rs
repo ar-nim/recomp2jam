@@ -1515,8 +1515,10 @@ impl Default for LifeBar {
 /// Bad-with-pill takes the Cool path verbatim (BAD→COOL conversion).
 /// Combo rule VERIFIED (Cool/Good continue, Bad/Miss reset —
 /// `FUN_00576540` file `0x176c86` `ev_63f07dfc…` / `0x176c8c` `ev_b7f03b4d…`
-/// vs Bad/Miss path `0x176d8b` `ev_55bfa19b…`; user-confirmed);
-/// pill-save freezes the combo (no combo write on that path).
+/// vs Bad/Miss path `0x176d8b` `ev_55bfa19b…`; user-confirmed).
+/// Pill-save runs the scorer's Cool branch verbatim (sink Bad arm calls
+/// `FUN_00570510(lane, 4)`, `ev_1b3807e0…`), so it counts Cool and adds
+/// the plain-combo word `+0x396a` (`FUN_005409c0(1)`, `ev_9b04a523…`).
 /// Per-judgement order VERIFIED in `FUN_00570510` (file `0x170510`,
 /// REA `ev_ed3fbddbb6ac91c280b283895863db8bb043d925d6742217fd883b98241fed46`):
 /// the life adder runs, then the score adder with the *current*
@@ -1594,13 +1596,12 @@ impl Score {
     /// Verified 7.55 (`FUN_00570510`, file `0x170510`): Cool
     /// `200 + 10*X`, Good `100 + 5*X`, Bad-with-pill the Cool value
     /// verbatim, Bad-without-pill +4, Miss −10 floored at zero.
-    /// Bad with a pill held keeps the combo frozen (no increment, no
-    /// reset — verified absence of combo writes on the pill-save
-    /// path) and feeds jam AND life like a Cool (the dispatch calls
-    /// the scorer with tier arg 4, file `0x16e880`, dossier
-    /// `ev_c168abac…`, so the scorer's Cool life add runs verbatim);
-    /// Bad with no pill and Miss break combo and reset jam (Miss
-    /// spends no pill — verified absence of pill logic on its path).
+    /// Bad with a pill held runs the scorer's Cool branch verbatim: it
+    /// increments the Cool count, the plain combo word (`+0x396a` via
+    /// `0x5409c0(1)`) and feeds jam AND life like a Cool (dispatcher
+    /// Bad arm calls the scorer with tier arg 4, `ev_1b3807e0…`, scorer
+    /// body `ev_9b04a523…`). Bad with no pill and Miss break combo and
+    /// reset jam (Miss spends no pill).
     /// The same dead gate as [`Score::apply`] freezes everything; the
     /// pill dispatch runs upstream of the scorer and its dead-state
     /// behavior is untraced, so the model conservatively freezes pill
@@ -1609,15 +1610,12 @@ impl Score {
         self.apply_rated_inner(judgement, pills, true);
     }
 
-    /// Apply one hold-tail rating through the jam + pill path with
-    /// the combo counter untouched — VERIFIED 7.55 (`FUN_00570510`,
-    /// file `0x170510`): the scorer carries no combo write on the
-    /// tail arms; a rated tail's single `+1` comes solely from the
-    /// combo helper `FUN_00541620` on the sink's Cool/Good tail arms
-    /// (files `0x16e5c1`/`0x16e73e`, claim B46). The combo break on a
-    /// Bad/Miss tail likewise does not happen here: the sink
-    /// redispatches the code-14 bookkeeping event, which resets the
-    /// counter (file `0x16ebcf`).
+    /// Apply one hold-tail rating through the jam + pill path without
+    /// the plain-combo write. Retained for the rating-sink tail model
+    /// (`RatingSink::apply_score_path`); the exe sink calls the same
+    /// `FUN_00570510` scorer on tail tiers too (`ev_1b3807e0…`,
+    /// `ev_9b04a523…`), so `LivePlay::rate_tail` uses
+    /// [`Score::apply_rated`] instead.
     pub fn apply_rated_without_combo(&mut self, judgement: Judgement, pills: &mut PillStock) {
         self.apply_rated_inner(judgement, pills, false);
     }
@@ -1629,18 +1627,24 @@ impl Score {
         if self.life.is_dead() {
             return;
         }
-        self.counts[tier_index(judgement)] += 1;
         // Same exe order as `apply`: life, score with the pre-feed
         // `X`, feed, grant. The pill-saved Bad runs the scorer's
-        // Cool branch verbatim (dispatch with tier arg 4).
+        // Cool branch verbatim (dispatch with tier arg 4): the Cool
+        // tier count at `+0x2142` and the plain-combo `+1` at
+        // `+0x214a` both increment (`ev_9b04a523…`).
         if judgement == Judgement::Bad && pills.consume_to_keep_combo() {
+            self.counts[tier_index(Judgement::Cool)] += 1;
             self.life.apply(Judgement::Cool);
             let level = u64::from(self.jam.level());
             self.points += 200 + 10 * level;
             self.jam.note_pill_saved();
+            if bump_combo {
+                self.combo = self.combo.saturating_add(1);
+            }
             self.max_combo = self.max_combo.max(self.combo);
             return;
         }
+        self.counts[tier_index(judgement)] += 1;
         self.life.apply(judgement);
         self.add_tier_points(judgement);
         self.jam.note(judgement);
@@ -2000,14 +2004,15 @@ mod tests {
     }
 
     #[test]
-    fn pill_saved_bad_scores_cool_base_and_freezes_combo() {
+    fn pill_saved_bad_scores_cool_base_and_continues_combo() {
         let mut s = Score::default();
         let mut pills = PillStock::new(1);
         s.apply_rated(Judgement::Cool, &mut pills);
         assert_eq!((s.combo, s.points), (1, 200));
         s.apply_rated(Judgement::Bad, &mut pills);
         assert_eq!(pills.count(), 0);
-        assert_eq!((s.combo, s.points), (1, 400));
+        assert_eq!((s.combo, s.points), (2, 400));
+        assert_eq!(s.counts, [2, 0, 0, 0]);
         s.apply_rated(Judgement::Bad, &mut pills);
         assert_eq!((s.combo, s.points), (0, 404));
     }
@@ -2028,14 +2033,14 @@ mod tests {
         let mut pills = PillStock::new(1);
         score.apply_rated(Judgement::Cool, &mut pills);
         score.apply_rated(Judgement::Bad, &mut pills);
-        assert_eq!(score.combo, 1);
+        assert_eq!(score.combo, 2);
         assert_eq!(pills.count(), 0);
         // Miss spends no pill (verified absence) but still breaks.
         score.apply_rated(Judgement::Cool, &mut pills);
         score.apply_rated(Judgement::Miss, &mut pills);
         assert_eq!(score.combo, 0);
         assert_eq!(pills.count(), 0);
-        assert_eq!(score.counts, [2, 0, 1, 1]);
+        assert_eq!(score.counts, [3, 0, 0, 1]);
     }
 
     #[test]
@@ -2415,7 +2420,7 @@ mod tests {
         let progress = score.jam.progress();
         score.apply_rated(Judgement::Bad, &mut pills);
         assert_eq!(score.jam.progress(), progress + JAM_PROGRESS_PER_COOL);
-        assert_eq!(score.combo, 1);
+        assert_eq!(score.combo, 2);
     }
 
     // FUN_00576540 file `0x176540`,
@@ -3195,8 +3200,8 @@ mod tests {
         assert_eq!((score.life.life(), score.combo), (103, 1));
         score.apply_rated(Judgement::Bad, &mut pills);
         assert_eq!(pills.count(), 0);
-        assert_eq!((score.life.life(), score.combo), (106, 1));
-        assert_eq!(score.counts, [1, 0, 1, 18]);
+        assert_eq!((score.life.life(), score.combo), (106, 2));
+        assert_eq!(score.counts, [2, 0, 0, 18]);
     }
 
     #[test]

@@ -62,7 +62,7 @@ counts/points/life/combo/bonus):
 - `bad_hold_head_rates_the_tail_kill_miss_through_the_scorer`
 - `pill_saved_bad_hold_head_still_breaks_combo_and_kills_tail`
 - `cool_tail_feeds_the_combo_helper_tick`
-- `bad_tail_with_pill_spends_the_pill_but_breaks_combo`
+- `bad_tail_with_pill_spends_the_pill_and_scores_cool_path` (renamed from `..._but_breaks_combo`; fresh scorer read: tier 4 bumps Cool count and plain combo, 0xe resets only `+0x3972`)
 - `release_without_armed_cursor_rates_nothing`
 - `newest_same_lane_arm_overwrites_the_tail_cursor`
 - `strike_tiers_at_the_exe_window_edges` (±6/±7/±18/±19/±25 strikes; pass
