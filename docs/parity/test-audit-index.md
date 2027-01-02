@@ -26,15 +26,15 @@ Verdicts (same vocabulary in every ledger):
 
 | ledger | slice | confirmed | test fixes | code fixes | open |
 |---|---|---:|---:|---:|---:|
-| `playing-test-audit-live-1.md` | `playing.rs` live_play 1–79 | 48 | 6 | 4 | 21 |
-| `playing-test-audit-live-2.md` | `playing.rs` live_play 80–157 | 50 | 0 | 3 | 25 |
+| `playing-test-audit-live-1.md` | `playing.rs` live_play 1–79 | 48 | 6 | 6 | 19 |
+| `playing-test-audit-live-2.md` | `playing.rs` live_play 80–157 | 49 | 0 | 6 | 23 |
 | `playing-test-audit-highway.md` | highway, pinned image state, avatar scene | 38 | 0 | 17 | 4 |
 | `playing-test-audit-game.md` | `o2jam-game` simulation | 137 | 4 | 35 | 6 |
 | `playing-test-audit-screen.md` | screens `mod.rs` + `paint.rs` Playing | 48 | 1 | 6 | 24 |
-| `playing-test-audit-legs.md` | `recomp2jam` live Playing legs | 67 | 4 | 1 | 12 |
+| `playing-test-audit-legs.md` | `recomp2jam` live Playing legs | 66 | 4 | 1 | 13 |
 | `playing-test-audit-art.md` | art, chrome, controls, clock, flow | 30 | 0 | 5 | 12 |
 | `audit-waiting-shell.md` | Waiting + music-select shell | 165 | 4 | 9 | 52 |
-| `audit-waiting-extra.md` | remaining Waiting paint/side/lobby tests | 90 | 0 | 8 | 59 |
+| `audit-waiting-extra.md` | remaining Waiting paint/side/lobby tests | 91 | 0 | 8 | 58 |
 | `audit-options-shell.md` | Options | 71 | 6 | 8 | 0 |
 | `audit-room-shell.md` | Room + create-room (#1331) | 89 | 5 | 2 | 47 |
 | `audit-result.md` | Result state | 67 | 1 | 17 | 34 |
@@ -46,11 +46,11 @@ Verdicts (same vocabulary in every ledger):
 | `audit-net-core.md` | `o2jam-net` protocol core | 316 | 1 | 15 | 58 |
 | `audit-net-services.md` | `o2jam-net` services (+65 dead-copy rows) | 265 | 5 | 18 | 8 |
 | `audit-residual-shell-a.md` | residual shell screens/paint | 126 | 1 | 24 | 45 |
-| `audit-residual-shell-b.md` | residual shell core/game/avatar/staging/window | 336 | 4 | 2 | 35 |
-| `audit-residual-recomp-a.md` | residual `session.rs`/connect/loading/main | 298 | 3 | 9 | 32 |
-| `audit-residual-recomp-b.md` | residual shots, live legs, harness | 138 | 8 | 27 | 193 |
+| `audit-residual-shell-b.md` | residual shell core/game/avatar/staging/window | 341 | 4 | 2 | 30 |
+| `audit-residual-recomp-a.md` | residual `session.rs`/connect/loading/main | 297 | 3 | 9 | 33 |
+| `audit-residual-recomp-b.md` | residual shots, live legs, harness | 150 | 8 | 27 | 181 |
 | `audit-residual-other.md` | residual di-interposer, o2jam-text, dump, harness | 18 | 2 | 1 | 57 |
-| **total (24 slices)** | | **3,321** | **74** | **297** | **1,109** |
+| **total (24 slices)** | | **3,344** | **74** | **318** | **1,067** |
 
 Playing OPEN burndown: `docs/parity/playing-open-burndown.md` settled 18
 further Playing rows from fresh statics (JAM fill width, ring mapping).
@@ -95,12 +95,15 @@ further Playing rows from fresh statics (JAM fill width, ring mapping).
 
 ## Residual and blocked
 
-- 1,142 OPEN rows across the ledgers, each with a next evidence step
+- 1,067 OPEN rows across the ledgers, each with a next evidence step
   (capture pixels, stopped-state watchpoints, owned-sink runs, or ADR
-  rulings). Bucket counts are generated in `docs/parity/open-deviation-split.md`.
+  rulings). Regenerated buckets in `docs/parity/open-deviation-split.md`:
+  166 product gaps/stand-ins, 387 presentation/capture, 374 static proof,
+  97 harness/self-tooling, 43 platform/ADR/policy.
 - Recorded production follow-ups: `parse_omc` 20-byte header/count bound;
   gate-clear `Note_<tier>.ojs` judgement-word branch; relay/Room-entry
   trigger after channel login; `SyncMusicDownload` codec mask.
-- Rendered oracle: Playing reference restored; `paired-shots-v3` and the
-  other `references-o2jam` scenes still need re-capture or owner-approved
+- Rendered oracle: Playing capture is kept outside the gate path pending a
+  state-matched capture and owner-approved re-baseline; `paired-shots-v3` and
+  the other `references-o2jam` scenes still need re-capture or owner-approved
   re-baseline (`docs/parity/rendered-oracle-status.md`).
