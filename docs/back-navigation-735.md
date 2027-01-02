@@ -64,8 +64,8 @@ press (the `~/scratch/planet-verify/` recipe).
 | State | Control / trigger | Wire | Status |
 |---|---|---|---|
 | Waiting | staged `IDC_BUTTON_SWAIT_BACK` / `..._EXIT` click | C2S `ExitWaiting` 3005 body `00 00` → S2C 2007 on last exit | PINNED (W8, `docs/net-protocol.md` §waiting, `docs/parity/waiting.md` #734) |
-| Room | `IDC_BUTTON_SROOM_BACK` `0x13200002` (`docs/hover.md`) | expected channel-leave family; direct tap OPEN | OPEN — next step: scripted gateway tap on Room BACK, name the opcode |
-| Channel | exit control `0x13200002` (`docs/net-protocol.md`) | C2S 2021 empty → S2C 2022 result | PINNED (`docs/net-protocol.md:168`) |
+| Room | `IDC_BUTTON_SROOM_BACK` `0x13200002` (`docs/hover.md`) | C2S 2021 empty → S2C 2022 result 0 → `ChangeState(8)` channel board | PINNED (`docs/net-protocol.md` §4c line 177; `FUN_0048fd20` + `FUN_0055c660`; guards `click_staged_room_back_returns_to_channel`, `room_back_cues_slot_0x23_and_paging_cues_slot_6`, `channel_logout_2022_nonzero_keeps_the_room_screen`) |
+| Channel | exit control `0x13200002` (`docs/net-protocol.md`) | C2S 2021 empty → S2C 2022 result | PINNED (`docs/net-protocol.md` §4c line 177) |
 | Planet | `IDC_BUTTON_SPLANET_EXIT` `0x19200010` (`docs/hover.md`) opens quit-confirm locally | wire on OK not captured | OPEN — next step: gateway tap around quit-confirm OK |
 
 ## 4. Our client's alignment
@@ -87,7 +87,7 @@ and dialog arms, so it is not done without a separating input contract.
 - [x] ESC question answered with static evidence (VAs, file offsets, REA
   evidence IDs above; no disassembly or decompiled text pasted).
 - [x] Per-state BACK wire sends pinned or OPEN with a named next step
-  (section 3; Waiting 3005 and Channel 2021 pinned, Room and Planet OPEN).
+  (section 3; Waiting 3005, Room 2021→2022 and Channel 2021 pinned, Planet OPEN).
 - [x] Input mapping aligned to the pin: ESC kept where the exe wires it;
   scene-level Back labeled ours-by-design with the refutation cited in
   parity rows and guard comments; chrome BACK carries pinned navigation.

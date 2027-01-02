@@ -4196,9 +4196,10 @@ impl ScreenGame {
     /// 2003 snapshot of that slot, or insert it in number order. The exe
     /// 2005 handler `FUN_0055b9a0` (VA `0x55b9a0`, file `0x15b9a0`) clears
     /// and overwrites table record `0x76fc9c + number*0xb4` directly, and
-    /// the repaint `FUN_00492300` walks the six panels in slot order
-    /// `0..count-1` (REA
-    /// `ev_65b8903dddc6bf61982c9645455bc832f55f973116a37d4635932804036703a5`,
+    /// the repaint `FUN_00492300` first resets all six panels, then binds
+    /// from the pager start word `+0x70` up to `count-1` (fresh REA
+    /// `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`;
+    /// earlier `ev_65b8903dddc6bf61982c9645455bc832f55f973116a37d4635932804036703a5`,
     /// `ev_458b7f328e4937ced379173a75bed72dede27c0c01a2a1ae5440c7f3dc9e7f0c`,
     /// `ev_ecb487b9d36178ec89090d4ebcfb4cb57469bcd76aeefbc3e9adebfe6d99d23c`),
     /// so the sorted-by-number list reproduces the slot display order.
@@ -4601,8 +4602,8 @@ impl ScreenGame {
     }
 
     /// Store the 2023 parameter word into the row's 32-bit member word
-    /// (`+0x88`): low twelve bits kept, high nibble shifted 16 bits up
-    /// (`FUN_0055c790` VA `0x55c790`, file `0x15c790`,
+    /// (`+0x88`): low twelve bits kept, high nibble shifted 16 bits up into
+    /// bits 28-31 (`FUN_0055c790` VA `0x55c790`, file `0x15c790`,
     /// `ev_26691de199798efb281f538a09c12693806bda043e133ff309108d0c09ede037`).
     pub fn stage_room_member_word(&mut self, number: i32, parameter: u16) -> u32 {
         let low = u32::from(parameter & 0x0FFF);
@@ -7889,15 +7890,17 @@ impl ScreenGame {
     }
 
     /// Apply the `ChannelLogout` 2022 result word. The exe handler
-    /// `FUN_0055c660` (VA `0x55c660`, file `0x15c660`, REA
-    /// `ev_7d523b1f1414e9e3b12721feab85217d6a35469ec52a0ddf582122254b0d28c3`)
-    /// reads one `i32` and only when it is zero calls `ChangeState(8)` —
-    /// state 8 installs `FUN_0048db90`, the Planet state that hosts the
-    /// channel dialog (`FUN_00477990`, same batch) — then clears the staged
-    /// channel-list words and, when the session is authorized, posts a
-    /// fresh `1002` (`0x3ea`). Non-zero results leave the screen alone.
-    /// This port applies the state change only; clearing the channel-list
-    /// staging words and the conditional 1002 refetch stay OPEN.
+    /// `FUN_0055c660` (VA `0x55c660`, file `0x15c660`, fresh REA
+    /// `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`,
+    /// earlier `ev_7d523b1f1414e9e3b12721feab85217d6a35469ec52a0ddf582122254b0d28c3`)
+    /// reads one `i32` and only when it is zero, in order: calls
+    /// `ChangeState(8)` — state 8 installs `FUN_0048db90`, the Planet state
+    /// that hosts the channel dialog (`FUN_00477990`, same batch); posts a
+    /// fresh `1002` (`0x3ea`) when `DAT_007685b0` (authorized word set by
+    /// `FUN_00559020`) is nonzero; then clears `0x76fc3c` (0x14 B) and
+    /// `0x769e74` (24000 B). Non-zero results leave the screen alone.
+    /// This port applies the state change only; the conditional 1002
+    /// refetch and channel-list word clears stay OPEN.
     /// Returns `true` when the state change happened.
     pub fn apply_channel_logout_result(&mut self, result: i32) -> bool {
         if result != 0 {
@@ -21438,16 +21441,22 @@ mod game_tests {
     /// CONFIRMED — `FUN_0048fd20` case `0x1320000b` posts type 6
     /// `FUN_00478c90(6, param_1, 0, 0)` (VA `0x48fd20`, REA
     /// `ev_ca39414449c75c0e812f83f56b50e8e4b44d1c09da2833a02b5f8ec479b2c54d`),
-    /// the pump's type-6 case builds `CDOption` `FUN_0043adb0` (VA
-    /// `0x476330`, REA
-    /// `ev_0ad10e31635e9b4c5bcf2a591f95487a3a546d9be5b369d61318158e8daeeed9`).
-    /// The dialog's Esc handler `FUN_00438df0` (VA `0x438df0`, REA
-    /// `ev_02f4b0a59a57700e03020aecdcf158fd66bc771581906a8c37bc52c4818b2f67`)
-    /// maps `0x1b` to control `0x25200017` (IDC_BUTTON_DOPTION_EXIT) through
-    /// the owner command slot `+0x28`; `FUN_004383d0` closes on that code
-    /// with cue 2 and close event 100, without a screen change (REA
-    /// `ev_2f39146a0ecd59b3828829a413408aab29006fdb3958a358f7a90afe41d8c73d`,
-    /// literal sites `ev_0e9c0805f62c916cfdeb873f32762f27c0e8c91ff5b83efdaf7da3133e93c0aa`).
+    /// the pump's type-6 case constructs `CDOptionSound` `FUN_0043adb0`
+    /// (vtable `0x6452bc`, VA `0x476330`, fresh REA
+    /// `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`,
+    /// ctor REA
+    /// `ev_a5f7efdcc0162e8a34a1e5522e6abfead323994e59e22c886b43d3d5fb23daae`,
+    /// vtable bytes
+    /// `ev_3c30ab90a3eda50aa4b97a8a8e28f542883963fcab262368eba9a23674119be7`).
+    /// Its Esc handler `FUN_0043b660` (VA `0x43b660`, slot `+0x5c`) maps
+    /// `0x1b` to control `0x26200012` (IDC_BUTTON_DOPTIONSOUND_EXIT) through
+    /// the owner command slot `+0x28`; `FUN_0043b2b0` (VA `0x43b2b0`, slot
+    /// `+0x28`) handles that code with `FUN_00551870(2, 0)`, parent event
+    /// `(0xf, sheet[4], 1, 0)` and close event 100, without a screen change
+    /// (fresh REA
+    /// `ev_a5f7efdcc0162e8a34a1e5522e6abfead323994e59e22c886b43d3d5fb23daae`).
+    /// `FUN_00438df0`/`FUN_004383d0`/`0x25200017` belong to `CDOption`
+    /// (pump case 5, Key tab).
     #[test]
     fn click_staged_room_option_opens_options_over_room() {
         let mut game = room_back_game();
@@ -32278,8 +32287,10 @@ mod game_tests {
     /// CONFIRMED — `FUN_0055b9a0` writes the `0xb4` table record at slot
     /// `number` (assembly at VA `0x55b9b4`-`0x55b9c3`, REA
     /// `ev_65b8903dddc6bf61982c9645455bc832f55f973116a37d4635932804036703a5`)
-    /// and `FUN_00492300` paints slots `0..count-1` in order (REA
-    /// `ev_ecb487b9d36178ec89090d4ebcfb4cb57469bcd76aeefbc3e9adebfe6d99d23c`);
+    /// and `FUN_00492300` first resets all six panels then binds from pager
+    /// start `+0x70` to `count-1` (fresh REA
+    /// `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`,
+    /// earlier `ev_ecb487b9d36178ec89090d4ebcfb4cb57469bcd76aeefbc3e9adebfe6d99d23c`);
     /// a created row at number 5 therefore sits between 3 and 7.
     #[test]
     fn upsert_room_inserts_a_created_row_in_number_order() {
@@ -38990,10 +39001,13 @@ mod game_tests {
     }
 
     /// CONFIRMED — statically no cue on Information mount or dismiss. The
-    /// fuse watchdog `FUN_00558b10` (VA `0x558b10`, file `0x158b10`, REA
-    /// `ev_8a4161ac77f18e0ae9e6a86067cf10a882fda01e1c8299bafdfca1eedad6502f`)
-    /// posts type-1 `FUN_00478c90(1, 0xfff, 0x64d02c, 0)` after its 20,000 ms
-    /// node gate; the pump `FUN_00476330` (VA `0x476330`, file `0x76330`, REA
+    /// fuse watchdog `FUN_00558b10` (VA `0x558b10`, file `0x158b10`, fresh
+    /// REA `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`,
+    /// earlier `ev_8a4161ac77f18e0ae9e6a86067cf10a882fda01e1c8299bafdfca1eedad6502f`)
+    /// has two type-1 posts, both with no cue: its 15,000 ms arm posts
+    /// `FUN_00478c90(1, 0xfff, 0x647cf4, 0)`, and its separate 20,000 ms
+    /// node gate posts `FUN_00478c90(1, 0xffd, 0x64d02c, 0)`; the pump
+    /// `FUN_00476330` (VA `0x476330`, file `0x76330`, REA
     /// `ev_0ad10e31635e9b4c5bcf2a591f95487a3a546d9be5b369d61318158e8daeeed9`)
     /// type-1 arm builds `CDInformation` `FUN_00433ba0` (REA
     /// `ev_1ddca37ec72fe8ad64377c33146c9b25ad7bb650bc8555c63a185164cc218173`),
@@ -49818,6 +49832,30 @@ mod game_tests {
         }
         assert_eq!(game.channel_chat().len(), 100);
         assert_eq!(game.channel_chat()[0].text, "line5");
+    }
+
+    /// WRONG CODE — `MAX_WAITING_CHAT_ROWS` held 50; it now holds the exe
+    /// chat store's 100-row ring (`FUN_00510730`, VA `0x510730`, file
+    /// `0x110730`, REA
+    /// `ev_8b8c1ae7eaa400374b02f775e67944947c3b797a568c26dfcf3c835645431c9f`).
+    /// The Waiting append caller `FUN_004bb6c0` (VA `0x4bb6c0`, file
+    /// `0xbb6c0`, REA
+    /// `ev_a5f7efdcc0162e8a34a1e5522e6abfead323994e59e22c886b43d3d5fb23daae`)
+    /// looks up `0x1680002b` (`LIST_SWAIT_CHAT`) and hands the line to
+    /// `FUN_00510730`. Live chain: main.rs::run_play -> poll_waiting_chat ->
+    /// drain_waiting_chat -> apply_waiting_frame -> apply_waiting_user_message
+    /// -> ScreenGame::push_waiting_user_message -> ChatState::push_waiting_row;
+    /// seam: shell history bound.
+    #[test]
+    fn waiting_chat_history_bounds_to_one_hundred_rows() {
+        assert_eq!(MAX_WAITING_CHAT_ROWS, 100);
+        let mut game = ScreenGame::new();
+        for index in 0..105 {
+            game.push_waiting_user_message(&chat_user("host", &format!("line{index}")));
+        }
+        assert_eq!(game.waiting_chat().len(), 100);
+        assert_eq!(game.waiting_chat()[0].text, "line5");
+        assert_eq!(game.waiting_chat()[99].text, "line104");
     }
 
     /// CONFIRMED: waiting chat send builds raw 3011 body and clears draft. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat send codec seam.

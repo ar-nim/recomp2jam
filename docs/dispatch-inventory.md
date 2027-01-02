@@ -62,8 +62,8 @@ wire evidence.
 | 2018 | game TCP | S→C | SendWhisper | `o2jam-net::SendWhisperResponse` | `docs/net-protocol.md` §4b; `o2jam-net::command::Response::SendWhisper` |
 | 2019 | game TCP | S→C | ReceiveWhisper | `o2jam-net::ReceiveWhisper` | `docs/net-protocol.md` §4b; `o2jam-net::command::Event::ReceiveWhisper` |
 | 2020 | game TCP | S→C | RoomStateChanged | OPEN: body layout of RoomStateChanged; next: capture or rewrite one gateway frame | `docs/net-protocol.md` §4b opcode list |
-| 2021 | game TCP | C→S | ChannelLogout | OPEN: result decoder for the session drain; next: rewrite 2022 body on the local gateway | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::ChannelLogout` |
-| 2022 | game TCP | S→C | ChannelLogout | OPEN: result decoder for the session drain; next: rewrite 2022 body on the local gateway | `docs/net-protocol.md` §4b; `o2jam-net::command::Response::ChannelLogout` |
+| 2021 | game TCP | C→S | ChannelLogout | `o2jam-net::command::Request::ChannelLogout` (empty body; `OnlineSession::flush_channel_logout`) | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::ChannelLogout` |
+| 2022 | game TCP | S→C | ChannelLogout | `o2jam-net::ChannelLogoutResponse` (`OnlineSession::apply_lobby_frame` -> `apply_channel_logout`) | `docs/net-protocol.md` §4b; `o2jam-net::command::Response::ChannelLogout` |
 | 2023 | game TCP | S→C | RoomParameterChanged | OPEN: body layout of RoomParameterChanged; next: capture or rewrite one gateway frame | `docs/net-protocol.md` §4b opcode list |
 | 2024 | game TCP | C→S | SendMusicList | `o2jam-net::SendMusicList` | `docs/net-protocol.md` §4a; codec at `crates/o2jam-net/src/message.rs:132` |
 | 2025 | game TCP | S→C | RoomSkillChanged | OPEN: body layout of RoomSkillChanged; next: capture or rewrite one gateway frame | `docs/net-protocol.md` §4b opcode list |

@@ -1,4 +1,4 @@
-# Waiting / music-select shell test audit (228 tests)
+# Waiting / music-select shell test audit (229 tests)
 
 Oracle: `OTwo.exe` 7.55, 5,029,888 B, SHA-256
 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`
@@ -8,7 +8,7 @@ Method: `docs/parity-method.md` (static-first) and
 fresh REA reads; existing docs and comments were not used as the oracle.
 
 Scope: the Waiting and music-select tests in the files named by the brief:
-`src/screens/game/mod.rs` (203), `src/screens/select_paint.rs` (6),
+`src/screens/game/mod.rs` (204), `src/screens/select_paint.rs` (6),
 `src/screens/paint/waiting.rs` (1), `src/screens/game/chat.rs` (4),
 `src/screens/game/dialog_frame.rs` (5), `tests/real_art.rs` (4) and
 `tests/scenes.rs` (5). `game/waiting.rs` has no test. Waiting-related
@@ -153,7 +153,7 @@ Verdicts:
 | `hovered_control_repaints_the_first_record` | labeled stand-in, no exe statics | OPEN DEVIATION | Marked OPEN with next step. |
 | `held_press_arms_the_active_record_over_hover` | labeled stand-in, no exe statics | OPEN DEVIATION | Marked OPEN with next step. |
 | `release_returns_the_control_to_hover` | labeled stand-in, no exe statics | OPEN DEVIATION | Marked OPEN with next step. |
-| `press_on_another_host_does_not_light_the_open_sheet` | labeled stand-in, no exe statics | OPEN DEVIATION | Marked OPEN with next step. |
+| `press_on_another_host_does_not_light_the_open_sheet` | pump `FUN_00476330` (VA `0x476330`, file `0x76330`, fresh REA `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`) keeps one active dialog object pointer `local_12c` and constructs a class only while it is null (no destruction on a message-type change); it destroys the object and clears the pointer on close type 100 and when the show call (`+0x58`) returns 0, and each dialog object owns its controls' press state | CONFIRMED | Reconciled with `audit-room-shell.md` (same test): host key mirrors the one live dialog object and its controls' own press state; pump description corrected. |
 
 ## `tests/real_art.rs` (4)
 
@@ -174,7 +174,7 @@ Verdicts:
 | `loading_back_returns_to_waiting` | Loading Back edge untraced | OPEN DEVIATION | Next step trace exe Loading back edge. |
 | `waiting_layers_seats_over_staged_art` | synthetic staged composition + fallback dot; no exe static ink | OPEN DEVIATION | Composition seam only. |
 
-## `src/screens/game/mod.rs` (203)
+## `src/screens/game/mod.rs` (204)
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
@@ -317,6 +317,7 @@ Verdicts:
 | `set_member_ready_marks_seats_in_place` | seam: pure room member ready update, no rebuild; ready field `EV_W_FACE` | CONFIRMED | Seam state update. |
 | `scene_art_backs_waiting_seats` | staged art + fallback ready dot presentation | OPEN DEVIATION | Fallback/synthetic composition. |
 | `waiting_chat_starts_empty` | scene entry resets chat list `FUN_004ba6c0`->`FUN_00511ce0` (`EV_W_ENTRY`) | CONFIRMED | Empty start matches. |
+| `waiting_chat_history_bounds_to_one_hundred_rows` | waiting history keeps the newest 100 rows, the exe chat ring `FUN_00510730` (100-slot rings at `rows % 100`; `ev_8b8c1ae7eaa400374b02f775e67944947c3b797a568c26dfcf3c835645431c9f`), reached by Waiting append caller `FUN_004bb6c0` (lookup `0x1680002b`, then `FUN_00510730`; fresh `ev_a5f7efdcc0162e8a34a1e5522e6abfead323994e59e22c886b43d3d5fb23daae`) | WRONG CODE | NEW guard for fixed bound 50 -> 100: 105 pushes keep line5..line104. |
 | `pushing_a_user_message_stages_one_chat_row` | seam: pure 3012 row staging | CONFIRMED | Seam chat storage contract. |
 | `pushing_an_admin_message_marks_the_row` | seam: pure 3013 admin row staging | CONFIRMED | Seam chat storage contract. |
 | `joining_a_room_clears_chat_history_and_draft` | entry reset list/draft (`EV_W_ENTRY` 4ba6c0 `+0x298`/list reset) | CONFIRMED | Join clears history/draft. |
@@ -392,7 +393,7 @@ Verdicts:
   `waiting_idle_pulse...`, `waiting_staged_seat_beats...`): next step is a
   stopped-state exe read of the per-record frame setter or a qualified frame
   pair; no exe parity is claimed.
-- **Dialog frame stand-in** (`dialog_frame.rs` 5 tests, `tier0_ime...`):
+- **Dialog frame stand-in** (`dialog_frame.rs` 4 tests, `tier0_ime...`):
   labeled stand-in or cross-platform IME seam; next step qualified dialog
   frames / IME host validation.
 - **Fallback presentation** (`waiting_paints_joined_members...`,
@@ -443,8 +444,8 @@ Verdicts:
 | `src/screens/select_paint.rs` | 6 | 2 | 0 | 0 | 4 |
 | `src/screens/paint/waiting.rs` | 1 | 1 | 0 | 0 | 0 |
 | `src/screens/game/chat.rs` | 4 | 3 | 0 | 0 | 1 |
-| `src/screens/game/dialog_frame.rs` | 5 | 0 | 0 | 0 | 5 |
+| `src/screens/game/dialog_frame.rs` | 5 | 1 | 0 | 0 | 4 |
 | `tests/real_art.rs` | 4 | 2 | 0 | 0 | 2 |
 | `tests/scenes.rs` | 5 | 0 | 0 | 0 | 5 |
-| `src/screens/game/mod.rs` | 203 | 150 | 4 | 2 | 47 |
-| **total** | **228** | **158** | **4** | **2** | **64** |
+| `src/screens/game/mod.rs` | 204 | 150 | 4 | 3 | 47 |
+| **total** | **229** | **159** | **4** | **3** | **63** |

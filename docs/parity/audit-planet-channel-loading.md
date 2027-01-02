@@ -248,7 +248,7 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `live_click_dialog_ok_releases_the_held_channel_rows` | relay notice model; #244 capture; `EV_PLANET` notice path | CONFIRMED | Tier-3 boot leg; client relay model note kept. |
 | `live_options_key_capture_from_planet_eats_unmapped_keys_and_rebinds_armed_lane` | options key capture (docs/options.md); no fresh REA this pass | OPEN DEVIATION | Next step fresh read of option key capture arm. |
 
-## `recomp2jam/src/session.rs` (59)
+## `recomp2jam/src/session.rs` (60)
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
@@ -273,8 +273,9 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `ok_dismisses_the_refusal_without_touching_the_channel_dialog` | info OK close = queue 100 (`EV_UI` `FUN_00433f50`), rows unchanged | CONFIRMED | Matches fresh info-OK arm. |
 | `channel_login_without_reply_keeps_painting_until_late_reply` | shell non-blocking poll; ticket #172 | CONFIRMED | seam: client poll contract; no exe blocking read claim. |
 | `channel_login_no_reply_never_blocks_paint` | shell non-blocking poll; ignored wall-clock test | CONFIRMED | seam/ignored; no exe claim. |
-| `channel_reentry_after_quick_back_paints_through` | `FUN_0048fd20` case 0x13200002 cues 0x23 and sends 0x7e5 (`EV_S3`); ignored wall-clock re-entry poll seam | CONFIRMED | 2021 static; test's ignored wall-clock poll stays seam. |
-| `channel_back_sends_pinned_logout_and_reentry_completes` | `FUN_0048fd20` 2021 empty body (`EV_S3`); 2022 answer and login expiry are scripted/probe seam | CONFIRMED | 2021 pinned static; 2022/expiry seam named in comment. |
+| `channel_reentry_after_quick_back_paints_through` | `FUN_0048fd20` case 0x13200002 cues 0x23 and sends 0x7e5 (`EV_S3`); `FUN_0055c660` on 2022 result 0 calls `ChangeState(8)` (`ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`); ignored wall-clock re-entry poll seam | CONFIRMED | Test now asserts Room stays up after 2021 until 2022 result 0; ignored wall-clock poll stays seam. |
+| `channel_back_sends_pinned_logout_and_reentry_completes` | `FUN_0048fd20` 2021 empty body (`EV_S3`); `FUN_0055c660` (VA `0x55c660`, file `0x15c660`) calls `ChangeState(8)` only on 2022 result 0 (`ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`); login expiry is scripted seam | CONFIRMED | Test now asserts 2021 alone keeps Room until 2022 result 0, then re-entry completes. |
+| `channel_logout_2022_nonzero_keeps_the_room_screen` | `FUN_0055c660` (VA `0x55c660`, file `0x15c660`, REA `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`) reads one `i32` and calls `ChangeState(8)` only on result 0; non-zero leaves the Room screen | WRONG CODE | NEW guard for fixed 2022 edge: 2021 answered with result 1 keeps Room; scripted gateway seam. |
 | `channel_login_expiry_clears_pending_and_ignores_late_reply` | shell login timeout; no exe static | OPEN DEVIATION | Next step exe login timeout read. |
 | `resident_channel_stages_the_waiting_header_number` | shell resident channel setter; wire id pin | CONFIRMED | seam: boot residency helper, no exe behavior. |
 | `ch190_scripted_gateway_inactive_row_refuses_face_enter_and_paints_dimmed` | inactive row gating OPEN (`FUN_00524750` active byte path) | OPEN DEVIATION | Next step active=0 with nonzero capacity; `EV_CHANNEL`. |
@@ -515,11 +516,12 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `recomp2jam/src/live_channel_input_legs.rs` | 12 | 12 | 0 | 0 | 0 |
 | `recomp2jam/src/live_boot_gate.rs` | 14 | 6 | 0 | 1 | 7 |
 | `recomp2jam/src/live_input_legs.rs` | 2 | 1 | 0 | 0 | 1 |
-| `recomp2jam/src/session.rs` | 59 | 47 | 0 | 1 | 11 |
+| `recomp2jam/src/session.rs` | 60 | 47 | 0 | 2 | 11 |
 | `screens/game/mod.rs` | 153 | 117 | 0 | 4 | 32 |
-| **total** | **343** | **241** | **0** | **8** | **94** |
+| **total** | **344** | **241** | **0** | **9** | **94** |
 
 Counts use one verdict per row; new guards added for fixed bugs are included
 (`channel_mode_press_cues_effect_one`,
-`timed_out_loading_gate_sends_the_pinned_leave_and_does_not_quit`), and the
+`timed_out_loading_gate_sends_the_pinned_leave_and_does_not_quit`,
+`channel_logout_2022_nonzero_keeps_the_room_screen`), and the
 renamed timeout guard is rowed under its new name.
