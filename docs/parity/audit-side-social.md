@@ -88,17 +88,24 @@ tests in the same files are owned by their lane and are not rowed.
 
 ## Messenger control helper modules
 
-### `src/screens/game/messenger_frame.rs` (7)
+### `src/screens/game/messenger_frame.rs` (12)
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `messenger_rest_leaves_the_staged_stack_alone` | no Messenger mount capture (`N-MOUNT`, ADR-0012); `messenger_frame_exe_pin` stays None. Static style-6 rest rule: `FUN_0042f5a0(6)` rest base `+0x168=0`, paint `FUN_0042fff0` record `+0x164-1` (`ev_300cbafd…`, `ev_3dd0998b…`) | OPEN DEVIATION | Test rewritten to assert the style-6 rest `record` is None; rendered per-sheet pair stays OPEN until a mount pack. |
-| `messenger_hover_selects_the_first_record_when_the_sheet_carries_it` | `FUN_004f60c0` maps kind 0 (`code & 0xf000`) to style 6; `FUN_0042f5a0(6)` sets rest base `+0x168=0` and decrements `+0x148` (figure count `+0x11c` via `FUN_0042f760`); hover `FUN_004f6fd0` -> `FUN_0042f850` sets `+0x164=+0x168+1=1`; paint `FUN_0042fff0`/`FUN_00416250` selects record `frame-1=0`. Kind `0xb000` -> style 7 rest base 1, hover record 1 (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_300cbafdc1966780dda3d3d2c480addd9f0d28289d02d387c71c1b25e93f0043`, `ev_3dd0998bd78de97e6ff970f29314fcdcaed22051bc9d6a7e4f9186d15957aa16`) | FIXED CODE | `MessengerFrameState` now reads `code & 0xf000`, style setup and record cap `+0x148`; test rewritten with fresh ev. Red: old selector returned `Some(0)` for kind `0xb000` hover, expected `Some(1)`; green after model. |
-| `messenger_held_press_selects_the_second_record_over_hover` | press `FUN_004f6a30(0)` sets `+0x60=1` and calls `FUN_0042f7c0` (`+0x164=+0x148+1`, styles 5/6/7); style 6 cap `+0x148=records-1` -> 2-record record 1, 3-record record 2; kind `0xb000` style 7 three-record record 2; paint `FUN_0042fff0`/`FUN_00416250` frame-1 (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_300cbafdc1966780dda3d3d2c480addd9f0d28289d02d387c71c1b25e93f0043`) | FIXED CODE | Selector now computes `+0x148` from the body record count and the style cap; active frame word `+0x148+1`. Red: 3-record style-6 press returned `Some(1)`, expected `Some(2)`; green after model. |
-| `messenger_release_returns_the_control_to_hover` | release `FUN_004f6e20` clears kind-0 `+0x60` and calls `FUN_0042f850` (`+0x164=+0x168+1` -> hover record 0); leave `FUN_004f7130` -> `FUN_0042f810` (`+0x164=+0x168=0`, no repaint); kinds `0x1000`/`0xb000` have no reset arm in `FUN_004f6e20` and keep their `+0x60` latch and pressed frame (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_300cbafdc1966780dda3d3d2c480addd9f0d28289d02d387c71c1b25e93f0043`) | FIXED CODE | Selector now keeps per-control latches for kinds `0x1000`/`0x2000`/`0xb000` across `release` and returns kind 0 to hover. Red: 2-record kind `0x1000` release returned `Some(0)`, expected `Some(1)`; green after model. |
-| `messenger_press_on_another_sheet_does_not_light_the_open_sheet` | pump `FUN_00476330` (VA `0x476330`) keeps one active dialog object pointer, constructs only while null and destroys on close type 100; each dialog owns its controls' `+0x60` state; selector keys by sheet+code. Style rule adds kind `0xb000` style 7 rest record 0 / hover record 1 / pressed record 2 (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_300cbafdc1966780dda3d3d2c480addd9f0d28289d02d387c71c1b25e93f0043`) | FIXED CODE | Selector now models style 7 rest/hover/active records as well as one-host sheet ownership. Red: style-7 pressed PopUpMenu returned `Some(1)`, expected `Some(2)`, and rest Information returned `None`, expected `Some(0)`; green after model. |
-| `messenger_single_record_control_has_no_active_frame` | figure count `+0x11c=1` seeds `+0x148=1` via `FUN_0042f760`; `FUN_0042f5a0(6)` decrements to 0; press `FUN_0042f7c0` writes `+0x164=+0x148+1=1`; paint `FUN_0042fff0`/`FUN_00416250` selects record `frame-1=0`, the same only record hover paints; no record 1 invented (ADR-0003) (`ev_3dd0998bd78de97e6ff970f29314fcdcaed22051bc9d6a7e4f9186d15957aa16`, `ev_300cbafdc1966780dda3d3d2c480addd9f0d28289d02d387c71c1b25e93f0043`, `ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`) | FIXED CODE | Selector computes style-6 `+0x148=0` -> press frame 1 -> record 0. Red: old single-record active returned `None`, expected `Some(0)`; green after model. |
-| `messenger_kind_mask_selects_the_exe_style_setup` | `FUN_004f60c0` kind table over `code & 0xf000`: kind 0/`0x1000`/`0x6000`/`0x7000`/`0xa000` style 6, `0xb000` style 7, `0x2000` style 1 then `FUN_0042f910(1)` rest base 1, `0x3000`/`0x8000`/`0x9000` style 1, `0x4000`/`0xc000` style 2, `0x5000` style 4; `FUN_004f6fd0` hover arms (`0x3000`/`0x5000` no arm, `0x6000` -> `FUN_0042f7c0`); kind `0x2000` press clamps `min(3,+0x148)` through `FUN_0042f9b0(1)`/`FUN_0042f870(3,0)` (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_300cbafdc1966780dda3d3d2c480addd9f0d28289d02d387c71c1b25e93f0043`, `ev_8f1dedd0b93b3c1043ecd3872335ee9e66b48147b6ff7894747fa828d9d27815`) | FIXED CODE | Added guard for the kind mask/style setup table and `FUN_004f6fd0` hover arms. Red: old selector returned `Some(0)` for kind `0x2000` hover, expected `Some(1)`; green after model. |
+| `messenger_rest_leaves_the_staged_stack_alone` | `FUN_0042f5a0` style 6/1 rest base `+0x168=0`, initial `+0x164=0`; kind `0x2000` `FUN_0042f910(1)` writes `+0x168` only; paint `FUN_0042fff0` -> `FUN_0041e0f0` ignores `-1` (`u32` compare `< u16(+0x11c)`), so `record` is `None` (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_d4729d74a66e32a27a5c6f3fc77308a82080bd39222c9dbb930ff97d546e0ce4`, `ev_323090080010388ac7d21a4cb136e47c86bb40bf640f3627bbbc1be61505c058`) | OPEN DEVIATION | Asserts initial `+0x164` and `None` record for kinds 0/`0x1000`/`0x2000`; includes sheet-scoped rest phase. OPEN DEVIATION: static selector logic only. Neither `MessengerFrameState` nor `paint_messenger_frame_record` has a non-test caller and no Messenger sheet is mounted (`N-MOUNT`), so seam-green does not close a live feature. Tests state the seam contract (`docs/messenger-frame-states.md`, ADR-0003). Next step: qualified mount pack, then wire selector into live Messenger input/paint and add a boot-chain guard from pointer snapshots |
+| `messenger_hover_selects_the_first_record_when_the_sheet_carries_it` | `FUN_004f60c0` kind 0 -> style 6 (`+0x168=0`) and kind `0xb000` -> style 7 (`+0x168=1`); hover `FUN_004f6fd0` -> `FUN_0042f850` (`+0x164=+0x168+1`); leave `FUN_004f7130` -> `FUN_0042f810`; paint `FUN_0042fff0` -> `FUN_0041e0f0` record `+0x164-1` (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_d4729d74a66e32a27a5c6f3fc77308a82080bd39222c9dbb930ff97d546e0ce4`, `ev_323090080010388ac7d21a4cb136e47c86bb40bf640f3627bbbc1be61505c058`) | OPEN DEVIATION | Widened assertions to `frame_word` (`+0x164`), phase, rest record 0 for style 7, hover record 1 on 3-record style 7, and leave restore. OPEN DEVIATION: static selector logic only. Neither `MessengerFrameState` nor `paint_messenger_frame_record` has a non-test caller and no Messenger sheet is mounted (`N-MOUNT`), so seam-green does not close a live feature. Tests state the seam contract (`docs/messenger-frame-states.md`, ADR-0003). Next step: qualified mount pack, then wire selector into live Messenger input/paint and add a boot-chain guard from pointer snapshots |
+| `messenger_held_press_selects_the_second_record_over_hover` | Press `FUN_004f6a30(0)` sets `+0x60=1` and calls `FUN_0042f7c0` (`+0x164=+0x148+1` for styles 5..=7); `+0x148` seeded from `u16` count `+0x11c` via `FUN_0042f760` and decremented once by style 6/7; paint `FUN_0042fff0` -> `FUN_0041e0f0` (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_d4729d74a66e32a27a5c6f3fc77308a82080bd39222c9dbb930ff97d546e0ce4`, `ev_ab12f721fcb15fc9ffcb859e786b1f07c130229797f48c99a3a0b2986b641fb8`, `ev_323090080010388ac7d21a4cb136e47c86bb40bf640f3627bbbc1be61505c058`) | OPEN DEVIATION | Widened to assert `frame_word` 2/3/3 and records 1/2/2 for kind 0 (2 records) and kinds `0x1000`/`0xb000` (3 records). OPEN DEVIATION: static selector logic only. Neither `MessengerFrameState` nor `paint_messenger_frame_record` has a non-test caller and no Messenger sheet is mounted (`N-MOUNT`), so seam-green does not close a live feature. Tests state the seam contract (`docs/messenger-frame-states.md`, ADR-0003). Next step: qualified mount pack, then wire selector into live Messenger input/paint and add a boot-chain guard from pointer snapshots |
+| `messenger_release_returns_the_control_to_hover` | Release `FUN_004f6e20` clears kind-0 `+0x60` and calls `FUN_0042f850`; kinds `0x1000` and `0xb000` have no release arm so `+0x60` and `+0x164` persist; leave `FUN_004f7130` -> `FUN_0042f810` (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850` for `FUN_004f6e20`/`FUN_004f7130`, `ev_d4729d74a66e32a27a5c6f3fc77308a82080bd39222c9dbb930ff97d546e0ce4`) | OPEN DEVIATION | Asserts kind 0 release returns hover record 0, leave restores no-repaint base, and kinds `0x1000`/`0xb000` stay Active with their press record after release (`0x1000` with `hovered=None`). Mutation `clear-1000-in-release` goes red. OPEN DEVIATION: static selector logic only. Neither `MessengerFrameState` nor `paint_messenger_frame_record` has a non-test caller and no Messenger sheet is mounted (`N-MOUNT`), so seam-green does not close a live feature. Tests state the seam contract (`docs/messenger-frame-states.md`, ADR-0003). Next step: qualified mount pack, then wire selector into live Messenger input/paint and add a boot-chain guard from pointer snapshots |
+| `messenger_press_on_another_sheet_does_not_light_the_open_sheet` | Pump `FUN_00476330` (VA `0x476330`) zeroes stack local `[EBP-0x128]` per call (VA `0x47636d`), stores last command code at `this+0x178` (VA `0x4766c0`), appends constructed dialogs to vector `this+0xf70` (VA `0x4777bd`) and pops on command 100 (VAs `0x4774f2`-`0x47758d`): multiple dialogs coexist and each control owns `+0x60`/`+0x164` (`ev_cf34a7fa7a8130cd9d5e122d6acb9f02d9ac0897a6f599c94c2b895b553b6cd1`, `ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`) | OPEN DEVIATION | Removed false one-active-dialog pointer claim. Replaced style-7 self-index checks with same-code cross-sheet press, release, `0x1000` latch and foreign vs own sheet-scoped hover non-interference. Mutations `drop-sheet-keying` and `unscoped-hover` go red. OPEN DEVIATION: static selector logic only. Neither `MessengerFrameState` nor `paint_messenger_frame_record` has a non-test caller and no Messenger sheet is mounted (`N-MOUNT`), so seam-green does not close a live feature. Tests state the seam contract (`docs/messenger-frame-states.md`, ADR-0003). Next step: qualified mount pack, then wire selector into live Messenger input/paint and add a boot-chain guard from pointer snapshots |
+| `messenger_single_record_style_6_hover_and_press_select_record_zero` | Figure count `u16(+0x11c)=1` seeds `+0x148=1` via `FUN_0042f760`; style 6 decrements to 0; hover `FUN_0042f850` and press `FUN_0042f7c0` both write `+0x164=1` -> record 0 via `FUN_0042fff0` -> `FUN_0041e0f0` (`ev_d4729d74a66e32a27a5c6f3fc77308a82080bd39222c9dbb930ff97d546e0ce4`, `ev_323090080010388ac7d21a4cb136e47c86bb40bf640f3627bbbc1be61505c058`, `ev_ab12f721fcb15fc9ffcb859e786b1f07c130229797f48c99a3a0b2986b641fb8`) | OPEN DEVIATION | Renamed from `messenger_single_record_control_has_no_active_frame` to match record-0 behavior; asserts initial `None`, hover record 0, press `+0x164=1` record 0 and release back to record 0. OPEN DEVIATION: static selector logic only. Neither `MessengerFrameState` nor `paint_messenger_frame_record` has a non-test caller and no Messenger sheet is mounted (`N-MOUNT`), so seam-green does not close a live feature. Tests state the seam contract (`docs/messenger-frame-states.md`, ADR-0003). Next step: qualified mount pack, then wire selector into live Messenger input/paint and add a boot-chain guard from pointer snapshots |
+| `messenger_kind_2000_initial_paint_and_second_press_wrap` | Kind `0x2000` setup `FUN_0042f5a0(1)` + `FUN_0042f910(1)` leaves `+0x168=1`, initial `+0x164=0`; press `FUN_004f6a30(0)` steps `FUN_0042f9b0(1)` and toggles `+0x60`, calling `FUN_0042f870(3,0)` only when `+0x60!=0`; second press from `+0x164=3` wraps to `+0x168=1` (record 0); release arm acts only when `+0x60==0` (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_d4729d74a66e32a27a5c6f3fc77308a82080bd39222c9dbb930ff97d546e0ce4`) | OPEN DEVIATION | New counterexample guard: initial no-layer paint, hover record 1, first press record 2, release keeps `+0x60`, second press while hovered yields `+0x164=1` record 0 (not hover frame 2), leave/hover restore. Mutation `2000-wrap-to-rest` goes red. OPEN DEVIATION: static selector logic only. Neither `MessengerFrameState` nor `paint_messenger_frame_record` has a non-test caller and no Messenger sheet is mounted (`N-MOUNT`), so seam-green does not close a live feature. Tests state the seam contract (`docs/messenger-frame-states.md`, ADR-0003). Next step: qualified mount pack, then wire selector into live Messenger input/paint and add a boot-chain guard from pointer snapshots |
+| `messenger_kind_3000_and_4000_keep_press_and_frame_across_release` | Kinds `0x3000`/`0x4000` press run `FUN_0042f9b0(1)` then toggle `+0x60`; `FUN_004f6e20` has no arm for them; kind `0x4000` style 2 starts at `+0x164=1` (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_d4729d74a66e32a27a5c6f3fc77308a82080bd39222c9dbb930ff97d546e0ce4`) | OPEN DEVIATION | New counterexample guard with codes labeled synthetic: `+0x60` and `+0x164` survive release (`0x3000` frame 1 record 0; `0x4000` frame 2 record 1); second press toggles `+0x60` off but `+0x164=2` still selects record 1. Mutation `3000-no-advance` goes red. OPEN DEVIATION: static selector logic only. Neither `MessengerFrameState` nor `paint_messenger_frame_record` has a non-test caller and no Messenger sheet is mounted (`N-MOUNT`), so seam-green does not close a live feature. Tests state the seam contract (`docs/messenger-frame-states.md`, ADR-0003). Next step: qualified mount pack, then wire selector into live Messenger input/paint and add a boot-chain guard from pointer snapshots |
+| `messenger_press_set_flag_survives_release_for_flag_kinds` | Kinds `0x5000`/`0x6000`/`0x8000` press set `+0x60=1` when clear and `FUN_004f6e20` never clears `+0x60` (`0x6000` release arm requires `+0x60==0`); `0x5000` sets `+0x168=+0x148` then `FUN_0042f400` frame reset/advance, `0x6000` runs `FUN_0042f400` frame effect, `0x8000` runs `FUN_0042f9b0(1)` (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_d4729d74a66e32a27a5c6f3fc77308a82080bd39222c9dbb930ff97d546e0ce4`, `ev_d0555a43f9e2e0f737a8f8ad45553961512c50d9a80fba3e2a05bad290186fb3`) | OPEN DEVIATION | New counterexample guard with synthetic codes: after release with `hovered=None`, phase stays `Active` and frame words stay 4/1/1 (records 3/0/0); repeat press while set is a no-op. OPEN DEVIATION: static selector logic only. Neither `MessengerFrameState` nor `paint_messenger_frame_record` has a non-test caller and no Messenger sheet is mounted (`N-MOUNT`), so seam-green does not close a live feature. Tests state the seam contract (`docs/messenger-frame-states.md`, ADR-0003). Next step: qualified mount pack, then wire selector into live Messenger input/paint and add a boot-chain guard from pointer snapshots |
+| `messenger_kind_7000_and_a000_toggle_and_release_rules` | Kinds `0x7000`/`0xa000` toggle `+0x60` on press (`FUN_0042f7c0` when set; `FUN_0042f870(0,1)` vs `FUN_0042f810` when clear); `FUN_004f6e20` never clears `+0x60` and calls `FUN_0042f850` when `+0x60==0` (`0xa000` also requires `+0x148!=0`) (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_d4729d74a66e32a27a5c6f3fc77308a82080bd39222c9dbb930ff97d546e0ce4`) | OPEN DEVIATION | New counterexample guard with synthetic codes: set latch and frame 4 survive release; second press clears `+0x60` (`0x7000` sets `+0x148=1` via `FUN_0042f870(0,1)`), release then writes hover frame 1 (record 0). OPEN DEVIATION: static selector logic only. Neither `MessengerFrameState` nor `paint_messenger_frame_record` has a non-test caller and no Messenger sheet is mounted (`N-MOUNT`), so seam-green does not close a live feature. Tests state the seam contract (`docs/messenger-frame-states.md`, ADR-0003). Next step: qualified mount pack, then wire selector into live Messenger input/paint and add a boot-chain guard from pointer snapshots |
+| `messenger_kind_6000_and_c000_run_their_hover_and_cycle_arms` | Kind `0x6000` hover enter with clear `+0x60` calls `FUN_0042f7c0` and leave calls `FUN_0042f810`; kind `0xc000` press sets `+0x60=1`, steps and adjusts modulo 3 via `FUN_0042f870`; release clears `+0x60` and updates `+0x168` unless `+0x164==+0x148` (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_d4729d74a66e32a27a5c6f3fc77308a82080bd39222c9dbb930ff97d546e0ce4`) | OPEN DEVIATION | Added guard with synthetic codes for kind `0x6000` hover/leave and kind `0xc000` press (`+0x164=3`), release (`+0x164=4`, `+0x168=4`) and leave (`+0x164=4`). OPEN DEVIATION: static selector logic only. Neither `MessengerFrameState` nor `paint_messenger_frame_record` has a non-test caller and no Messenger sheet is mounted (`N-MOUNT`), so seam-green does not close a live feature. Tests state the seam contract (`docs/messenger-frame-states.md`, ADR-0003). Next step: qualified mount pack, then wire selector into live Messenger input/paint and add a boot-chain guard from pointer snapshots |
+| `messenger_kind_mask_selects_the_exe_style_setup` | `FUN_004f60c0` kind table over `code & 0xf000` and `FUN_0042f5a0` setup (`+0x154`, `+0x168`, `+0x164`, `+0x148` styles 5..=7 decrement), kind `0x2000` `FUN_0042f910(1)`, fallback kinds `0xd000..0xf000` (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_d4729d74a66e32a27a5c6f3fc77308a82080bd39222c9dbb930ff97d546e0ce4`, `ev_ab12f721fcb15fc9ffcb859e786b1f07c130229797f48c99a3a0b2986b641fb8`) | OPEN DEVIATION | Asserts `style`, `+0x168`, initial `+0x164` and `+0x148` (for 4, 1 and 0 records) directly for all 13 kind arms plus 3 fallback kinds (`0x7000`/`0x8000`/`0x9000`/`0xa000` covered). Real codes for kinds 0/`0x1000`/`0x2000`/`0xb000`; all other codes explicitly labeled synthetic. Style mutations `(1,0)->(4,0)` and `(4,0)->(1,0)` go red. OPEN DEVIATION: static selector logic only. Neither `MessengerFrameState` nor `paint_messenger_frame_record` has a non-test caller and no Messenger sheet is mounted (`N-MOUNT`), so seam-green does not close a live feature. Tests state the seam contract (`docs/messenger-frame-states.md`, ADR-0003). Next step: qualified mount pack, then wire selector into live Messenger input/paint and add a boot-chain guard from pointer snapshots |
+
+Live reachability for every row above: no boot chain reaches these guards (`N-MOUNT`); each test comment states `seam: behavior defined entirely by a seam contract` citing `docs/messenger-frame-states.md` and ADR-0003 (`docs/live-path-reachability.md`).
 
 ### `src/screens/messenger_controls/emotion.rs` (4)
 
@@ -506,14 +513,7 @@ tests in the same files are owned by their lane and are not rowed.
   refs and `FUN_004a9890`/no owner sets a frame; `exe_setup_frame` yields current frame
   0 (nothing painted) for its class/style. Next: live Lanking entry path capture (or
   prove none exists dynamically).
-- **Messenger sheets**: the parked frame selector now models the exe
-  kind/style/`+0x148` machine (`FUN_004f60c0`, `FUN_0042f5a0`, `FUN_004f6fd0`,
-  `FUN_004f6a30`, `FUN_004f6e20`, `FUN_004f7130`, `FUN_0042f7c0`, `FUN_0042f850`,
-  `FUN_0042f810`, paint `FUN_0042fff0`/`FUN_00416250`, pump `FUN_00476330`; fresh
-  `ev_c0f1bd7b…`, `ev_300cbafd…`, `ev_3dd0998b…`, `ev_8f1dedd0…`, `ev_4da1c5e6…`).
-  The five P1 frame rows are closed (FIXED CODE); rendered per-sheet record pairs
-  still have no qualified mount capture (`docs/messenger-frame-states.md`). Next:
-  pin one mount pack per sheet.
+- **Messenger sheets**: the parked selector `MessengerFrameState` models per-control `+0x60`/`+0x148`/`+0x168`/`+0x164`/`+0x154` transitions for all `FUN_004f60c0` kind rows (`FUN_004f6a30`/`FUN_004f6e20`/`FUN_004f6fd0`/`FUN_004f7130` via `FUN_004f6760`; paint `FUN_0042fff0` -> `FUN_0041e0f0`/`FUN_0041df80` for classes 1/2 and `FUN_0042eba0`/`FUN_0042ebc0` for class 3). Pump `FUN_00476330` appends dialogs to vector `this+0xf70` so several coexist; `[EBP-0x128]` is a per-call stack local and `this+0x178` is last command code. Ownership is per control (`+0x60`), keyed by `(sheet, code)` with sheet-scoped hover. Static machine is pinned by mutation-red unit tests; all 12 selector rows stay OPEN DEVIATION for live feature closure (`N-MOUNT`, zero non-test callers). Next: pin one mount pack per sheet, wire selector into live Messenger input/paint and add a boot-chain guard (`docs/messenger-frame-states.md`).
 - **Messenger friend invite gate**: `+0x48`/`+0x4b` handler gate is now modeled and
   closed; the control data writer is still the real peer-data source (no live friend
   row staged). Next: pin one real friend row frame when the sheet mounts.
@@ -579,13 +579,17 @@ its own oracle.
   `FUN_00492960`), `ev_33f3411f…`/`ev_d2a31ae8…` (5018 parser `FUN_00562eb0` and append
   `FUN_00564390`), `ev_c7f0d828…` and `ev_72b4ff8c…` (dialog frame machine/paint),
   `ev_8a6a8800…`/`ev_fefecb64…`/`ev_98c80087…`/`ev_003f31c0…`/`ev_bfa8ca83…`
-  (2001 gift table, gift-cell press). Fresh Messenger frame batch:
-  `ev_c0f1bd7b…` (`FUN_004f60c0`, `FUN_004f6a30`, `FUN_004f6e20`, `FUN_004f6fd0`,
-  `FUN_004f7130`, `FUN_00476330`), `ev_300cbafd…` (`FUN_0042f5a0`, `FUN_0042f7c0`,
-  `FUN_0042f810`, `FUN_0042f850`, `FUN_0042f870`, `FUN_0042fff0`),
-  `ev_3dd0998b…` (`FUN_0042f760`, `FUN_0041e140`, `FUN_00416250`, `FUN_0042fc70`),
-  `ev_8f1dedd0…` (`FUN_0042f780`, `FUN_0042f910`, `FUN_0042f9b0`, `FUN_0042f990`,
-  `FUN_0041e0f0`), `ev_4da1c5e6…` (`FUN_004f6760`, `FUN_004f69f0`).
+  (2001 gift table, gift-cell press). Fresh Messenger frame QA-fix reads:
+  `ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850` (`FUN_004f60c0`, `FUN_004f6a30`, `FUN_004f6e20`, `FUN_004f6fd0`,
+  `FUN_004f7130`, `FUN_00476330`),
+  `ev_d4729d74a66e32a27a5c6f3fc77308a82080bd39222c9dbb930ff97d546e0ce4` (`FUN_0042f5a0`, `FUN_0042f760`, `FUN_0042f7c0`, `FUN_0042f810`,
+  `FUN_0042f850`, `FUN_0042f870`, `FUN_0042f910`, `FUN_0042f9b0`, `FUN_0042fff0`),
+  `ev_323090080010388ac7d21a4cb136e47c86bb40bf640f3627bbbc1be61505c058` (`FUN_0041e0f0`, `FUN_0041df80`, `FUN_0042eba0`, `FUN_0042ebc0`,
+  `FUN_0047f110`),
+  `ev_d0555a43f9e2e0f737a8f8ad45553961512c50d9a80fba3e2a05bad290186fb3` (`FUN_0042f990`, `FUN_0042f780`, `FUN_0042f400`, `FUN_004f69f0`,
+  `FUN_004f72b0`, `FUN_0041e140`),
+  `ev_ab12f721fcb15fc9ffcb859e786b1f07c130229797f48c99a3a0b2986b641fb8` (`FUN_0042fc10`/`FUN_0042fc70` cap seeding), `ev_c60ebcd20413b00af1774fa73a76f2d78b4ee483a9f926bd05e2f0ced6857cbb`
+  (`FUN_004f6760` event dispatch) and `ev_cf34a7fa7a8130cd9d5e122d6acb9f02d9ac0897a6f599c94c2b895b553b6cd1` (`FUN_00476330` assembly).
 - Closed rows: `face_hit_sends_invite_event_67_or_shows_the_refusal_notice` (FIXED CODE),
   `main_close_copies_the_selected_friend_words_and_posts_event_100` (FIXED CODE;
   dispatch guard `main_close_copy_is_wired_through_dispatch_inputs`),
@@ -596,24 +600,75 @@ its own oracle.
   `live_messenger_control_whisper_ok_stages_the_room_target_without_a_wire_frame_from_boot`
   (legacy `live_messenger_control_whisper_send_on_loopback_from_boot`; FIXED CODE),
   `myroom_gift_views_resolve_names_and_senders` (CONFIRMED),
-  `myroom_gift_claim_queues_5023_for_the_picked_cell` (CONFIRMED), and the five
-  `messenger_*` frame rows (`messenger_hover_selects_the_first_record_when_the_sheet_carries_it`,
-  `messenger_held_press_selects_the_second_record_over_hover`,
-  `messenger_release_returns_the_control_to_hover`,
-  `messenger_press_on_another_sheet_does_not_light_the_open_sheet`,
-  `messenger_single_record_control_has_no_active_frame`; FIXED CODE) plus new guard
-  `messenger_kind_mask_selects_the_exe_style_setup`.
+  `myroom_gift_claim_queues_5023_for_the_picked_cell` (CONFIRMED). The five P1
+  `messenger_*` frame rows stay OPEN DEVIATION (live `N-MOUNT` reachability unwired);
+  selector guards live in `messenger_frame.rs` as tier-0 seam contracts.
 - Red proofs run: friend gate default returned `Invite` instead of `None`; note SAVE
   left the sheet open; whisper OK left target `None` (and old code left the sheet open);
   main-close copy test failed to compile before the copy model and dispatch mutation
   (drop `apply_inputs` word wiring) failed; note SAVE and whisper mutations failed on
-  assertions. Messenger frame tests failed on the old stand-in selector: kind `0xb000`
-  hover returned `Some(0)` not `Some(1)`, 3-record style-6 press returned `Some(1)` not
-  `Some(2)`, kind `0x1000` release returned `Some(0)` not `Some(1)`, style-7 foreign
-  sheet checks returned `Some(1)`/`None` not `Some(2)`/`Some(0)`, single-record active
-  returned `None` not `Some(0)`, and kind `0x2000` hover returned `Some(0)` not `Some(1)`;
-  green after the selector model.
-- Remaining P1 rows stay OPEN with concrete next steps: MyRoom apply/equip controls
+  assertions.
+
+### Messenger frame QA-fix red proofs (mutations of landed code)
+
+Test-first red on `4abde49f` before the machine rewrite (new counterexample tests
+using only the landed API; three failed on assertions while eight passed):
+`messenger_kind_2000_initial_paint_and_second_press_wrap` (`left: Some(0)`,
+`right: None` on initial paint), `messenger_kind_3000_and_4000_keep_press_and_frame_across_release`
+(`left: Rest`, `right: Active` after release) and
+`messenger_press_set_flag_survives_release_for_flag_kinds` (`left: Rest`,
+`right: Active` after release).
+
+On the fixed code, `scripts/accept-lane.sh --base main --mutation ...` was run
+with real source mutations of `messenger_frame.rs`:
+
+- `drop-cap-decrement` (`if records != 0 && matches!(self.style, 5..=7)` ->
+  `if false`): `accept-lane` exit 0 (`ACCEPT: 0 failure(s)`, 2387 unmutated package tests
+  passed, pin-audit clean; mutated cargo test exit 101, 7 failed tests):
+  `messenger_held_press_selects_the_second_record_over_hover` `left: 3` vs `right: 2`
+  (`+0x164`), `messenger_kind_mask_selects_the_exe_style_setup` `left: 4` vs `right: 3`
+  (`+0x148`).
+- `drop-sheet-keying` (`.position(|c| c.sheet == sheet && c.code == code)` ->
+  `.position(|c| c.code == code)`): `accept-lane` exit 0 (`ACCEPT: 0 failure(s)` in 30 s,
+  pin-audit clean; mutated test exit 101):
+  `messenger_press_on_another_sheet_does_not_light_the_open_sheet` `left: Active` vs
+  `right: Rest` (foreign sheet lit by shared code).
+- `clear-1000-in-release` (kind-0 release arm widened to `0x0000 | 0x1000`):
+  `accept-lane` exit 0 (`ACCEPT: 0 failure(s)` in 31 s; mutated exit 101):
+  `messenger_release_returns_the_control_to_hover` `left: Rest` vs `right: Active`.
+- `kind0-hover-offset` (`select_hover_frame` `rest_base.wrapping_add(1)` -> `rest_base`):
+  `accept-lane` exit 0 (`ACCEPT: 0 failure(s)` in 45 s; mutated exit 101, 6 failed tests):
+  `messenger_hover_selects_the_first_record_when_the_sheet_carries_it` `left: 0` vs
+  `right: 1` (`+0x164`), `messenger_kind_2000_initial_paint_and_second_press_wrap`
+  `left: Some(0)` vs `right: Some(1)`.
+- `kind0-press-offset` (`set_press_frame` `cap.wrapping_add(1)` -> `cap`):
+  `accept-lane` exit 0 (`ACCEPT: 0 failure(s)` in 33 s; mutated exit 101, 6 failed tests):
+  `messenger_held_press_selects_the_second_record_over_hover` `left: 1` vs `right: 2`
+  (`+0x164`), `messenger_kind_6000_and_c000_run_their_hover_and_cycle_arms`
+  `left: Some(3)` vs `right: Some(4)`.
+- `unscoped-hover` (`hovered == Some((sheet, code))` -> code-only compare):
+  `accept-lane` exit 0 (`ACCEPT: 0 failure(s)` in 28 s; mutated exit 101):
+  `messenger_press_on_another_sheet_does_not_light_the_open_sheet` `left: Hover` vs
+  `right: Rest`.
+- `style-3000-to-4` (kind `0x3000` row `(1, 0, 0)` -> `(4, 0, 0)`, style `(1,0)->(4,0)`):
+  `accept-lane` exit 0 (`ACCEPT: 0 failure(s)` in 28 s; mutated exit 101):
+  `messenger_kind_mask_selects_the_exe_style_setup` `left: 4` vs `right: 1` with
+  `style for 0x86203002`.
+- `style-5000-to-1` (kind `0x5000` row `(4, 0, 0)` -> `(1, 0, 0)`, style `(4,0)->(1,0)`):
+  `accept-lane` exit 0 (`ACCEPT: 0 failure(s)` in 27 s; mutated exit 101):
+  `messenger_kind_mask_selects_the_exe_style_setup` `left: 1` vs `right: 4` with
+  `style for 0x86205002`.
+- `2000-no-wrap` (`FUN_0042f9b0` wrap target `rest_base` -> `cap`):
+  `accept-lane` exit 0 (`ACCEPT: 0 failure(s)` in 26 s; mutated exit 101):
+  `messenger_kind_2000_initial_paint_and_second_press_wrap` `left: 3` vs `right: 1`
+  (`+0x164` after second press).
+
+All source mutations were reverted in a `finally` block after each test run; the final
+tree passes 13 selector/open-pin tests and full `o2jam-shell` tests (2387 package tests).
+
+
+- Remaining P1 rows stay OPEN with concrete next steps: Messenger frame selector live
+  wiring and mount (`N-MOUNT`, plus rendered `N-FRAMES` pairs), MyRoom apply/equip controls
   (`0x15203035` has no exe case, real bag-cell 5004 gesture already pinned), MOVE
   fallback, slot-filter ours-by-design, capture-pinned slot/gift frames, shot
   pass-word scenario, hand session, Lanking shell-only board, web stand-ins, and Shop
@@ -628,13 +683,21 @@ its own oracle.
 | CONFIRMED | 178 |
 | WRONG TEST | 12 |
 | WRONG CODE | 12 |
-| FIXED CODE | 13 |
+| FIXED CODE | 7 |
 | FIXED TEST | 0 |
-| OPEN DEVIATION | 58 |
-| **total** | **273** |
+| OPEN DEVIATION | 69 |
+| **total** | **278** |
 
-Assigned tests: 269. Four added guards (`myroom_well_codes_skip_equipment_slot_eleven`,
+Baseline assigned names: 268 of 269 unchanged, plus 1 renamed baseline row
+(`messenger_single_record_control_has_no_active_frame` ->
+`messenger_single_record_style_6_hover_and_press_select_record_zero`). Nine added guard
+rows sit in the tables above (278 rows total): three from the earlier slice
+(`myroom_well_codes_skip_equipment_slot_eleven`,
 `note_save_posts_event_57_and_closes_the_open_sheet`,
-`main_close_copy_is_wired_through_dispatch_inputs` and
-`messenger_kind_mask_selects_the_exe_style_setup`) sit in the tables above
-(273 rows total).
+`main_close_copy_is_wired_through_dispatch_inputs`) and six new selector guards
+(`messenger_kind_mask_selects_the_exe_style_setup`,
+`messenger_kind_2000_initial_paint_and_second_press_wrap`,
+`messenger_kind_3000_and_4000_keep_press_and_frame_across_release`,
+`messenger_press_set_flag_survives_release_for_flag_kinds`,
+`messenger_kind_7000_and_a000_toggle_and_release_rules`,
+`messenger_kind_6000_and_c000_run_their_hover_and_cycle_arms`).

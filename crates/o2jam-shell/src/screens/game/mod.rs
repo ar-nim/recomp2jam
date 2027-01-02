@@ -33549,13 +33549,16 @@ mod game_tests {
 
     /// OPEN DEVIATION: Messenger sheets have no qualified exe mount
     /// capture (`N-MOUNT`, ADR-0012), so the rendered record pair stays
-    /// OPEN. The static selector now follows the exe kind/style machine
-    /// (`docs/messenger-frame-states.md`). Next evidence step: pin one
-    /// mount capture per sheet. Seam: pure painter double-blit guard.
+    /// OPEN and the selector is not wired into live input/paint. Statics:
+    /// `FUN_004f6a30`, `FUN_004f6fd0`, `FUN_0042fff0` (`ev_c0f1bd7b…`,
+    /// `ev_d4729d74…`; `docs/messenger-frame-states.md`).
     #[test]
     fn messenger_hover_repaints_the_parent_relative_staged_record() {
-        // Spec #315 M20. seam: no exe mount pin exists for a Messenger
-        // sheet (`N-MOUNT`), so no boot chain can reach this painter yet.
+        // Spec #315 M20. seam: behavior defined entirely by a seam contract
+        // (claim cites docs/messenger-frame-states.md, ADR-0003, ADR-0012);
+        // no Messenger sheet is mounted (`N-MOUNT`) and neither selector nor
+        // `paint_messenger_frame_record` has a live caller yet. Next evidence
+        // step: mount pack + live wiring + boot-chain guard.
         // The guard composes the static state selector with the Messenger
         // record painter; it pins that a parent-relative staged child is
         // repainted once at its parsed canvas rect, never twice.
@@ -33626,8 +33629,14 @@ mod game_tests {
         let cover = pack_xrgb(0, 255, 0);
         assert!(near_xrgb(pixel(&canvas), cover), "cover paints over rest");
 
-        let state = MessengerFrameState::default();
-        let hovered = state.frame_for(MessengerSheet::PopUpMenu, Some(code), code);
+        let records = art.figures["popup.ojs"].len();
+        let mut state = MessengerFrameState::default();
+        state.hover_enter(MessengerSheet::PopUpMenu, code, records);
+        let hovered = state.frame_for(
+            MessengerSheet::PopUpMenu,
+            Some((MessengerSheet::PopUpMenu, code)),
+            code,
+        );
         assert_eq!(hovered.phase(), MessengerFramePhase::Hover);
         let record = hovered
             .record(&art.figures["popup.ojs"])
@@ -33640,8 +33649,13 @@ mod game_tests {
         );
 
         let mut pressed = MessengerFrameState::default();
-        pressed.arm_press(MessengerSheet::PopUpMenu, code);
-        let active = pressed.frame_for(MessengerSheet::PopUpMenu, Some(code), code);
+        pressed.hover_enter(MessengerSheet::PopUpMenu, code, records);
+        pressed.arm_press(MessengerSheet::PopUpMenu, code, records);
+        let active = pressed.frame_for(
+            MessengerSheet::PopUpMenu,
+            Some((MessengerSheet::PopUpMenu, code)),
+            code,
+        );
         assert_eq!(active.phase(), MessengerFramePhase::Active);
         let record = active
             .record(&art.figures["popup.ojs"])
