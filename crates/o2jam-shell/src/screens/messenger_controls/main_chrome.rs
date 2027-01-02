@@ -7,8 +7,10 @@
 //! `ev_17ec889c1cc868834315c0aa956ff6cb352ae32df075297f6d8b10d97a497f32`,
 //! `ev_759285e67bdcf19805919d5d9855e1fc7e3c6775ecba75fc6e45562bea612160`.
 //! Its friend rows live in a vector with `0x6a88`-byte records; the close
-//! arm copies two words from `+0xb8`/`+0xbc` of the selected record before
-//! posting UI event 100.
+//! arm copies two words from `+0xb8`/`+0xbc` of the selected record
+//! through `FUN_00511c70()` into `+0x6a50`/`+0x6a54` of the active record
+//! before posting UI event 100. `FUN_00511c70()` returns the record at
+//! `begin(+0x19c) + index(+0x1ac) * 0x6a5c`.
 
 use super::SheetEvent;
 
@@ -46,6 +48,19 @@ pub const NOTE_SEND_EVENT: SheetEvent = SheetEvent::new(0x18, 4);
 pub const FRIEND_ADD_EVENT: SheetEvent = SheetEvent::new(0x16, 0);
 /// Chat strip shows four tabs. Exe file `0x61500`, ev `ev_77ce5ea5…`.
 pub const CHAT_TAB_COUNT: u32 = 4;
+/// Source byte offsets of the two words copied from the selected friend
+/// record on close. `FUN_00461500`, batch
+/// `ev_aea8ab83b0b637315ff21c6db24eb9b153f8f8fe74c75f7ec92cd15bccaa68d1`.
+pub const FRIEND_COPY_SOURCE_OFFSETS: [u32; 2] = [0xb8, 0xbc];
+/// Target byte offsets in the active state record that receive those two
+/// words. `FUN_00461500`, same batch.
+pub const FRIEND_COPY_TARGET_OFFSETS: [u32; 2] = [0x6a50, 0x6a54];
+/// Stride of the state-record vector returned by `FUN_00511c70`.
+pub const STATE_RECORD_STRIDE: u32 = 0x6a5c;
+/// Byte offset of the state-record vector begin pointer.
+pub const STATE_VECTOR_OFFSET: u32 = 0x19c;
+/// Byte offset of the active state-record index.
+pub const STATE_INDEX_OFFSET: u32 = 0x1ac;
 
 /// Page and tab indices read by the chrome arms.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -61,6 +76,33 @@ pub struct ChromeState {
     pub note_pages: u32,
     /// Object dword at byte `+0x51c` (dword `+0x147`): active chat tab.
     pub chat_tab: u32,
+    /// Dword `+0x1ac`: index of the active state record in the vector at
+    /// `+0x19c`, `0x6a5c`-byte stride.
+    pub active_record_index: u32,
+    /// Two words read at `+0xb8`/`+0xbc` of the selected friend record.
+    pub selected_friend_words: Option<[u32; 2]>,
+}
+
+/// The close arm's two-word copy from the selected friend record into the
+/// active state record returned by `FUN_00511c70`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FriendWordCopy {
+    /// Index of the selected `0x6a88`-stride friend record.
+    pub source_index: u32,
+    /// Source byte offsets in the friend record; `[0xb8, 0xbc]`.
+    pub source_offsets: [u32; 2],
+    /// Two copied dwords in source offset order.
+    pub words: [u32; 2],
+    /// Dword `+0x1ac` selecting the target record.
+    pub target_record_index: u32,
+    /// Byte offset of the state-record vector begin pointer.
+    pub state_vector_offset: u32,
+    /// Byte offset of the state-record index.
+    pub state_index_offset: u32,
+    /// Stride of the state-record vector.
+    pub record_stride: u32,
+    /// Target byte offsets in the active record; `[0x6a50, 0x6a54]`.
+    pub target_offsets: [u32; 2],
 }
 
 /// One chrome arm's outcome, named after the exe call it replaces.
@@ -70,6 +112,9 @@ pub enum MainChromeAction {
     Close {
         /// Record index whose `+0xb8`/`+0xbc` words the exe copies.
         friend_index: Option<u32>,
+        /// Two-word copy into the active state record, `None` when no
+        /// friend row matched or no words are staged.
+        copy: Option<FriendWordCopy>,
         /// Sheet event posted at the end of the arm.
         event: SheetEvent,
     },
@@ -96,10 +141,26 @@ pub enum MainChromeAction {
 #[must_use]
 pub fn action_for(code: u32, state: ChromeState) -> Option<MainChromeAction> {
     match code {
-        CLOSE_CODE => Some(MainChromeAction::Close {
-            friend_index: selected_friend(state),
-            event: CLOSE_EVENT,
-        }),
+        CLOSE_CODE => {
+            let friend_index = selected_friend(state);
+            let copy = friend_index.and_then(|index| {
+                state.selected_friend_words.map(|words| FriendWordCopy {
+                    source_index: index,
+                    source_offsets: FRIEND_COPY_SOURCE_OFFSETS,
+                    words,
+                    target_record_index: state.active_record_index,
+                    state_vector_offset: STATE_VECTOR_OFFSET,
+                    state_index_offset: STATE_INDEX_OFFSET,
+                    record_stride: STATE_RECORD_STRIDE,
+                    target_offsets: FRIEND_COPY_TARGET_OFFSETS,
+                })
+            });
+            Some(MainChromeAction::Close {
+                friend_index,
+                copy,
+                event: CLOSE_EVENT,
+            })
+        }
         NOTE_PAGE_LEFT_CODE => (state.note_page > 0).then_some(MainChromeAction::TurnNotePage(-1)),
         NOTE_PAGE_RIGHT_CODE => (state.note_page.checked_add(1)? < state.note_pages)
             .then_some(MainChromeAction::TurnNotePage(1)),
@@ -131,27 +192,48 @@ mod tests {
     use super::*;
 
     // tier 0 seam: no live Messenger sheet mount exists (ADR-0012,
-    // docs/dialog-frame-states.md); `FUN_00461500`, VA `0x461500`,
-    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
-    // OPEN DEVIATION: the exe also copies two words (`+0xb8`/`+0xbc`)
-    // from the `in_ECX[0x14b]` record into the `FUN_00511c70()` result;
-    // the seam records only the matched friend index. Next evidence
-    // step: pin the 0x511c70 target and model the copy.
+    // docs/dialog-frame-states.md). Fresh read of `FUN_00461500` (VA
+    // `0x461500`, file `0x61500`) and `FUN_00511c70` (VA `0x511c70`,
+    // file `0x111c70`), batch
+    // `ev_aea8ab83b0b637315ff21c6db24eb9b153f8f8fe74c75f7ec92cd15bccaa68d1`:
+    // when `chat_tab + friend_page` matches a `0x6a88`-stride friend
+    // record, close copies that record's `+0xb8` and `+0xbc` words
+    // through `FUN_00511c70` into offsets `+0x6a50` and `+0x6a54` of the
+    // active record. That helper returns `begin + index * 0x6a5c` from
+    // the vector at `+0x19c`, indexed by the dword at `+0x1ac`; the
+    // matched arm then posts UI event 100.
     #[test]
     fn main_close_copies_the_selected_friend_words_and_posts_event_100() {
         let state = ChromeState {
             friend_page: 1,
             friend_pages: 4,
             chat_tab: 2,
+            active_record_index: 1,
+            selected_friend_words: Some([0x1122_3344, 0x5566_7788]),
             ..ChromeState::default()
         };
         assert_eq!(
             action_for(CLOSE_CODE, state),
             Some(MainChromeAction::Close {
                 friend_index: Some(3),
+                copy: Some(FriendWordCopy {
+                    source_index: 3,
+                    source_offsets: FRIEND_COPY_SOURCE_OFFSETS,
+                    words: [0x1122_3344, 0x5566_7788],
+                    target_record_index: 1,
+                    state_vector_offset: STATE_VECTOR_OFFSET,
+                    state_index_offset: STATE_INDEX_OFFSET,
+                    record_stride: STATE_RECORD_STRIDE,
+                    target_offsets: FRIEND_COPY_TARGET_OFFSETS,
+                }),
                 event: SheetEvent::new(100, 0),
             })
         );
+        assert_eq!(FRIEND_COPY_SOURCE_OFFSETS, [0xb8, 0xbc]);
+        assert_eq!(FRIEND_COPY_TARGET_OFFSETS, [0x6a50, 0x6a54]);
+        assert_eq!(STATE_RECORD_STRIDE, 0x6a5c);
+        assert_eq!(STATE_VECTOR_OFFSET, 0x19c);
+        assert_eq!(STATE_INDEX_OFFSET, 0x1ac);
     }
 
     // tier 0 seam: no live sheet mount; when no row matches
@@ -169,6 +251,7 @@ mod tests {
             action_for(CLOSE_CODE, state),
             Some(MainChromeAction::Close {
                 friend_index: None,
+                copy: None,
                 event: CLOSE_EVENT,
             })
         );

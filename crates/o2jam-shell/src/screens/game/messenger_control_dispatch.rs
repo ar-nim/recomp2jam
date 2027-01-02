@@ -136,10 +136,12 @@ pub struct MessengerControlState {
     whisper: whisper::WhisperForm,
     nickname: nickname::NicknameRequest,
     last_event: Option<SheetEvent>,
+    last_close_event: Option<SheetEvent>,
     last_event_code: Option<u32>,
     last_note_argument: Option<u32>,
     nickname_post: Option<u32>,
     selected_row_offset: Option<u32>,
+    friend_copy: Option<main_chrome::FriendWordCopy>,
 }
 
 impl Default for MessengerControlState {
@@ -162,10 +164,12 @@ impl Default for MessengerControlState {
             whisper: whisper::WhisperForm::default(),
             nickname: nickname::NicknameRequest::default(),
             last_event: None,
+            last_close_event: None,
             last_event_code: None,
             last_note_argument: None,
             nickname_post: None,
             selected_row_offset: None,
+            friend_copy: None,
         }
     }
 }
@@ -195,6 +199,12 @@ impl MessengerControlState {
         self.last_event
     }
 
+    /// Last close event posted by an arm (new-note save posts 100 after 57).
+    #[must_use]
+    pub const fn last_close_event(&self) -> Option<SheetEvent> {
+        self.last_close_event
+    }
+
     /// Last bare event code (note rows post `0x35`).
     #[must_use]
     pub const fn last_event_code(&self) -> Option<u32> {
@@ -218,6 +228,12 @@ impl MessengerControlState {
     #[must_use]
     pub const fn selected_row_offset(&self) -> Option<u32> {
         self.selected_row_offset
+    }
+
+    /// Two-word copy the last close arm staged into the active record.
+    #[must_use]
+    pub const fn last_friend_copy(&self) -> Option<main_chrome::FriendWordCopy> {
+        self.friend_copy
     }
 
     /// Fold one set of staged inputs into the exe's dwords and forms.
@@ -252,7 +268,10 @@ impl MessengerControlState {
     fn apply_main(&mut self, action: main_chrome::MainChromeAction) {
         use main_chrome::MainChromeAction as Action;
         match action {
-            Action::Close { event, .. } => self.last_event = Some(event),
+            Action::Close { event, copy, .. } => {
+                self.last_event = Some(event);
+                self.friend_copy = copy;
+            }
             Action::TurnNotePage(delta) => {
                 self.chrome.note_page = add_page(self.chrome.note_page, delta);
                 self.note.note_page = self.chrome.note_page;
@@ -347,18 +366,35 @@ impl MessengerControlState {
             Action::Close => self.last_event = Some(note_dialog::CLOSE_EVENT),
             Action::FocusSearch { event } => self.last_event = Some(event),
             Action::Reply { .. } => {}
-            Action::Save { event, .. } => {
+            Action::Save {
+                event, close_event, ..
+            } => {
                 if let Some(event) = event {
                     self.last_event = Some(event);
                 }
+                self.last_close_event = close_event;
             }
         }
     }
 
     fn apply_whisper(&mut self, action: whisper::WhisperAction) {
         match action {
-            whisper::WhisperAction::Send { .. } => {}
-            whisper::WhisperAction::Cancel { event, .. } => self.last_event = Some(event),
+            whisper::WhisperAction::SelectPeer {
+                close_event,
+                parent_event,
+                ..
+            } => {
+                self.last_event = Some(parent_event);
+                self.last_close_event = Some(close_event);
+            }
+            whisper::WhisperAction::Cancel {
+                event,
+                parent_event,
+                ..
+            } => {
+                self.last_event = Some(parent_event);
+                self.last_close_event = Some(event);
+            }
         }
     }
 

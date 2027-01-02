@@ -8131,7 +8131,11 @@ pub(super) mod session_tests {
         //   -> ScreenGame::click_myroom_side -> apply_myroom_equip
         //   -> take_equip_send (5004) -> OnlineSession::poll_attempts.
         // Tier 2 scripted gateway; the 5004 body shape is statically
-        // pinned in docs/equip.md (the exe press itself stays OPEN).
+        // pinned in docs/equip.md. OPEN: this leg drives the
+        // ours-by-design apply control `0x15203035`, which has no
+        // `FUN_004a3ee0` case; the exe's real 5004 gesture is the
+        // bag-cell press (slot + bag index). Next evidence step: rig
+        // walk of that gesture on a live gateway.
         use o2jam_net::frame::encode_frame;
         use o2jam_net::shop::{EquipItem, EquipItemResponse};
         use o2jam_shell::screens::side::SideScreen;

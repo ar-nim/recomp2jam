@@ -2,11 +2,12 @@
 //!
 //! CLOSE posts event 100; SEARCH asks the parent for focus event 9; REPLY
 //! copies a 0x34-byte note body into the draft, sets the reply flag at
-//! `+0x370` and refreshes the caption. SAVE posts event 57 followed by
-//! event 100 unless byte `+0x352` is non-zero (stored note), in which
-//! case the exe shows its already-saved notice for 3000 ms and posts no
-//! parent event. `FUN_00471430`, VA `0x471430`,
-//! `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
+//! `+0x370` and refreshes the caption. SAVE posts parent event 57 and
+//! then close event 100 unless byte `+0x352` is non-zero (stored note),
+//! in which case the exe shows its already-saved notice for 3000 ms and
+//! posts no parent event. `FUN_00471430`, VA `0x471430`,
+//! `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`;
+//! fresh batch `ev_aea8ab83b0b637315ff21c6db24eb9b153f8f8fe74c75f7ec92cd15bccaa68d1`.
 
 use super::SheetEvent;
 
@@ -69,6 +70,9 @@ pub enum NoteDialogAction {
     Save {
         /// Parent event 57, `None` on the already-stored branch.
         event: Option<SheetEvent>,
+        /// Close event 100 posted after parent event 57 on the new-note
+        /// branch; `None` on the already-stored notice branch.
+        close_event: Option<SheetEvent>,
         /// Whether the exe takes the already-stored branch.
         already_stored: bool,
         /// Notice lifetime in milliseconds.
@@ -92,6 +96,7 @@ pub fn action_for(code: u32, state: NoteDialogState) -> Option<NoteDialogAction>
         }),
         SAVE_CODE => Some(NoteDialogAction::Save {
             event: (!state.already_stored).then_some(SAVE_EVENT),
+            close_event: (!state.already_stored).then_some(CLOSE_EVENT),
             already_stored: state.already_stored,
             notice_ms: SAVE_NOTICE_MS,
         }),
@@ -144,17 +149,17 @@ mod tests {
     }
 
     // tier 0 seam: no live sheet mount; a new note posts parent event
-    // 0x39 and the close event 100. The model records the 0x39 event; the
-    // sheet close side effect stays OPEN (next evidence step: mounted
-    // note sheet close path). `FUN_00471430`, VA `0x471430`,
-    // `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`.
-    // OPEN DEVIATION: close 100 is not represented in the action.
+    // 0x39 through the parent sink and then `FUN_00478c90(100, 0, 0, 0)`
+    // (UI event 100 closes the sheet). Fresh read `FUN_00471430`, VA
+    // `0x471430`, file `0x71430`, batch
+    // `ev_aea8ab83b0b637315ff21c6db24eb9b153f8f8fe74c75f7ec92cd15bccaa68d1`.
     #[test]
     fn note_save_posts_event_57_and_closes_a_new_note() {
         assert_eq!(
             action_for(SAVE_CODE, NoteDialogState::default()),
             Some(NoteDialogAction::Save {
                 event: Some(SheetEvent::new(0x39, 0)),
+                close_event: Some(SheetEvent::new(100, 0)),
                 already_stored: false,
                 notice_ms: 3000,
             })
@@ -175,6 +180,7 @@ mod tests {
             action_for(SAVE_CODE, state),
             Some(NoteDialogAction::Save {
                 event: None,
+                close_event: None,
                 already_stored: true,
                 notice_ms: 3000,
             })

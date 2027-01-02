@@ -1,9 +1,17 @@
 //! Rest, hover and active frame states for the six parked Messenger sheets.
 //!
-//! The button language comes from the room/planet sweep in `docs/hover.md`;
-//! no qualified Messenger hover or press pack pins a record pair, so this
-//! is a labeled stand-in, not an exe pixel claim. `docs/messenger-frame-states.md`
-//! names every sheet and the capture needed to replace it.
+//! The selector follows the exe's static dialog button record machine:
+//! kind-0 controls use style 6 (`FUN_0042f5a0(6)` rest base `+0x168 = 0`),
+//! hover `FUN_004f6fd0` -> `FUN_0042f850` sets `+0x164 = base + 1`, a
+//! held press `FUN_004f6a30` sets `+0x60 = 1` and calls `FUN_0042f7c0`
+//! (`+0x164 = +0x148 + 1`), release `FUN_004f6e20` returns to hover,
+//! leave `FUN_004f7130` restores the base, and paint uses frame word - 1
+//! (`FUN_0042f870`/`FUN_0042fff0`). Fresh batch
+//! `ev_c7f0d828bffe7d66e0caaafc9039e47425276a9116250e7fefbf0477d1a92e30`,
+//! paint batch `ev_72b4ff8c34a6f197ced663bed99a010b3e8dd2e456ae851a355a5bede9e6a7cd`.
+//! The rendered per-sheet record pair still has no qualified Messenger
+//! mount capture; `docs/messenger-frame-states.md` keeps those pixel
+//! pairs OPEN and names the capture each sheet needs.
 //!
 //! The state stays separate from `ScreenGame` so it can be tested with no
 //! display and no game data. A record is only selected when the staged
@@ -106,6 +114,11 @@ mod tests {
         figure
     }
 
+    /// Real kind-0 Messenger push-button code (`IDC_BUTTON_MESSENGER_MAIN_CLOSE`,
+    /// low word `0x0002`: `code & 0xf000 == 0`). The record machine branches on
+    /// that kind word; fake `0x1234` would select kind `0x1000` (radio latch).
+    const PUSH_BUTTON_CODE: u32 = 0x8620_0002;
+
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
@@ -118,60 +131,96 @@ mod tests {
         assert_eq!(MessengerFrame::Rest.record(&two_record_figure()), None);
     }
 
-    // OPEN: no qualified Messenger mount capture (`N-MOUNT`, ADR-0012);
-    // next evidence step: pin one mount pack per sheet; re-pin per #916.
+    // Static pin: kind-0 hover `FUN_004f6fd0` calls `FUN_0042f850`, setting
+    // frame word `+0x164 = +0x168 + 1 = 1` for style-6 rest base 0; paint
+    // (`FUN_0042f870`/`FUN_0042fff0`) subtracts one and shows record 0.
+    // Fresh `FUN_004f6fd0`/`FUN_0042f850`/`FUN_0042f5a0` batch
+    // `ev_c7f0d828bffe7d66e0caaafc9039e47425276a9116250e7fefbf0477d1a92e30`,
+    // paint batch `ev_72b4ff8c34a6f197ced663bed99a010b3e8dd2e456ae851a355a5bede9e6a7cd`.
+    // Per-sheet rendered hover pair stays OPEN (`docs/messenger-frame-states.md`).
     #[test]
     fn messenger_hover_selects_the_first_record_when_the_sheet_carries_it() {
         let state = MessengerFrameState::default();
         assert_eq!(
-            state.frame_for(MessengerSheet::FriendAdd, Some(0x1234), 0x1234),
+            state.frame_for(
+                MessengerSheet::FriendAdd,
+                Some(PUSH_BUTTON_CODE),
+                PUSH_BUTTON_CODE
+            ),
             MessengerFrame::Hover
         );
         assert_eq!(MessengerFrame::Hover.record(&two_record_figure()), Some(0));
     }
 
-    // OPEN: no qualified Messenger mount capture (`N-MOUNT`, ADR-0012);
-    // next evidence step: pin one mount pack per sheet; re-pin per #916.
+    // Static pin: kind-0 press `FUN_004f6a30` sets `+0x60 = 1` and calls
+    // `FUN_0042f7c0`; style 6 (`FUN_0042f5a0(6)`) decrements `+0x148` to
+    // 1 for a two-record body, so `+0x164 = +0x148 + 1 = 2` paints record
+    // 1 and the held press wins over hover. Fresh batch
+    // `ev_c7f0d828bffe7d66e0caaafc9039e47425276a9116250e7fefbf0477d1a92e30`,
+    // paint batch `ev_72b4ff8c34a6f197ced663bed99a010b3e8dd2e456ae851a355a5bede9e6a7cd`.
+    // Per-sheet rendered press pair stays OPEN (`docs/messenger-frame-states.md`).
     #[test]
     fn messenger_held_press_selects_the_second_record_over_hover() {
         let mut state = MessengerFrameState::default();
-        state.arm_press(MessengerSheet::Note, 0x1234);
+        state.arm_press(MessengerSheet::Note, PUSH_BUTTON_CODE);
         assert_eq!(
-            state.frame_for(MessengerSheet::Note, Some(0x1234), 0x1234),
+            state.frame_for(
+                MessengerSheet::Note,
+                Some(PUSH_BUTTON_CODE),
+                PUSH_BUTTON_CODE
+            ),
             MessengerFrame::Active
         );
         assert_eq!(MessengerFrame::Active.record(&two_record_figure()), Some(1));
     }
 
-    // OPEN: no qualified Messenger mount capture (`N-MOUNT`, ADR-0012);
-    // next evidence step: pin one mount pack per sheet; re-pin per #916.
+    // Static pin: kind-0 release `FUN_004f6e20` clears `+0x60` and calls
+    // `FUN_0042f850`, setting frame word `+0x164 = +0x168 + 1 = 1` so the
+    // control returns to hover record 0; hover-leave `FUN_004f7130` calls
+    // `FUN_0042f810` (base). Fresh batch
+    // `ev_c7f0d828bffe7d66e0caaafc9039e47425276a9116250e7fefbf0477d1a92e30`.
+    // Per-sheet rendered pair stays OPEN (`docs/messenger-frame-states.md`).
     #[test]
     fn messenger_release_returns_the_control_to_hover() {
         let mut state = MessengerFrameState::default();
-        state.arm_press(MessengerSheet::Question, 0x1234);
+        state.arm_press(MessengerSheet::Question, PUSH_BUTTON_CODE);
         state.release();
         assert_eq!(
-            state.frame_for(MessengerSheet::Question, Some(0x1234), 0x1234),
+            state.frame_for(
+                MessengerSheet::Question,
+                Some(PUSH_BUTTON_CODE),
+                PUSH_BUTTON_CODE
+            ),
             MessengerFrame::Hover
         );
     }
 
-    // OPEN: no qualified Messenger mount capture (`N-MOUNT`, ADR-0012);
-    // next evidence step: pin one mount pack per sheet; re-pin per #916.
+    // Static pin: the modal pump `FUN_00476330` keeps one active dialog
+    // object and each dialog owns its controls' press state (`+0x60`);
+    // pump evidence `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`.
+    // The sheet key mirrors that one-host ownership: a stale press on one
+    // sheet cannot set another sheet's `+0x60` latch. Fresh frame batch
+    // `ev_c7f0d828bffe7d66e0caaafc9039e47425276a9116250e7fefbf0477d1a92e30`.
+    // Per-sheet rendered pair stays OPEN (`docs/messenger-frame-states.md`).
     #[test]
     fn messenger_press_on_another_sheet_does_not_light_the_open_sheet() {
         let mut state = MessengerFrameState::default();
-        state.arm_press(MessengerSheet::PopUpMenu, 0x1234);
+        state.arm_press(MessengerSheet::PopUpMenu, PUSH_BUTTON_CODE);
         assert_eq!(
-            state.frame_for(MessengerSheet::Information, None, 0x1234),
+            state.frame_for(MessengerSheet::Information, None, PUSH_BUTTON_CODE),
             MessengerFrame::Rest,
             "a stale press must not repaint a different sheet"
         );
     }
 
+    // Static pin: style-6 press computes frame word `+0x148 + 1` and paint
+    // subtracts one (`FUN_0042f7c0`/`FUN_0042f870`/`FUN_0042fff0`, fresh
+    // batch `ev_c7f0d828bffe7d66e0caaafc9039e47425276a9116250e7fefbf0477d1a92e30`,
+    // paint batch `ev_72b4ff8c34a6f197ced663bed99a010b3e8dd2e456ae851a355a5bede9e6a7cd`).
+    // A one-record staged body carries no record 1, so the active state
+    // paints nothing instead of inventing a second record (ADR-0003).
+    // Per-sheet rendered pair stays OPEN (`docs/messenger-frame-states.md`).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn messenger_single_record_control_has_no_active_frame() {
         let mut figure = AvatarFigure::default();
         figure.push_layer(crate::avatar::FigureLayer {

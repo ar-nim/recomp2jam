@@ -14,7 +14,6 @@ mod live_messenger_leg_tests {
 
     use o2jam_audio::{AudioBackend, NullBackend, PcmSamples, SceneBgm};
     use o2jam_net::relay::ReportUdpPunchHole;
-    use o2jam_net::rooms::SendWhisper;
     use o2jam_net::WireMessage;
     use o2jam_render::{NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::options::{apply_cursor_mode, MouseCursorMode, OptionsSettings};
@@ -763,10 +762,22 @@ mod live_messenger_leg_tests {
     ///   -> stage_native_web_ui_event
     ///   -> ScreenGame::press_messenger_control_code
     ///   -> messenger_control_dispatch::dispatch_and_apply
-    ///   -> whisper::action_for -> ScreenGame::queue_myroom_send
-    ///   -> OnlineSession::flush_myroom_sends -> loopback 2017 frame.
-    /// seam: the whisper sheet has no staged exe rect; its opener and
-    /// form are ours, the boot and wire transport are live.
+    ///   -> whisper::action_for -> close 100 + parent event (0xf, 1)
+    ///   -> FUN_00490870(9, 0x11, 1) lights WHISPER and sets mode 3.
+    /// Fresh batch `ev_223bf1082c76b3ba4e0c80675065b3f159331f7bbe8fbe90bf7ea6ed01d545f9`
+    /// (`FUN_00457970` gate, close 100, `FUN_00457bc0` user-list select,
+    /// parent `0xf`), forwarder/handler batch
+    /// `ev_9c0a5522d180e65263022eda151fac0676355d1fe24d72c4d083f18566108f73`
+    /// (`FUN_0048c2f0` task push; `FUN_00490870` `0x11`/1 lights
+    /// `0x13201011` and writes mode 3; `0x11`/0 lights ALL and mode 0),
+    /// peer getter batch
+    /// `ev_a2dd0382279e98a04e9f40969e440b9bd3915e8c2cae6a6548f306ea2847173d`
+    /// (`FUN_00457600` returns the selected peer name from the `0x10c`-stride
+    /// user-list vector; `FUN_00492960` reads mode word `+0x78`). The
+    /// sheet is a peer picker: no wire frame. The shell's 2017 frame is
+    /// sent later by the Room chat edit Enter arm (2012/2017 choice), not
+    /// by this sheet. seam: the sheet opener/form are the shell stand-in
+    /// (ADR-0012); the boot, pointer press and wire-quiet check are live.
     /// Archives absent -> skip cleanly.
     #[test]
     fn live_messenger_control_whisper_send_on_loopback_from_boot() {
@@ -780,28 +791,37 @@ mod live_messenger_leg_tests {
             .game_mut()
             .stage_messenger_control_state(MessengerControlInputs {
                 recipient: "네임".to_owned(),
-                content: "안녕".to_owned(),
                 ..MessengerControlInputs::default()
             });
         let effect = session
             .game_mut()
             .press_messenger_control_code(0x2920_0004, MessengerControlHit::Basic);
         assert!(effect.is_some(), "OK must answer the staged code");
+        assert_eq!(
+            session.game_mut().web_whisper_target(),
+            Some("네임"),
+            "OK stages the typed recipient as the room whisper peer"
+        );
+        assert_eq!(
+            session.game_mut().room_chat_tab(),
+            o2jam_shell::screens::game::RoomChatTab::Whisper,
+            "the parent 0xf subtype 1 event lights WHISPER and sets mode 3"
+        );
+        assert!(
+            session
+                .game_mut()
+                .press_messenger_control_code(0x2920_0004, MessengerControlHit::Basic)
+                .is_none(),
+            "OK posts close 100 and closes the picker"
+        );
         paint_frame(&mut session);
-        let mut sent = None;
-        for _ in 0..20 {
-            sent = observed(&gateway.reports)
-                .into_iter()
-                .find(|(id, _)| *id == 2017);
-            if sent.is_some() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(25));
+        for _ in 0..10 {
+            assert!(
+                !observed(&gateway.reports).iter().any(|(id, _)| *id == 2017),
+                "the whisper peer picker must not post a 2017 frame"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        let (_, body) = sent.expect("the whisper OK must post a 2017 frame");
-        let whisper = SendWhisper::decode_body(&body).expect("2017 body decodes");
-        assert_eq!(whisper.recipient, "네임");
-        assert_eq!(whisper.content, "안녕");
         finish(session, gateway.server);
     }
 

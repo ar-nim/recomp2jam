@@ -5711,8 +5711,16 @@ impl ScreenGame {
                 // nickname leaves the sheet mounted. Neither arm posts a
                 // wire frame: the sheet hands the name to its parent.
                 match whisper::action_for(code, &self.whisper_recipient.form()) {
-                    Some(whisper::WhisperAction::Send { .. })
-                    | Some(whisper::WhisperAction::Cancel { .. }) => self.room_dialog = None,
+                    Some(whisper::WhisperAction::SelectPeer { recipient, .. }) => {
+                        self.chat.stage_web_whisper_target(&recipient);
+                        self.room_chat_tab = RoomChatTab::Whisper;
+                        self.room_dialog = None;
+                    }
+                    Some(whisper::WhisperAction::Cancel { .. }) => {
+                        self.chat.clear_room_whisper_target();
+                        self.room_chat_tab = RoomChatTab::All;
+                        self.room_dialog = None;
+                    }
                     None => {}
                 }
             }
@@ -10731,23 +10739,29 @@ impl ScreenGame {
             hit,
             &mut self.messenger_control_state,
         )?;
-        if let MessengerControlEffect::Whisper(whisper::WhisperAction::Send {
-            opcode,
-            recipient,
-            content,
-            ..
-        }) = &effect
-        {
-            let body = o2jam_net::WireMessage::encode_body(&o2jam_net::rooms::SendWhisper {
-                recipient: recipient.clone(),
-                content: content.clone(),
-            });
-            self.outbox.queue_myroom_send(*opcode, body);
+        match &effect {
+            MessengerControlEffect::Whisper(whisper::WhisperAction::SelectPeer {
+                recipient,
+                ..
+            }) => {
+                self.chat.stage_web_whisper_target(recipient);
+                self.room_chat_tab = RoomChatTab::Whisper;
+            }
+            MessengerControlEffect::Whisper(whisper::WhisperAction::Cancel { .. }) => {
+                self.chat.clear_room_whisper_target();
+                self.room_chat_tab = RoomChatTab::All;
+            }
+            _ => {}
         }
         if matches!(
             &effect,
             MessengerControlEffect::Main(main_chrome::MainChromeAction::Close { .. })
                 | MessengerControlEffect::NoteDialog(note_dialog::NoteDialogAction::Close)
+                | MessengerControlEffect::NoteDialog(note_dialog::NoteDialogAction::Save {
+                    close_event: Some(_),
+                    ..
+                })
+                | MessengerControlEffect::Whisper(whisper::WhisperAction::SelectPeer { .. })
                 | MessengerControlEffect::Whisper(whisper::WhisperAction::Cancel { .. })
         ) || matches!(
             &effect,
@@ -28169,9 +28183,13 @@ mod game_tests {
     /// ScreenGame::click_myroom_side -> apply_myroom_action(ApplyEquip) ->
     /// apply_myroom_equip -> session bridge take_equip_send (5004).
     /// OPEN DEVIATION: the apply button `0x15203035` and its local
-    /// mirror are ours-by-design (the exe has no apply control; slot
-    /// derivation `FUN_004a49f0` is pinned in `EV_MY_A`). Next evidence
-    /// step: rig walk of the exe apply gesture. Seam: synthetic table.
+    /// mirror are ours-by-design; `FUN_004a3ee0`'s case set has no
+    /// `0x15203035` arm. The exe's real 5004 gesture is the bag-cell
+    /// press (`FUN_004a3ee0` bag-cell arm -> `FUN_004a49f0` sends the
+    /// derived slot plus `page*10+cell` bag index), pinned by
+    /// `myroom_bag_cell_pick_queues_5004_with_the_exe_bag_index`.
+    /// Next evidence step: rig walk of the equip gesture; this apply
+    /// control stays unclaimed. Seam: synthetic table.
     #[test]
     fn myroom_equip_queues_5004_with_derived_slot() {
         // Live caller chain:
@@ -28548,10 +28566,18 @@ mod game_tests {
         }
     }
 
-    /// Ticket #30 stale-figure leftover: applying equipment must
-    /// re-stack the Room lobby figure, not just the worn table.
-    /// Ticket #200 keeps this green: equip still restages immediately
-    /// through the #193 hook (`restage_worn_figure`).
+    /// Ticket #30 stale-figure leftover: applying equipment re-stacks
+    /// the Room lobby figure through the #193 hook
+    /// (`restage_worn_figure`).
+    /// OPEN DEVIATION: the `0x15203035` apply control and its immediate
+    /// local mirror are ours-by-design; `FUN_004a3ee0` has no apply
+    /// case. The exe folds a 5005 reply in `FUN_004a54e0` case `0x138d`:
+    /// `FUN_004a3c80`/`FUN_004a3dc0` rewrite the worn slot and
+    /// `FUN_004a73b0`/`FUN_004a7490` repaint wells and bag (fresh
+    /// batches `ev_ac3306c2d290012d9bef730783f2ccf2c71e55e48ed977494eaf000f3cb39fd3`,
+    /// `ev_111246f4932f5417ca2969909d2ef5757e371db9c1960916f4f1a5f87fe062c5`);
+    /// the reply tail roles stay OPEN. Next evidence step: rig capture
+    /// of the real equip gesture and 5005 fold.
     // Live caller chain:
     //   main.rs::run_play -> OnlineSession::ingest_snapshot
     //   -> ScreenGame::click_myroom_side -> apply_myroom_action(ApplyEquip)
@@ -28887,10 +28913,15 @@ mod game_tests {
     }
 
     /// Live chain: boot -> MyRoom side -> staged gift cell -> click.
-    /// OPEN DEVIATION: the gift cell press itself queues 5023
-    /// (`FUN_004a3ee0` `0x1501c04a..4e` branch, `EV_MY_A`); the MOVE
-    /// control `0x15500053` is ours-by-design. Next evidence step: rig
-    /// walk of the exe claim gesture. Seam: synthetic gift row.
+    /// Fresh read of `FUN_004a3ee0` (VA `0x4a3ee0`, file `0xa3ee0`, batch
+    /// `ev_98c80087639c627a56d0e117afa77ea934b0dd7f5db1673eaf744680a0bb48f1`):
+    /// the gift-cell branch `0x1501c04a..4e` gates on `FUN_00556680(0) == 0`,
+    /// resolves the row through `FUN_0051f810`/`FUN_0051f180`, stores the
+    /// index at state `+0xb4` and immediately calls the 5023 send builder
+    /// `FUN_004a4df0(0x139f, ...)`. The MOVE control `0x15500053` has no
+    /// dispatcher case and stays a labeled shell fallback; it must not
+    /// double-queue a claim the cell press already queued. Seam: synthetic
+    /// gift row.
     #[test]
     fn myroom_gift_claim_queues_5023_for_the_picked_cell() {
         use super::super::side::MYROOM_GIFT_FIRST_CODE;
@@ -28909,8 +28940,9 @@ mod game_tests {
         myroom_enable_gift_tab(&mut game);
         game.ingest_snapshot(&InputSnapshot::click_at(401, 11));
         assert_eq!(game.myroom().gift_cell(), Some(0));
-        game.ingest_snapshot(&InputSnapshot::click_at(501, 11));
-        let claim = game.take_gift_claim().expect("MOVE queues the gift claim");
+        let claim = game
+            .take_gift_claim()
+            .expect("the cell press queues the 5023 claim");
         assert_eq!(claim.gift_type, GiftType::Item);
         assert_eq!((claim.gift_id, claim.resource_id), (7, 1));
         assert!(game.take_gift_claim().is_none());
@@ -30555,9 +30587,12 @@ mod game_tests {
         // `fixtures/input-trace/myroom-hand-session.json`, smoke note
         // `docs/smoke/myroom-hand-session.md`): one overlay visit
         // walks slot selection, bag paging, equip commit, gift paging
-        // and gift claim, then BACK returns to the lobby. Server
-        // round trips ride a scripted stub behind the take-seam and
-        // stay labeled ASSUMED, never exe proof.
+        // and gift claim, then BACK returns to the lobby. OPEN: the
+        // slot selector `0x15200005..0F` has no `FUN_004a3ee0` case
+        // (cursor-only shell state), and the MOVE control `0x15500053`
+        // has no exe case; the equip/gift sends ride the exe bag-cell
+        // and gift-cell branches. Next evidence step: rig hand session
+        // with exe captures. Server round trips stay ASSUMED.
         use o2jam_net::gift::GiftType;
         let mut game = myroom_open_overlay();
         game.myroom_character
@@ -33395,6 +33430,41 @@ mod game_tests {
         assert_eq!(pixel_at(&mut game, 345), rest_seven);
         assert!(near_xrgb(pixel_at(&mut game, 285), active));
         assert!(near_xrgb(pixel_at(&mut game, 385), active));
+    }
+
+    /// Exe `FUN_00471430` (VA `0x471430`, file `0x71430`, batch
+    /// `ev_aea8ab83b0b637315ff21c6db24eb9b153f8f8fe74c75f7ec92cd15bccaa68d1`):
+    /// a new-note SAVE posts parent event `0x39` and then
+    /// `FUN_00478c90(100, 0, 0, 0)`, which pops the mounted sheet.
+    /// Live chain: `stage_messenger_control_ui_event(Note)` ->
+    /// `ScreenGame::press_messenger_control_code(0x8920_000A)` ->
+    /// `messenger_control_dispatch::dispatch_and_apply` ->
+    /// `note_dialog::action_for` -> sheet close. Seam: the Messenger
+    /// sheet opener is the shell stand-in (ADR-0012); the action and
+    /// close side effect are the whole handler contract.
+    #[test]
+    fn note_save_posts_event_57_and_closes_the_open_sheet() {
+        let mut game = ScreenGame::new();
+        assert_eq!(
+            game.stage_messenger_control_ui_event(MessengerControlSheet::Note.ui_event()),
+            Some(MessengerControlSheet::Note)
+        );
+        let saved =
+            game.press_messenger_control_code(note_dialog::SAVE_CODE, MessengerControlHit::Basic);
+        assert!(saved.is_some(), "new-note save answers the staged code");
+        assert_eq!(
+            game.messenger_control_state().last_event(),
+            Some(crate::screens::messenger_controls::SheetEvent::new(0x39, 0))
+        );
+        assert_eq!(
+            game.messenger_control_state().last_close_event(),
+            Some(crate::screens::messenger_controls::SheetEvent::new(100, 0))
+        );
+        assert!(
+            game.press_messenger_control_code(note_dialog::SAVE_CODE, MessengerControlHit::Basic,)
+                .is_none(),
+            "new-note save closes the sheet through event 100"
+        );
     }
 
     /// OPEN DEVIATION: Messenger sheets have no qualified exe mount
