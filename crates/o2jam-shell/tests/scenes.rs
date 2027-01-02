@@ -295,15 +295,18 @@ fn playing_places_struck_note_on_highway() {
     assert!(buf.contains(&o2jam_shell::playing::lane_note_ink(2).core));
 }
 
-// OPEN DEVIATION: the Playing -> Result auto-advance and the
-// negative score-digit anchor are not statically re-derived here.
-// Fresh exe reads: queue-empty note code 10 posts song end (prior
-// ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316) and
-// Result entry `FUN_004c1b90` (ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780)
-// has no score-digit control writer; small frames paint no GDI digits
-// (shell presentational guard, ADR-0003).
-// Next evidence step: stopped-state watch on the Playing song-end state
-// transition. Seam: ScreenGame seam with a synthetic chart.
+// OPEN DEVIATION: fresh exe reads put the song-end marker on
+// `FUN_00577630`: it drains the chart's measure-tick list at `+0x4f0`
+// against `max(0, tick - +0x884)`, then emits sink event 10
+// (`ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88`),
+// which `FUN_0056e170` case 10 turns into state word `+0x3c = 4`.
+// Result entry `FUN_004c1b90` has no score-digit control writer
+// (`ev_786be8d84142b6d5fe2d2be8e3a5675b16e98faeaef2d37ba81a58c0df4ec5bc`).
+// The 7000 ms transition below still rides the shell `last + 1500`
+// timer; small frames paint no GDI digits (shell presentational guard,
+// ADR-0003). Next evidence step: port the `FUN_00571d60` measure-tick
+// list into `LivePlay` and re-pin this test on list exhaustion.
+// Seam: ScreenGame seam with a synthetic chart.
 #[test]
 fn finished_song_lands_on_result_without_invented_score_digits() {
     let mut game = ScreenGame::new();
@@ -319,14 +322,13 @@ fn finished_song_lands_on_result_without_invented_score_digits() {
     assert!(!has_ink_near(&buf, pack_xrgb(0xFF, 0xFF, 0xFF)));
 }
 
-// OPEN DEVIATION: the Playing -> Result transition on song end is
-// not statically re-derived here (see the sibling test). Fresh exe
-// reads: `FUN_004c1b90` entry
-// (ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780) and
-// result paint `FUN_004c38a0`
-// (ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0)
-// are static; the end-song transition leg stays OPEN. Next evidence
-// step: trace the Playing end-of-song state-change call site.
+// OPEN DEVIATION: the end-of-song marker is static (`FUN_00577630`
+// list exhaustion -> sink event 10 -> `+0x3c=4`,
+// `ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88`;
+// Result entry `FUN_004c1b90`
+// `ev_786be8d84142b6d5fe2d2be8e3a5675b16e98faeaef2d37ba81a58c0df4ec5bc`),
+// while the shell transition still rides `last + 1500`. Next evidence
+// step: port the measure-tick list into `LivePlay`.
 // Seam: ScreenGame seam walk with a synthetic chart.
 #[test]
 fn menu_walks_full_session_to_results() {

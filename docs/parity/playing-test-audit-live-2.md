@@ -29,9 +29,9 @@ not executed. Their static staging rules were verified.
 | 1 | `empty_peer_slots_paint_no_gauges` | `FUN_0055fa20` slot/rank prefix and `FUN_004da630` occupied-seat gate (`ev_72f1a7178feeeb9cc122aea794f44dc138b64c2a590b79a957d8da27d44b5a6d`, `ev_f5daec99745093bde49edbd19c03aa77f00d2717c6ed5debf7913517548ee4c0`); per-seat life-gauge painter not located | OPEN DEVIATION | Was tautological (`LivePlay::paint` never draws peer bars); now calls `paint_avatar_scene`, comment moved above `#[test]` with OPEN next step |
 | 2 | `peer_rank_broadcast_wires_through_global_match` | `FUN_0055fa20` rank loop (self/global byte first, 0x77ee94+slot*0x2190) `ev_72f1a717…` | CONFIRMED | Added comment with ev ids and seam reason |
 | 3 | `seeded_holders_resolve_a_broadcast_onto_their_slots` | `FUN_0055fa20` inner rank scan break-on-match `ev_72f1a717…` | CONFIRMED | Added comment |
-| 4 | `paint_shows_peer_life_fill_over_empty_bar` | 4015 stats write `FUN_0055fa20` `ev_72f1a717…`; procedural shell/fill colours | OPEN DEVIATION | Comment records fallback ink + missing exe gauge fill reader, next step |
-| 5 | `peer_bars_paint_over_staged_venue_art` | `FUN_0048c570` control-vector paint order `ev_6903fa62386224b0b88776cc5da220b34a423a09680e2c5d35fb99251e3bc690` | OPEN DEVIATION | Comment marks venue-vs-peer order and fallback ink OPEN; next step |
-| 6 | `judgement_word_persists_past_the_retired_600ms_window` | `FUN_004deec0` / `FUN_0042f400` / `FUN_0042f040` / `FUN_0042ee70` batch `ev_f5daec99…`, `ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f` | CONFIRMED | Comment moved above `#[test]`, fresh ev ids |
+| 4 | `paint_shows_peer_life_fill_over_empty_bar` | 4015 stats write `FUN_0055fa20` `ev_72f1a717…`; per-seat gauge builder `FUN_004e07b0` places `Avatar_Info_LifeGauge.ojs` at Map seat origin + Avatar_Info record 4 (46x8) and sets mode 2 (frame 1) (`ev_7944e7ab6f73b911149c59a1333ee7249d2056bd8b5ee553fd71896c3766718d`, `ev_f76d06b2a413af8790a34ac0f7a892aceb889030c78b958f2bf9eb42f5d8c00c`); life fill/frame writer not located | OPEN DEVIATION | Comment records the shell green/red fallback and fresh gauge builder; next step: stopped-state watch on `state+0x134+seat*4` frame/rect across a 4015 life change and match a staged gauge frame. |
+| 5 | `peer_bars_paint_over_staged_venue_art` | `FUN_0048c570` walks the control vector in insertion order `ev_6903fa62386224b0b88776cc5da220b34a423a09680e2c5d35fb99251e3bc690`; seat gauge placement `FUN_004e07b0` (`ev_7944e7ab…`) | OPEN DEVIATION | Comment marks venue-vs-peer order and fallback ink OPEN; next step: read `State_Playing.bnd` / `ControlList_Playing.txt` order for the BACK1 venue entry versus the `LIFEGAUGE1..8` entries from the staged archive. |
+| 6 | `judgement_word_persists_past_the_retired_600ms_window` | `FUN_004deec0` / `FUN_0042f400` / `FUN_0042f040` / `FUN_0042ee70` batch `ev_f5daec99…`, `ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f`; setup arms mode 4 via `FUN_004e85f0`/`FUN_004eec80`/`FUN_004f2f50` (`FUN_0042f5a0(4)`) and `FUN_004dbf60` (`ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b`, `ev_c7fb8c4650493c75b31925c3f2e58a54c34946451fd962752cdb1d2b0fbc244f`, `ev_d0576ef1a61579f6630bc3ef53e0f1b25a3eeb81d29de4afe4f4b37816fad5a6`, `ev_645256a3d02c4bd81a2689f82b71235d4a539a1a8948a67aa0f249de204d5e04`) | OPEN DEVIATION | Comment labels shell-only ctor-default mode-0 persistence; exe setup arms mode 4 on controls `0x11..0x16`, so exact solo word view (`+0x154/+0x164`) and gate-clear `.ojs` fade stay OPEN. Next step: stopped-state read across a miss. |
 | 7 | `odd_lanes_carry_skin_tint` | `FUN_0056eca0` / `FUN_0056eea0` `ev_e1ff342e112905094d17c71802ff178414669653cb34cae38756a8e8201739a1` | CONFIRMED | Comment states no tint layer in exe note paint; backdrop pixel is ADR-0003 fallback |
 | 8 | `notes_carry_cap_highlight_over_blue_core` | `FUN_0056eca0`/`FUN_0056b730` `ev_e1ff342e…`; fallback ink constants | OPEN DEVIATION | Comment marks fallback ink/cap OUT of exe statics; next step archive pixel check |
 | 9 | `receptors_rest_above_the_line` | no exe receptor/line layer static; fallback paint | OPEN DEVIATION | Comment records OPEN G6/receptor mapping; next step capture |
@@ -41,29 +41,29 @@ not executed. Their static staging rules were verified.
 | 13 | `hold_art_width_follows_the_selected_pair_formula` | `FUN_0056bed0` assembly `ev_c2b2d0ff62fe563cb4d9395ee057f2fab410c62b6c03794ddd93f26d132ded2c`; constants `ev_e893713b…` | CONFIRMED | Comment cites formula and constant addresses |
 | 14 | `hold_art_width_rounds_and_clamps_to_the_exe_range` (renamed `hold_art_width_truncates_and_clamps_to_the_exe_range`) | `FUN_0056bed0` + `FUN_005f6ea0`/`FUN_005f7260` `ev_c2b2d0ff…`, `ev_7903a772…` | FIXED CODE | Code used `.round()`; exe floors (`0.75 -> 0`), then clamps 0..=120. Fixed `note_tail_width`, renamed/rewrote test |
 | 15 | `selecting_note_tail_pair_changes_the_painted_hold_width` | `FUN_0056bed0` `ev_c2b2d0ff…`, `ev_da4deb26…` | CONFIRMED | Comment notes integer widths 8/15/27 and seam |
-| 16 | `strike_lights_receptor_and_burst_then_fades` | fallback `RECEPTOR_LIT`/`HIT_BURST`/`BURST_MS` | OPEN DEVIATION | Comment marks fallback ink/lifetime OPEN; next step control interval/capture |
+| 16 | `strike_lights_receptor_and_burst_then_fades` | event-100 arm `FUN_004ec700` case 100 -> `FUN_0042f400(0,0x1e,0,0)` and stop arm event `0x65` -> `FUN_0042f4f0`; `FUN_004e5250` twin uses `+0xd8+lane*4` for `param_4==0` and `+0x780+lane*4` for `param_4==1` (`ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b`, `ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88`, `ev_de676bdaab58849ac11ca7f2ebc3e2943519dce847055b8019a87ad5c2cd1330`); fallback `RECEPTOR_LIT`/`HIT_BURST`/`BURST_MS` | OPEN DEVIATION | Comment records the fresh arm/stop pair, dual team lookup and 30 ms interval; remains OPEN for the fallback inks and the 150 ms shell lifetime; next step: pin the Note_Click view mode/end frame and the stop-event timing. |
 | 17 | `staged_burst_replaces_the_white_column` | `FUN_004e7850` Note_Click naming `ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c` | CONFIRMED | Comment cites staging and seam precedence |
-| 18 | `staged_burst_animates_across_flash_frames` | `RECEPTOR_FRAME_MS` stand-in vs `FUN_0042ee70` +0x140 `ev_7903a772…` | OPEN DEVIATION | Comment marks 45 ms stand-in OPEN, next step view interval |
+| 18 | `staged_burst_animates_across_flash_frames` | event-100 arm `FUN_004ec700` case 100 and `FUN_004e5250` case 100 call `FUN_0042f400(0,0x1e,0,0)`; `FUN_0042ee70` ctor period `+0x140=0x1e` and `FUN_0042f040` tick advances at `+0x140` (`ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b`, `ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88`, `ev_de676bdaab58849ac11ca7f2ebc3e2943519dce847055b8019a87ad5c2cd1330`, `ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7`) | OPEN DEVIATION | Corrected stale reason: this test uses `HIT_BURST_FRAME_MS` (0x1e); the 29/30 ms asserts are a seam pin only (they pass on old code) and are not a red proof. Remains OPEN because the Note_Click view mode and frame order are not statically mapped (row 16). Next step: read the Note_Click template/view mode and armed frame start from the Playing control record. |
 | 19 | `held_lane_lights_the_staged_kit_beam_column` | `FUN_004dc750` kit names `ev_7fc26ac8…` | OPEN DEVIATION | Comment marks held-lane layer precedence OPEN; next step |
-| 20 | `press_flash_steps_the_kit_beam_frames` | `FUN_004e7850` mode 8 kit arms `ev_7fc26ac8…` | OPEN DEVIATION | Comment marks 45 ms stand-in OPEN; next step control interval |
-| 21 | `judgement_word_player_parameters_pin_the_exe_arm` | `FUN_004deec0` assembly `ev_ac59bcd9c6630404e917df96bd16d31d5dcc60c3ec8556f25255e6629fa286fc`; `FUN_0042f400`/`42f040`/`42ee70` `ev_7903a772…` | FIXED CODE | Fixed `judgement_word_lifetime_ms`/mode-4 loop length (start+1 then wrap at end gives max(1, end−start−1) ticks): 4 frames 4500 ms, not 6000; test and comment updated |
+| 20 | `press_flash_steps_the_kit_beam_frames` | `FUN_004e7850` tail loop arms mode 8 on the cached kit beam views and clears `+0x158` (`ev_53cbb1670fa4ab4f1e88fc82306844e5ba34af0803a84474ee33a704a2cd2094`, team twin `FUN_004ee600` same batch); view period `+0x140=0x1e` (`ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7`) | OPEN DEVIATION | Replaced the 45 ms stand-in with the exe ctor period 0x1e and pinned the 29/30 ms edge; remains OPEN because the press-time arm of the mode-8 kit view and its start frame/direction are not yet mapped. Next step: trace the key-press arm at state+0xd8/kit slots and the mode-8 step order. |
+| 21 | `judgement_word_player_parameters_pin_the_exe_arm` | `FUN_004deec0` assembly `ev_ac59bcd9c6630404e917df96bd16d31d5dcc60c3ec8556f25255e6629fa286fc`; `FUN_0042f400`/`42f040`/`42ee70` `ev_7903a772…`; setup ruling `FUN_004e85f0`/`FUN_004eec80`/`FUN_004f2f50`/`FUN_004dbf60` (`FUN_0042f5a0(4)`, `ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b`, `ev_c7fb8c4650493c75b31925c3f2e58a54c34946451fd962752cdb1d2b0fbc244f`, `ev_d0576ef1a61579f6630bc3ef53e0f1b25a3eeb81d29de4afe4f4b37816fad5a6`, `ev_645256a3d02c4bd81a2689f82b71235d4a539a1a8948a67aa0f249de204d5e04`) | FIXED CODE | Fixed `judgement_word_lifetime_ms`/mode-4 loop length (start+1 then wrap at end gives max(1, end−start−1) ticks): 4 frames 4500 ms, not 6000. Ruling: mode 4 is reachable and armed by state setup; ctor mode 0 is pre-setup only, and exact solo view stays OPEN. Test comment updated; shell mode-0 persistence labeled OPEN deviation. |
 | 22 | `exe_beam_segment_kinds_and_rects_pin_the_sorted_pass` | `FUN_0056c0a0`/`c810`/`c2f0`/`c670` and table `0x67feb0` `ev_da4deb26…`, `ev_59f4a9fdbaa9be097e8dada149904fd18734519250365d2e0f2e0f4eaf6ade2f` | CONFIRMED | Comment cites fresh kind/rect/table reads; paint wiring OPEN noted |
 | 23 | `keyband_blink_reset_tick_and_hold_pin_the_exe_machine` | `FUN_0056b0b0`/`b110`/`b1c0`/`b1e0` `ev_da4deb26…` | CONFIRMED | Comment moved above `#[test]` with fresh evidence |
 | 24 | `keyband_team_disc_paints_at_right_with_the_blink_variant` | `FUN_0056af00`/`FUN_004e9ab0`/`FUN_004ef540`/`FUN_004f2070` `ev_7903a772…`, `ev_d80cbb5732b06042d8979c7b232f1414014cb4764f13342db886a23e93534998` | CONFIRMED | Comment cites both-sides team / left-only solo arms; 555 branch OPEN noted |
 | 25 | `kit_beams_take_priority_over_the_keyeffect_slice` | `FUN_004dc750` `ev_7fc26ac8…` | CONFIRMED | Comment updated; Keyeffect body noted as shell stand-in |
-| 26 | `judgement_word_stays_at_the_line_while_combo_digits_ink_the_box` | `FUN_00528e20` box `ev_e1ff342e…`; word anchor setter OPEN | OPEN DEVIATION | Replaced stale #916 comment with exact OPEN arms and evidence |
+| 26 | `judgement_word_centres_on_the_exe_control_origin_while_combo_digits_ink_the_box` | word control pass `FUN_004e85f0` sets controls `0x11..0x14` at table `0x64aa3c[player]` x and `y=0x172` (`ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b`, `ev_6683ea20c99939a43097d60c4c69bc46e8be092a16b6949f85ce6e8975251ca1`, bytes `ev_6bbea6ad556c084404160d665f64dc3f1420f2512804d3060c5b5882ac9fb33d`); combo box `FUN_00528e20` `ev_e1ff342e…` | FIXED CODE | Fallback word now centres on the exe solo control origin `(0x7d,0x172)`; exact `JUDGEMENT_WORD_CONTROL_NATIVE` assert added, test renamed, `paint_judgement_word` doc updated. Fallback amber glyph stays ADR-0003. |
 | 27 | `judgement_word_uses_the_exe_half_scale_and_keeps_its_centre` | `FUN_004deec0` 0x3f000000 -> `FUN_0042ea30` `ev_ac59bcd9…` | CONFIRMED | Comment moved above `#[test]` with fresh evidence |
 | 28 | `combo_glow_atlas_stages_a_skin` | `FUN_004e7850` stage-numbered `Note_Combo<stage>.ojt` `ev_7fc26ac8…` | CONFIRMED | Added seam/evidence comment |
-| 29 | `combo_glow_stages_parser_frames_in_stored_order` | parser staging; `RECEPTOR_FRAME_MS` step vs `FUN_0042ee70` `ev_7903a772…` | OPEN DEVIATION | Comment marks timing stand-in OPEN; parser order seam |
+| 29 | `combo_glow_stages_parser_frames_in_stored_order` | parser staging; `FUN_0042ee70` ctor period `+0x140=0x1e`, `FUN_0042f400` default interval and `FUN_0042f040` tick (`ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7`) | FIXED CODE | Replaced the 45 ms stand-in with 0x1e and pinned the 209/210 ms frame boundary plus the exact constant; source comment label aligned to FIXED CODE; parser order seam remains. |
 | 30 | `combo_glow_stage_routes_the_room_stage_body` | `FUN_004e7850` `%s%d.%s` stage arm `ev_7fc26ac8…` | CONFIRMED | Comment notes stage-less Note_Combo4 is shell default only |
-| 31 | `combo_glow_plays_behind_the_combo_digits` | glow placement/interval not statically pinned | OPEN DEVIATION | Added OPEN comment with next step |
-| 32 | `sudden_curtain_hides_tail_beams` | exit ring spans not re-read; fallback TAIL_BEAM | OPEN DEVIATION | Added OPEN comment with next step |
+| 31 | `combo_glow_plays_behind_the_combo_digits` | glow control mode/placement not statically pinned; view interval pinned to `0x1e` (`FUN_0042ee70`, `ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7`, `ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f`) | OPEN DEVIATION | Added OPEN comment with next step: trace glow control mode, placement and layer. |
+| 32 | `sudden_curtain_hides_tail_beams` | `FUN_0056eea0` body painter clamps the span to the mode-2 band (rows >= `0xf0`) before blitting the lane body column (`ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b`, `ev_53cbb1670fa4ab4f1e88fc82306844e5ba34af0803a84474ee33a704a2cd2094`) | OPEN DEVIATION | Comment records the fresh `FUN_0056eea0` span clamp and next step: clamp the fallback TAIL_BEAM span through the same `body_span_in_mode_band` arm and pin a crossing-span pixel test; fallback ink stays ADR-0003. |
 | 33 | `remap_clears_lane_flashes` | no exe static for remap clearing key flash | OPEN DEVIATION | Added OPEN comment with next step |
 | 34 | `rendered_lane_beam_comes_from_the_arena_stage_kit_record` | `FUN_004dc750` stage%3 naming `ev_7fc26ac8…` | CONFIRMED | Comment updated with ev ids and Black-arm caveat; data-gated |
 | 35 | `team_kit_stages_the_p2p_left_and_right_records` | `FUN_004dcab0` stage%2 P2P naming `ev_7fc26ac8…` | CONFIRMED | Comment updated, Black-arm caveat; data-gated |
 | 36 | `full_lane_skin_replaces_burst_inks_on_strike` | control paint order `FUN_0048c570` `ev_6903fa62…` | OPEN DEVIATION | Comment marks layer stack OPEN; next step |
-| 37 | `receptor_animates_across_flash_frames` | `RECEPTOR_FRAME_MS` stand-in; receptor source OPEN | OPEN DEVIATION | Comment marks stand-in OPEN; next step |
-| 38 | `skinned_tail_span_shows_beam_art` | `FUN_0056eea0` body column `ev_e1ff342e…` | OPEN DEVIATION | Comment notes release-beam slice is shell stand-in; next step |
+| 37 | `receptor_animates_across_flash_frames` | view period now exe-pinned `+0x140=0x1e` (`ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7`); receptor pad source/mode still OPEN | OPEN DEVIATION | Comment records the pinned 30 ms interval; next step: identify the exe receptor pad source (G6/keydown layer) and its mode. |
+| 38 | `skinned_tail_span_shows_beam_art` | `FUN_0056eea0` blits only the lane body column (`Note_Image.ojs` slot lane+7) and never reads a release-beam control (`ev_53cbb1670fa4ab4f1e88fc82306844e5ba34af0803a84474ee33a704a2cd2094`) | FIXED CODE | Removed the shell release-beam overlay from `paint_tail_span`; test stages both a body column and a release beam and pins that only the body column paints. |
 | 39 | `held_note_shows_long_effect` | `LongNote_Effect.oja` string `0x64b26c` `ev_9f936d6d2c10f314da79d61a48165de7d2487f6e78f2df9f3bb00faeb104ac40` | OPEN DEVIATION | Comment marks hold overlay placement OPEN; next step |
 | 40 | `skin_staging_toggles_fallback` | staging `FUN_004e7850` `ev_7fc26ac8…` | CONFIRMED | Added seam comment |
 | 41 | `fonts_alone_stage_a_skin` | `FUN_0050d060` loader `ev_7fc26ac8…` | CONFIRMED | Added seam comment |
@@ -78,7 +78,7 @@ not executed. Their static staging rules were verified.
 | 50 | `archive_stages_the_own_combo_max_combo_bank` | `FUN_0050d060` P2P_MaxComboScroe +0x24 `ev_7fc26ac8…` | CONFIRMED | Comment updated; data-gated |
 | 51 | `strip_number_banks_are_the_exe_slots` | `FUN_0050d060` slots +4/+8/+0x24 `ev_7fc26ac8…` | CONFIRMED | Comment moved above `#[test]` with fresh evidence |
 | 52 | `staged_play_time_font_paints_nothing_without_a_verified_anchor` | `FUN_0050d800` zero resolved callers `ev_345b100d2115e4b7548e4300f746c7efc472e070970bd150549e3687ea9e335a`; loader `FUN_0050d060` `ev_7fc26ac8…` | CONFIRMED | Replaced stale #916 OPEN note with the zero-caller evidence and limitation |
-| 53 | `hud_digits_keep_procedural_fallback_without_fonts` | fallback inks/TIME shell | OPEN DEVIATION | Added OPEN comment, next step |
+| 53 | `hud_digits_keep_procedural_fallback_without_fonts` | fallback inks/TIME shell are ADR-0003 (strip/score/combo/jam anchors are now exe-pinned) | OPEN DEVIATION | Added OPEN comment, next step: stage the real HUD fonts/TimeBar art and verify the no-fallback path with a matched frame. |
 | 54 | `from_archive_binds_all_seven_lanes` | `FUN_0056eca0`/`FUN_0056b730` `ev_e1ff342e…` | CONFIRMED | Added comment; data-gated; rest receptor layer OPEN noted |
 | 55 | `exe_note_frame_index_pins_the_100ms_flash_cycle` | `FUN_00571060` +0x120/+0x124; `FUN_0056eca0`; `FUN_0056b730` `ev_da4deb26…`, `ev_6fb51ccb8b5bfd9f765a2fcff9bcfd7c5544991012dc3e871b4212e2c8b76bbb` | CONFIRMED | Comment updated with fresh evidence |
 | 56 | `exe_lane_height_offset_pins_the_sub_tick_term` | `FUN_0056e170` case 8 assembly `ev_25a7614d0dbde4b497c4c0427e09298be854a4fe2ecb9c168ad89d484ed02195`; 0.5 at `0x644888` `ev_d523fcea7464fe0017bc7cbcfd02f2ba510e4c09279b42d7975cc2dc9e12a4d9` | CONFIRMED | Comment updated |
@@ -102,27 +102,30 @@ not executed. Their static staging rules were verified.
 | 74 | `long_combo_caption_hides_without_an_armed_chain` | `FUN_004e21c0` chain scan `0x4e292b`, hide branch `0x4e2b90`–`0x4e2c12` timer +0x1818 1000 ms (assembly `ev_f21790e03930c743604af5c42827e2cb0913d9dee55ed5952e1fde67f74f0f7f`) | CONFIRMED | Comment moved above `#[test]`; photo-pinned box noted; data-gated |
 | 75 | `long_combo_caption_paints_the_staged_plate_on_the_photo_box` | plate anchor photo-pinned (no .bnd rect); body frame archive data | OPEN DEVIATION | Comment marked OPEN for the photo-pinned origin; next step; data-gated |
 | 76 | `keydown_family_switch_repaints_the_struck_lane` | `FUN_004e7850` case 10; `FUN_004e7420` `ev_7fc26ac8…` | CONFIRMED | Comment moved above `#[test]` with ev ids; data-gated |
-| 77 | `jam_level_repaints_the_staged_word_and_digits` | `FUN_004a1310` code 0x14500087; `FUN_0050d060` +0xc `ev_7fc26ac8…` | OPEN DEVIATION | Comment marks word/digit anchors shell presentation OPEN; next step; data-gated |
+| 77 | `jam_level_repaints_the_staged_word_and_digits` | `FUN_004a1310` code 0x14500087; `FUN_0050d060` +0xc `ev_7fc26ac8…`; level digit anchor `FUN_004e21c0` -> `FUN_0050d6b0` (`ev_4fc78cf7…`, `ev_88f5195b…`) | OPEN DEVIATION | Digit anchor fixed and probe moved to the exe box (100,100)-(160,145); remains OPEN for the JAM word control rect origin, next step read/verify `Jam_gauge_text.ojs` placement; data-gated. |
 | 78 | `from_archive_empty_returns_none` | `FUN_004e7850` stages nothing on absent body `ev_7fc26ac8…` | CONFIRMED | Added seam comment (pure parser contract) |
 
 ## OPEN — next evidence steps
 
-1. **Peer gauges (rows 1, 4, 5).** Locate the exe per-seat life-gauge control
-   painter/fill reader of the 4015 member life word (`+0x2150` in the
-   `0x2190`-stride member record) and the control insertion position of the
-   venue background versus the gauge controls. Pin with a staged-art compare;
-   the shell's red/green fallback inks are ADR-0003, not exe parity. #916.
-2. **Fallback note/receptor/layer art (rows 8, 9, 16, 18–20, 26, 29, 31–33,
-   36–39, 53, 66–69, 75, 77).** These rows pin shell no-archive or stand-in
-   presentation: note cap/lane ink, rest receptor and line, burst/receptor/beam
-   frame intervals (`RECEPTOR_FRAME_MS` 45 ms stand-in vs the exe control view
-   interval `+0x140`, ctor default `0x1e`), held-lane/long-effect precedence,
-   burst/beam stacking order, tail release-beam stand-in, word line anchor,
-   combo-glow position/interval, Sudden curtain spans, remap flash clearing,
-   Keyeffect zero-word keyed blit, RGB24 555-vs-565 conversion arm (surface word
-   `+0x8c == 0x10` selects the 565 arm in `FUN_005848d0`), jam word/digit
-   anchors, and the photo-pinned long-combo plate box. Next evidence steps:
-   - read the control view interval/placement writers for each control family;
+1. **Peer gauges (rows 1, 4, 5).** `FUN_004e07b0` places each occupied
+   seat's `Avatar_Info_LifeGauge.ojs` control at the seat Map origin plus
+   `Avatar_Info.bnd` record 4 (46x8) and calls `FUN_0042f5a0(2)` (mode 2,
+   frame 1); the array is `state+0x134+seat*4`. Fresh scans of 0x4d0000-0x500000
+   find only chat-bubble hide and destructor reads of that array, not a
+   life-based frame/rect writer. Next step: stopped-state watch on the gauge
+   view `+0x164/+0x148` across a 4015 life change, plus checking the
+   `State_Playing.bnd` / `ControlList_Playing.txt` vector order of the venue
+   entry versus `LIFEGAUGE1..8`; the shell red/green inks stay ADR-0003.
+2. **Fallback note/receptor/layer art (rows 8, 9, 16, 18–20, 31–33, 36–37,
+   39, 53, 66–69, 75, 77).** These rows pin shell no-archive or stand-in
+   presentation: note cap/lane ink, rest receptor and line, burst inks and
+   150 ms lifetime, held-lane/long-effect precedence, burst/beam stacking
+   order, combo-glow position, Sudden curtain tail spans, remap flash
+   clearing, Keyeffect zero-word keyed blit, RGB24 555-vs-565 conversion arm
+   (surface word `+0x8c == 0x10` selects the 565 arm in `FUN_005848d0`), JAM
+   word origin, and the photo-pinned long-combo plate box. Next evidence steps:
+   - map the Note_Click/KeyDown view mode/end frame, the event-0x65 stop
+     timing and the mode-8 press arm (interval itself is pinned to 0x1e);
    - read the sprite vtable draw colorkey skip branch for `FUN_0056b730`;
    - confirm the live DirectDraw surface format at `FUN_005848d0`'s caller;
    - capture the exe at state-matched instants for the remaining composite
@@ -152,7 +155,13 @@ not executed. Their static staging rules were verified.
    `frames` ticks; `FUN_0042f400`/`FUN_0042f040` start at `start + 1` and wrap
    when the current frame reaches the end frame, so one loop is
    `max(1, end - start - 1)` ticks (4 frames -> 4500 ms, not 6000). Fixed
-   helper and test row 21; mode 4 is not set on any word control in 7.55.
+   helper and test row 21. Ruling (2027-01-02 fresh REA): state setup
+   does arm mode 4 on word controls `0x11..0x16` — `FUN_004e85f0`,
+   `FUN_004eec80` and `FUN_004f2f50` call `FUN_0042f5a0(4)` when
+   `FUN_00417410() >= 0`, and `FUN_004dbf60` does the same when it is
+   `< 0`; mode 0 is only the pre-setup ctor default. Exact solo view
+   (`+0x154/+0x164`) and the gate-clear `.ojs` fade stay OPEN; the
+   shell's current mode-0 paint is tracked as OPEN row 6.
 
 ## Coverage-doc correction
 

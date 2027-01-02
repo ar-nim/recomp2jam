@@ -27,14 +27,14 @@ independent DeepSeek QA pass that re-read the exe with REA and could block.
 
 | slice | ledger | assigned | rows | CONFIRMED | FIXED TEST | FIXED CODE | OPEN |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `playing.rs` `live_play_tests` 1–79 | `docs/parity/playing-test-audit-live-1.md` | 79 | 79 | 48 | 6 | 4 | 21 |
-| `playing.rs` `live_play_tests` 80–157 | `docs/parity/playing-test-audit-live-2.md` | 78 | 78 | 50 | 0 | 3 | 25 |
+| `playing.rs` `live_play_tests` 1–79 | `docs/parity/playing-test-audit-live-1.md` | 79 | 79 | 48 | 6 | 6 | 19 |
+| `playing.rs` `live_play_tests` 80–157 | `docs/parity/playing-test-audit-live-2.md` | 78 | 78 | 49 | 0 | 6 | 23 |
 | `playing.rs` highway, pinned image state, avatar scene | `docs/parity/playing-test-audit-highway.md` | 59 | 59 | 38 | 0 | 17 | 4 |
 | `o2jam-game` simulation | `docs/parity/playing-test-audit-game.md` | 175 | 182 | 137 | 4 | 35 | 6 |
 | screens `mod.rs` + `paint.rs` Playing tests | `docs/parity/playing-test-audit-screen.md` | 79 | 79 | 48 | 1 | 6 | 24 |
 | `recomp2jam` live Playing legs | `docs/parity/playing-test-audit-legs.md` | 84 | 84 | 67 | 4 | 1 | 12 |
 | art, chrome, controls, clock, flow | `docs/parity/playing-test-audit-art.md` | 47 | 47 | 30 | 0 | 5 | 12 |
-| **total** | | **601** | **608** | **418** | **15** | **71** | **104** |
+| **total** | | **601** | **608** | **417** | **15** | **76** | **100** |
 
 The `o2jam-game` ledger has 7 added regression tests beyond the 175 assigned.
 
