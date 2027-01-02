@@ -14294,7 +14294,9 @@ mod paint_tests {
     /// OPEN DEVIATION: text now matches exe `Lv:%2d %s`
     /// (FUN_0052a7d0, ev_4c6cda9a85e0fe7521017a6c75e1e8487de29e38f67ce794c3380de3c967646e;
     /// fresh read `ev_21d0c45520340d5dcf389ee92d1b4d25408fe796e3cfca1ab8bca8079a9c7201`),
-    /// but the cell bearing (+1,+4) and ready-dot ink are capture-pinned.
+    /// but the cell bearing (+1,+4) is capture-pinned. The staged path no
+    /// longer paints a shell ready dot; the seat template's
+    /// `Wait_ReadyText.ojs` child owns that mark.
     /// Next evidence step: read the exe text-cell draw origin.
     #[test]
     fn waiting_cover_names_ink_the_template_text_cell() {
@@ -14322,22 +14324,6 @@ mod paint_tests {
             None,
         );
         let mut expected = vec![background_of(Screen::Waiting); 800 * 600];
-        for cover_x in [28, 170] {
-            fill_rect(
-                &mut Frame {
-                    buf: &mut expected,
-                    w: 800,
-                    h: 600,
-                },
-                &Rect {
-                    x: cover_x - 6,
-                    y: 53,
-                    w: 3,
-                    h: 5,
-                },
-                pack_xrgb(0x30, 0xE0, 0x30),
-            );
-        }
         for parent_x in [37, 179] {
             paint_room_detail_line(
                 &mut Frame {
@@ -14364,8 +14350,9 @@ mod paint_tests {
             !buf[40 * 800..100 * 800].contains(&scrim_color()),
             "no cover-art caption remains above the team plate"
         );
-        // Ready dots keep their own cover-line origin.
-        assert_eq!(buf[55 * 800 + 165], pack_xrgb(0x30, 0xE0, 0x30));
+        // The staged path paints no shell ready dot; the seat template's
+        // `Wait_ReadyText.ojs` child owns the ready mark.
+        assert_eq!(buf[55 * 800 + 165], background_of(Screen::Waiting));
     }
 
     /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_waiting
@@ -14938,9 +14925,10 @@ mod paint_tests {
     ///   -> paint_waiting_scene -> paint_waiting_seat_avatar
     ///   -> paint_figure_in_seat_slot -> AvatarFigure::paint_at_stored_origin.
     /// Archives absent -> skipped (CI has no game data).
-    /// OPEN DEVIATION: face-only kit fallback arm item and archive pixels are
-    /// install-data composition, not freshly traced exe statics.
-    /// Next evidence step: pin the exe default-body/arm item selection.
+    /// CONFIRMED: `FUN_00540e40`
+    /// (`ev_e745df128098894bb6140c0ad4b996072c4bcd11504dbe992db27d63a1ecffa6`)
+    /// writes base kit item 31 into type slot 1; the real `avatar.opa`
+    /// row supplies the bare arm/hand sprite painted by this seat path.
     #[test]
     fn waiting_seat_paints_bare_arms_for_the_face_only_row() {
         let mut face_only = [0i32; 17];
@@ -14949,9 +14937,44 @@ mod paint_tests {
             println!("SKIP waiting_seat_paints_bare_arms_for_the_face_only_row: missing install-root avatar.opa");
             return;
         };
-        let Some(old) = stacked_figure_for_row(&[30, 35], true) else {
-            println!("SKIP waiting_seat_paints_bare_arms_for_the_face_only_row: missing install-root avatar.opa");
-            return;
+        let old = {
+            let Some(archive) = avatar_archive() else {
+                println!("SKIP waiting_seat_paints_bare_arms_for_the_face_only_row: missing install-root avatar.opa");
+                return;
+            };
+            let Ok(entries) = o2jam_file::parse_opi(&archive) else {
+                println!("SKIP waiting_seat_paints_bare_arms_for_the_face_only_row: missing install-root avatar.opa");
+                return;
+            };
+            let Some(table_entry) = entries
+                .iter()
+                .find(|entry| entry.name == "Itemdata_Korea.dat")
+            else {
+                println!("SKIP waiting_seat_paints_bare_arms_for_the_face_only_row: missing install-root avatar.opa");
+                return;
+            };
+            let Ok(size) = usize::try_from(table_entry.size) else {
+                println!("SKIP waiting_seat_paints_bare_arms_for_the_face_only_row: missing install-root avatar.opa");
+                return;
+            };
+            let Some(body) = archive.get(table_entry.data_offset..table_entry.data_offset + size)
+            else {
+                println!("SKIP waiting_seat_paints_bare_arms_for_the_face_only_row: missing install-root avatar.opa");
+                return;
+            };
+            let Ok(table) = o2jam_file::parse_avatar_item_table(body) else {
+                println!("SKIP waiting_seat_paints_bare_arms_for_the_face_only_row: missing install-root avatar.opa");
+                return;
+            };
+            // Baseline without the base kit's arm/hand rows 31..34.
+            let no_arms = o2jam_file::AvatarItemTable {
+                rows: table
+                    .rows
+                    .into_iter()
+                    .filter(|row| !(31..=34).contains(&row.item_id))
+                    .collect(),
+            };
+            load_worn_figure(&archive, &no_arms, &face_only, true)
         };
         let slot = Rect {
             x: 37,
@@ -16274,7 +16297,7 @@ mod paint_tests {
         // (format VA `0x64d918`,
         // ev_a477ec30c191fb97c33b04594cc7a5b13c1bd6559eb20bd045d648e7bbf8a7a4,
         // ev_a64c2bf2b3dc043ec976c3656843e627c9f260d79bb958366f44a6305dd300e2).
-        let row = ChannelChatMessage::whisper("host", "me", "psst");
+        let row = ChannelChatMessage::whisper("host", "psst");
         assert_eq!(channel_chat_row_text(&row), "[        host] >> psst");
     }
 
@@ -19336,7 +19359,7 @@ mod paint_tests {
         let channel_rows = vec![
             ChannelChatMessage::user("host", "hello"),
             ChannelChatMessage::admin("op", "quiet"),
-            ChannelChatMessage::whisper("host", "me", "psst"),
+            ChannelChatMessage::whisper("host", "psst"),
             ChannelChatMessage::announcement("notice"),
             ChannelChatMessage::rank("host", "M757", 1),
             ChannelChatMessage::refusal("ghost"),

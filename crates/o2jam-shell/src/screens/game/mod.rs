@@ -1008,6 +1008,19 @@ pub const WAITING_START_TEAMS_NOTICE: &str = "The teams do not match.";
 /// geometry stays OPEN, so this class stands in until then.
 pub const WAITING_START_DOWNLOAD_NOTICE: &str =
     "The song is downloading. Press OK after it completes.";
+/// Channel-dialog download-active notice: 69 CP949 bytes at VA
+/// `0x647210` (file `0x247210`, ev
+/// `ev_b5ed4e867e8bcd9d7cba5124358146ee6d72c28feca2498351a667062f259e80`),
+/// posted by `FUN_00474630` when the download manager active word
+/// (`FUN_004f7a10`, `[0x77a868]+0x58 == 1`) is set. It is not the
+/// relay-down NORMAL-only caption `0x644d98`.
+pub const CHANNEL_DOWNLOAD_ACTIVE_NOTICE: &[u8] = &[
+    0xB4, 0xD9, 0xBF, 0xEE, 0xB9, 0xDE, 0xB0, 0xED, 0x20, 0xC0, 0xD6, 0xB4, 0xC2, 0x20, 0xB0, 0xEE,
+    0xC0, 0xCC, 0x20, 0xC0, 0xD6, 0xBD, 0xC0, 0xB4, 0xCF, 0xB4, 0xD9, 0x2E, 0x20, 0x0A, 0xB4, 0xD9,
+    0xBF, 0xEE, 0xB7, 0xCE, 0xB5, 0xE5, 0xB8, 0xA6, 0x20, 0xC3, 0xEB, 0xBC, 0xD2, 0xC7, 0xCF, 0xB0,
+    0xED, 0x0A, 0xC7, 0xE0, 0xBC, 0xBA, 0xC0, 0xBB, 0x20, 0xC0, 0xCC, 0xB5, 0xBF, 0xC7, 0xD8, 0xC1,
+    0xD6, 0xBC, 0xBC, 0xBF, 0xE4,
+];
 /// BACK refusal while the scene transfer word (`+0x504`) stands:
 /// the CP949 text at VA `0x649c90` (file `0x249c90`), posted by
 /// `FUN_004b81e0` (VA `0x4b81e0`, file `0xb81e0`) as a type-1 notice
@@ -1296,6 +1309,9 @@ pub struct ScreenGame {
     /// Waiting draft and history, and the last whisper peer. The
     /// module owns row bounds, send bodies, and slash decisions.
     chat: ChatState,
+    /// Friend names used by the 2019 admin whisper filter (exe
+    /// `DAT_00795e8` vector, stride 0x10c, name at record +0xc or +8).
+    whisper_friends: Vec<String>,
     /// Channel rows held for the relay-unavailable notice (#244).
     /// Boot stages them while the splash is up; OK reveals them after
     /// the channel-entry edge opens the notice (#348).
@@ -1584,12 +1600,6 @@ pub struct ScreenGame {
     /// fresh create 7KEY press refuses when this word reads 4
     /// (`FUN_00435aa0`, file `0x36170`).
     room_family_index: u8,
-    /// Shell relay-probe gate stand-in for channel mode presses. In the
-    /// exe `FUN_00474630` (`0x474630`) calls `FUN_004f7a10` on download
-    /// manager `[0x77a868]` (`+0x58` active-download flag, caption
-    /// `0x647210` — NOT relay flag `[0x768358+0x10410]` / `0x644d98`), so
-    /// this shell adapter's parity is OPEN (ev_0403f92075e09c8ebacbef76e48ee0142fe49a8ba5348ce0b56902e7cffb4301).
-    channel_mode_gate: bool,
     /// Endpoint of the last mode press, consumed by the session's channel
     /// refetch (`FUN_0058c6c0` file `0x18c6c0`).
     channel_reconnect: Option<ChannelReconnect>,
@@ -2394,6 +2404,7 @@ impl ScreenGame {
             pointer: None,
             pointer_down: false,
             chat: ChatState::default(),
+            whisper_friends: Vec::new(),
             last_room_control_noop: None,
             all_rooms: Vec::new(),
             room_filter: RoomListFilter::All,
@@ -2505,7 +2516,6 @@ impl ScreenGame {
             last_waiting_seat_press: None,
             channel_mode: None,
             room_family_index: 0,
-            channel_mode_gate: false,
             channel_reconnect: None,
             room_chat_top: 0,
             room_notice_caption: None,
@@ -4374,13 +4384,26 @@ impl ScreenGame {
         self.chat.web_whisper_target()
     }
 
-    /// Stage a document-complete URL as the pinned `0x12` / `0x1bbd`
-    /// notice. Only the billing-buttons page forwards the cached URL;
-    /// the row text is the URL itself, not invented notice copy.
+    /// Stage a completed navigation whose completed and requested
+    /// addresses are the same URL. The exe posts `0x12` / `0x1bbd` with
+    /// the requested address and only shows/focuses the host; no chat
+    /// row is written.
     pub fn stage_web_document_complete(&mut self, url: &str) -> Option<WebDocumentNotify> {
-        let notice = WebDocumentNotify::from_completed_url(url)?;
-        let chat = LobbyChat::of_screen(self.flow.current()).unwrap_or(LobbyChat::Room);
-        self.chat.stage_web_document_notice(chat, url);
+        self.stage_web_navigation_complete(url, url)
+    }
+
+    /// Stage a navigation-complete report from the completed address
+    /// (`this+0x1c`) and the requested address (`this+0x81c`): posts the
+    /// requested address when the completed text is its case-insensitive
+    /// prefix (`FUN_0057f510`/`FUN_0057f6c0`, ev
+    /// `ev_25965468194672efa326897e9918d363c4fd9374adc591d116ec84959eb236c5`).
+    pub fn stage_web_navigation_complete(
+        &mut self,
+        completed: &str,
+        requested: &str,
+    ) -> Option<WebDocumentNotify> {
+        let notice = WebDocumentNotify::from_navigation(completed, requested)?;
+        self.chat.record_web_document_url(requested);
         Some(notice)
     }
 
@@ -5886,15 +5909,41 @@ impl ScreenGame {
     }
 
     /// Append one incoming whisper (2019) to `chat`'s history; the
-    /// sender becomes the `/r` peer.
-    pub fn push_lobby_whisper(
-        &mut self,
-        chat: LobbyChat,
-        message: &ReceiveWhisper,
-        recipient: &str,
-    ) -> &mut Self {
-        let staged = self.chat.push_lobby_whisper(chat, message, recipient);
+    /// sender becomes the `/r` peer. The 2019 row text is `[%12s] >> %s`
+    /// from the wire sender and content (`FUN_0055c280`, ev
+    /// `ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`).
+    pub fn push_lobby_whisper(&mut self, chat: LobbyChat, message: &ReceiveWhisper) -> &mut Self {
+        let staged = self.chat.push_lobby_whisper(chat, message);
         self.after_lobby_row(chat, staged);
+        self
+    }
+
+    /// Exe `FUN_0055c280` gate: when the 2001 administrator byte
+    /// (`DAT_00768b6c`, stored as [`CharacterInfo::is_administrator`]) is
+    /// nonzero, an incoming 2019 is accepted only when the wire sender
+    /// matches a friend record name (`0x10c`-stride vector at
+    /// `0x7795e8`, string at record `+0xc` via `FUN_004089f0`).
+    /// OPEN: the production friend-list source is not wired yet; only
+    /// fixture callers use [`Self::stage_whisper_friend`].
+    #[must_use]
+    pub fn whisper_receive_allowed(&self, sender: &str) -> bool {
+        if !self
+            .myroom_character
+            .as_ref()
+            .is_some_and(|character| character.is_administrator)
+        {
+            return true;
+        }
+        self.whisper_friends.iter().any(|name| name == sender)
+    }
+
+    /// Stage one friend-record name for the 2019 admin filter tests.
+    /// OPEN: no production caller (the exe `0x7795e8` friend vector is
+    /// not loaded by this client yet).
+    pub fn stage_whisper_friend(&mut self, name: &str) -> &mut Self {
+        if !self.whisper_friends.iter().any(|known| known == name) {
+            self.whisper_friends.push(name.to_owned());
+        }
         self
     }
 
@@ -5935,8 +5984,8 @@ impl ScreenGame {
     }
 
     /// Append one incoming whisper (2019) to the channel history.
-    pub fn push_channel_whisper(&mut self, message: &ReceiveWhisper, recipient: &str) -> &mut Self {
-        self.push_lobby_whisper(LobbyChat::Channel, message, recipient)
+    pub fn push_channel_whisper(&mut self, message: &ReceiveWhisper) -> &mut Self {
+        self.push_lobby_whisper(LobbyChat::Channel, message)
     }
 
     /// Append one lobby announcement (2016) to the channel history.
@@ -6830,36 +6879,21 @@ impl ScreenGame {
         self
     }
 
-    /// Arm the shell channel-mode gate stand-in (turns all five mode
-    /// presses `0x8c201011..=0x8c201015` into an English NORMAL-only notice
-    /// stand-in). Exe `FUN_00474630` (`0x474630`) actually gates on download
-    /// manager `[0x77a868]` `+0x58` via `FUN_004f7a10` and posts download
-    /// caption `0x647210` (ev_0403f92075e09c8ebacbef76e48ee0142fe49a8ba5348ce0b56902e7cffb4301);
-    /// relay flag `[0x768358+0x10410]` with caption `0x644d98` is separate.
-    /// Boot stages the relay probe through this setter
-    /// (`main.rs::stage_channel_list_after_relay_gate`); default `false`.
-    pub fn set_channel_mode_gate(&mut self, gated: bool) -> &mut Self {
-        self.channel_mode_gate = gated;
-        self
-    }
-
     /// One staged channel mode button press. The exe records the family
     /// index and host/port, clears the list words, and reconnects; the
     /// shell stages the same endpoint and drops staged rows, and the session
     /// dials that endpoint, repeats its boot login, and refetches the list.
-    /// Shell gate stand-in: skips family index/host/list writes for the
-    /// whole five-code family range and posts an English stand-in notice.
-    /// Exe `0x474630` loads `ECX = [0x77a868]` (download manager) before
-    /// `FUN_004f7a10` and posts `0x647210` download caption on `+0x58 == 1`
-    /// (`ev_0403f92075e09c8ebacbef76e48ee0142fe49a8ba5348ce0b56902e7cffb4301`,
-    /// `ev_df13fd9cd450b54c41f61f7b793b84d5a5c3ae2f1517f2715a52f48fe4da6631`),
-    /// not the relay flag `[0x768358+0x10410]`.
+    /// `FUN_00474630` (VA `0x474630`, file `0x74630`, ev
+    /// `ev_c83d5be3861bb7d4633955e66ad07850dbfb651ec48704a7226cba8d30aa703b`)
+    /// refuses all five mode codes with the 69-byte download caption
+    /// `0x647210` while `FUN_004f7a10()` reports an active transfer; relay
+    /// state is not read on this path.
     fn press_channel_mode(&mut self, code: u32) -> bool {
         let Some(mode) = channel_mode_for_code(code) else {
             return false;
         };
-        if self.channel_mode_gate {
-            self.open_information_dialog(b"NORMAL mode only");
+        if self.music_download.is_running() {
+            self.open_information_dialog(CHANNEL_DOWNLOAD_ACTIVE_NOTICE);
             return true;
         }
         self.channel_mode = Some(mode);
@@ -9120,15 +9154,9 @@ impl ScreenGame {
         // row filter. Test each code directly: the chat EDIT rect
         // overlaps every tab rect, so a first-hit sweep would swallow
         // the press (`FUN_004b7c60` files `0xb7d5d`-`0xb7e29`).
-        let chat_tab = [
-            ChatSendMode::Room,
-            ChatSendMode::Friend,
-            ChatSendMode::Guild,
-            ChatSendMode::Whisper,
-        ]
-        .into_iter()
-        .map(ChatSendMode::code)
-        .find(|code| staged_code_hit(placements, *code, x, y));
+        let chat_tab = [0x1620_100E, 0x1620_100F, 0x1620_1010, 0x1620_1011]
+            .into_iter()
+            .find(|code| staged_code_hit(placements, *code, x, y));
         if let Some(code) = chat_tab {
             self.chat.select_waiting_send_mode(code);
             return;
@@ -15965,7 +15993,7 @@ impl ScreenGame {
             channel_family: None,
             room_number: self.waiting_room_number,
             effect: self.waiting_effect,
-            chat_send_mode: self.waiting_send_mode(),
+            chat_active_tab: self.chat.waiting_chat_tab(),
             messenger_lamp_lit: self.messenger_lamp_lit_at(now_ms),
             wait_stamp_lit: self.waiting_stamp_lit_at(now_ms),
             local_download_badge_armed: self.local_download_badge_armed,
@@ -16124,17 +16152,6 @@ impl ScreenGame {
         true
     }
 
-    /// Whether this is a level-column face the sheet backdrop already
-    /// bakes and that no filter chose: painting its bright frame would
-    /// cover the baked grey button (#349).
-    fn is_unselected_level_face(placement: &ScenePlacement, pressed_ids: &[&str]) -> bool {
-        placement
-            .sprite
-            .as_deref()
-            .is_some_and(|sprite| crate::staging::SELECT_MUSIC_LEVEL_SPRITES.contains(&sprite))
-            && !pressed_ids.contains(&placement.id.as_str())
-    }
-
     /// One row clone's band number, zero based (`EXTEND1` -> 0).
     /// Only row clones own a difficulty letter; other bodies keep the
     /// filter-state frame rule.
@@ -16280,7 +16297,6 @@ impl ScreenGame {
             Screen::Waiting,
             |placement| {
                 self.select_sprite_visible(placement)
-                    && !Self::is_unselected_level_face(placement, &pressed_ids)
                     && !self.select_row_child_hidden(placement, visible_rows)
             },
             |placement| {
@@ -22844,7 +22860,7 @@ mod game_tests {
         assert_eq!(game.waiting_effect(), WaitingEffect::Bottom);
         // Chat tab (FUN_004b7c60 0x1620100F).
         game.ingest_snapshot(&InputSnapshot::click_at(452, 573));
-        assert_eq!(game.waiting_send_mode(), ChatSendMode::Friend);
+        assert_eq!(game.waiting_send_mode(), ChatSendMode::Room);
         // Ambient requests (FUN_004b2540 CHANGE_TITLE, FUN_004b81e0 EMOTION).
         game.ingest_snapshot(&InputSnapshot::click_at(521, 26));
         assert_eq!(
@@ -23085,19 +23101,27 @@ mod game_tests {
         assert_eq!(game.waiting_chat().len(), 2);
         assert_eq!(game.chat_input(), "draft");
 
-        game.ingest_snapshot(&InputSnapshot::click_at(442, 563));
-        assert_eq!(game.waiting_send_mode(), ChatSendMode::Friend);
-        assert_eq!(
-            game.waiting_chat().len(),
-            2,
-            "a send-mode tab must keep both received rows"
-        );
-        assert_eq!(game.chat_input(), "draft");
-        assert!(!game.whisper_prompt_open());
+        // FRIEND and GUILD blocks light the ALL tab and write `+0x298 = 0`;
+        // the outgoing mode stays Room, not two invented modes.
+        for x in [442, 467] {
+            game.ingest_snapshot(&InputSnapshot::click_at(x, 563));
+            assert_eq!(game.waiting_send_mode(), ChatSendMode::Room);
+            assert_eq!(
+                game.waiting_chat().len(),
+                2,
+                "a send-mode tab must keep both received rows"
+            );
+            assert_eq!(game.chat_input(), "draft");
+            assert!(!game.whisper_prompt_open());
+        }
 
         game.set_chat_input("whisper me");
         game.ingest_snapshot(&InputSnapshot::click_at(494, 563));
-        assert_eq!(game.waiting_send_mode(), ChatSendMode::Whisper);
+        assert_eq!(
+            game.waiting_send_mode(),
+            ChatSendMode::Room,
+            "the WHISPER tab lights its face but mode 3 lands at prompt OK"
+        );
         assert_eq!(game.waiting_chat().len(), 2);
         assert_eq!(game.chat_input(), "");
         assert!(
@@ -23113,6 +23137,7 @@ mod game_tests {
         assert!(game.confirm_whisper_prompt());
         assert!(!game.whisper_prompt_open());
         assert_eq!(game.whisper_recipient(), Some("eve"));
+        assert_eq!(game.waiting_send_mode(), ChatSendMode::Whisper);
         assert_eq!(game.waiting_chat().len(), 2);
 
         let mut buf = vec![0u32; 800 * 600];
@@ -23126,6 +23151,9 @@ mod game_tests {
         );
         assert_eq!(buf[562 * 800 + 415], pack_xrgb(0, 0, 255));
         assert_eq!(buf[562 * 800 + 493], pack_xrgb(255, 0, 0));
+
+        game.ingest_snapshot(&InputSnapshot::click_at(415, 562));
+        assert_eq!(game.waiting_send_mode(), ChatSendMode::Room);
     }
 
     /// Exe `FUN_004c0690` (file 0xc0690) stores its argument at `+0x50c`,
@@ -25151,13 +25179,24 @@ mod game_tests {
 
     fn waiting_song_catalog_blob() -> Vec<u8> {
         let mut rec = vec![0u8; 300];
-        rec[8..11].copy_from_slice(b"ojn");
-        rec[4..8].copy_from_slice(&757u32.to_le_bytes());
-        rec[20..24].copy_from_slice(&124.0f32.to_le_bytes());
-        rec[112..117].copy_from_slice(b"First");
-        rec[176..180].copy_from_slice(b"Band");
-        rec[240..251].copy_from_slice(b"o2ma757.ojm");
-        rec
+        rec[0..4].copy_from_slice(&757u32.to_le_bytes());
+        rec[4..7].copy_from_slice(b"ojn");
+        rec[16..20].copy_from_slice(&124.0f32.to_le_bytes());
+        rec[108..113].copy_from_slice(b"First");
+        rec[172..176].copy_from_slice(b"Band");
+        rec[236..247].copy_from_slice(b"o2ma757.ojm");
+        let mut blob = 1u32.to_le_bytes().to_vec();
+        blob.extend_from_slice(&rec);
+        blob
+    }
+
+    /// Concatenate 300-byte `OJNList.dat` records behind their u32 count.
+    fn catalog_records(records: &[Vec<u8>]) -> Vec<u8> {
+        let mut blob = (records.len() as u32).to_le_bytes().to_vec();
+        for record in records {
+            blob.extend_from_slice(record);
+        }
+        blob
     }
 
     fn waiting_song_selection() -> o2jam_net::play::SetRoomMusic {
@@ -25259,13 +25298,15 @@ mod game_tests {
     /// different covers so the pane cannot pass by carrying either one.
     fn result_catalog_blob(music_id: u16, token: &str) -> Vec<u8> {
         let mut record = vec![0u8; 300];
-        record[8..11].copy_from_slice(b"ojn");
-        record[4..8].copy_from_slice(&u32::from(music_id).to_le_bytes());
-        record[20..24].copy_from_slice(&124.0f32.to_le_bytes());
-        record[112..117].copy_from_slice(b"First");
-        record[176..180].copy_from_slice(b"Band");
-        record[240..240 + token.len()].copy_from_slice(token.as_bytes());
-        record
+        record[0..4].copy_from_slice(&u32::from(music_id).to_le_bytes());
+        record[4..7].copy_from_slice(b"ojn");
+        record[16..20].copy_from_slice(&124.0f32.to_le_bytes());
+        record[108..113].copy_from_slice(b"First");
+        record[172..176].copy_from_slice(b"Band");
+        record[236..236 + token.len()].copy_from_slice(token.as_bytes());
+        let mut blob = 1u32.to_le_bytes().to_vec();
+        blob.extend_from_slice(&record);
+        blob
     }
 
     /// The real `STATE_RESULT` rects and bodies the boot path stages.
@@ -26339,8 +26380,9 @@ mod game_tests {
         let first = waiting_song_catalog_blob();
         let mut duplicate = waiting_song_catalog_blob();
         duplicate[20..24].copy_from_slice(&180.0f32.to_le_bytes());
-        let mut both = first.clone();
-        both.extend_from_slice(&duplicate);
+        let mut both = 2u32.to_le_bytes().to_vec();
+        both.extend_from_slice(&first[4..]);
+        both.extend_from_slice(&duplicate[4..]);
 
         let staged = |blob: &[u8]| {
             let mut game = waiting_game_with_song(757, 2);
@@ -26435,13 +26477,15 @@ mod game_tests {
     /// A catalog whose picked song (758, 180 BPM) differs from the
     /// echoed room song (757, 124 BPM).
     fn two_tempo_catalog_blob() -> Vec<u8> {
-        let mut catalog = waiting_song_catalog_blob();
-        let mut picked = catalog[..300].to_vec();
-        picked[4..8].copy_from_slice(&758u32.to_le_bytes());
-        picked[20..24].copy_from_slice(&180.0f32.to_le_bytes());
-        picked[112..117].copy_from_slice(b"Secon");
-        catalog.extend_from_slice(&picked);
-        catalog
+        let catalog = waiting_song_catalog_blob();
+        let mut picked = catalog[4..].to_vec();
+        picked[0..4].copy_from_slice(&758u32.to_le_bytes());
+        picked[16..20].copy_from_slice(&180.0f32.to_le_bytes());
+        picked[108..113].copy_from_slice(b"Secon");
+        let mut both = 2u32.to_le_bytes().to_vec();
+        both.extend_from_slice(&catalog[4..]);
+        both.extend_from_slice(&picked);
+        both
     }
 
     fn waiting_game_with_song(music_id: u16, speed: u8) -> ScreenGame {
@@ -28584,7 +28628,7 @@ mod game_tests {
         o2jam_file::AvatarItemTable {
             rows: vec![o2jam_file::AvatarItemRow {
                 item_id: 1,
-                item_type: 2,
+                item_type: 6,
                 price: 100,
                 params: [0, 0, 0, 0],
                 flags: (0, 0),
@@ -39823,20 +39867,21 @@ mod game_tests {
 
     fn lanking_record(song_id: u32, bpm: f32, title: &str, artist: &str) -> Vec<u8> {
         let mut rec = vec![0u8; 300];
-        rec[8..11].copy_from_slice(b"ojn");
-        rec[4..8].copy_from_slice(&song_id.to_le_bytes());
-        rec[20..24].copy_from_slice(&bpm.to_le_bytes());
-        rec[112..112 + title.len()].copy_from_slice(title.as_bytes());
-        rec[176..176 + artist.len()].copy_from_slice(artist.as_bytes());
+        rec[0..4].copy_from_slice(&song_id.to_le_bytes());
+        rec[4..7].copy_from_slice(b"ojn");
+        rec[16..20].copy_from_slice(&bpm.to_le_bytes());
+        rec[108..108 + title.len()].copy_from_slice(title.as_bytes());
+        rec[172..172 + artist.len()].copy_from_slice(artist.as_bytes());
         let token = format!("o2ma{song_id}.ojm");
-        rec[240..240 + token.len()].copy_from_slice(token.as_bytes());
+        rec[236..236 + token.len()].copy_from_slice(token.as_bytes());
         rec
     }
 
     fn lanking_catalog_blob() -> Vec<u8> {
-        let mut blob = lanking_record(757, 124.0, "Zulu", "BandB");
-        blob.extend_from_slice(&lanking_record(770, 168.0, "Alpha", "BandA"));
-        blob
+        catalog_records(&[
+            lanking_record(757, 124.0, "Zulu", "BandB"),
+            lanking_record(770, 168.0, "Alpha", "BandA"),
+        ])
     }
 
     fn lanking_placement(code: u32, x: i32, y: i32, h: i32) -> ScenePlacement {
@@ -39901,13 +39946,15 @@ mod game_tests {
     fn open_lanking_board(song_count: usize) -> ScreenGame {
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
-        let mut blob = Vec::new();
-        for index in 0..song_count {
-            let song_id = 757 + index as u32;
-            let title = format!("Song{index:03}");
-            let artist = format!("Band{index:03}");
-            blob.extend_from_slice(&lanking_record(song_id, 120.0, &title, &artist));
-        }
+        let records: Vec<Vec<u8>> = (0..song_count)
+            .map(|index| {
+                let song_id = 757 + index as u32;
+                let title = format!("Song{index:03}");
+                let artist = format!("Band{index:03}");
+                lanking_record(song_id, 120.0, &title, &artist)
+            })
+            .collect();
+        let blob = catalog_records(&records);
         let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         game.set_lanking_catalog(&entries);
         game.load_side_scene(lanking_side_placements(), HashMap::new());
@@ -41407,7 +41454,7 @@ mod game_tests {
         // body for item 1, the green body for item 2.
         let row = |item_id: u32, slot: u8, body: &str| o2jam_file::AvatarItemRow {
             item_id,
-            item_type: 2,
+            item_type: 6,
             price: item_id * 100,
             params: [0, 0, u32::from(slot) << 24, 0],
             flags: (0, 0),
@@ -43064,16 +43111,18 @@ mod game_tests {
     fn open_music_shop_board(song_count: usize) -> ScreenGame {
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
-        let mut blob = Vec::new();
-        for index in 0..song_count {
-            let song_id = 757 + index as u32;
-            blob.extend_from_slice(&lanking_record(
-                song_id,
-                120.0,
-                &format!("Tune{index:03}"),
-                &format!("Band{index:03}"),
-            ));
-        }
+        let records: Vec<Vec<u8>> = (0..song_count)
+            .map(|index| {
+                let song_id = 757 + index as u32;
+                lanking_record(
+                    song_id,
+                    120.0,
+                    &format!("Tune{index:03}"),
+                    &format!("Band{index:03}"),
+                )
+            })
+            .collect();
+        let blob = catalog_records(&records);
         let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         game.set_music_shop_catalog(&entries);
         game.load_side_scene(music_shop_side_placements(), HashMap::new());
@@ -43163,13 +43212,17 @@ mod game_tests {
             "RedOnly",
             "SilverOnly",
         ];
-        let mut blob = Vec::new();
         let mut labels = Vec::new();
-        for (index, title) in titles.into_iter().enumerate() {
-            let song_id =
-                757 + u32::try_from(index).expect("tier fixture has fewer than u32::MAX songs");
-            blob.extend_from_slice(&lanking_record(song_id, 120.0, title, "BandTier"));
-        }
+        let records: Vec<Vec<u8>> = titles
+            .into_iter()
+            .enumerate()
+            .map(|(index, title)| {
+                let song_id =
+                    757 + u32::try_from(index).expect("tier fixture has fewer than u32::MAX songs");
+                lanking_record(song_id, 120.0, title, "BandTier")
+            })
+            .collect();
+        let blob = catalog_records(&records);
         // Category 1..=5 is GOLD/BLACK/BLUE/RED/SILVER in exe order.
         for category in 1..=5 {
             labels.push(OjnMidTagEntry {
@@ -44095,7 +44148,7 @@ mod game_tests {
         // painter, so no archive or gateway is needed.
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
-        let blob = lanking_record(757, 124.0, "First", "Band");
+        let blob = catalog_records(&[lanking_record(757, 124.0, "First", "Band")]);
         let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         game.set_song_catalog(&entries);
         game.stage_music_shop_prices(&[o2jam_file::OjnMidParamEntry {
@@ -44168,11 +44221,15 @@ mod game_tests {
     fn open_music_shop_owned_board_with_titles(titles: &[&str]) -> ScreenGame {
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
-        let mut blob = Vec::new();
-        for (index, title) in titles.iter().enumerate() {
-            let song_id = 757 + u32::try_from(index).unwrap_or(0);
-            blob.extend_from_slice(&lanking_record(song_id, 120.0, title, "Band"));
-        }
+        let records: Vec<Vec<u8>> = titles
+            .iter()
+            .enumerate()
+            .map(|(index, title)| {
+                let song_id = 757 + u32::try_from(index).unwrap_or(0);
+                lanking_record(song_id, 120.0, title, "Band")
+            })
+            .collect();
+        let blob = catalog_records(&records);
         let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         game.set_song_catalog(&entries);
         game.stage_music_shop_board(MusicListAnswer {
@@ -45198,9 +45255,10 @@ mod game_tests {
 
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
-        let mut blob = Vec::new();
-        blob.extend_from_slice(&lanking_record(757, 124.0, "First", "Band"));
-        blob.extend_from_slice(&lanking_record(758, 130.0, "Second", "Set"));
+        let blob = catalog_records(&[
+            lanking_record(757, 124.0, "First", "Band"),
+            lanking_record(758, 130.0, "Second", "Set"),
+        ]);
         let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         game.set_song_catalog(&entries);
         game.stage_music_shop_board(o2jam_net::play::MusicListAnswer {
@@ -46166,8 +46224,7 @@ mod game_tests {
         // step: trace the type-2 confirm handler for VA 0x64a5d4.
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
-        let mut blob = Vec::new();
-        blob.extend_from_slice(&lanking_record(757, 124.0, "Tune", "Band"));
+        let blob = catalog_records(&[lanking_record(757, 124.0, "Tune", "Band")]);
         let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         game.set_song_catalog(&entries);
         game.stage_music_shop_board(MusicListAnswer {
@@ -46240,10 +46297,10 @@ mod game_tests {
         // "all" stays OPEN, so the guard names the observed toggle.
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
-        let mut blob = Vec::new();
-        for id in 757..760u32 {
-            blob.extend_from_slice(&lanking_record(id, 124.0, "Tune", "Band"));
-        }
+        let records: Vec<Vec<u8>> = (757..760u32)
+            .map(|id| lanking_record(id, 124.0, "Tune", "Band"))
+            .collect();
+        let blob = catalog_records(&records);
         let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         game.set_song_catalog(&entries);
         game.stage_music_shop_board(MusicListAnswer {
@@ -46313,10 +46370,10 @@ mod game_tests {
         // queue step stays OPEN and is not claimed here.
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
-        let mut blob = Vec::new();
-        for id in 757..763u32 {
-            blob.extend_from_slice(&lanking_record(id, 124.0, "Tune", "Band"));
-        }
+        let records: Vec<Vec<u8>> = (757..763u32)
+            .map(|id| lanking_record(id, 124.0, "Tune", "Band"))
+            .collect();
+        let blob = catalog_records(&records);
         let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         game.set_song_catalog(&entries);
         game.stage_music_shop_board(MusicListAnswer {
@@ -46404,9 +46461,10 @@ mod game_tests {
         // OPEN, so the guard names check vs installed, not a wire.
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
-        let mut blob = Vec::new();
-        blob.extend_from_slice(&lanking_record(757, 124.0, "First", "Band"));
-        blob.extend_from_slice(&lanking_record(758, 130.0, "Second", "Band"));
+        let blob = catalog_records(&[
+            lanking_record(757, 124.0, "First", "Band"),
+            lanking_record(758, 130.0, "Second", "Band"),
+        ]);
         let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         game.set_song_catalog(&entries);
         game.stage_music_shop_board(MusicListAnswer {
@@ -46558,10 +46616,11 @@ mod game_tests {
         use super::super::side::MSHOP_ENTRY_BOARD_SONG_IDS;
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
-        let mut blob = Vec::new();
-        for id in MSHOP_ENTRY_BOARD_SONG_IDS {
-            blob.extend_from_slice(&lanking_record(id, 120.0, "Tune", "Band"));
-        }
+        let records: Vec<Vec<u8>> = MSHOP_ENTRY_BOARD_SONG_IDS
+            .into_iter()
+            .map(|id| lanking_record(id, 120.0, "Tune", "Band"))
+            .collect();
+        let blob = catalog_records(&records);
         let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         let labels: Vec<o2jam_file::OjnMidTagEntry> = [
             (887, 1),
@@ -49018,16 +49077,18 @@ mod game_tests {
         // MSALL pager step + staged 4031 board + row picks on both
         // pages + cart pager step + cart BUYITEM feed the hash fold;
         // the extraction must not move one hash bit.
-        let mut blob = Vec::new();
-        for index in 0..7 {
-            let song_id = 757 + index as u32;
-            blob.extend_from_slice(&lanking_record(
-                song_id,
-                120.0,
-                &format!("Tune{index:03}"),
-                &format!("Band{index:03}"),
-            ));
-        }
+        let records: Vec<Vec<u8>> = (0..7)
+            .map(|index| {
+                let song_id = 757 + index as u32;
+                lanking_record(
+                    song_id,
+                    120.0,
+                    &format!("Tune{index:03}"),
+                    &format!("Band{index:03}"),
+                )
+            })
+            .collect();
+        let blob = catalog_records(&records);
         let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         game.set_music_shop_catalog(&entries);
         game.stage_music_shop_board(o2jam_net::play::MusicListAnswer {
@@ -49067,15 +49128,17 @@ mod game_tests {
         // left pager step + row pick + staged 2028 board + right
         // pager step feed the hash fold; the extraction must not
         // move one hash bit.
-        let mut blob = Vec::new();
-        for index in 0..12u32 {
-            blob.extend_from_slice(&lanking_record(
-                757 + index,
-                120.0,
-                &format!("Song{index:03}"),
-                &format!("Band{index:03}"),
-            ));
-        }
+        let records: Vec<Vec<u8>> = (0..12u32)
+            .map(|index| {
+                lanking_record(
+                    757 + index,
+                    120.0,
+                    &format!("Song{index:03}"),
+                    &format!("Band{index:03}"),
+                )
+            })
+            .collect();
+        let blob = catalog_records(&records);
         let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         game.set_lanking_catalog(&entries);
         game.load_side_scene(lanking_side_placements(), HashMap::new());
@@ -49824,13 +49887,26 @@ mod game_tests {
         assert_eq!(game.playing.score().life.life(), 1000 - 50);
     }
 
-    /// OPEN DEVIATION: default arena stage is a non-zero shell stand-in. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the picker value stored at 0x4aacea / 0x4e78db; seam: picker default stand-in.
+    /// CONFIRMED (static evidence only; the old code already returned 1,
+    /// so this guard is not red-capable): exe startup/reset
+    /// `FUN_00495110` (VA `0x495110`, file `0x95110`) stores `1` to
+    /// `DAT_007789dc` at VA `0x495141` (ev
+    /// `ev_82efec472118eb6b67ba0b4d5313a900066e27e9fe186d40eaf47e42bad052ea`;
+    /// callers `0x48fd20`/`0x490870`, ev
+    /// `ev_2c1f83eb8e60e34a28a2b055ef58804608dda4016881f0bd5aca3469fecd01a0`).
+    /// Room entry `FUN_004aac80` (file `0xaac80`, ev
+    /// `ev_bffc8d2a47856479ba71292661a38bbce248f7ca3405a0ba4ccc8ae22be30680`)
+    /// only replaces a zero stage: it calls picker `FUN_004bb2c0`
+    /// (returns random `1..control_count` with high bit, or `4` for songs
+    /// 654/655, or `0x80000001` when the map control is missing) and
+    /// stores it at `0x4aacea`. `FUN_004e7850` then uses that stage
+    /// (low word when high word is set) in the `_` resolver. The shell's
+    /// pre-room stage `1` therefore matches the exe startup value.
     #[test]
     fn arena_stage_defaults_to_a_real_stage_before_any_room() {
-        // Exe room entry replaces a zero stage with a real one (store
-        // `0x4aacea`), so the composer never carries stage 0.
         let game = ScreenGame::new();
         assert_eq!(game.arena_stage(), DEFAULT_ARENA_STAGE);
+        assert_eq!(DEFAULT_ARENA_STAGE, 1);
         assert_ne!(game.arena_stage(), 0);
     }
 
@@ -50593,7 +50669,7 @@ mod game_tests {
         assert_eq!(game.channel_chat()[0].sender, "host");
         assert_eq!(game.channel_chat()[0].text, "hello");
         assert!(!game.channel_chat()[0].admin);
-        assert_eq!(game.channel_chat()[0].whisper_recipient, None);
+        assert!(!game.channel_chat()[0].whisper);
     }
 
     /// CONFIRMED: admin message stages an admin row. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat row staging.
@@ -50605,17 +50681,21 @@ mod game_tests {
         assert!(game.channel_chat()[0].admin);
     }
 
-    /// CONFIRMED: whisper row keeps its recipient. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat row staging.
+    /// FIXED CODE: 2019 whisper row formats `[%12s] >> %s` from the
+    /// wire sender and content (`FUN_0055c280`, ev
+    /// `ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`);
+    /// no recipient is stored on the row.
     #[test]
-    fn pushing_a_channel_whisper_keeps_the_recipient() {
+    fn pushing_a_channel_whisper_formats_the_wire_row() {
         let mut game = ScreenGame::new();
-        game.push_channel_whisper(&channel_whisper("host", "psst"), "me");
+        game.push_channel_whisper(&channel_whisper("host", "psst"));
         assert_eq!(game.channel_chat().len(), 1);
         assert_eq!(game.channel_chat()[0].sender, "host");
         assert_eq!(game.channel_chat()[0].text, "psst");
+        assert!(game.channel_chat()[0].whisper);
         assert_eq!(
-            game.channel_chat()[0].whisper_recipient.as_deref(),
-            Some("me")
+            channel_chat_row_text(&game.channel_chat()[0]),
+            "[        host] >> psst"
         );
     }
 
@@ -50898,7 +50978,7 @@ mod game_tests {
     #[test]
     fn reply_targets_the_last_whisper_sender() {
         let mut game = ScreenGame::new();
-        game.push_channel_whisper(&channel_whisper("host", "psst"), "me");
+        game.push_channel_whisper(&channel_whisper("host", "psst"));
         assert_eq!(game.last_whisper_peer(), Some("host"));
         game.set_channel_input("/r hello");
         assert_eq!(
@@ -50935,7 +51015,7 @@ mod game_tests {
             .chat_send_message()
             .map(|message| String::from_utf8_lossy(&message.content).into_owned());
         game.push_lobby_user_message(LobbyChat::Channel, &channel_user("host", "chan"));
-        game.push_lobby_whisper(LobbyChat::Room, &channel_whisper("guest", "psst"), "me");
+        game.push_lobby_whisper(LobbyChat::Room, &channel_whisper("guest", "psst"));
         game.set_channel_input("/w bob hi");
         let channel_slash = format!("{:?}", game.channel_slash_command());
         let channel_send = game
@@ -50973,8 +51053,10 @@ mod game_tests {
         assert_eq!(game.channel_chat().len(), 1);
         assert_eq!(game.channel_chat()[0].text, "chan");
         // Re-pinned after adding `ink_override` to `ChannelChatMessage`.
+        // Re-pinned after 2019 rows carry the exe `[%12s] >> %s`
+        // format and `whisper: true` instead of a recipient field.
         assert_eq!(
-            hash, 0x53D3_1C9A_DC04_07DD,
+            hash, 0xA97F_6931_0B46_EB87,
             "chat outputs drifted: {observed}"
         );
     }
@@ -50983,7 +51065,7 @@ mod game_tests {
     #[test]
     fn reply_without_text_falls_back_to_plain_chat() {
         let mut game = ScreenGame::new();
-        game.push_channel_whisper(&channel_whisper("host", "psst"), "me");
+        game.push_channel_whisper(&channel_whisper("host", "psst"));
         game.set_chat_input("/r");
         assert_eq!(
             game.chat_slash_command(),
@@ -54294,21 +54376,17 @@ mod game_tests {
         );
     }
 
-    /// #974 Room-panel half: the incoming whisper row names both
-    /// ends and keeps the user ink. Seam suffices for the row shape;
-    /// the 2019 drain belongs to the room-wire lane.
-    /// CONFIRMED — seam: chat row display fields (sender, whisper recipient); wire 2019 drain owned by room-wire lane.
+    /// FIXED CODE: 2019 Room whisper row formats `[%12s] >> %s` from
+    /// the wire sender and content (ev
+    /// `ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`).
     #[test]
-    fn pushing_a_room_whisper_names_the_sender_and_the_addressee() {
+    fn pushing_a_room_whisper_formats_the_wire_sender() {
         let mut game = ScreenGame::new();
-        game.push_lobby_whisper(LobbyChat::Room, &channel_whisper("host", "psst"), "me");
+        game.push_lobby_whisper(LobbyChat::Room, &channel_whisper("host", "psst"));
         let row = &game.room_chat()[0];
         assert_eq!(row.sender, "host");
-        assert_eq!(row.whisper_recipient.as_deref(), Some("me"));
-        assert!(
-            channel_chat_row_text(row).contains("psst"),
-            "the display name and text reach the row"
-        );
+        assert!(row.whisper);
+        assert_eq!(channel_chat_row_text(row), "[        host] >> psst");
         assert!(!row.admin, "a whisper is not an admin row");
     }
 
@@ -55550,14 +55628,14 @@ mod game_tests {
     // ScreenGame::ingest_snapshot -> click_dispatch -> click_channel_row ->
     // press_channel_mode; EXE FUN_00474630 file 0x74630, FUN_0058c6c0 file 0x18c6c0,
     // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559.
-    fn relay_gate_refuses_every_channel_family_press_without_writing_the_family() {
+    fn download_active_refuses_every_channel_family_press_without_writing_the_family() {
         use crate::avatar::{PlacementRole, ScenePlacement};
         use crate::screens::lobby_controls::{CHANNEL_MODE_COUNT, CHANNEL_MODE_FIRST_CODE};
         for offset in 0..CHANNEL_MODE_COUNT {
             let mut game = ScreenGame::new();
+            assert!(game.begin_music_download(757));
             game.enter(Screen::Planet);
             game.enter(Screen::Channel);
-            game.set_channel_mode_gate(true);
             let code = CHANNEL_MODE_FIRST_CODE + offset;
             game.load_scene(
                 Screen::Channel,
@@ -55578,7 +55656,11 @@ mod game_tests {
             game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
             assert!(
                 game.information_dialog_open(),
-                "mode {offset} posts the NORMAL-only notice"
+                "mode {offset} posts the download-active notice"
+            );
+            assert_eq!(
+                game.channel_refusal_message(),
+                Some(CHANNEL_DOWNLOAD_ACTIVE_NOTICE)
             );
             assert_eq!(
                 game.channel_mode(),

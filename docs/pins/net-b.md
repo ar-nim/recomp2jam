@@ -345,10 +345,10 @@ entries come from that dispatch table, not from the handler bodies.
 ### `0x55c280` — 2019 ReceiveWhisper: look up sender and post an incoming whisper line
 
 - **VA / file offset**: `0x55c280` / `0x15c280`.
-- **Behavior**: Reads two strings, searches a 0x10c-stride friend record vector for the sender, obtains the display name, formats a `>>` line and posts it through the text queue with the opcode id.
+- **Behavior**: Reads two strings (wire sender, content). When `DAT_00768b6c` is nonzero it accepts the sender only if a 0x10c-stride friend record name matches; it does not replace the sender with a display name. It formats `[%12s] >> %s` and posts the line through the text queue with opcode `0x7e3`.
 - **Reached from**: Wire handler: opcode 0x7e3 (2019) in dispatcher 0x558080.
 - **Player-visible reach**: Player-visible: incoming whisper row and sender name.
-- **Our client**: Partial. Codec `ReceiveWhisper` (`crates/o2jam-net/src/rooms/chat.rs:290`); `apply_lobby_whisper` (`crates/recomp2jam/src/session.rs:4021`) → `ChatState::push_lobby_whisper` (`chat.rs:437`); guard `pushing_a_channel_whisper_keeps_the_recipient` (`mod.rs:34793`, Tier 0). Friend-name lookup has no counterpart.
+- **Our client**: Partial. Codec `ReceiveWhisper` (`crates/o2jam-net/src/rooms/chat.rs:290`); `apply_lobby_whisper` (`crates/recomp2jam/src/session.rs:4021`) → `ChatState::push_lobby_whisper` (`chat.rs:437`); guard `pushing_a_channel_whisper_formats_the_wire_row` (`mod.rs:34793`, Tier 0). The sender/content format matches `[%12s] >> %s`. The admin filter uses `whisper_receive_allowed`/`stage_whisper_friend`; `stage_whisper_friend` has no production caller yet, so the `0x7795e8` friend-vector source stays OPEN and administrator accounts cannot yet distinguish friends.
 - **Evidence**: analysis ev e462.0242.004d.c9f9.e34b.3eb1.7260.9d27.07d3.de66.d034.8048.b4b2.3d50.95b1.e455; dossier ev b74f.a783.11b4.885b.864c.19c0.30d9.c2fe.8330.4f54.4fc8.7572.bbd1.6245.b620.3571; incoming xrefs ev 665f.9844.6e74.b4fd.3625.27e3.0bb6.44fb.4f28.5160.5f2b.b348.8bef.6a5d.ebc6.d6a7 (direct call sites: 0x558080); caller facet ev 5ec3.c669.c5cc.f3fb.09d8.d363.a3c6.d23d.1825.cff5.afb9.aec9.713b.52d7.7d72.1c83; names facet ev 0428.274a.6845.5466.623e.1328.ad64.a06b.9b63.c680.fa53.25e9.2e89.8e66.c878.f497; file-offset mapping ev 5ab7.721d.f9c4.5d91.589b.3f41.2812.d1b1.5c30.16e6.d55a.8f8a.a869.f7ca.c7de.1052.
 
 ### `0x55c600` — 2020 RoomStateChanged: update one room state byte

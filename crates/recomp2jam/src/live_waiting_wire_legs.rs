@@ -178,20 +178,19 @@ fn paint_until(session: &mut OnlineSession, ready: impl Fn(&mut OnlineSession) -
 /// level 5. The 2035 cap is the only source that can reject the first
 /// row before the auto-pick arm walks to the second.
 fn two_level_catalog() -> Vec<u8> {
-    [(757u32, 20u32), (758, 5)]
-        .into_iter()
-        .flat_map(|(song_id, level)| {
-            let mut record = vec![0u8; 300];
-            record[4..8].copy_from_slice(&song_id.to_le_bytes());
-            record[8..11].copy_from_slice(b"ojn");
-            record[20..24].copy_from_slice(&124f32.to_le_bytes());
-            record[24..28].copy_from_slice(&level.to_le_bytes());
-            record[112..117].copy_from_slice(b"First");
-            record[176..180].copy_from_slice(b"Band");
-            record[240..251].copy_from_slice(b"o2ma757.ojm");
-            record
-        })
-        .collect()
+    let mut blob = 2u32.to_le_bytes().to_vec();
+    for (song_id, level) in [(757u32, 20u32), (758, 5)] {
+        let mut record = vec![0u8; 300];
+        record[0..4].copy_from_slice(&song_id.to_le_bytes());
+        record[4..7].copy_from_slice(b"ojn");
+        record[16..20].copy_from_slice(&124f32.to_le_bytes());
+        record[20..24].copy_from_slice(&level.to_le_bytes());
+        record[108..113].copy_from_slice(b"First");
+        record[172..176].copy_from_slice(b"Band");
+        record[236..247].copy_from_slice(b"o2ma757.ojm");
+        blob.extend_from_slice(&record);
+    }
+    blob
 }
 
 /// CONFIRMED: `FUN_0055d700` (VA `0x55d700`, file `0x15d700`) on result 0

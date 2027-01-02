@@ -37,13 +37,15 @@ mod live_web_native_leg_tests {
     /// One synthetic one-song catalog in the 7.55 `OJNList.dat` shape.
     fn purchase_catalog_blob() -> Vec<u8> {
         let mut record = vec![0u8; 300];
-        record[4..8].copy_from_slice(&757u32.to_le_bytes());
-        record[8..11].copy_from_slice(b"ojn");
-        record[20..24].copy_from_slice(&124f32.to_le_bytes());
-        record[112..117].copy_from_slice(b"First");
-        record[176..180].copy_from_slice(b"Band");
-        record[240..251].copy_from_slice(b"o2ma757.ojm");
-        record
+        record[0..4].copy_from_slice(&757u32.to_le_bytes());
+        record[4..7].copy_from_slice(b"ojn");
+        record[16..20].copy_from_slice(&124f32.to_le_bytes());
+        record[108..113].copy_from_slice(b"First");
+        record[172..176].copy_from_slice(b"Band");
+        record[236..247].copy_from_slice(b"o2ma757.ojm");
+        let mut blob = 1u32.to_le_bytes().to_vec();
+        blob.extend_from_slice(&record);
+        blob
     }
 
     /// The scripted 5011 verdict: a pinned success-family song or the
@@ -627,27 +629,20 @@ mod live_web_native_leg_tests {
         assert_ne!(before, after, "the added cart row must re-ink the frame");
     }
 
-    /// OPEN DEVIATION: shell `stage_web_document_complete` pushes the
-    /// URL text into the Room chat list and caches `last_web_document_url`
-    /// only when the URL contains `billing/imsi/buttons.asp`. In the exe,
-    /// navigation callbacks `FUN_0057f510` / `FUN_0057f6c0` post
-    /// `FUN_00478d50(0x12, 0x1bbd, url_ptr, 0)` whenever the cached base
-    /// URL is a prefix of the new URL (`buttons.asp` prefix only clears
-    /// words `+0x101c`/`+0x1020` in `0x57f510`); it is NOT an ink-to-chat
-    /// gate. Room's `0x1bbd` handler in `FUN_00490950` only calls
-    /// `ShowWindow(0x791e68, 5)`, `UpdateWindow` and `SetFocus` on the
-    /// browser host when flags are set — it never appends a chat row or
-    /// writes `IDC_LIST_SROOM_CHAT`.
-    /// Evidence: ev_9e0a9b4157aba38254199e437245fe36cd619aeac1992c8cccc55f5378651b82,
-    /// ev_6b0d73c2f0b275db1f6254d6b52191bc1e66a106d3694ab023dffb414b4765ee.
-    /// next evidence step: pin which exe state posts `0x1bbd` and trace
-    /// its exact consumers before replacing the shell chat-row stand-in
-    /// under #916 (#1150).
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// FIXED CODE: exe `FUN_0057f510` and `FUN_0057f6c0` compare the
+    /// completed address at `this+0x1c` with the requested address at
+    /// `this+0x81c` (case-insensitive over the completed length) and on
+    /// equality post `FUN_00478d50(0x12, 0x1bbd, requested, 0)` with the
+    /// requested address; the `buttons.asp` literal only clears the two
+    /// recognition flags in `0x57f510`. The Room `0x1bbd` consumer
+    /// `FUN_00490950` only shows/focuses the stored browser host. It
+    /// never appends a chat row. Evidence:
+    /// ev_25965468194672efa326897e9918d363c4fd9374adc591d116ec84959eb236c5,
+    /// ev_a7da1c7296d8b13ed7912abcdbcbb008951b13129dba47d373ad5899c93584aa.
     #[test]
-    fn live_web_document_complete_report_back_inks_the_notice_frame() {
+    fn live_web_document_complete_reports_navigation_without_inking_room_chat() {
         if !archives_present() {
-            println!("SKIP live_web_document_complete_report_back_inks_the_notice_frame: missing install-root interface archive");
+            println!("SKIP live_web_document_complete_reports_navigation_without_inking_room_chat: missing install-root interface archive");
             return;
         }
         let gateway = spawn_live_leg_gateway(joined_room(0, true));
@@ -663,10 +658,23 @@ mod live_web_native_leg_tests {
             .unwrap_or_else(|| panic!("no staged Room chat list rect"))
             .rect;
         let rest = staged_rect_pixels(&mut session, list_rect);
+        let rows_before = session.game_mut().room_chat().len();
         let url = "http://game1.o2jam.com/billing/imsi/buttons.asp";
         let notify = session.game_mut().stage_web_document_complete(url).unwrap();
         let inked = staged_rect_pixels(&mut session, list_rect);
+        let rows_after = session.game_mut().room_chat().len();
         let cached = session
+            .game_mut()
+            .last_web_document_url()
+            .map(str::to_owned);
+        // The exe posts 0x1bbd on any completed navigation, not only the
+        // billing-buttons page; the requested address is the payload.
+        let other = "http://game1.o2jam.com/np/billing/payment/payment_input.aspx";
+        let other_notify = session
+            .game_mut()
+            .stage_web_document_complete(other)
+            .expect("any completed navigation posts 0x1bbd");
+        let other_cached = session
             .game_mut()
             .last_web_document_url()
             .map(str::to_owned);
@@ -674,7 +682,22 @@ mod live_web_native_leg_tests {
 
         assert_eq!(notify.payload(), url.as_bytes());
         assert_eq!(cached.as_deref(), Some(url));
-        assert_ne!(rest, inked, "the notify URL must ink the staged notice row");
+        assert_eq!(rows_after, rows_before, "Room 0x1bbd never adds a chat row");
+        assert_eq!(
+            inky(&rest, &inked),
+            0,
+            "Room 0x1bbd never inks the chat list"
+        );
+        assert_eq!(other_notify.payload(), other.as_bytes());
+        assert_eq!(other_cached.as_deref(), Some(other));
+    }
+
+    fn inky(before: &[u32], after: &[u32]) -> usize {
+        before
+            .iter()
+            .zip(after)
+            .filter(|(left, right)| left != right)
+            .count()
     }
 
     /// Same boot-to-Result walk as the Result paint leg (#1073), with

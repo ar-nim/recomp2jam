@@ -276,22 +276,21 @@ fn picker_catalog_blob() -> Vec<u8> {
         (202u32, "OwnSecond".to_owned()),
         (303u32, "NotOwned".to_owned()),
     ];
-    songs
-        .into_iter()
-        .flat_map(|(song_id, title)| {
-            let token = format!("o2ma{song_id}.ojm");
-            let mut record = vec![0u8; 300];
-            record[4..8].copy_from_slice(&song_id.to_le_bytes());
-            record[8..11].copy_from_slice(b"ojn");
-            record[20..24].copy_from_slice(&124.0f32.to_le_bytes());
-            record[24..28].copy_from_slice(&5u32.to_le_bytes());
-            record[28..32].copy_from_slice(&5u32.to_le_bytes());
-            record[112..112 + title.len()].copy_from_slice(title.as_bytes());
-            record[176..180].copy_from_slice(b"Band");
-            record[240..240 + token.len()].copy_from_slice(token.as_bytes());
-            record
-        })
-        .collect()
+    let mut blob = (songs.len() as u32).to_le_bytes().to_vec();
+    for (song_id, title) in songs {
+        let token = format!("o2ma{song_id}.ojm");
+        let mut record = vec![0u8; 300];
+        record[0..4].copy_from_slice(&song_id.to_le_bytes());
+        record[4..7].copy_from_slice(b"ojn");
+        record[16..20].copy_from_slice(&124.0f32.to_le_bytes());
+        record[20..24].copy_from_slice(&5u32.to_le_bytes());
+        record[24..28].copy_from_slice(&5u32.to_le_bytes());
+        record[108..108 + title.len()].copy_from_slice(title.as_bytes());
+        record[172..176].copy_from_slice(b"Band");
+        record[236..236 + token.len()].copy_from_slice(token.as_bytes());
+        blob.extend_from_slice(&record);
+    }
+    blob
 }
 
 /// Title cell of each spriteless row band, resolved from the staged

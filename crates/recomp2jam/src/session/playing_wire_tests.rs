@@ -183,16 +183,17 @@ mod wire_guards {
 
     /// Two-row synthetic OJN catalog: only the ids the 5011 guard needs.
     fn catalog_bytes(ids: &[u32]) -> Vec<u8> {
-        let mut bytes = Vec::new();
+        let mut bytes = (ids.len() as u32).to_le_bytes().to_vec();
         for id in ids {
             let mut record = vec![0u8; 300];
-            record[4..8].copy_from_slice(&id.to_le_bytes());
-            record[8..11].copy_from_slice(b"ojn");
-            record[20..24].copy_from_slice(&120f32.to_le_bytes());
-            record[24..28].copy_from_slice(&5u32.to_le_bytes());
-            record[112..117].copy_from_slice(b"First");
-            record[176..180].copy_from_slice(b"Band");
-            record[240..251].copy_from_slice(format!("o2ma{id}.ojm").as_bytes());
+            record[0..4].copy_from_slice(&id.to_le_bytes());
+            record[4..7].copy_from_slice(b"ojn");
+            record[16..20].copy_from_slice(&120f32.to_le_bytes());
+            record[20..24].copy_from_slice(&5u32.to_le_bytes());
+            record[108..113].copy_from_slice(b"First");
+            record[172..176].copy_from_slice(b"Band");
+            record[236..236 + format!("o2ma{id}.ojm").len()]
+                .copy_from_slice(format!("o2ma{id}.ojm").as_bytes());
             bytes.extend_from_slice(&record);
         }
         bytes

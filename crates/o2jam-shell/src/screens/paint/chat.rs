@@ -520,8 +520,9 @@ pub struct ChannelChatMessage {
     /// True for opcode-0 system lines posted locally by the exe
     /// (`FUN_00479010(line, 0, 2)`): the `0x129fc9` ink, no sender.
     pub system_line: bool,
-    /// Whisper addressee for 2019 rows (`None` for channel lines).
-    pub whisper_recipient: Option<String>,
+    /// True for 2019 whisper rows: renders `[%12s] >> %s` from the
+    /// wire sender and content (no recipient on the row).
+    pub whisper: bool,
     /// Legacy zero-ink flag (exe 2018 rows use tag inks, not zero ink).
     pub zero_ink: bool,
     /// Explicit XRGB row ink override when the exe tag fixes ink (`0x48f090`).
@@ -537,7 +538,7 @@ impl ChannelChatMessage {
             text: text.to_owned(),
             admin: false,
             system_line: false,
-            whisper_recipient: None,
+            whisper: false,
             zero_ink: false,
             ink_override: None,
         }
@@ -551,22 +552,23 @@ impl ChannelChatMessage {
             text: text.to_owned(),
             admin: true,
             system_line: false,
-            whisper_recipient: None,
+            whisper: false,
             zero_ink: false,
             ink_override: None,
         }
     }
 
-    /// Incoming whisper row (2019): the recipient is the local
-    /// addressee, kept so the row names both ends.
+    /// Incoming whisper row (2019): the exe reads two strings and
+    /// formats `[%12s] >> %s` from the wire sender and content; there is
+    /// no recipient on the rendered row.
     #[must_use]
-    pub fn whisper(sender: &str, recipient: &str, text: &str) -> Self {
+    pub fn whisper(sender: &str, text: &str) -> Self {
         Self {
             sender: sender.to_owned(),
             text: text.to_owned(),
             admin: false,
             system_line: false,
-            whisper_recipient: Some(recipient.to_owned()),
+            whisper: true,
             zero_ink: false,
             ink_override: None,
         }
@@ -580,7 +582,7 @@ impl ChannelChatMessage {
             text: text.to_owned(),
             admin: true,
             system_line: false,
-            whisper_recipient: None,
+            whisper: false,
             zero_ink: false,
             ink_override: None,
         }
@@ -599,7 +601,7 @@ impl ChannelChatMessage {
             ),
             admin: false,
             system_line: false,
-            whisper_recipient: None,
+            whisper: false,
             zero_ink: false,
             ink_override: Some(chat_system_ink()),
         }
@@ -615,7 +617,7 @@ impl ChannelChatMessage {
             text: format!("[{name:>12}] << {content}"),
             admin: false,
             system_line: false,
-            whisper_recipient: None,
+            whisper: false,
             zero_ink: false,
             ink_override: Some(pack_xrgb(0x00, 0xC8, 0xFF)),
         }
@@ -629,7 +631,7 @@ impl ChannelChatMessage {
             text: text.to_owned(),
             admin: false,
             system_line: true,
-            whisper_recipient: None,
+            whisper: false,
             zero_ink: false,
             ink_override: None,
         }
@@ -643,7 +645,7 @@ impl ChannelChatMessage {
             text: rank_notice_board_text(nickname, song_title, ranking),
             admin: true,
             system_line: false,
-            whisper_recipient: None,
+            whisper: false,
             zero_ink: false,
             ink_override: None,
         }
@@ -672,7 +674,7 @@ pub fn rank_notice_board_text(nickname: &str, song_title: &str, ranking: i32) ->
 /// bare (no bracket without a sender).
 #[must_use]
 pub fn channel_chat_row_text(message: &ChannelChatMessage) -> String {
-    if message.whisper_recipient.is_some() {
+    if message.whisper {
         return format!("[{:>12}] >> {}", message.sender, message.text);
     }
     if message.sender.is_empty() {

@@ -373,19 +373,17 @@ fn read_ojn_list_record<'a>(
 }
 
 /// Parse an `OJNList.dat` song index: the exe layout is a leading
-/// `u32` record count then that many 300-byte records in `.ojn`
-/// header layout (`FUN_00479f90`, ev_4f54f38f…).
-///
-/// OPEN compatibility arm: when the first word is not a usable count,
-/// this function still accepts the older synthetic record-only layout
-/// (magic at +8) used by existing fixture builders in other crates.
-/// That layout is not accepted by the exe; real 7.55 files always take
-/// the count path above. Next step: migrate those fixtures and remove
-/// this arm (see `docs/parity/audit-file-input.md`).
+/// `u32` record count then that many fixed 300-byte records in `.ojn`
+/// header layout (`FUN_00479f90` VA `0x479f90`, file `0x79f90`, ev
+/// `ev_1b81a71f6609ad12ffd8c492d467f3c922f3864402a7b61cbd82a469b73dbaa0`:
+/// reads 4 bytes into the count, loops that many times reading 300
+/// bytes per record). The exe has no count-less record-only layout,
+/// so no legacy fallback arm exists here.
 ///
 /// # Errors
 ///
-/// `FileError::UnknownFormat` when the header magic mismatches.
+/// `FileError::UnknownFormat` when the header magic mismatches or the
+/// count does not fit the buffer.
 pub fn parse_ojn_list(bytes: &[u8]) -> Result<Vec<OjnListEntry<'_>>, FileError> {
     if bytes.len() >= OJN_LIST_RECORD_LEN + 4 && bytes[8..11].eq_ignore_ascii_case(b"ojn") {
         let count = read_u32le(bytes, 0)? as usize;
@@ -405,74 +403,6 @@ pub fn parse_ojn_list(bytes: &[u8]) -> Result<Vec<OjnListEntry<'_>>, FileError> 
                 return Ok(out);
             }
         }
-    }
-    // Legacy record-only synthetic seam (first word is not a count).
-    if bytes.len() >= OJN_LIST_RECORD_LEN && bytes[8..11].eq_ignore_ascii_case(b"ojn") {
-        let mut out = Vec::new();
-        let mut index = 0usize;
-        let mut off = 0usize;
-        while off + OJN_LIST_RECORD_LEN <= bytes.len() {
-            let rec = &bytes[off..off + OJN_LIST_RECORD_LEN];
-            out.push(OjnListEntry {
-                index,
-                song_id: read_u32le(bytes, off + 4)?,
-                bpm: read_f32le(bytes, off + 20)?,
-                format_version: read_f32le(bytes, off + 12)?,
-                genre: read_u32le(bytes, off + 16)?,
-                level_flags: read_u32le(bytes, off + 24)?,
-                stable_minor: read_u32le(bytes, off + 28)?,
-                counts_a: [
-                    read_u32le(bytes, off + 32)?,
-                    read_u32le(bytes, off + 36)?,
-                    read_u32le(bytes, off + 40)?,
-                ],
-                counts_b: [
-                    read_u32le(bytes, off + 44)?,
-                    read_u32le(bytes, off + 48)?,
-                    read_u32le(bytes, off + 52)?,
-                ],
-                measures: [
-                    read_u32le(bytes, off + 56)?,
-                    read_u32le(bytes, off + 60)?,
-                    read_u32le(bytes, off + 64)?,
-                ],
-                events: [
-                    read_u32le(bytes, off + 68)?,
-                    read_u32le(bytes, off + 72)?,
-                    read_u32le(bytes, off + 76)?,
-                ],
-                key_field: read_u32le(bytes, off + 80)?,
-                pad: [
-                    read_u32le(bytes, off + 84)?,
-                    read_u32le(bytes, off + 88)?,
-                    read_u32le(bytes, off + 92)?,
-                    read_u32le(bytes, off + 96)?,
-                ],
-                flag100: read_u32le(bytes, off + 100)?,
-                const_a: read_u32le(bytes, off + 104)?,
-                tune: read_f32le(bytes, off + 108)?,
-                title: read_cp949_str(bytes, off + 112, 64)?,
-                artist: read_cp949_str(bytes, off + 176, 32)?,
-                label: read_cp949_str(bytes, off + 208, 32)?,
-                ojm_file: read_str(bytes, off + 240, 32)?,
-                unknown1: read_u32le(bytes, off + 272)?,
-                durations: [
-                    read_u32le(bytes, off + 276)?,
-                    read_u32le(bytes, off + 280)?,
-                    read_u32le(bytes, off + 284)?,
-                ],
-                slice_start: read_u32le(bytes, off + 288)?,
-                slice_ends: [
-                    read_u32le(bytes, off + 292)?,
-                    read_u32le(bytes, off + 296)?,
-                    0,
-                ],
-                raw: rec,
-            });
-            index += 1;
-            off += OJN_LIST_RECORD_LEN;
-        }
-        return Ok(out);
     }
     Err(FileError::UnknownFormat {
         magic: bytes[..4.min(bytes.len())].to_vec(),

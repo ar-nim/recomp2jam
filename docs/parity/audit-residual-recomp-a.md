@@ -30,14 +30,14 @@ Verdict vocabulary: `CONFIRMED` (assertions match the exe static rule or a docum
 | `waiting_wire_tests.rs` | 31 | 28 | 0 | 3 | 0 |
 | `room_wire_tests.rs` | 20 | 19 | 0 | 1 | 0 |
 | `press.rs` | 11 | 11 | 0 | 0 | 0 |
-| `dual_client_tests.rs` | 4 | 3 | 0 | 0 | 1 |
+| `dual_client_tests.rs` | 4 | 2 | 0 | 0 | 2 |
 | `latency_rounds.rs` | 3 | 3 | 0 | 0 | 0 |
 | `payment_tests.rs` | 3 | 3 | 0 | 0 | 0 |
 | `result_notice_tests.rs` | 1 | 1 | 0 | 0 | 0 |
 | `connect.rs` | 36 | 31 | 0 | 0 | 5 |
 | `loading.rs` | 28 | 23 | 0 | 0 | 5 |
 | `main.rs` | 39 | 39 | 0 | 0 | 0 |
-| **total** | **342** | **298** | **3** | **9** | **32** |
+| **total** | **342** | **297** | **3** | **9** | **33** |
 
 ## FIXED CODE (WRONG CODE)
 
@@ -79,6 +79,7 @@ Verdict vocabulary: `CONFIRMED` (assertions match the exe static rule or a docum
 - `session.rs::room_sheet_blocks_the_row_click_while_a_disband_event_arrives` — OPEN DEVIATION: exe cross-dialog click S316-CROSS-DIALOG-05 stays OPEN; exe 2007 handler (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); next evidence step: qualified exe sheet+2007 pack (#916).
 - `session.rs::peer_sheet_keeps_the_master_leave_event_and_blocks_its_own_ready_click` — OPEN DEVIATION: exe cross-dialog click S316-CROSS-DIALOG-05 stays OPEN; exe 3007 handler (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); next evidence step: qualified exe pack (#916).
 - `session.rs::observer_2003_row_state_holds_while_another_client_keeps_its_fuse_sheet` — OPEN DEVIATION: exe relay/modal leg S316-RELAY-TAP-06 stays OPEN; exe 2003 handler (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); next evidence step: qualified exe pack (#916).
+- `dual_client_tests.rs::one_whisper_reaches_both_room_chat_lists` — OPEN DEVIATION: sender/content format matches exe `FUN_0055c280` (VA `0x55c280`), but `stage_whisper_friend` has no production caller for the `0x7795e8` friend vector, so administrator accounts drop every whisper; next evidence step: wire the production `0x7795e8` friend-list source into `whisper_friends` (#916).
 - `dual_client_tests.rs::master_and_guest_agree_on_badge_and_start_gate` — OPEN DEVIATION: wire sequence 4026/4037/3009 is pinned (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5; ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34), but exe A/B badge crop stays OPEN; next evidence step: qualified two-member badge pack (#916).
 - `connect.rs::room_stage_gateway_sends_exe_wire_sequence` — OPEN DEVIATION: #339/#850 room-stage order 4030/2000/2002/5028/2010/2024 is capture-pinned; send sites partial/OPEN in docs/send-moments; next evidence step: pin send sites (#916).
 - `connect.rs::channel_entry_sends_the_wallet_read_before_the_user_list` — OPEN DEVIATION: #850 wallet-before-user-list order is capture-pinned; send sites open; next evidence step: static send-site pin (#916).
@@ -347,7 +348,7 @@ Verdict vocabulary: `CONFIRMED` (assertions match the exe static rule or a docum
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
 | `two_room_clients_drop_the_disbanded_row` | Live chain: main.rs::run_play -> OnlineSession::paint -> apply_room_removed -> ScreenGame::remove_room; exe 2007 FUN_0055bc60 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); tier-2 dual gateway. | CONFIRMED | Added fresh ev/chain doc comment. |
-| `one_whisper_reaches_both_room_chat_lists` | Live chain: Room chat keys -> flush_room_chat_action -> 2017 -> 2019 -> apply_lobby_whisper; exe 2019 FUN_0055c280 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); display-name lookup stays OPEN. | CONFIRMED | Added fresh ev/chain doc comment. |
+| `one_whisper_reaches_both_room_chat_lists` | Live chain: Room chat keys -> flush_room_chat_action -> 2017 -> 2019 -> apply_lobby_whisper; exe 2019 `FUN_0055c280` (`ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`) formats `[%12s] >> %s` from the wire sender/content, and the admin byte gates non-friend drops. | OPEN DEVIATION | Sender/content format fixed and asserted; `stage_whisper_friend` has no production caller for the `0x7795e8` friend vector, so administrator filtering still treats every sender as non-friend. Next step: load the production friend-list source. |
 | `master_and_guest_agree_on_badge_and_start_gate` | OPEN DEVIATION: wire sequence 4026/4037/3009 is pinned (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5; ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34), but exe A/B badge crop stays OPEN; next evidence step: qualified two-member badge pack (#916). | OPEN DEVIATION | wire sequence 4026/4037/3009 is pinned (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5; ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34), but exe A/B badge crop stays OPEN; next evidence step: qualified two-member badge pack (#916). |
 | `both_clients_log_the_start_fanout` | Live chain: master Confirm -> C2S 4010 -> S2C 4011 to both -> Loading -> C2S 4012; exe 4011 FUN_0055f630 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5); wall pacing proxy is capture-pinned (seam). | CONFIRMED | Added fresh ev/chain doc comment. |
 

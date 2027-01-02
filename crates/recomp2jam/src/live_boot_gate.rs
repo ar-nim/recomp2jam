@@ -1821,25 +1821,19 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// OPEN DEVIATION: default kit ids 30 (body), 31 (bare arms) and 35
-    /// (male face, worn at wire slot 11 with `Equip12`) come from
-    /// capture/crop-diff and sprite-anchor pins (`#336` body/face sprite
-    /// offsets and `#375` arm crop match at mean error 0.9 over 298 arm
-    /// pixels, per `avatar.rs` `DEFAULT_*` constants), not from an exe
-    /// constant load we verified in statics here. Moreover `pinned` is
-    /// computed by calling the same production stacker
-    /// (`connect::stack_worn_figure` with `[30, 31, 35]`) and comparing
-    /// `len()` and `extent()` across room/shop/seat panes (plus literal
-    /// layer count `25`), so those arms check cross-pane stacker
-    /// consistency rather than an independent exe static rule.
-    /// Related exe statics: item table loader `FUN_0052cff0`
-    /// (`Itemdata_Korea.dat`) and Waiting seat panel fill in `FUN_004b2e30`.
+    /// CONFIRMED (static evidence): `FUN_00540e40` (VA `0x540e40`, file
+    /// `0x140e40`, ev
+    /// `ev_e745df128098894bb6140c0ad4b996072c4bcd11504dbe992db27d63a1ecffa6`)
+    /// writes base kit 30/31/33/32/34 into item-type slots 0..4, and
+    /// `FUN_0053fe50` (ev
+    /// `ev_e0e0390067552fb4ff7957af58ad0357c996a2eaf6b0f0c9810db363897d4971`)
+    /// fills default face 35/36. Installed `[30,35]` stacks body 30 (12
+    /// layers), item 31 arm idle image (1 layer), and face 35 (12
+    /// layers) = 25 visible layers. This live boot leg still checks the
+    /// face-only wire table through the same stacker across room, shop
+    /// and seat panes.
     /// Evidence: ev_8e39ae6f21a16b165b7adc296de41dfe13aa5afe106fa0ea56415fab9107d02d,
     /// ev_e0839f4061acec11b08f57b62af5207a142ed017c962cb6ba929866852c2da01.
-    /// next evidence step: locate and decompile the exe naked/default
-    /// equipment filler that writes items 30/31/35 (and slot 11 face) to
-    /// pin the ids and slot index in code rather than crop diffs under
-    /// #916 (#243/#336/#375).
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn live_boot_empty_body_slot_stages_the_default_naked_figure() {
@@ -2278,45 +2272,72 @@ mod live_boot_gate_tests {
         assert!(game.channel_rows().is_empty());
     }
 
-    /// OPEN DEVIATION: this test drives the shell-only adapter flag
-    /// `channel_mode_gate` (set by `main.rs::stage_channel_list_after_relay_gate`
-    /// from the modern `relay_down_now` TCP probe) into `press_channel_mode`,
-    /// which opens an English stand-in caption (`"NORMAL mode only"`).
-    /// Its old citation of `FUN_004f7a10` in `FUN_00474630` does NOT pin
-    /// a relay-down gate on the five mode codes: assembly of `FUN_00474630`
-    /// (VA `0x474630` / file `0x74630`) loads `ECX = [0x77a868]` (download
-    /// manager) before `CALL 0x4f7a10` (`[this+0x58] == 1` means a song
-    /// download is active) and posts `(1, 0, 0x647210, 0)` whose string
-    /// is "A song is downloading. Cancel download and move to planet",
-    /// while the non-gated path selects family index `0..4` and calls
-    /// `FUN_0058c6c0` for `0x8c201011..0x8c201015`. The relay-down
-    /// NORMAL-only string `0x644d98` instead gates relay flag
-    /// `[0x768358 + 0x10410] == 1` on control `0x2420b005` (`FUN_00435aa0`),
-    /// message `0x3eb` (`FUN_00474e20`), and Live Battle room rows
-    /// (`FUN_00493a50`, row byte `+0x8e == 1`).
-    /// Evidence: ev_ac7d8ef6c1c69f6e889ea2444b8970b84cd86da7d28b5fd5ea7c43b49e62fac2,
-    /// ev_0403f92075e09c8ebacbef76e48ee0142fe49a8ba5348ce0b56902e7cffb4301,
-    /// ev_3469bb5decd920e64fcdbfed8ee100532bb8e79e12d01e4e4104dee6fdf6d709,
-    /// ev_942eefabeea52833f18db8f57e6d1a7ebfac6bbe1ac726ef791ec40e32e4012c,
-    /// ev_fe1232a9f03b1d207c8b8005c8c67746924137e3fae123ef768cd8710b3f9172,
-    /// ev_02c42f02bcf7f4f1e06ffab6080c758af919d702aaf1562c2e65702c040c457f.
-    /// next evidence step: separate the exe song-download mode-button
-    /// gate (`0x647210`) from the relay-down NORMAL-only Live Battle
-    /// gates (`0x644d98` on `[0x768358]+0x10410`) and align shell mode
-    /// gating plus caption under #916 (#244).
-    /// Verdict: OPEN DEVIATION (pinned in ledger row; evidence and reachability above).
+    /// FIXED CODE: fresh `FUN_00474630` (VA `0x474630`, file `0x74630`,
+    /// ev `ev_c83d5be3861bb7d4633955e66ad07850dbfb651ec48704a7226cba8d30aa703b`)
+    /// gates the five channel mode codes `0x8c201011..15` on the
+    /// download-manager active flag `FUN_004f7a10() == 1` and posts the
+    /// download caption `0x647210` (69 bytes, ev
+    /// `ev_b5ed4e867e8bcd9d7cba5124358146ee6d72c28feca2498351a667062f259e80`),
+    /// not on relay state. The relay word `[0x768358+0x10410]` posts
+    /// the NORMAL-only caption `0x644d98` only on the Live Battle arms
+    /// (`0x2420b005`, `0x3eb`, Room row byte `+0x8e == 1`) per
+    /// `FUN_00435aa0`/`FUN_00474e20`/`FUN_00493a50` (same batch
+    /// `ev_c83d5be3861bb7d4633955e66ad07850dbfb651ec48704a7226cba8d30aa703b`).
     #[test]
-    fn relay_down_boot_gates_every_channel_mode_click_into_the_normal_only_notice() {
+    fn relay_down_boot_leaves_channel_mode_clicks_to_their_reconnect() {
         use o2jam_shell::screens::lobby_controls::{CHANNEL_MODE_COUNT, CHANNEL_MODE_FIRST_CODE};
+        const DOWNLOAD_CAPTION: &[u8] = &[
+            0xB4, 0xD9, 0xBF, 0xEE, 0xB9, 0xDE, 0xB0, 0xED, 0x20, 0xC0, 0xD6, 0xB4, 0xC2, 0x20,
+            0xB0, 0xEE, 0xC0, 0xCC, 0x20, 0xC0, 0xD6, 0xBD, 0xC0, 0xB4, 0xCF, 0xB4, 0xD9, 0x2E,
+            0x20, 0x0A, 0xB4, 0xD9, 0xBF, 0xEE, 0xB7, 0xCE, 0xB5, 0xE5, 0xB8, 0xA6, 0x20, 0xC3,
+            0xEB, 0xBC, 0xD2, 0xC7, 0xCF, 0xB0, 0xED, 0x0A, 0xC7, 0xE0, 0xBC, 0xBA, 0xC0, 0xBB,
+            0x20, 0xC0, 0xCC, 0xB5, 0xBF, 0xC7, 0xD8, 0xC1, 0xD6, 0xBC, 0xBC, 0xBF, 0xE4,
+        ];
+        // Relay-down does not gate the five channel mode buttons: with
+        // no download active the press selects the family and reconnect.
         for offset in 0..CHANNEL_MODE_COUNT {
             let mut game = o2jam_shell::ScreenGame::new();
             crate::stage_channel_list_after_relay_gate(&mut game, Vec::new(), true);
             game.enter_screen(Screen::Planet);
             game.enter_screen(Screen::Channel);
-            assert!(
-                game.dismiss_relay_down_dialog(),
-                "notice OK clears input ownership"
+            assert!(game.dismiss_relay_down_dialog());
+            game.load_scene(
+                Screen::Channel,
+                vec![ScenePlacement {
+                    role: PlacementRole::Single,
+                    id: String::new(),
+                    code: CHANNEL_MODE_FIRST_CODE + offset,
+                    sprite: None,
+                    rect: o2jam_render::Rect {
+                        x: 10,
+                        y: 10,
+                        w: 20,
+                        h: 20,
+                    },
+                }],
+                std::collections::HashMap::new(),
             );
+            game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+            assert!(
+                !game.information_dialog_open(),
+                "relay state must not open the NORMAL-only notice from a channel mode click"
+            );
+            assert!(
+                game.channel_mode().is_some(),
+                "mode {offset} selects its family"
+            );
+            assert!(
+                game.channel_reconnect().is_some(),
+                "mode {offset} stages its reconnect"
+            );
+        }
+        // An active song download gates all five mode codes with the
+        // `0x647210` caption and no family/reconnect write.
+        for offset in 0..CHANNEL_MODE_COUNT {
+            let mut game = o2jam_shell::ScreenGame::new();
+            assert!(game.begin_music_download(757), "download active flag");
+            game.enter_screen(Screen::Planet);
+            game.enter_screen(Screen::Channel);
             game.load_scene(
                 Screen::Channel,
                 vec![ScenePlacement {
@@ -2336,7 +2357,12 @@ mod live_boot_gate_tests {
             game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
             assert!(
                 game.information_dialog_open(),
-                "mode {offset} posts the NORMAL-only notice"
+                "mode {offset} posts the download-active notice"
+            );
+            assert_eq!(
+                game.channel_refusal_message(),
+                Some(DOWNLOAD_CAPTION),
+                "the caption is the exact 0x647210 bytes, not NORMAL-only"
             );
             assert_eq!(
                 game.channel_mode(),
@@ -2956,24 +2982,27 @@ mod live_boot_gate_tests {
         );
     }
 
-    /// OPEN DEVIATION: despite the comment claiming no fallback aim,
-    /// the test clicks literal pixel points `(175, 150)` (outside OK)
-    /// and `(400, 365)` (inside the fallback OK box `x=343, y=356,
-    /// w=117, h=26` as well as the staged rect) instead of reading the
-    /// staged `INFORMATION_OK_CODE` rect center, and drives the shell's
-    /// `#858` ADR 07DA poll latch to open the sheet. The OK dismissal
-    /// queue type `100` IS exe-pinned: `FUN_00433f50` (VA `0x433f50` /
-    /// file `0x33f50`) posts `FUN_00478c90(100, 0, 0, 0)` on control code
-    /// `0x21200002` (`INFORMATION_OK_CODE`), and the one-OK Information
-    /// sheet stages from `Dialog_Information` via `FUN_0048a060` and
-    /// `FUN_00548640` ordinal rect pairing.
-    /// Evidence: ev_9e42481338fe93f06265345b3afd7c5898811030af26e1442d1f3280a72444e6,
+    /// CONFIRMED (static evidence; test cleanup only, not red-capable):
+    /// the test drives the shell's `#858` ADR 07DA poll latch to open
+    /// the sheet, then clicks only the staged `INFORMATION_OK_CODE`
+    /// (`0x21200002`) rect center derived from `Dialog_Information.bnd`;
+    /// no literal aim remains. `FUN_00433f50` (VA `0x433f50`, file
+    /// `0x33f50`) tests `0x21200002` and posts
+    /// `FUN_00478c90(100, 0, 0, 0)` (VA `0x478c90`, file `0x78c90`,
+    /// queue type `100`). Its code reference is the CDInformation vtable
+    /// data slot at `0x6449c4`; a direct `FUN_00433840` call path is not
+    /// proven. The sheet stages from `Dialog_Information` via
+    /// `FUN_0048a060` and `FUN_00548640` ordinal rect pairing. The new
+    /// aims `(1,1)` outside and center `(401,369)` also passed the old
+    /// code because the fallback OK rect `(343,356,117,26)` equals the
+    /// staged rect `(102,150)` + origin `(241,206)`.
+    /// Evidence: ev_ed68de2411ab409a01de160d0c63bcb8c1589be35f74096e8796eb11f9cfe277,
+    /// ev_9e42481338fe93f06265345b3afd7c5898811030af26e1442d1f3280a72444e6,
     /// ev_02c42f02bcf7f4f1e06ffab6080c758af919d702aaf1562c2e65702c040c457f,
     /// ev_b883667940629341c301d6ae7e18d4f1fe87bad63ad354c28eb0d0aaf42cc280,
     /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
-    /// next evidence step: derive the click point from the staged
-    /// `0x21200002` rect in this guard and pin the exe `0x21200002` OK
-    /// dispatch path under #916 (#367).
+    /// The separate 07DA poll trigger remains OPEN in
+    /// `room_fuse_sheet_skips_avi_and_planet_scenes_and_fires_elsewhere_after_07da_starves`.
     /// Skips cleanly in CI without archives (#0a3ba).
     #[test]
     fn room_fuse_ok_uses_the_staged_information_block_rect() {
@@ -2998,12 +3027,13 @@ mod live_boot_gate_tests {
         game.pump_room_user_list_fuse_at(now);
         assert!(game.room_no_response_sheet_staged());
 
-        game.ingest_snapshot(&o2jam_shell::InputSnapshot::click_at(175, 150));
+        game.ingest_snapshot(&o2jam_shell::InputSnapshot::click_at(1, 1));
         assert!(
             game.room_no_response_dialog_open(),
             "a click outside the staged OK rect does not dismiss"
         );
-        game.ingest_snapshot(&o2jam_shell::InputSnapshot::click_at(400, 365));
+        let (ok_x, ok_y) = crate::live_leg_support::information_ok_centre();
+        game.ingest_snapshot(&o2jam_shell::InputSnapshot::click_at(ok_x, ok_y));
         assert_eq!(game.room_no_response_dismissal_queued(), Some(100));
         game.pump_dialog_queue();
         assert!(

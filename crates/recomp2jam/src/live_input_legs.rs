@@ -3020,36 +3020,25 @@ mod live_input_leg_tests {
         }
     }
 
-    /// OPEN DEVIATION (FRIEND/GUILD distinct mode & tab-lit claims pin our
-    /// stand-in, not the exe): fresh assembly of `FUN_004b7c60` (VA
-    /// `0x4b7c60` / file `0xb7c60`, asm `ev_0dfaf95298e8984392a68c9ad466147cb442f5afab605e0bb90a2a28c3503313`,
+    /// FIXED CODE: fresh assembly of `FUN_004b7c60` (VA `0x4b7c60` /
+    /// file `0xb7c60`, asm
+    /// `ev_0dfaf95298e8984392a68c9ad466147cb442f5afab605e0bb90a2a28c3503313`,
     /// raw bytes `ev_fa2b355348a888951b2ef5b5a191e7b1a1b2e70822d70bbf1ac3dcf467aba72d`,
     /// byte table `ev_a6701f92eb755adbaca0f01000a9852714e5830d10bbe0d07d6c27c45405c71c`)
-    /// shows codes `0x1620100f` (FRIEND) and `0x16201010` (GUILD) run blocks
-    /// `0x4b7d88`/`0x4b7db4` which call `FUN_0048c810(0x1620100e, 0x1620100e, 4)`
-    /// (lights ALL tab — `FUN_0048c810` loops matching arg1 == `base+i`,
+    /// shows `0x1620100f` (FRIEND) and `0x16201010` (GUILD) run blocks
+    /// `0x4b7d88`/`0x4b7db4`: both call
+    /// `FUN_0048c810(0x1620100e, 0x1620100e, 4)` (lights ALL; ev
     /// `ev_b4107c00c8ff9563cecb630154be6f94086bacc73975f245d63dbead0145b57f`)
-    /// and write `+0x298 = 0` (`MOV [..+0x298], 0`). Only WHISPER
-    /// `0x16201011` (byte table index 2 -> `0x4b7de0`) passes `param_1` to
-    /// light WHISPER, zeroes `0x100` bytes at `+0x18c` and posts
-    /// `(9, 0x16201011, 0x647d70, 0)` — and `+0x298 = 3` is written later
-    /// by prompt result case `0x11` param 1 of `FUN_004b07e0`
+    /// and write `+0x298 = 0`. Only WHISPER `0x16201011` lights its own
+    /// tab, clears 0x100 bytes at `+0x18c`, posts `(9, 0x16201011,
+    /// 0x647d70, 0)`, and leaves `+0x298` until prompt result `0x11`
+    /// param 1 of `FUN_004b07e0` writes 3
     /// (`ev_91090460a5c85a0d7acb434eb7091dca4e85e84603da8dc45115373a4ab1c78f`,
-    /// full `+0x298` writer sweep `ev_7cf83c227866caebada181e0023e394ab4fb91a187abc1e1082fc30b4c6201ce`).
-    /// Confirmed parts that DO match exe: tabs send no wire frame and no
-    /// audio cue, leave received rows unchanged, and WHISPER clears draft
-    /// and opens the nickname prompt whose confirm leads to 2017 send.
-    /// `waiting.rs` explicitly documents FRIEND/GUILD distinct modes as
-    /// a stand-in (`ChatSendMode`).
+    /// full writer sweep `ev_7cf83c227866caebada181e0023e394ab4fb91a187abc1e1082fc30b4c6201ce`).
     /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
     /// -> `OnlineSession::ingest_snapshot` -> `click_waiting_button` ->
     /// `ChatState::select_waiting_send_mode` -> `paint_waiting_chat_tabs`;
     /// prompt -> `confirm_whisper_prompt` -> `flush_chat_whisper` -> C2S 2017.
-    /// next evidence step: align Waiting FRIEND/GUILD to light ALL and set
-    /// Room mode like `room_chat_all_friend_and_guild_presses_drop_the_staged_whisper_mode`
-    /// (or capture a server-tapped FRIEND/GUILD send body naming a
-    /// non-zero `+0x298` from an unmapped writer) (#916 #770).
-    /// Verdict: OPEN DEVIATION (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_waiting_chat_tabs_keep_addressed_rows_and_send_with_the_selected_mode_from_boot() {
         use o2jam_net::rooms::SendWhisper;
@@ -3080,34 +3069,55 @@ mod live_input_leg_tests {
         let cue_calls = attach_cue_counter(&mut session);
         let cue_baseline = *cue_calls.borrow();
 
-        for (code, expected, label) in [
-            (0x1620_100F, ChatSendMode::Friend, "FRIEND"),
-            (0x1620_1010, ChatSendMode::Guild, "GUILD"),
-            (0x1620_1011, ChatSendMode::Whisper, "WHISPER"),
-        ] {
+        // FRIEND (`0x1620100F`) and GUILD (`0x16201010`) run block
+        // `0x4b7d88`/`0x4b7db4`: both light ALL (`0x1620100E`) and store
+        // `+0x298 = 0`, so the mode stays Room and the ALL face is unchanged.
+        for (code, label) in [(0x1620_100F, "FRIEND"), (0x1620_1010, "GUILD")] {
             let (x, y) = staged_code_centre(&mut session, Screen::Waiting, code);
             session.ingest_snapshot(&InputSnapshot::click_at(x, y));
             assert_eq!(
                 session.game_mut().waiting_send_mode(),
-                expected,
-                "{label} click"
+                ChatSendMode::Room,
+                "{label} click leaves mode +0x298 at 0"
             );
-            assert_eq!(
-                session.game_mut().waiting_chat().len(),
-                2,
-                "{label} must not clear the received rows"
-            );
+            assert!(session.game_mut().waiting_chat().len() == 2);
+            assert!(!session.game_mut().whisper_prompt_open());
             let (tabs, rows) = paint_chat_tab_regions(&mut session);
             assert_eq!(
                 changed_pixels(&all_rows, &rows),
                 0,
                 "{label} must keep both rows"
             );
-            assert!(
-                changed_pixels(&all_tabs, &tabs) > 0,
-                "{label} must light its own tab"
+            assert_eq!(
+                changed_pixels(&all_tabs, &tabs),
+                0,
+                "{label} lights the ALL tab, not its own face"
             );
         }
+        // WHISPER (`0x16201011`) lights its own tab, clears the draft and
+        // posts the prompt; +0x298 becomes 3 only at the prompt result.
+        let (x, y) = staged_code_centre(&mut session, Screen::Waiting, 0x1620_1011);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().waiting_send_mode(),
+            ChatSendMode::Room,
+            "the WHISPER press itself leaves +0x298 unchanged"
+        );
+        assert_eq!(
+            session.game_mut().waiting_chat().len(),
+            2,
+            "WHISPER must not clear the received rows"
+        );
+        let (tabs, rows) = paint_chat_tab_regions(&mut session);
+        assert_eq!(
+            changed_pixels(&all_rows, &rows),
+            0,
+            "WHISPER must keep both rows"
+        );
+        assert!(
+            changed_pixels(&all_tabs, &tabs) > 0,
+            "WHISPER must light its own tab"
+        );
         assert!(
             session.game_mut().whisper_prompt_open(),
             "WHISPER posts the local nickname prompt"
@@ -3137,6 +3147,11 @@ mod live_input_leg_tests {
         assert_eq!(session.game_mut().whisper_prompt_target(), "peer");
         let _ = route_raw_key(&mut session, &mut keymap, KeyCode::Enter, None);
         assert_eq!(session.game_mut().whisper_recipient(), Some("peer"));
+        assert_eq!(
+            session.game_mut().waiting_send_mode(),
+            ChatSendMode::Whisper,
+            "prompt OK writes +0x298 = 3"
+        );
         type_live_keys(
             &mut session,
             &mut keymap,
@@ -4317,17 +4332,17 @@ mod live_input_leg_tests {
     /// staged first row; ids match the synthetic price words.
     fn music_shop_live_catalog_blob() -> Vec<u8> {
         let names = ["Zulu", "Alpha", "Mike", "Delta", "Echo", "Foxtrot", "Golf"];
-        let mut blob = Vec::new();
+        let mut blob = (names.len() as u32).to_le_bytes().to_vec();
         for (index, name) in names.iter().enumerate() {
             let song_id = 757u32 + u32::try_from(index).unwrap_or(0);
             let mut record = vec![0u8; 300];
-            record[4..8].copy_from_slice(&song_id.to_le_bytes());
-            record[8..11].copy_from_slice(b"ojn");
-            record[20..24].copy_from_slice(&124f32.to_le_bytes());
-            record[112..112 + name.len()].copy_from_slice(name.as_bytes());
-            record[176..181].copy_from_slice(b"Bands");
+            record[0..4].copy_from_slice(&song_id.to_le_bytes());
+            record[4..7].copy_from_slice(b"ojn");
+            record[16..20].copy_from_slice(&124f32.to_le_bytes());
+            record[108..108 + name.len()].copy_from_slice(name.as_bytes());
+            record[172..177].copy_from_slice(b"Bands");
             let file_name = format!("o2ma{song_id}.ojm");
-            record[240..240 + file_name.len()].copy_from_slice(file_name.as_bytes());
+            record[236..236 + file_name.len()].copy_from_slice(file_name.as_bytes());
             blob.extend_from_slice(&record);
         }
         blob
