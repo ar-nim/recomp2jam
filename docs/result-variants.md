@@ -145,10 +145,17 @@ read-only 7.55 copy) of every reference to the win-flag byte offset
 `0x21d2` and the score field `0x2160` in the member slot
 (`0x77ee90` + member × `0x2190`), plus the named ticket districts:
 
-- `0x21d2` (win flag): the only direct references are the four known
+- `0x21d2` (win flag): the only direct `+0x21d2` references are the four
   verdict-fill reads (files `0xc31ca`/`0xc320c`/`0xc3300`/`0xc3343`,
-  rule 2 above). No direct store exists image-wide; the writer is
-  indirect (B36 open item).
+  rule 2 above). The writer is PINNED (fresh REA): state `+0x21d2` is
+  member record `+0x2166` under the state `+0x6c` copy of the `0x77ee90`
+  table; the 4018 row reader `FUN_005411a0` stores the wire result byte
+  at record `+0x2166` (`0x54126a`-`0x541279`,
+  `ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`)
+  and `FUN_0055fbe0` commits it (`0x55fddf` local copy / `0x55fe66`
+  direct, `ev_c21d101e1196c040c36def9286875a04aee1aa0d40fed17ba51d8013f57c79d6`).
+  The earlier sweep missed it because the store names `+0x2166`, not
+  `+0x21d2`.
 - `0x2160` (score): readers are the row-record column format site
   (file `0xc3c8b`, which adds one member score into the life/score
   header global `0x77ee58` — not a team grouping) and the member
@@ -175,16 +182,15 @@ seat/button order 0..7. The `RoomTeams::winner` lower-team-id
 tie-break is therefore labeled ASSUMPTION (claim D26), not exe
 behavior.
 
-Named next step (needs the server, so a sharpened OPEN is the
-delivery here): Memoryer live relay through the logging proxy
-(`docs/relay.md` §12) with both teams' `4014`/`4016` submissions
-scripted to equal totals (or the proxy rewriting the 4018 rows to
-equal scores per `~/scratch/digits-rig/proxy.py`), then a rig
-capture reading which member slot(s) get win-flag `1` on the
-result screen — turning the server tie rule into a pixel read.
-Fallback: REA trace of the indirect win-flag store naming the 40xx
-handler that computes it; if the flag is computed in-exe after all,
-the tie-break becomes statically pinnable from that handler.
+The client holds no tie-break rule; the per-member win-flag byte that
+rides the display is the wire 4018 result byte (state `+0x21d2` = record
+`+0x2166`, writer `FUN_005411a0`, committed by `FUN_0055fbe0`). Named
+next step (needs the server): Memoryer live relay through the logging
+proxy (`docs/relay.md` §12) with both teams' `4014`/`4016` submissions
+scripted to equal totals (or the proxy rewriting the 4018 rows to equal
+scores per `~/scratch/digits-rig/proxy.py`), then a rig capture reading
+which member slot(s) get win-flag `1` on the result screen — turning the
+server tie rule into a pixel read.
 
 ## OPEN items
 

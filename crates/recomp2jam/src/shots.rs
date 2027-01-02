@@ -5479,6 +5479,13 @@ mod tests {
         let _ = paint_native_frame(&mut game, 5_100);
         let _ = paint_native_frame(&mut game, 5_100);
         game.release_at(0, SCRIPTED_HOLD_RELEASE_MS);
+        // Red proof for the rank-column fix: before the 4018 records are
+        // staged, the seeded 4015 broadcast alone must leave both ranks
+        // unpainted (old PeerBars fallback returned Some(1)/Some(2)).
+        assert!(
+            game.result_rank_rows().iter().all(|row| row.rank.is_none()),
+            "4015 broadcast alone must not seed +0x10d2c"
+        );
         stage_scripted_result_records(&mut game);
         let mut actual = native_probe();
         paint_probe(&mut actual, |frame| game.paint_at(frame, 7_000));
@@ -5521,6 +5528,12 @@ mod tests {
         let _ = paint_native_frame(&mut game, 5_100);
         let _ = paint_native_frame(&mut game, 5_100);
         game.release_at(0, SCRIPTED_HOLD_RELEASE_MS);
+        // Red proof for the rank-column fix: the seeded 4015 broadcast
+        // alone leaves both ranks None (old fallback returned 1/2).
+        assert!(
+            game.result_rank_rows().iter().all(|row| row.rank.is_none()),
+            "4015 broadcast alone must not seed +0x10d2c"
+        );
         stage_scripted_result_records(&mut game);
         let rows = game.result_rank_rows();
         assert_eq!(rows.len(), 2, "the duo must build two rows");

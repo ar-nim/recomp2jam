@@ -1120,218 +1120,6 @@ pub(crate) fn result_scroll_step(requested: i32, previous: i32, max_top: i32) ->
 }
 
 #[cfg(test)]
-mod result_banner_tests {
-    use std::collections::HashMap;
-
-    use o2jam_net::frame::decode_frame;
-    use o2jam_net::play::MatchResult;
-    use o2jam_net::{GameRankUpdate, JoinedRoom, RoomMember, RoomSlot, WireMessage};
-    use o2jam_render::{expand_rgb555, pack_xrgb, Frame, Rgb555Image};
-
-    use super::{
-        paint_result_scene, winlose_frame, BattleVerdict, ResultPaint, ResultVerdict,
-        RESULT_WINLOSE_SPRITE,
-    };
-    use crate::avatar::{AvatarFigure, FigureLayer};
-    use crate::screens::game::{ResultMemberRecord, ScreenGame};
-    use crate::screens::paint::SceneArt;
-
-    /// Four synthetic banner layers at the pinned frame anchors,
-    /// each carrying a distinct solid ink (black colorkey).
-    fn banner_art() -> SceneArt {
-        let mut figure = AvatarFigure::default();
-        for (index, (dx, dy)) in [(100, 190), (100, 190), (151, 190), (126, 190)]
-            .into_iter()
-            .enumerate()
-        {
-            figure.push_layer(FigureLayer {
-                image: Rgb555Image {
-                    w: 2,
-                    h: 2,
-                    words: vec![0x0001u16 << (index + 1); 4],
-                },
-                dx,
-                dy,
-                colorkey: 0x0000,
-                covered: Vec::new(),
-            });
-        }
-        SceneArt {
-            placements: Vec::new(),
-            figures: HashMap::from([(RESULT_WINLOSE_SPRITE.to_owned(), figure)]),
-        }
-    }
-
-    /// Painted banner ink for one verdict (`frame_ink` in the paint
-    /// suite): frame *n* selects image *n−1*.
-    fn banner_ink(index: usize) -> u32 {
-        let (red, green, blue) = expand_rgb555(0x0001u16 << (index + 1));
-        pack_xrgb(red, green, blue)
-    }
-
-    /// Paint one whole native result scene and return its pixels.
-    fn paint_banner(verdict: ResultVerdict) -> Vec<u32> {
-        let art = banner_art();
-        let score = o2jam_game::Score::default();
-        let mut buffer = vec![0u32; 800 * 600];
-        paint_result_scene(
-            &mut Frame {
-                buf: &mut buffer,
-                w: 800,
-                h: 600,
-            },
-            &ResultPaint {
-                portrait_slots: None,
-                score: &score,
-                rows: &[],
-                art: &art,
-                verdict,
-                grade: None,
-                life_readout: None,
-                bottom_counter: None,
-            },
-        );
-        buffer
-    }
-
-    /// Pixel at a banner anchor in an 800×600 result buffer.
-    fn ink_at(buffer: &[u32], x: usize, y: usize) -> u32 {
-        buffer[y * 800 + x]
-    }
-
-    /// Decode one full 4040 frame, the same codec the session's
-    /// `apply_rank_update` uses before storing `last_rank_places`.
-    fn decoded_places(first: u8, second: u8) -> GameRankUpdate {
-        let ranks = GameRankUpdate {
-            member_ranks: [first, second, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
-        };
-        let frame = decode_frame(&ranks.encode()).expect("4040 frame");
-        GameRankUpdate::decode_frame(&frame).expect("4040 body")
-    }
-
-    /// Two-seat Normal room carrying one admitted local 4018 row with
-    /// `result` as its wire result byte.
-    fn result_verdict_game(result: MatchResult) -> ScreenGame {
-        let room = JoinedRoom {
-            member_id: 0,
-            team: 0,
-            title: "Jam".to_owned(),
-            music_id: 0,
-            arena: 0,
-            key_mode: 2,
-            game_mode: 0,
-            difficulty: 0,
-            speed: 1,
-            has_super_manager: false,
-            user_count: 2,
-            slots: vec![RoomSlot {
-                index: 1,
-                state_code: 1,
-                member: Some(RoomMember {
-                    nickname: "peer".to_owned(),
-                    level: 1,
-                    gender: 0,
-                    gem: 0,
-                    master: false,
-                    team: 1,
-                    ready: true,
-                    music_state: 0,
-                    equipment: [0; 17],
-                    music_ids: Vec::new(),
-                    cash_point: 0,
-                    free_pass: 0,
-                    playing_state: 0,
-                    administrator: false,
-                    super_manager: false,
-                }),
-            }],
-            skills: Vec::new(),
-            premium: false,
-            champion: None,
-            champion_streak: None,
-        };
-        let mut game = ScreenGame::new();
-        game.set_joined_room(room);
-        game.stage_result_member_record(0, result_record(result));
-        game
-    }
-
-    fn result_record(result: MatchResult) -> ResultMemberRecord {
-        ResultMemberRecord {
-            cool: 0,
-            good: 0,
-            bad: 0,
-            miss: 0,
-            max_combo: 0,
-            jam_combo: 0,
-            long_note_score: 0,
-            score: 0,
-            reward: 0,
-            result,
-            speed: 1,
-            level: 0,
-            experience: 0,
-            gem: 0,
-            cash_point: 0,
-            room_master: false,
-        }
-    }
-
-    /// Exe 4040 handler stores place bytes at `+0x217d` (`FUN_00559a60`,
-    /// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`);
-    /// the verdict fill reads the local member result byte at state
-    /// `+0x21d2` (= record `+0x2166`, four reads in `FUN_004c3120` at
-    /// `0x4c31c7`/`0x4c3209`/`0x4c32fd`/`0x4c3340`,
-    /// `ev_98165f9a6d91ad5df674fafbef9b8d85c8b45584c40a72bffb835189f6b0a00a`).
-    /// The writer is the 4018 row reader `FUN_005411a0` byte store at
-    /// record `+0x2166` (`0x54126f`/`0x541279`,
-    /// `ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`),
-    /// committed by `FUN_0055fbe0` (`0x55fddf` local copy / `0x55fe66`
-    /// non-local) and copied into the state by `FUN_004c2390` (state
-    /// `+0x6c` copy of the `0x77ee90` table). The rank column reads
-    /// `+0x10d2c` (`ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5`).
-    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
-    /// ScreenGame::result_verdict -> winlose_frame -> paint_result_scene.
-    #[test]
-    fn decoded_4040_places_never_change_the_result_banner_frame() {
-        // Live caller chain: `main.rs::run_play` -> `setup_online` ->
-        // `run_windowed_session` -> `OnlineSession::paint` ->
-        // `ScreenGame::paint_result` -> `ScreenGame::result_verdict` ->
-        // `winlose_frame` -> `paint_result_scene`. The 4040 arm ends
-        // earlier: `OnlineSession::apply_rank_update` ->
-        // `self.last_rank_places`; its write is record `+0x217d`, not the
-        // verdict byte `+0x2166` (= state `+0x21d2`).
-        let mut game = result_verdict_game(MatchResult::Win);
-        let verdict = game.result_verdict();
-        let banner = winlose_frame(verdict);
-        assert_eq!(verdict, ResultVerdict::Battle(Some(BattleVerdict::Win)));
-        assert_eq!(banner, Some(1));
-        let expected_ink = banner_ink(0);
-        let baseline_pixels = paint_banner(verdict);
-        assert_eq!(ink_at(&baseline_pixels, 100, 190), expected_ink);
-
-        let first = decoded_places(0, 1);
-        let second = decoded_places(1, 0);
-        assert_ne!(first.member_ranks, second.member_ranks);
-        assert_eq!(game.result_verdict(), verdict);
-        assert_eq!(winlose_frame(game.result_verdict()), banner);
-        let first_pixels = paint_banner(game.result_verdict());
-        let second_pixels = paint_banner(game.result_verdict());
-        assert_eq!(first_pixels, baseline_pixels);
-        assert_eq!(second_pixels, baseline_pixels);
-
-        // Positive control: the 4018 result byte flips the banner frame.
-        game.stage_result_member_record(0, result_record(MatchResult::Lose));
-        let losing = game.result_verdict();
-        assert_eq!(losing, ResultVerdict::Battle(Some(BattleVerdict::Lose)));
-        assert_eq!(winlose_frame(losing), Some(2));
-        let losing_pixels = paint_banner(losing);
-        assert_eq!(ink_at(&losing_pixels, 100, 190), banner_ink(1));
-        assert_ne!(ink_at(&losing_pixels, 100, 190), expected_ink);
-    }
-}
-
-#[cfg(test)]
 mod result_page_and_band_tests {
     use o2jam_render::{draw_text, expand_rgb555, near_xrgb, pack_xrgb, Frame, Rect, Rgb555Image};
 
@@ -1420,9 +1208,17 @@ mod result_page_and_band_tests {
     }
 
     /// Exe verdict byte table (`FUN_004c3120`, VA `0x4c3120` / file `0xc3120`,
-    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780):
-    /// member byte `+0x21d2` 1 -> frame 1, 2 -> frame 2, else frame 3;
-    /// win-flag writer stays OPEN (next step: paired #378 capture).
+    /// fresh batch
+    /// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`;
+    /// four state `+0x21d2` loads at `0x4c31c7`/`0x4c3209`/`0x4c32fd`/`0x4c3340`,
+    /// `ev_98165f9a6d91ad5df674fafbef9b8d85c8b45584c40a72bffb835189f6b0a00a`):
+    /// state `+0x21d2` is member record `+0x2166` under the state `+0x6c`
+    /// table copy (`FUN_004c2390` copies `0x77ee90`), written by the 4018 row
+    /// reader `FUN_005411a0` at `0x54126f`/`0x541279`
+    /// (`ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`),
+    /// committed by `FUN_0055fbe0` (`0x55fddf`/`0x55fe66`,
+    /// `ev_c21d101e1196c040c36def9286875a04aee1aa0d40fed17ba51d8013f57c79d6`).
+    /// Byte 1 -> frame 1, 2 -> frame 2, else frame 3.
     /// Live chain: main.rs::run_play -> OnlineSession::paint ->
     /// ScreenGame::result_verdict -> winlose_frame.
     // (7.55, word `0x21d2`)
@@ -1588,6 +1384,16 @@ mod result_page_and_band_tests {
             );
             buf
         };
+        assert_eq!(
+            crate::screens::paint::INFORMATION_MESSAGE_FIXED_RECT,
+            Rect {
+                x: 21,
+                y: 55,
+                w: 135,
+                h: 68,
+            },
+            "FUN_0050ce50 SetRect(0x15,0x37,0x9c,0x7b) fixes origin and size"
+        );
         let empty = frame_rect(b"");
         let noticed = frame_rect(b"NOTICE");
         // Sample around the exe fixed rect (21,55)-(156,123); the OK

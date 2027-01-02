@@ -13,5 +13,8 @@
    guess; the exe draws at the sprite anchor, so per-scene art decides.
 6. **B36** — win/lose art to rank #1 by score: refuted as mechanism —
    the verdict fill picks the banner from the solo flag / battle
-   win-flag byte (`result-variants.md` rules 1–2); who writes the
-   win-flag byte stays open.
+   win-flag byte (`result-variants.md` rules 1–2). The writer is pinned:
+   state `+0x21d2` is record `+0x2166` under the state `+0x6c` copy of
+   `0x77ee90`; the 4018 row reader `FUN_005411a0` stores the wire result
+   byte at `0x54126a`-`0x541279` (`ev_10a268ee…`) and `FUN_0055fbe0`
+   commits it (`ev_c21d101e…`).

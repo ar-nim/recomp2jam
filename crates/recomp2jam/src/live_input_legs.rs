@@ -259,7 +259,8 @@ mod live_input_leg_tests {
     /// The 10,000 ms Result update timer `FUN_004c28e0` (fresh batch
     /// `ev_1e9db86dc4c832071b12a201b6a03dd6fd84b4d533774c8a3698405012318a7d`)
     /// re-dispatches BACK 0x17200005, which re-sends 4021; it never installs
-    /// Waiting locally. Live chain: `main.rs::run_play` ->
+    /// Waiting locally. Legacy name (inverted): the test asserts Result
+    /// holds without a 4022 answer. Live chain: `main.rs::run_play` ->
     /// `connect::connect_and_login_with_transport` ->
     /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_result_button`
     /// -> `flush_result_wire` -> C2S 4021 -> Result stays until 4022.
@@ -297,7 +298,10 @@ mod live_input_leg_tests {
         );
         let after = paint_frame(&mut session);
         assert_eq!(session.screen(), Screen::Result);
-        assert_eq!(before.len(), after.len());
+        assert_eq!(
+            before, after,
+            "without a 4022 answer the painted Result frame stays unchanged"
+        );
         finish(session, gateway.server);
     }
 

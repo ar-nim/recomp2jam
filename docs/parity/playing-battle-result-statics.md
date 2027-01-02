@@ -127,13 +127,19 @@ exists; the Rust `result_verdict` now reads the local admitted 4018
 `docs/net-protocol.md` §4c records that the 4040 place index (`+0x217d`)
 is not that byte and that the rank column reads a separate local table.
 
-Still OPEN: no two-client peer Result frame exists. Exact next step: pair a
-qualified #378 peer frame with both 4016 bodies and both 4018 row bodies,
-then take one stopped-state read of `+0x21d2` on each seat at Result; that
-names the writer and settles the frame before any source change.
+Still OPEN: no two-client peer Result frame exists. The writer is no longer
+open: state `+0x21d2` is record `+0x2166` under the state `+0x6c` table
+copy; the 4018 row reader `FUN_005411a0` stores the wire result byte there
+(`0x54126a`–`0x541279`, `ev_10a268ee…`) and `FUN_0055fbe0` commits it
+(`0x55fddf`/`0x55fe66`, `ev_c21d101e…`). `ScreenGame::result_verdict` reads
+that local admitted 4018 `result` byte. Exact next step: pair a qualified
+#378 peer frame with both 4016 bodies and both 4018 row bodies and record
+the two painted frames; no stopped-state writer read is needed.
 
 ## Coverage rows
 
 - `docs/parity/coverage/playing.md`: routing read, status `pinned` under #625.
 - `docs/parity/coverage/result.md`: score-cell read, status `pinned` by the
-  new seam guard; verdict source stays `OPEN` with its next evidence step.
+  new seam guard; verdict source is `pinned` (state `+0x21d2` = record
+  `+0x2166`, writer `FUN_005411a0`, `ev_10a268ee…`, `ev_c21d101e…`). The
+  relay role feed `0x77ee86` still has its own OPEN next step.

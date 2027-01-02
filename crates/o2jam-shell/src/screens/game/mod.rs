@@ -1530,13 +1530,22 @@ pub struct ScreenGame {
     /// says the panel has settled. The keyboard BACK mirror waits for it;
     /// the mouse button arm keeps its own path.
     result_settled: bool,
-    /// Paint clock stamp of the settle (exe state `+0x10d24`): the update
-    /// compares `now - stamp > 10_000 ms` and re-dispatches BACK
-    /// (`FUN_004c28e0`, file `0xc28e0`, fresh batch
-    /// `ev_1e9db86dc4c832071b12a201b6a03dd6fd84b4d533774c8a3698405012318a7d`;
+    /// Paint clock stamp of the count-up / settle (exe state `+0x10d24`):
+    /// refreshed on every >10 ms count-up tick; after the settle tick it is
+    /// compared against 10,000 ms for the auto-BACK timer (`FUN_004c28e0`,
+    /// file `0xc28e0`, assembly
+    /// `ev_47e931aec2454b914dfc87ef3d6b3c0e18224eb6dabb3e701df00fbdf6bc9c5c`;
     /// helper `FUN_00411ea0`, batch
     /// `ev_b5b2bf4b96130a0c5c54d6d016224bd6de6353cbb38290959677c3d833a41de4`).
     result_settled_at_ms: Option<u64>,
+    /// Count-up tick counter (exe state `+0x10d20`): ctor starts at 1
+    /// (`FUN_004c1730` at `0x4c17e0`), each >10 ms tick increments it, and
+    /// `FUN_004c28e0` sets settled `+0x10d28` at `0x4c2ac2` when it exceeds
+    /// `0x65` (assembly
+    /// `ev_47e931aec2454b914dfc87ef3d6b3c0e18224eb6dabb3e701df00fbdf6bc9c5c`,
+    /// ctor batch
+    /// `ev_d0cebf90702fc72da3edd02052e4354d943aecc9c442ab298ae124352d029fc8`).
+    result_settle_counter: u32,
     select_music_art: Option<SceneArt>,
     /// Local seat role mirrored from the exe's word at VA `0x77ee86`
     /// (#343). A normal base-ready room reads 3 (Spectator); no relay
@@ -2429,6 +2438,7 @@ impl ScreenGame {
             result_member_records: [None; 8],
             result_settled: false,
             result_settled_at_ms: None,
+            result_settle_counter: 1,
             select_music_art: None,
             waiting_member_role: MemberRole::Spectator,
             waiting_effect: WaitingEffect::default(),
@@ -3299,6 +3309,7 @@ impl ScreenGame {
             self.waiting_start_armed = false;
             self.result_settled = false;
             self.result_settled_at_ms = None;
+            self.result_settle_counter = 1;
             if previous == Screen::Result {
                 // The Result entry's hidden event page ends with the
                 // Result scene (#1282).
@@ -14351,26 +14362,48 @@ impl ScreenGame {
         self.paint_gift_view(frame);
     }
 
-    /// Result settle flag and 10,000 ms auto-BACK timer (`FUN_004c28e0`,
-    /// VA `0x4c28e0` / file `0xc28e0`, fresh batch
-    /// `ev_1e9db86dc4c832071b12a201b6a03dd6fd84b4d533774c8a3698405012318a7d`;
-    /// elapsed helper `FUN_00411ea0`, batch
-    /// `ev_b5b2bf4b96130a0c5c54d6d016224bd6de6353cbb38290959677c3d833a41de4`).
-    /// The first Result paint settles the panel and stamps the clock; once
-    /// `now - stamp > 10_000` (strict; helper reads `param_2 < now - stamp`)
-    /// the update resets the stamp and dispatches BACK `0x17200005` through
-    /// the vtable `+0x28` button handler `FUN_004c2cf0`. That only queues
-    /// the empty 4021 again: the state stays Result until the 4022 answer.
+    /// Result count-up settle and 10,000 ms auto-BACK timer (`FUN_004c28e0`,
+    /// VA `0x4c28e0` / file `0xc28e0`, assembly
+    /// `ev_47e931aec2454b914dfc87ef3d6b3c0e18224eb6dabb3e701df00fbdf6bc9c5c`).
+    /// The ctor `FUN_004c1730` (`0x4c17c9`/`0x4c17e0`, batch
+    /// `ev_d0cebf90702fc72da3edd02052e4354d943aecc9c442ab298ae124352d029fc8`)
+    /// clears settled `+0x10d28`, starts the count-up counter `+0x10d20` at 1
+    /// and stamps `+0x10d24` from the state clock. Each update calls
+    /// `FUN_00411ea0(&+0x10d24, 10, 1)` (strict `10 < now - stamp`; resets
+    /// the stamp): a tick increments the counter and at `0x4c2ab6` compares
+    /// it with `0x65`; only `counter > 0x65` sets settled `+0x10d28` at
+    /// `0x4c2ac2` and enables the buttons (`FUN_004c47a0`). The settling
+    /// tick leaves `+0x10d24` at that tick; once settled, each update calls
+    /// `FUN_00411ea0(&+0x10d24, 10_000, 1)` (`0x4c2ae1`) and past the bound
+    /// resets the stamp and dispatches BACK `0x17200005` through the
+    /// vtable `+0x28` button handler `FUN_004c2cf0`. That only queues the
+    /// empty 4021 again: the state stays Result until the 4022 answer.
     fn tick_result_settled(&mut self, now_ms: u64) {
+        const RESULT_COUNT_UP_STEP_MS: u64 = 10;
+        const RESULT_COUNT_UP_MAX: u32 = 0x65;
         const RESULT_SETTLED_AUTO_BACK_MS: u64 = 10_000;
-        self.result_settled = true;
-        match self.result_settled_at_ms {
-            None => self.result_settled_at_ms = Some(now_ms),
-            Some(stamp) if now_ms.saturating_sub(stamp) > RESULT_SETTLED_AUTO_BACK_MS => {
+        if !self.result_settled {
+            match self.result_settled_at_ms {
+                None => {
+                    self.result_settle_counter = 1;
+                    self.result_settled_at_ms = Some(now_ms);
+                }
+                Some(stamp) if now_ms.saturating_sub(stamp) > RESULT_COUNT_UP_STEP_MS => {
+                    self.result_settled_at_ms = Some(now_ms);
+                    self.result_settle_counter = self.result_settle_counter.saturating_add(1);
+                    if self.result_settle_counter > RESULT_COUNT_UP_MAX {
+                        self.result_settled = true;
+                    }
+                }
+                Some(_) => {}
+            }
+            return;
+        }
+        if let Some(stamp) = self.result_settled_at_ms {
+            if now_ms.saturating_sub(stamp) > RESULT_SETTLED_AUTO_BACK_MS {
                 self.result_settled_at_ms = Some(now_ms);
                 self.press_result_back_arm();
             }
-            Some(_) => {}
         }
     }
 
@@ -23515,20 +23548,24 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Waiting);
     }
 
-    /// Exe Result update timer (`FUN_004c28e0`, VA `0x4c28e0` / file
-    /// `0xc28e0`, fresh batch
-    /// `ev_1e9db86dc4c832071b12a201b6a03dd6fd84b4d533774c8a3698405012318a7d`;
-    /// elapsed-check helper `FUN_00411ea0`, batch
+    /// Exe Result count-up and update timer (`FUN_004c28e0`, VA `0x4c28e0` /
+    /// file `0xc28e0`, assembly
+    /// `ev_47e931aec2454b914dfc87ef3d6b3c0e18224eb6dabb3e701df00fbdf6bc9c5c`;
+    /// ctor `FUN_004c1730` batch
+    /// `ev_d0cebf90702fc72da3edd02052e4354d943aecc9c442ab298ae124352d029fc8`;
+    /// helper `FUN_00411ea0` batch
     /// `ev_b5b2bf4b96130a0c5c54d6d016224bd6de6353cbb38290959677c3d833a41de4`):
-    /// once the settled flag `state+0x10d28` is set, each update compares
-    /// the state clock `+0x3c` minus the settle timestamp `state+0x10d24`
-    /// against 10,000 ms (`10000 < now - timestamp`). Past that bound it
-    /// resets the timestamp and dispatches the BACK control `0x17200005`
-    /// through the vtable slot `0x28` button handler `FUN_004c2cf0`, which
-    /// queues the empty 4021. This is a re-dispatch timer, not a local
-    /// screen change: the state stays Result until the 4022 answer.
-    /// Live chain: main.rs::run_play -> ScreenGame::paint_at ->
-    /// press_result_back_arm -> take_result_back -> flush_result_wire.
+    /// ctor starts counter `+0x10d20` at 1, clears settled `+0x10d28` and
+    /// stamps `+0x10d24`. Each count-up tick needs `now - stamp > 10 ms`
+    /// (`FUN_00411ea0` resets the stamp), increments the counter, and only
+    /// `counter > 0x65` sets settled. The settling tick stamps `+0x10d24`;
+    /// once settled, `now - stamp > 10,000 ms` resets the stamp and
+    /// dispatches BACK `0x17200005` through the vtable slot `0x28` button
+    /// handler `FUN_004c2cf0`, which queues the empty 4021. This is a
+    /// re-dispatch timer, not a local screen change: the state stays Result
+    /// until the 4022 answer. Live chain: main.rs::run_play ->
+    /// ScreenGame::paint_at -> press_result_back_arm -> take_result_back ->
+    /// flush_result_wire.
     #[test]
     fn result_settled_panel_auto_presses_back_after_10_seconds() {
         let mut game = result_game();
@@ -23543,27 +23580,44 @@ mod game_tests {
                 now_ms,
             );
         };
-        // First Result paint settles the panel at 7,000 ms.
+        // First Result paint stamps the entry clock: counter 1, unsettled.
         paint(&mut game, 7_000);
         assert_eq!(game.screen(), Screen::Result);
+        assert!(!game.result_settled, "count-up is not settled at entry");
+        // 100 >10 ms ticks take the counter from 1 to 101, still not > 0x65.
+        let mut at = 7_000;
+        for _ in 0..100 {
+            at += 11;
+            paint(&mut game, at);
+        }
+        assert_eq!(at, 8_100);
+        assert!(!game.result_settled);
+        assert!(
+            game.take_result_back().is_none(),
+            "count-up must settle before BACK arms"
+        );
+        // Tick 101 increments to 102 > 0x65, sets settled and stamps at 8,111.
+        at += 11;
+        paint(&mut game, at);
+        assert!(game.result_settled);
         assert!(game.take_result_back().is_none());
-        // Exactly 10,000 ms later the exe helper's strict `>` bound does
-        // not fire.
-        paint(&mut game, 17_000);
+        // Auto-BACK needs a strict >10,000 ms from the settle stamp.
+        paint(&mut game, at + 10_000);
         assert!(
             game.take_result_back().is_none(),
             "elapsed equal to 10,000 ms must not dispatch BACK"
         );
-        paint(&mut game, 17_001);
+        paint(&mut game, at + 10_001);
         assert!(
             game.take_result_back().is_some(),
             "past 10,000 ms of settled Result the update presses BACK 0x17200005"
         );
-        // The timestamp resets on the dispatch, so the next press needs
-        // another strict 10,000 ms.
-        paint(&mut game, 27_001);
+        // The stamp resets on the dispatch, so the next press needs another
+        // strict 10,000 ms.
+        let dispatched = at + 10_001;
+        paint(&mut game, dispatched + 10_000);
         assert!(game.take_result_back().is_none());
-        paint(&mut game, 27_002);
+        paint(&mut game, dispatched + 10_001);
         assert!(game.take_result_back().is_some());
     }
 
@@ -46860,6 +46914,25 @@ mod game_tests {
         buf
     }
 
+    /// Advance a Result panel from its first 7,000 ms paint through the exe
+    /// count-up: 101 ticks with >10 ms spacing take the counter from 1 to
+    /// 102 > `0x65`, which sets the settle flag (`FUN_004c28e0`, assembly
+    /// `ev_47e931aec2454b914dfc87ef3d6b3c0e18224eb6dabb3e701df00fbdf6bc9c5c`).
+    fn settle_result_after_first_paint(game: &mut ScreenGame) {
+        let mut buf = vec![0u32; 70 * 70];
+        for step in 1..=101u64 {
+            game.paint_at(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 70,
+                    h: 70,
+                },
+                7_000 + step * 11,
+            );
+        }
+        assert!(game.result_settled, "101 count-up ticks settle the panel");
+    }
+
     /// One qualified solo Result band: the gem word in the 4018 row
     /// (and the TOTAL GEM field in the frame), the different C2S
     /// 4016 score word, and the frame's sha256.
@@ -47317,6 +47390,12 @@ mod game_tests {
             [1, 2, 0, 0, 0, 0, 0, 0],
         );
         assert_eq!(deliveries.len(), 2);
+        // Without record-backed seats the 4015 broadcast cannot seed the
+        // exe rank column (old PeerBars fallback showed 1/2 here).
+        assert!(
+            game.result_rank_rows().iter().all(|row| row.rank.is_none()),
+            "4015 place bytes must not feed +0x10d2c"
+        );
         // The broadcast claims local 1 / peer 2; the 4018 totals put the
         // peer team ahead (500 vs 50), so the exe rank pass wins.
         game.stage_result_member_record(0, result_record_with_words(50, 0));
@@ -47762,6 +47841,7 @@ mod game_tests {
         finish_song(&mut game);
         paint_result_frame(&mut game);
         assert_eq!(game.screen(), Screen::Result);
+        settle_result_after_first_paint(&mut game);
         for code in [KeyCode::Backspace, KeyCode::Tab] {
             let route = route_key_event(&mut game, &mut keymap, code, true, None);
             assert!(route.captured, "{code:?} belongs to the Result arm");
@@ -47897,6 +47977,7 @@ mod game_tests {
         assert_eq!(back.screen(), Screen::Result, "BACK holds for its answer");
         assert!(back.take_result_back().is_some());
         assert!(back.take_result_retry().is_none());
+        settle_result_after_first_paint(&mut back);
 
         use crate::{route_key_event, Keymap};
         use winit::keyboard::KeyCode;

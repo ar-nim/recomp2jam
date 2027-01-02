@@ -255,6 +255,23 @@ mod live_result_input_leg_tests {
         }
         let gateway = spawn_result_back_gateway(joined_room(0, true));
         let mut session = walk_to_live_result(&gateway, None);
+        // The exe keyboard arm waits for the count-up settle (`FUN_004c28e0`:
+        // counter 1 -> 102 > 0x65 at >10 ms ticks, assembly
+        // `ev_47e931aec2454b914dfc87ef3d6b3c0e18224eb6dabb3e701df00fbdf6bc9c5c`).
+        // Drive the panel clock on the same 1,000,000 ms Result stamp.
+        let width = usize::try_from(NATIVE_WIDTH).expect("native width fits usize");
+        let height = usize::try_from(NATIVE_HEIGHT).expect("native height fits usize");
+        let mut settle_buf = vec![0u32; width * height];
+        for step in 1..=101u64 {
+            session.game_mut().paint_at(
+                &mut PaintFrame {
+                    buf: &mut settle_buf,
+                    w: width,
+                    h: height,
+                },
+                1_000_000 + step * 11,
+            );
+        }
         let before = paint_frame(&mut session);
         let mut keymap = Keymap::new();
 

@@ -10220,9 +10220,12 @@ mod paint_tests {
         assert_eq!(RESULT_RANK_SPRITE, "Result_Imgs_Rank.ojs");
     }
 
-    /// OPEN DEVIATION: the shell derives the battle verdict from team totals;
-    /// exe `FUN_004c3120` reads member byte `+0x21d2`, whose writer is OPEN.
-    /// Next evidence step: paired #378 Result capture plus stopped-state read.
+    /// Shell team-standing helper only: `battle_verdict` mirrors the
+    /// server-side team totals and no longer feeds the Result banner. The exe
+    /// verdict fill `FUN_004c3120` reads the local 4018 result byte at state
+    /// `+0x21d2` (= record `+0x2166`, `FUN_005411a0` store
+    /// `0x54126f`/`0x541279`, `ev_10a268ee…`; `FUN_0055fbe0` commit
+    /// `ev_c21d101e…`; sender task `ev_98165f9a…`).
     #[test]
     fn battle_verdict_goes_to_rank_one_by_score() {
         let teams = battle_room();
@@ -10231,9 +10234,10 @@ mod paint_tests {
         assert_eq!(battle_verdict(&teams, Some(0)), Some(BattleVerdict::Lose));
     }
 
-    /// OPEN DEVIATION: rank 3+ maps to `Other` from shell team totals; the
-    /// exe win-flag writer at `+0x21d2` is OPEN. Next evidence step: paired
-    /// #378 capture plus stopped-state read of the win-flag byte.
+    /// Shell team-standing helper only: rank 3+ maps to `Other` from team
+    /// totals, and this helper no longer feeds the Result banner. The exe
+    /// banner reads the local 4018 result byte (state `+0x21d2` = record
+    /// `+0x2166`; writer `FUN_005411a0`, `ev_10a268ee…`, `ev_c21d101e…`).
     #[test]
     fn battle_verdict_ranks_three_teams_to_other() {
         let mut teams = RoomTeams::new();
@@ -10248,10 +10252,10 @@ mod paint_tests {
         assert_eq!(battle_verdict(&teams, Some(2)), Some(BattleVerdict::Other));
     }
 
-    /// OPEN DEVIATION: negative guard for the shell-only empty/unresolved
-    /// verdict inputs; the exe always has a win-flag byte whose 0 falls to
-    /// frame 3 (`FUN_004c3120`). Next evidence step: paired #378 capture
-    /// plus stopped-state read of `+0x21d2`.
+    /// Negative guard for the shell-only empty/unresolved team-standing
+    /// helper inputs. The exe banner does not use this helper: its win-flag
+    /// byte at state `+0x21d2` (= record `+0x2166`, writer `FUN_005411a0`)
+    /// falls to frame 3 when 0 (`FUN_004c3120`).
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
@@ -11077,7 +11081,8 @@ mod paint_tests {
     /// `0x4c3120` / file `0xc3120`, REA `ev_7cc11cab…`); the live
     /// caller is `ScreenGame::result_verdict`, which feeds it the
     /// joined room's game-mode byte, role word, occupied-seat count
-    /// and derived win-flag stand-in.
+    /// and the local admitted 4018 result byte (state `+0x21d2` = record
+    /// `+0x2166`, writer `FUN_005411a0`).
     #[test]
     fn winlose_frame_for_follows_the_exe_mode_role_player_table() {
         // Mode 0: below two players the solo frame wins over any
@@ -11223,8 +11228,9 @@ mod paint_tests {
     }
 
     /// OPEN DEVIATION: `Battle(None)` is a shell-only unresolved state; the
-    /// exe always has a win-flag byte whose 0 falls to frame 3. Next evidence
-    /// step: pin the `+0x21d2` writer with a paired capture. No parity claim.
+    /// exe always has a win-flag byte whose 0 falls to frame 3. The writer is
+    /// pinned (state `+0x21d2` = record `+0x2166`, `FUN_005411a0` store
+    /// `0x54126f`/`0x541279`, `ev_10a268ee…`), so this branch stays shell-only.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
