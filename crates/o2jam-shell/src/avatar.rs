@@ -5190,7 +5190,8 @@ mod avatar_figure_tests {
     /// other non-`ojs` extension) bare `%s.ojs`. The loader now rejects a
     /// bare `Note_Click.ojs` for a staged ref (negative assertion below);
     /// `load_archive_sprite_for_stage_with_variant` has no non-test caller
-    /// yet, so this row stays OPEN until the variant source is wired.
+    /// yet, so this row stays OPEN; next evidence step: wire the
+    /// note_click_variant source into staging/PlaySkin.
     /// Seam: pure archive loader.
     #[test]
     fn stage_kit_arms_follow_the_variant_and_bare_ojt_formats() {

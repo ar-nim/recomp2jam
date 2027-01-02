@@ -650,6 +650,15 @@ STATE_ROOM 0x02\n\
         );
     }
 
+    /// OPEN DEVIATION (variant source not wired to production). Fresh
+    /// FUN_004e7850 read (ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d):
+    /// gate-set Note_Click formats `%s%d_%d.ojt` from the stem, stage and
+    /// click variant; Note_LongCombo/Note_LongComboNum build bare `%s.ojt`;
+    /// staged Note_Click without a variant is Missing (no bare `.ojs`
+    /// fallback). The formatter and bare-fallback removal are pinned, but
+    /// `note_click_variant` and the variant-aware resolver have no non-test
+    /// caller. next evidence step: wire the note_click_variant source into
+    /// staging/PlaySkin.
     #[test]
     fn stage_arm_stems_format_the_exe_variant_and_bare_names() {
         // Fresh read of FUN_004e7850 (ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d)
