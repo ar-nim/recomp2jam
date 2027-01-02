@@ -9,12 +9,13 @@ new REA evidence for this lane (Ghidra 12.2 via REA).
 ## Result
 
 - OPEN rows at start: **122**.
-- Rows settled: **23** (15 CONFIRMED, 7 FIXED CODE, 1 FIXED TEST; the last 5 were
-  closed by later lane `pocket/p1-playing-presentation-107234`: live-1 #22/#35,
-  live-2 #26/#29/#38).
-- Rows kept OPEN: **100**, each with an exact next evidence step (later lane
-  removed the 5 closed above and moved live-2 #6 to OPEN DEVIATION after the
-  mode-4 setup ruling).
+- Rows settled: **26** (15 CONFIRMED, 10 FIXED CODE, 1 FIXED TEST: the
+  2026-12-11 burndown's 23 including 5 closed by
+  `pocket/p1-playing-presentation-107234` (live-1 #22/#35, live-2 #26/#29/#38),
+  plus 3 closed by song-end lane `pocket/p1-song-end-result-transition`:
+  live-1 #37/#38 and art `finished_song_lands_on_result_without_invented_score_digits`).
+- Rows kept OPEN: **97**, each with an exact next evidence step (the 100 of
+  this burndown minus the 3 song-end closures above).
 - Production fixes: JAM gauge fill width/orientation + exact-threshold
   `% 50` wrap; ring catalog mapping (`Itemdata_Korea.dat` row byte `+10`)
   and `SkillRing::all()` catalog order.
@@ -22,7 +23,9 @@ new REA evidence for this lane (Ghidra 12.2 via REA).
   ADR-deviation rows stay OPEN.
 
 Master counts after burndown (`docs/parity/playing-test-audit.md`):
-CONFIRMED 417, FIXED TEST 15, FIXED CODE 76, OPEN 100 (608 rows).
+CONFIRMED 417, FIXED TEST 15, FIXED CODE 76, OPEN 100 (608 rows); after the
+song-end lane closed live-1 #37/#38 and art `finished_song_lands_on_result_without_invented_score_digits`,
+the kept-OPEN tables below total 97 (master totals regenerated separately).
 
 ## Fresh evidence IDs (this lane)
 
@@ -97,10 +100,13 @@ CONFIRMED 417, FIXED TEST 15, FIXED CODE 76, OPEN 100 (608 rows).
   `0x1B500002` = `Playing_ChatWindow.oji`, `0x1B50000F` =
   `Playing_Hottime_Alram.ojs`, `0x1B500073` = `Playing_Menu.ojs`.
 
-## Rows settled (23)
+## Rows settled (26)
 
 | ledger / row | test | verdict | evidence + change |
 |---|---|---|---|
+| live-1 #37 | `song_ends_when_the_measure_tick_list_drains` (was `finishes_after_tail_with_all_judged`) | FIXED CODE | Ported `FUN_00571d60` list `+0x4f0` and `FUN_00577630` drain (`ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`); sentinel at closing-node ms ends the song regardless of pending notes. Red on legacy `last + 1500`, green on port. |
+| live-1 #38 | `empty_chart_ends_on_the_first_active_tick` (was `empty_chart_never_finishes`) | FIXED CODE | Loader pushes closing `(0, 0, 0)` at `0x572b47` (`ev_d739eedf3a690f285440a91c44c1ab079f1bdd2f5998b5026a00e1cb55f1ac67`); first song-clock update ends the empty chart. Red on legacy rule, green on port. |
+| art | `finished_song_lands_on_result_without_invented_score_digits` | FIXED CODE | Staged 120 BPM closing list ends at ms 6000 (5999 stays Playing, 6000 lands on Result) instead of 7000 ms `last + 1500` walk; red on legacy rule, green on port. Guards also `staged_song_timing_survives_chart_reloads_after_set_chart_tempo`. |
 | live-1 #23 | `jam_fill_width_scales_verified_progress_to_width` (was `jam_fill_rows_...`) | FIXED CODE | `EV_JAM_FILL_ASM`, `EV_JAM_FILL_ASM2`, `EV_JAM_PSEUDO`, `EV_50_DOUBLE`, `EV_SPRITE_WIDTH`. Exe width = `trunc(width * (progress % 50) / 50.0)`, left-to-right on both edge gauges; shell vertical fill replaced; panel-bottom bar no longer filled. |
 | live-1 #71 | `hidden_ring_keeps_lanes_and_covers_the_bottom` | CONFIRMED | Catalog row 1503 kind 5; `FUN_0056f900` 5 -> mode 1 (`E_RINGMAP`); test now asserts `catalog_ring_kind 5` / `type3_mode 1`. |
 | live-1 #72 | `sudden_ring_keeps_lanes_and_shows_only_the_bottom` | CONFIRMED | Row 1507 kind 6 -> `FUN_0056f900` mode 2; assertions added. |
@@ -131,12 +137,12 @@ highway `hold_tick_count_paints_under_the_caption_plate` (count source now
 tied; anchor only OPEN); game `unknown_modifier_byte_plays_straight_through`
 (mode 0 arm confirmed; mode 2/3 unknown arm stays OPEN).
 
-## Rows kept OPEN (100)
+## Rows kept OPEN (97)
 
 Every row below keeps its ledger evidence IDs; fresh negative reads are
 named where this lane re-read them. None claims exe parity.
 
-### `playing-test-audit-live-1.md` (19)
+### `playing-test-audit-live-1.md` (17)
 
 | row | test | next evidence step |
 |---:|---|---|
@@ -150,8 +156,6 @@ named where this lane re-read them. None claims exe parity.
 | 29 | `held_note_paints_the_staged_ring_frames` | Same stage-numbered body gap. |
 | 33 | `jam_gauge_empty_shows_shell_without_fill` | No-archive fallback ink/anchors; exe fill width pinned (`EV_JAM_FILL_ASM`). |
 | 34 | `jam_gauge_cool_and_good_fill_both_edge_bars` | Fill shape pinned; fallback ink/anchors remain. |
-| 37 | `finishes_after_tail_with_all_judged` | Map end-event list `+0x4f0` timing and `FUN_00577630` window (`EV_SONG_END`); 1.5 s shell outro unchanged. |
-| 38 | `empty_chart_never_finishes` | Same end-event list/window mapping; empty event list rule. |
 | 39 | `release_strike_rates_the_armed_tail_exact_cool` | Rating confirmed; 1.5 s finish window remains OPEN (`EV_SONG_END`). |
 | 45 | `hold_missing_head_kills_the_tail` | Counts confirmed; 1.5 s finish window OPEN. |
 | 46 | `bad_head_strike_kills_the_paired_tail` | Core confirmed; 1.5 s finish window OPEN. |
@@ -261,13 +265,12 @@ tick-length measure tick-space guard; `+0xb54`/`0x77ee84` writer note
 | 75 | `live_paced_guest_reaches_playing_without_scripted_loading_gate_arming` | 660/300 ms pacing capture-pinned; exe leg durations not derived (`docs/parity/loading-gate.md` four internal legs stay OPEN). |
 | 81 | `tick_stays_quiet_outside_playing` | Negative sweep + live-input guard (#916). |
 
-### `playing-test-audit-art.md` (12)
+### `playing-test-audit-art.md` (11)
 
 | row | test | next evidence step |
 |---|---|---|
 | — | `rest_hidden_rows_match_the_matched_capture` | Control visibility word trace + stopped-state watch on BACK3; `ControlList_Playing.txt` rows read locally (`0x1B500002/0F/73`). |
 | — | `song_clock_equivalence_replay_stays_inside_the_pinned_windows` | ADR-0011 supersedes; rig latency number. |
-| — | `finished_song_lands_on_result_without_invented_score_digits` | Playing end transition + Result score writer. |
 | — | `menu_walks_full_session_to_results` | Trace exe state transitions. |
 | — | `flow_allows_every_documented_edge` | Trace exe state transitions (only focus-return `0x5a4b90` offset-pinned). |
 | — | `flow_rejects_jumps_the_client_never_makes` | Same. |

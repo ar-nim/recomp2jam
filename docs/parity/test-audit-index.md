@@ -26,18 +26,18 @@ Verdicts (same vocabulary in every ledger):
 
 | ledger | slice | confirmed | test fixes | code fixes | open |
 |---|---|---:|---:|---:|---:|
-| `playing-test-audit-live-1.md` | `playing.rs` live_play 1–79 | 48 | 6 | 6 | 19 |
+| `playing-test-audit-live-1.md` | `playing.rs` live_play 1–79 | 48 | 6 | 8 | 17 |
 | `playing-test-audit-live-2.md` | `playing.rs` live_play 80–157 | 49 | 0 | 6 | 23 |
 | `playing-test-audit-highway.md` | highway, pinned image state, avatar scene | 38 | 0 | 17 | 4 |
 | `playing-test-audit-game.md` | `o2jam-game` simulation | 137 | 4 | 35 | 6 |
 | `playing-test-audit-screen.md` | screens `mod.rs` + `paint.rs` Playing | 48 | 1 | 6 | 24 |
 | `playing-test-audit-legs.md` | `recomp2jam` live Playing legs | 66 | 4 | 1 | 13 |
-| `playing-test-audit-art.md` | art, chrome, controls, clock, flow | 30 | 0 | 5 | 12 |
+| `playing-test-audit-art.md` | art, chrome, controls, clock, flow | 30 | 0 | 6 | 11 |
 | `audit-waiting-shell.md` | Waiting + music-select shell | 165 | 4 | 9 | 52 |
 | `audit-waiting-extra.md` | remaining Waiting paint/side/lobby tests | 91 | 0 | 8 | 58 |
 | `audit-options-shell.md` | Options | 71 | 6 | 8 | 0 |
 | `audit-room-shell.md` | Room + create-room (#1331) | 89 | 5 | 2 | 47 |
-| `audit-result.md` | Result state | 67 | 1 | 17 | 34 |
+| `audit-result.md` | Result state | 67 | 1 | 18 | 32 |
 | `audit-planet-channel-loading.md` | Planet, Channel, Loading | 243 | 0 | 10 | 91 |
 | `audit-side-shop.md` | Shop, MusicShop, payment | 293 | 0 | 32 | 65 |
 | `audit-side-social.md` | MyRoom, Lanking, Messenger | 178 | 12 | 19 | 63 |

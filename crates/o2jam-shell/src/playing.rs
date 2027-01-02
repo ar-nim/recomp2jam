@@ -5210,11 +5210,19 @@ impl LivePlay {
     /// closing measure-0 entry `(0, 0, 0)`, so it ends on the first
     /// song-clock update.
     ///
-    /// Synthetic shell-only charts that never staged chart timing keep
-    /// the legacy `last + 1500` all-judged fallback below; no live
-    /// chart path reaches it (`main.rs::run_play` and
-    /// `session::stage_chart_bytes` both stage the loader `TempoMap`
-    /// through `ScreenGame::set_chart_tempo`).
+    /// OPEN (shell-only fallback): when `song_timing` is `None` or a
+    /// hand-built staged `TempoMap` has an empty `measure_ticks` vector,
+    /// this falls back to the shell-only `last + 1500` all-judged rule
+    /// below. The exe has no last-note outro constant: `FUN_00577630`
+    /// computes `max(0, now_tick - +0x884)` at `0x57765c`–`0x57767f` and
+    /// writes `+0x828 = 4` at `0x577788` purely from `+0x4f0` tuple tick
+    /// exhaustion (`ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`).
+    /// Real chart paths (`main.rs::setup_chart_audio` and
+    /// `session::stage_chart_bytes`) stage a non-empty loader
+    /// `measure_ticks` list, and `ScreenGame::replace_play_state`
+    /// re-applies it across `load_chart*` reloads. Next step: stage
+    /// loader `measure_ticks` on the remaining synthetic scroll-only
+    /// tests and retire this fallback.
     #[must_use]
     pub fn is_finished(&self, now_ms: u64) -> bool {
         if let Some(tempo) = &self.song_timing {
@@ -5234,10 +5242,14 @@ impl LivePlay {
         self.legacy_synthetic_song_end(now_ms)
     }
 
-    /// Shell-only finish rule for synthetic charts with no staged
-    /// loader timing: every head and tail judged after the last onset
-    /// plus the 1.5 s outro. Never reached by a chart that staged its
-    /// parsed `TempoMap`.
+    /// OPEN (shell-only fallback): every head and tail judged after
+    /// the last onset plus the shell 1.5 s outro. Reached only when
+    /// `LivePlay` has no staged loader `measure_ticks` (unstaged
+    /// synthetic tests or hand-built `TempoMap` with empty
+    /// `measure_ticks`); exe `FUN_00577630` never reads note judgement
+    /// state (`ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`).
+    /// Next step: stage loader `measure_ticks` on those synthetic
+    /// charts and retire this shell rule.
     fn legacy_synthetic_song_end(&self, now_ms: u64) -> bool {
         let Some(last) = self
             .pending

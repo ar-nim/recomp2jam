@@ -2984,21 +2984,31 @@ impl ScreenGame {
     }
 
     /// Stage the loaded chart's tempo map for the scroll rule and the
-    /// song clock's per-measure tick list (`FUN_00571d60`). Call beside
-    /// [`Self::load_chart`] whenever the chart's
-    /// [`o2jam_game::LevelChart`] is at hand; without it the highway
-    /// keeps the legacy millisecond window and the unstaged synthetic
-    /// chart keeps the shell `last + 1500` end fallback.
+    /// song clock's per-measure tick list (`FUN_00571d60`). The staged
+    /// map survives later `load_chart*` calls via `replace_play_state`.
+    /// Without a staged map (or with a hand-built empty `measure_ticks`
+    /// vector), the unstaged synthetic chart keeps the shell legacy
+    /// `last + 1500` end fallback (OPEN shell-only fallback; next step:
+    /// stage loader `measure_ticks` on remaining synthetic tests).
     pub fn set_chart_tempo(&mut self, tempo: TempoMap) {
         self.playing.set_song_timing(tempo.clone());
         self.chart_tempo = Some(tempo);
     }
 
-    /// Swap in a freshly built play state and carry the staged note
-    /// and key art over. A song start loads its chart after the boot
-    /// art is staged, so the new object starts bare; without this carry
-    /// every falling note fell back to procedural ink (#1281).
-    fn replace_play_state(&mut self, play: LivePlay) {
+    /// Swap in a freshly built play state and carry the staged note,
+    /// key art, and chart tempo over. A song start loads its chart after
+    /// the boot art is staged, so the new object starts bare; without
+    /// this carry every falling note fell back to procedural ink
+    /// (#1281). Carrying `chart_tempo` keeps `LivePlay::song_timing`
+    /// (`FUN_00571d60` per-measure list at `+0x4f0`) alive when a caller
+    /// runs `load_chart*` after `set_chart_tempo` (tier-3 load order);
+    /// otherwise the fresh play state would fall back to the shell
+    /// `last + 1500` rule. Evidence
+    /// `ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`.
+    fn replace_play_state(&mut self, mut play: LivePlay) {
+        if let Some(tempo) = &self.chart_tempo {
+            play.set_song_timing(tempo.clone());
+        }
         self.playing = play;
         self.playing.set_skin(self.play_skin.clone());
         // Battle-mode Miss arm (mode word `0x77ee84` == 2): team play
@@ -9516,12 +9526,8 @@ impl ScreenGame {
             Some(ChartReload::Holds(entries)) => self.load_chart_holds(entries),
             None => self.apply_life_difficulty(),
         }
-        // Re-stage the loaded chart's song clock timing on the fresh
-        // play object (the loader `FUN_00571d60` rebuilds the tempo map
-        // and per-measure list for the restarted chart).
-        if let Some(tempo) = self.chart_tempo.clone() {
-            self.playing.set_song_timing(tempo);
-        }
+        // `replace_play_state` already re-stages `chart_tempo` on the
+        // fresh play object (`FUN_00571d60` measure-tick list).
         // The retry owns the whole song: its music restarts with its
         // notes (#1184). Restage the copy saved before the reload.
         self.load_backing_with_flags(backing_onsets);
@@ -18026,9 +18032,20 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Planet);
     }
 
-    /// Exe `FUN_00577630` emits sink code 10 when the note queue empties,
-    /// `FUN_004ea8b0` reads phase 4 and `FUN_004eb0e0` posts 4016/phase 7
-    /// (ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316).
+    /// Exe `FUN_00577630` drains the `+0x4f0` measure-tick tuples (tick
+    /// at `+8`, `0x577716`–`0x57771c`) against `max(0, now_tick - +0x884)`
+    /// and emits sink code 10 when that list empties — not when the note
+    /// queue empties (assembly
+    /// `ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`).
+    /// Sink case 10 writes word `+0x3c = 4`, `FUN_004ea8b0` reads it via
+    /// `FUN_00570a50` and calls `FUN_004eb0e0` which posts 4016 and phase
+    /// 7 (`ev_9adb723ea06452412b53adb7c4cf2f7e43ee8aed2ba4bfc2ef399d2d70483519`,
+    /// `ev_b175249e849db61c10504a3a519936d6eea8b18c297049cd7f8184751fd706ba`).
+    /// This unstaged test calls `load_chart` without `set_chart_tempo`,
+    /// so it explicitly rides the shell legacy `last + 1500` fallback
+    /// (`OPEN` shell-only fallback: last note 5000 + 1500 = 6500 < 7000 ms).
+    /// Next step for re-pin: stage loader timing via `set_chart_tempo`
+    /// (`measure_ticks`) and paint the closing-node boundary.
     /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_playing.
     /// Seam note: the non-native frame skips GDI digits by shell `frame_is_native`.
     #[test]
@@ -18085,11 +18102,18 @@ mod game_tests {
         assert_eq!(game.life(), 0);
     }
 
-    /// OPEN: the negative assertion is not yet exe-pinned; `FUN_00577630`
-    /// only emits song end after the queue drains
-    /// (ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316).
+    /// OPEN: `FUN_00577630` emits song end when the `+0x4f0` measure-tick
+    /// list is exhausted (`entry.tick` at `+8` drained below
+    /// `max(0, now_tick - +0x884)`, `0x577716`–`0x57771c`; assembly
+    /// `ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`),
+    /// never when a note queue is unjudged. This test calls `load_chart`
+    /// without `set_chart_tempo`, so its 4995 ms negative explicitly
+    /// rides the shell legacy `last + 1500` fallback (last note at
+    /// 5000 ms, plus 1500 ms gives 6500 ms) and stays OPEN until re-staged.
     /// Live chain: main.rs::run_play -> ScreenGame::paint_at.
-    /// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
+    /// Next evidence step: stage loader timing via `set_chart_tempo`
+    /// (`measure_ticks` closing node past the paint instant) and re-pin
+    /// the negative against that closing node + live-input guard (#916).
     #[test]
     fn unfinished_chart_stays_playing() {
         let mut game = ScreenGame::new();
@@ -49995,9 +50019,90 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Planet);
     }
 
+    /// FIXED CODE — `FUN_00571d60` (`ev_d739eedf3a690f285440a91c44c1ab079f1bdd2f5998b5026a00e1cb55f1ac67`)
+    /// builds the per-measure tuple list at `+0x4f0` (12-byte stride,
+    /// tick at `+8`); `FUN_00577630` (VA `0x577630`, assembly
+    /// `ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`)
+    /// drains it against `max(0, now_tick - +0x884)` (unsigned `jb` at
+    /// `0x57771c`), sets `+0x828 = 4` (`0x577788`) and emits sink event
+    /// 10, which `FUN_0056e170` case 10 turns into word `+0x3c = 4`
+    /// (`ev_b175249e849db61c10504a3a519936d6eea8b18c297049cd7f8184751fd706ba`).
+    /// The song clock `FUN_0057a240` returns the `1.0e9` sentinel at the
+    /// closing node ms (`ev_37e02d82a642f10890faa5536842b798c48f0c003a0657247b08b975ad1f0333`,
+    /// `ev_70fb2357952ce3dd3cc0dfe61e46a0d56ddc1833db3da904ef711ba11ea06e4a`).
+    /// Staging order regression guard: `set_chart_tempo` before
+    /// `load_chart`/`load_chart_with_flags`/`load_chart_holds` (the
+    /// tier-3 leg order after `stage_chart_bytes`, e.g.
+    /// `live_result_legs.rs` load after session staging) must keep the
+    /// measure-tick timing on the fresh `LivePlay` made by
+    /// `replace_play_state`. Closing node is 2000 ms / tick 192 while
+    /// legacy `last + 1500` for the note at 1000 ms (tail 1200 ms)
+    /// would be 2500 ms (2700 ms), so 2000 ms only ends via the exe
+    /// list rule. Live chain: `main.rs::run_play` ->
+    /// `OnlineSession::stage_chart_bytes`/`ScreenGame::set_chart_tempo`
+    /// -> `ScreenGame::load_chart*` (`replace_play_state`) ->
+    /// `ScreenGame::paint_at` -> `should_leave_playing_for_result` ->
+    /// `LivePlay::is_finished` -> `enter_screen(Result)`.
+    #[test]
+    fn staged_song_timing_survives_chart_reloads_after_set_chart_tempo() {
+        use o2jam_game::MeasureTick;
+        let tempo = TempoMap {
+            base_bpm: 120.0,
+            changes: Vec::new(),
+            meters: Vec::new(),
+            measure_ticks: vec![
+                MeasureTick {
+                    measure: 0,
+                    ms: 0,
+                    tick: 0,
+                },
+                MeasureTick {
+                    measure: 1,
+                    ms: 2000,
+                    tick: 192,
+                },
+            ],
+        };
+        assert_eq!(tempo.ms_at_tick(192), 2000);
+        fn paint_ms(game: &mut ScreenGame, ms: u64) {
+            let mut buf = vec![0u32; 70 * 60];
+            game.paint_at(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 70,
+                    h: 60,
+                },
+                ms,
+            );
+        }
+        for loader in 0..3u8 {
+            let mut game = ScreenGame::new();
+            walk_to_playing(&mut game);
+            game.set_chart_tempo(tempo.clone());
+            match loader {
+                0 => game.load_chart(vec![(0, 1000, 7)]),
+                1 => game.load_chart_with_flags(vec![(0, 1000, 7, 0)]),
+                _ => game.load_chart_holds(vec![(0, 1000, 1200, 7)]),
+            }
+            paint_ms(&mut game, 1_999);
+            assert_eq!(
+                game.screen(),
+                Screen::Playing,
+                "loader {loader}: closing entry still active before 2000 ms"
+            );
+            paint_ms(&mut game, 2_000);
+            assert_eq!(
+                game.screen(),
+                Screen::Result,
+                "loader {loader}: staged closing ms 2000 must end the song"
+            );
+        }
+    }
+
     /// Seam/affordance: the shell fixed clock drives `paint_at`; the Result
-    /// edge is the exe queue-empty code 10 path (`FUN_00577630`/`FUN_004eb0e0`,
-    /// ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316).
+    /// edge is the exe measure-tick list exhaustion code 10 path
+    /// (`FUN_00577630`/`FUN_004eb0e0`, ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316).
+    /// This unstaged test uses the shell legacy `last + 1500` fallback.
     /// Live chain: main.rs::run_play -> GameLoop::paint -> paint_at -> enter_screen(Result).
     #[test]
     fn fixed_clock_runs_a_loaded_song_to_result() {

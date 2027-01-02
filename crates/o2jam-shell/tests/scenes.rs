@@ -390,14 +390,22 @@ fn finished_song_lands_on_result_without_invented_score_digits() {
     assert!(!has_ink_near(&buf, pack_xrgb(0xFF, 0xFF, 0xFF)));
 }
 
-// OPEN DEVIATION: the end-of-song marker is static (`FUN_00577630`
-// list exhaustion -> sink event 10 -> `+0x3c=4`,
-// `ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88`;
-// Result entry `FUN_004c1b90`
-// `ev_786be8d84142b6d5fe2d2be8e3a5675b16e98faeaef2d37ba81a58c0df4ec5bc`),
-// while the shell transition still rides `last + 1500`. Next evidence
-// step: port the measure-tick list into `LivePlay`.
-// Seam: ScreenGame seam walk with a synthetic chart.
+/// OPEN DEVIATION (unstaged shell fallback): exe song end is the
+/// measure-tick list exhaustion scan `FUN_00577630` (`entry.tick` at `+8`
+/// drained against `max(0, now_tick - +0x884)` from the `+0x4f0` tuples,
+/// assembly `ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`)
+/// -> sink event 10 -> game word `+0x3c = 4` (`FUN_0056e170` case 10,
+/// `ev_b175249e849db61c10504a3a519936d6eea8b18c297049cd7f8184751fd706ba`);
+/// Result entry `FUN_004c1b90`
+/// (`ev_786be8d84142b6d5fe2d2be8e3a5675b16e98faeaef2d37ba81a58c0df4ec5bc`).
+/// The list rule is ported for staged charts, but this walk calls
+/// `load_chart` without `set_chart_tempo`, so its 7000 ms transition
+/// explicitly still rides the shell legacy `last + 1500` fallback
+/// (last note 5000 + 1500 = 6500 ms; OPEN shell-only fallback).
+/// Next evidence step: stage loader `measure_ticks` timing through
+/// `ScreenGame::set_chart_tempo` on this walk and re-pin the walk paint
+/// ms to the closing node ms (then trace the live menu walk).
+/// Seam: ScreenGame seam walk with a synthetic unstaged chart.
 #[test]
 fn menu_walks_full_session_to_results() {
     let mut game = ScreenGame::new();
