@@ -550,7 +550,9 @@ fn cp949_title_bytes(text: &str) -> usize {
 
 /// Truncate one music title the way the common row-fill arm does
 /// (`FUN_00525240` file `0x125240`: lengths below 24 bytes go whole,
-/// else the first 20 bytes plus `..`; the new-list arm uses `...`).
+/// else the first 20 bytes plus `..`). The branch-B flag arm uses `...`
+/// (`0x52607a`, string VA `0x649d58`); the new-list gate is
+/// `FUN_00526b10` at `0x5262a1`.
 fn truncate_music_title(title: &str) -> String {
     if cp949_title_bytes(title) < 0x18 {
         return title.to_owned();

@@ -24187,17 +24187,20 @@ mod game_tests {
             })
         };
         let assert_detail_ink = |buf: &[u32]| {
+            // Detail lines sit at y=57/65/73 (CHANNEL_ROW_H=8) while
+            // Cell::Box glyphs span 12 px; use non-overlapping rows:
+            // title 55..64, count 67..70, music notice 78..80.
             assert!(
                 detail_white_in(buf, 55, 64),
                 "title detail line inks under the list"
             );
             assert!(
-                detail_white_in(buf, 63, 72),
-                "seat-count detail line inks under the list"
+                detail_white_in(buf, 67, 71),
+                "seat-count detail line inks in its unique rows"
             );
             assert!(
-                detail_white_in(buf, 71, 81),
-                "music miss notice inks under the list"
+                detail_white_in(buf, 78, 81),
+                "music miss notice inks in its unique rows"
             );
         };
         let mut buf = vec![0u32; 200 * 150];
