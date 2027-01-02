@@ -104,9 +104,9 @@ impl WhisperRecipient {
         self.recipient.pop().is_some()
     }
 
-    /// The form the OK/CANCEL arms read. The sheet carries no message
-    /// body (its record text asks for a nickname), so `content` stays
-    /// empty.
+    /// The form the OK/CANCEL arms read. The sheet carries one recipient
+    /// edit and no message body; `FUN_00457970` (`ev_223bf108...`) reads
+    /// only that nickname.
     #[must_use]
     pub fn form(&self) -> WhisperForm {
         WhisperForm {

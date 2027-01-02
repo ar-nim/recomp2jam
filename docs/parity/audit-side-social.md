@@ -173,6 +173,12 @@ tests in the same files are owned by their lane and are not rowed.
 | `whisper_recipient_edit_stops_at_the_exe_byte_cap` | `FUN_004572c0` pushes cap `0x14`; `EV_MC_B` | CONFIRMED | Fresh batch; seam note above test. |
 | `whisper_cancel_closes_the_sheet_and_saves_the_control_word` | `FUN_00457970` close 100 + 16-bit `+0x18c` -> `0x7795f4`; `EV_MC_A` | CONFIRMED | Fresh ev + seam note above test. |
 
+### `src/screens/game/messenger_control_dispatch.rs` (1)
+
+| test | exe site + evidence IDs | verdict | change note |
+|---|---|---|---|
+| `main_close_copy_is_wired_through_dispatch_inputs` | `FUN_00461500` assembly `ev_e89a9df5…` + batch `ev_aea8ab83…`: close reads pointer at main `+0x52c`, copies dwords `+0xb8`/`+0xbc` through `FUN_00511c70` (`ECX = *(main + 0x528)`) into `+0x6a50`/`+0x6a54` of `begin(+0x19c)+index(+0x1ac)*0x6a5c`, posts event 100 | FIXED CODE | New dispatch guard: stages words/index in `MessengerControlInputs`, asserts `Close.copy`, `last_friend_copy()` and event 100; RED before input wiring; mutation RED when `apply_inputs` drops words (exit 101). |
+
 ## `src/screens/messenger.rs` (32)
 
 | test | exe site + evidence IDs | verdict | change note |
@@ -574,7 +580,8 @@ its own oracle.
   `ev_8a6a8800…`/`ev_fefecb64…`/`ev_98c80087…`/`ev_003f31c0…`/`ev_bfa8ca83…`
   (2001 gift table, gift-cell press).
 - Closed rows: `face_hit_sends_invite_event_67_or_shows_the_refusal_notice` (FIXED CODE),
-  `main_close_copies_the_selected_friend_words_and_posts_event_100` (FIXED CODE),
+  `main_close_copies_the_selected_friend_words_and_posts_event_100` (FIXED CODE;
+  dispatch guard `main_close_copy_is_wired_through_dispatch_inputs`),
   `note_save_posts_event_57_and_closes_a_new_note` (FIXED CODE; new sheet guard
   `note_save_posts_event_57_and_closes_the_open_sheet`), `gift_list_5018_zero_flag_rows_stage_the_present_box`
   (CONFIRMED), `whisper_ok_selects_a_one_to_twenty_byte_recipient_peer_without_a_wire_frame`
@@ -605,11 +612,12 @@ its own oracle.
 | CONFIRMED | 178 |
 | WRONG TEST | 12 |
 | WRONG CODE | 12 |
-| FIXED CODE | 6 |
+| FIXED CODE | 7 |
 | FIXED TEST | 0 |
 | OPEN DEVIATION | 63 |
-| **total** | **271** |
+| **total** | **272** |
 
-Assigned tests: 269. Two added guards (`myroom_well_codes_skip_equipment_slot_eleven`
-and `note_save_posts_event_57_and_closes_the_open_sheet`) sit in the tables above
-(271 rows total).
+Assigned tests: 269. Three added guards (`myroom_well_codes_skip_equipment_slot_eleven`,
+`note_save_posts_event_57_and_closes_the_open_sheet` and
+`main_close_copy_is_wired_through_dispatch_inputs`) sit in the tables above
+(272 rows total).
