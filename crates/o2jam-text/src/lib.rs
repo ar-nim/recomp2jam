@@ -20,8 +20,8 @@
 //!   KR face index (1, verified against the TTC name table: face 0
 //!   is JP, face 1 is KR). No font bytes live in this repo; when
 //!   the file is absent [`font::system_font`] returns `None` and
-//!   drawing degrades to the ASCII stand-in
-//!   ([`font::ascii_stand_in`]) — no test in this crate fails for
+//!   drawing degrades to the stand-in cells
+//!   ([`font::stand_in_text`]) — no test in this crate fails for
 //!   that reason, and nothing here reads `install-root/`.
 //!
 //! The crate is self-contained: no other crate depends on it yet,
@@ -33,6 +33,6 @@ pub mod font;
 
 pub use decode::{decode_cp949, decode_cp949_lossy, DecodeError};
 pub use font::{
-    ascii_stand_in, draw_text, draw_text_cp949, measure_text, measure_text_stand_in, system_font,
+    draw_text, draw_text_cp949, measure_text, measure_text_stand_in, stand_in_text, system_font,
     Image, Mask, RasterFont, KR_FACE_INDEX,
 };

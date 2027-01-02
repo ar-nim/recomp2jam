@@ -162,17 +162,19 @@ mod tests {
     /// OPEN DEVIATION (stage-1 unknown-string-name error is our CLI tool contract, not exe).
     /// Two distinct stages: (1) our `query_control_rect` matches the STRING name in
     /// `ControlList_Interface.txt` and bails (`"unknown control id: IDC_MISSING"`) when no
-    /// entry has that name — BEFORE any `.bnd` load or numeric ordinal lookup. (2) Exe rect
-    /// selector `FUN_00548640` (VA `0x548640`, file `0x48640`) is a numeric-ordinal stage
-    /// only: given a numeric code it computes `(code & 0xfff) - 1` and returns an all-zero
-    /// 16-byte rect when that ordinal is out of range (never a string lookup, never `Err`)
-    /// (ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b,
-    /// ev_faa168c38351cb5b5dd8c7c34904694a769970060c3ce32d86128cc0e525b482). So this test's
-    /// error comes from stage 1 and is not modeled on `FUN_00548640`'s fallback.
+    /// entry has that name — BEFORE any `.bnd` load or numeric ordinal lookup. Fresh parser
+    /// trace: FUN_004115f0 stores each entry's code at record +0 and its id string at +4
+    /// through FUN_0040ade0 (ev_d6f8cdef15a337bcd5f7962b8dad2c21eb5777925ce6ba3fb662142735441353);
+    /// the loader FUN_00410f40/00411310 has no error return
+    /// (ev_36d3124fd2bbcf0489c753d2ca3ce52064ffbd3e7b139a0a9edcb0aac36f3649).
+    /// (2) Exe rect selector `FUN_00548640` is numeric only: `(code & 0xfff) - 1` into
+    /// 0x10-stride rects, all-zero 16-byte fallback on a miss, never `Err`
+    /// (ev_ed97717dfef6bb4c2e8dca16f56b5020ce75d7916d702776f64798f0bf83ba75). So this
+    /// test's error comes from stage 1 and is not modeled on `FUN_00548640`'s fallback.
     /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:283`) -> `query_control_rect`.
-    /// next evidence step: trace exe's stage-1 ControlList id-to-code lookup (when a named
-    /// control is absent from a parsed ControlList table) to see if the exe falls back or
-    /// warns, rather than comparing stage 1 against `FUN_00548640` (#916).
+    /// Policy note: the CLI name lookup is a tool contract; next evidence step is to locate
+    /// the exe consumer's name-to-code helper (if any) and decide whether the dump tool
+    /// keeps the loud error or returns the exe zero rect (#916).
     #[test]
     fn unknown_control_fails_loudly() {
         let archive = test_archive::build_archive(&[

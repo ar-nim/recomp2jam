@@ -16,10 +16,12 @@ applier looks each entry up by `code & 0xFFF − 1` and bounds-checks
 - **S3** — RESOLVED: the exe pairs Room/Waiting entries by code
   ordinal at control creation (wrapper VA `0x48b09c`); the one-entry
   surplus takes the all-zero rect (A27).
-- **S4** — `resolve_order_slot` keys id-less OJM banks by fetch order.
-  The exe has no order lookup anywhere on load/play paths; M30 banks
-  key by the explicit `ref` id, new-variant entries all land in slot 0
-  (C28). The fallback is ours, labeled as such (C29).
+- **S4** — RESOLVED: the new-variant fetcher writes the fetch ordinal
+  into entry `+0x2c` for both tables; the song loader registers
+  mode-2 entries at that ordinal and bit31 mode-3 entries at
+  `ordinal + 0x3e8`, and `OjmTables::resolve_strike_slot` mirrors the
+  exe low-bank/high-bank map (C28/C29, fresh batch
+  `ev_ee55b873…`).
 - **S5** — difficulty mapping guessed by position: "+20 lo/hi/+24
   ascending triple" (C34) names header fields by slot order, 13/13 fit.
   The exe reads levels as `u16[difficulty]` over the song-record words

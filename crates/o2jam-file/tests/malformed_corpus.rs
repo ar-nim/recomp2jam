@@ -462,15 +462,20 @@ fn bnd_parser_rejects_corpus_mutations() {
 }
 
 /// OPEN DEVIATION (our text grammar rejects on hex prefix/braces with `UnknownFormat`).
-/// Exe's ControlList text parser was not located by literal `"ControlList_"` string search
-/// (0 Ghidra string hits, ev_e30b8e7ba4261ff8b5ca72fba3f28259ebc51dcdcfb7d93b25b00e79136d8e4a);
-/// its rect consumer `FUN_00548640` (VA `0x548640`, file `0x48640`) returns an all-zero rect on
-/// an out-of-range ordinal rather than raising a text error
-/// (ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b). Our `UnknownFormat`
-/// choices on `"0X"`, extra `"}"`, and `"0Z"` are Rust parser contracts, not exe-pinned.
+/// Fresh ControlList loader trace: the `NUMBER_OF_` / `NUMBER_OF_STATE` literals at
+/// 0x643f28/0x643f34 xref FUN_00410f40 (ev_36d3124fd2bbcf0489c753d2ca3ce52064ffbd3e7b139a0a9edcb0aac36f3649);
+/// it reads lines via FUN_0040ab40, parses block lines with `sscanf("%s%x")` and
+/// dispatches to FUN_00411310 (ev_34f77c1899b55c9e0ff6671a802e5a9901ebef29fb1828e1aad19d729a1d1707);
+/// FUN_004115f0 parses entries via FUN_0040ade0 `%s%x%s`, whose `%x` arm runs
+/// `sscanf("%x")` into a pointer with no error return (ev_d6f8cdef15a337bcd5f7962b8dad2c21eb5777925ce6ba3fb662142735441353).
+/// Bad hex therefore leaves the zeroed field/value, and an extra `}` line at
+/// top level is ignored; the exe never raises a text error (its rect consumer
+/// FUN_00548640, fresh ev_ed97717dfef6bb4c2e8dca16f56b5020ce75d7916d702776f64798f0bf83ba75,
+/// still returns the all-zero rect on a bad ordinal). Our `UnknownFormat`
+/// choices on `"0X"`, extra `"}"`, and `"0Z"` are strict-parser policy, not exe-pinned.
 /// seam: `docs/file-formats/corpus.md` (#905) parser `FileError` contract on synthetic seeds.
-/// next evidence step: run `search_bytes` for the `NUMBER_OF_` text prefix in `.rdata`, decompile
-/// its xref (exe ControlList parser), and record its handling of bad hex codes and extra `}` (#905, #916).
+/// Policy note: keep strict rejection until an owner ADR chooses exe leniency vs
+/// corpus strictness; next evidence step is that policy ruling (#905, #916).
 #[test]
 fn control_list_parser_rejects_corpus_mutations() {
     let seed = control_list_seed();

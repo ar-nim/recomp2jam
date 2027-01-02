@@ -429,14 +429,36 @@ fn insert_pcm(bank: &mut HashMap<u32, PcmSamples>, slot: u32, entry: &OjmEntry, 
     }
 }
 
+/// Decode one new-variant entry body into `bank` at `slot`; true when
+/// the slot holds decoded PCM afterwards.
+fn decode_variant_entry(
+    bank: &mut HashMap<u32, PcmSamples>,
+    slot: u32,
+    entry: &OjmEntry,
+    bank_bytes: &[u8],
+    descriptor: o2jam_file::OjmDescriptor,
+) -> bool {
+    let Ok(body) = entry.sample_bytes(bank_bytes) else {
+        return false;
+    };
+    if body.starts_with(b"OggS") {
+        insert_ogg(bank, slot, body);
+    } else if let Ok(frames) = o2jam_file::decode_new_variant_pcm(body, descriptor) {
+        insert_pcm(bank, slot, entry, frames);
+    }
+    bank.contains_key(&slot)
+}
+
 /// Build the strike-slot -> decoded-PCM bank for one OJM image.
 ///
 /// Shared by offline autoplay (`main.rs`) and online play
-/// (`session.rs`): M30 entries key by their sample id (verified exe
-/// behavior); id-less entries (old-variant OMC streams, new-variant
-/// mode-2/mode-3 entries) key by fetch order via
-/// [`o2jam_file::OjmTables::resolve_order_slot`] — the documented
-/// reconstruction fallback (`docs/file-formats/ojm.md`).
+/// (`session.rs`): M30 entries key by their sample id. New-variant
+/// tables follow the exe map (`FUN_0054eca0`/`FUN_005734e0`,
+/// `ev_ee55b87364b5b18d6f0d4805e7eb855ef2ac30bd54adecb87612bcf2a5af9025`):
+/// mode-2 entries key by their fetch ordinal, and bit31-flagged
+/// mode-3 entries key at [`o2jam_file::NEW_VARIANT_HIGH_BANK`] + fetch ordinal so
+/// bit26 strikes reach them. Old-variant OMC fallback streams keep
+/// their fetch order (`docs/file-formats/ojm.md`).
 /// `format_version` is the chart's `+8` float: it selects the
 /// new-variant lane count ([`o2jam_file::ojm_descriptor_for_version`]);
 /// OGG bodies (mode-3 splits) decode with Vorbis, encrypted bodies
@@ -445,7 +467,7 @@ fn insert_pcm(bank: &mut HashMap<u32, PcmSamples>, slot: u32, entry: &OjmEntry, 
 /// never invented.
 #[must_use]
 pub fn load_sound_bank(bank_bytes: &[u8], format_version: f32) -> HashMap<u32, PcmSamples> {
-    use o2jam_file::{OjmEntry, NEW_VARIANT_HIGH_BANK};
+    use o2jam_file::NEW_VARIANT_HIGH_BANK;
     let mut bank = HashMap::new();
     if bank_bytes.starts_with(b"M30") {
         if let Ok(samples) = o2jam_file::parse_m30(bank_bytes) {
@@ -462,35 +484,22 @@ pub fn load_sound_bank(bank_bytes: &[u8], format_version: f32) -> HashMap<u32, P
     // headers fall through to the old-variant walk below.
     if let Ok(tables) = o2jam_file::parse_new_variant_entries(bank_bytes) {
         let descriptor = o2jam_file::ojm_descriptor_for_version(format_version);
-        let flat: Vec<&OjmEntry> = tables.mode2.iter().chain(tables.mode3.iter()).collect();
         let mut decoded_any = false;
-        for (order, entry) in flat.iter().enumerate() {
-            // Codec gate (`0x54d460`): mode-2 entries carry header
-            // WAV params, so reject bad shapes before decode;
-            // mode-3 splits carry none and gate post-decode instead.
-            if order < tables.mode2.len() && check_bank_entry(entry).is_err() {
+        // Mode-2 entries carry header WAV params (codec gate
+        // `0x54d460`), so reject bad shapes before decode. Mode-3
+        // splits carry none and gate post-decode instead.
+        for (ordinal, entry) in tables.mode2.iter().enumerate() {
+            if check_bank_entry(entry).is_err() {
                 continue;
             }
-            let Ok(body) = entry.sample_bytes(bank_bytes) else {
-                continue;
-            };
-            let slot = order as u32;
-            if body.starts_with(b"OggS") {
-                insert_ogg(&mut bank, slot, body);
-            } else if let Ok(frames) = o2jam_file::decode_new_variant_pcm(body, descriptor) {
-                insert_pcm(&mut bank, slot, entry, frames);
-            }
-            decoded_any = decoded_any || bank.contains_key(&slot);
+            let slot = ordinal as u32;
+            decoded_any |= decode_variant_entry(&mut bank, slot, entry, bank_bytes, descriptor);
+        }
+        for (ordinal, entry) in tables.mode3.iter().enumerate() {
+            let slot = NEW_VARIANT_HIGH_BANK + ordinal as u32;
+            decoded_any |= decode_variant_entry(&mut bank, slot, entry, bank_bytes, descriptor);
         }
         if decoded_any {
-            // High-bank aliases serve bit26-origin strikes, which name
-            // the same fetch-order entries (see `resolve_order_slot`).
-            let slots: Vec<u32> = bank.keys().copied().collect();
-            for slot in slots {
-                if let Some(pcm) = bank.get(&slot).cloned() {
-                    bank.insert(NEW_VARIANT_HIGH_BANK + slot, pcm);
-                }
-            }
             return bank;
         }
     }
@@ -769,6 +778,41 @@ mod tests {
         assert!(load_sound_bank(b"garbage", 2.9).is_empty());
         assert!(load_sound_bank(&[], 2.9).is_empty());
         assert!(load_sound_bank(&[0xFFu8; 64], 2.9).is_empty());
+    }
+
+    /// Live chain: chart load -> loading::load_sound_bank. Fresh read of
+    /// FUN_0054eca0/FUN_005734e0 (ev_ee55b87364b5b18d6f0d4805e7eb855ef2ac30bd54adecb87612bcf2a5af9025):
+    /// mode-2 entries register at their fetch ordinal and bit31-flagged
+    /// mode-3 entries at ordinal + 0x3e8. Tutorial.ojm has 30 mode-2 key
+    /// sounds and 12 mode-3 splits. Data-gated: skips cleanly without the
+    /// installed archive.
+    #[test]
+    fn tutorial_bank_maps_mode2_ordinals_and_mode3_high_bank() {
+        let Some(bytes) = installed_file_bytes(
+            stringify!(tutorial_bank_maps_mode2_ordinals_and_mode3_high_bank),
+            "Music/Tutorial.ojm",
+        ) else {
+            return;
+        };
+        let bank = load_sound_bank(&bytes, 2.7);
+        assert!(bank.contains_key(&0), "first mode-2 key sound at ordinal 0");
+        assert!(
+            bank.contains_key(&29),
+            "last mode-2 key sound at ordinal 29"
+        );
+        assert!(
+            !bank.contains_key(&30),
+            "mode-3 never occupies the low bank"
+        );
+        assert!(
+            bank.contains_key(&1000),
+            "first mode-3 split at high-bank 1000"
+        );
+        assert!(
+            bank.contains_key(&1011),
+            "last mode-3 split at high-bank 1011"
+        );
+        assert!(!bank.contains_key(&1012));
     }
 
     /// seam: NullBackend audio sink frame-count contract (no exe site).

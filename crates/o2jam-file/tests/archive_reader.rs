@@ -63,14 +63,17 @@ fn truncated_header_fails_as_too_short() {
 }
 
 /// OPEN DEVIATION (`Truncated` on u32::MAX slot count is our checked-mul/add guard).
-/// Our `parse_opi_slots` multiplies slot count by 152 (`0x98`) and checks `16 + table_len <= len`.
-/// Exe archive reader path (`FUN_0040a5e0` at VA `0x40a5e0`, file `0xa5e0`) has no pinned
-/// `Truncated` error return on corrupt slot counts; its exact table-allocation code is not yet
-/// traced (ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3).
+/// Fresh trace: `FUN_0040a5e0` reads the 0x10 header via `FUN_004069b0`, which ignores
+/// the returned byte count (ev_1757a30bef10ce803ea425f663d5510f8180acf6e7691aa77de0d80c83e1b975).
+/// The 0x98-stride table is not loaded at open: `FUN_0040a9c0` seeks
+/// `count * -0x98` from the end with `FUN_00406ca0` (SetFilePointer) and streams `count`
+/// rows via `FUN_004069b0`, again ignoring short reads (ev_a349f31c1b8617627af317031d4941634ef3d006d35ad26c86595f6d4ab22b1e).
+/// A corrupt count has no error return; it makes lookups miss (or loop). Our
+/// `parse_opi_slots` multiplies slot count by 152 (`0x98`) with checked math and
+/// returns `Truncated` before reading rows.
 /// Live chain: `main.rs::run_play` -> `load_archive_sprite_for_stage` (`avatar.rs:1050`) -> `parse_opi`.
-/// next evidence step: decompile the `PackingFile` table-load helper called after `FUN_0040a5e0`
-/// reads its `0x10` header (look for stride `0x98` = 152 in multipliers) and pin whether it
-/// validates slot count or overflows/allocates unchecked (#905, #916).
+/// Policy note: keep the strict parser guard unless an ADR chooses exe-style streaming;
+/// next evidence step is that policy ruling (#905, #916).
 #[test]
 fn slot_count_past_end_fails_as_truncated() {
     let mut archive = test_archive::build_archive(&[("a.ojs", b"hello".as_slice())]);

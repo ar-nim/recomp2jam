@@ -371,8 +371,10 @@ mod tests {
     /// (exe overview `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
     /// seam: `click_at` helper wire-vector contract (test-only caller today); the vec
     /// equality against an explicit 5-element literal is non-tautological.
-    /// next evidence step: wire `PointerEvent::click_at` into `input_smoke` (or delete the
-    /// unused helper) and run `input_smoke` to prove a click lands at the target control (#916).
+    /// Policy note: this is a Linux Wayland client-side contract with no exe counterpart;
+    /// keep it OPEN as a platform seam, never as exe parity. Next evidence step: wire
+    /// `PointerEvent::click_at` into `input_smoke` (or delete the unused helper) and run
+    /// `input_smoke` to prove a click lands at the target control (#916).
     #[test]
     fn click_sequence_is_enter_motion_button_button_leave() {
         let sequence = PointerEvent::click_at(400.0, 300.0);
