@@ -15475,7 +15475,20 @@ impl ScreenGame {
                 },
             );
             if let Some(readout) = self.room_detail_readout.as_ref() {
-                paint_room_detail_readout(frame, readout, self.room_highlight, &art.placements);
+                let song_word = self.staged_detail_member_word(readout);
+                let catalog_title = self
+                    .catalog_songs
+                    .iter()
+                    .find(|song| song.song_id == song_word & ROOM_SONG_WORD_MASK)
+                    .map(|song| song.title.as_str());
+                paint_room_detail_readout(
+                    frame,
+                    readout,
+                    self.room_highlight,
+                    &art.placements,
+                    song_word,
+                    catalog_title,
+                );
             }
             // #959: the channel-keyed default control ids and the
             // #990 member word paint through the same staged panel as
@@ -24154,13 +24167,11 @@ mod game_tests {
         assert_eq!(game.room_highlight, 0);
     }
 
-    /// CONFIRMED — `FUN_005251b0` gates detail enable then calls `FUN_00525240` text wells (`ev_bfd21cec…`); fallback paint is shell presentation. Live chain: row select → `bind_room_detail` → paint.
+    /// CONFIRMED — `FUN_005251b0` gates detail enable then calls `FUN_00525240` text wells (`ev_bfd21cec…`); fallback paint is shell presentation. Fresh `FUN_00525240` (`ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`) writes child 11 as the `Room_Password.ojs` frame only, so neither OPEN dim nor LOCK red text exists. Live chain: row select → `bind_room_detail` → paint.
     #[test]
     fn room_highlight_selects_details_panel() {
-        // 200x150 fits all nine fallback detail lines; the open room
-        // paints OPEN dim while the locked room paints LOCK red.
         // Both rows clear the 0x64 word floor, so the bound readout
-        // follows the highlight instead of staying dark.
+        // follows the highlight instead of staying dark; no lock text ink.
         let mut rooms = two_rooms();
         for room in &mut rooms {
             room.music_id = 100;
@@ -24179,7 +24190,6 @@ mod game_tests {
             },
             0,
         );
-        assert!(has_ink_near(&buf, pack_xrgb(0x90, 0x90, 0x90)));
         assert!(!has_ink_near(&buf, pack_xrgb(0xFF, 0x50, 0x50)));
         game.menu_key(super::MenuKey::Down, true);
         let mut buf = vec![0u32; 200 * 150];
@@ -24191,7 +24201,7 @@ mod game_tests {
             },
             0,
         );
-        assert!(has_ink_near(&buf, pack_xrgb(0xFF, 0x50, 0x50)));
+        assert!(!has_ink_near(&buf, pack_xrgb(0xFF, 0x50, 0x50)));
         // List plus cursor keep working under the panel.
         assert!(has_ink_near(&buf, pack_xrgb(0xFF, 0xFF, 0xFF)));
         assert!(buf.contains(&pack_xrgb(0xFF, 0xD0, 0x20)));
