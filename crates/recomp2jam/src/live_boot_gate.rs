@@ -1821,25 +1821,19 @@ mod live_boot_gate_tests {
         server.join().unwrap();
     }
 
-    /// OPEN DEVIATION: default kit ids 30 (body), 31 (bare arms) and 35
-    /// (male face, worn at wire slot 11 with `Equip12`) come from
-    /// capture/crop-diff and sprite-anchor pins (`#336` body/face sprite
-    /// offsets and `#375` arm crop match at mean error 0.9 over 298 arm
-    /// pixels, per `avatar.rs` `DEFAULT_*` constants), not from an exe
-    /// constant load we verified in statics here. Moreover `pinned` is
-    /// computed by calling the same production stacker
-    /// (`connect::stack_worn_figure` with `[30, 31, 35]`) and comparing
-    /// `len()` and `extent()` across room/shop/seat panes (plus literal
-    /// layer count `25`), so those arms check cross-pane stacker
-    /// consistency rather than an independent exe static rule.
-    /// Related exe statics: item table loader `FUN_0052cff0`
-    /// (`Itemdata_Korea.dat`) and Waiting seat panel fill in `FUN_004b2e30`.
+    /// CONFIRMED (static evidence): `FUN_00540e40` (VA `0x540e40`, file
+    /// `0x140e40`, ev
+    /// `ev_e745df128098894bb6140c0ad4b996072c4bcd11504dbe992db27d63a1ecffa6`)
+    /// writes base kit 30/31/33/32/34 into item-type slots 0..4, and
+    /// `FUN_0053fe50` (ev
+    /// `ev_e0e0390067552fb4ff7957af58ad0357c996a2eaf6b0f0c9810db363897d4971`)
+    /// fills default face 35/36. Installed `[30,35]` stacks body 30 (12
+    /// layers), item 31 arm idle image (1 layer), and face 35 (12
+    /// layers) = 25 visible layers. This live boot leg still checks the
+    /// face-only wire table through the same stacker across room, shop
+    /// and seat panes.
     /// Evidence: ev_8e39ae6f21a16b165b7adc296de41dfe13aa5afe106fa0ea56415fab9107d02d,
     /// ev_e0839f4061acec11b08f57b62af5207a142ed017c962cb6ba929866852c2da01.
-    /// next evidence step: locate and decompile the exe naked/default
-    /// equipment filler that writes items 30/31/35 (and slot 11 face) to
-    /// pin the ids and slot index in code rather than crop diffs under
-    /// #916 (#243/#336/#375).
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn live_boot_empty_body_slot_stages_the_default_naked_figure() {
@@ -2998,8 +2992,8 @@ mod live_boot_gate_tests {
     /// queue type `100`). Its code reference is the CDInformation vtable
     /// data slot at `0x6449c4`; a direct `FUN_00433840` call path is not
     /// proven. The sheet stages from `Dialog_Information` via
-    /// `FUN_0048a060` and `FUN_00548640` ordinal rect pairing. The old
-    /// literal aims `(1,1)` and center `(401,369)` also passed the old
+    /// `FUN_0048a060` and `FUN_00548640` ordinal rect pairing. The new
+    /// aims `(1,1)` outside and center `(401,369)` also passed the old
     /// code because the fallback OK rect `(343,356,117,26)` equals the
     /// staged rect `(102,150)` + origin `(241,206)`.
     /// Evidence: ev_ed68de2411ab409a01de160d0c63bcb8c1589be35f74096e8796eb11f9cfe277,
