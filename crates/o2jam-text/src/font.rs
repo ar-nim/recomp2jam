@@ -678,8 +678,8 @@ mod tests {
     /// Exe draws via `TextOutA` on a page DC (`FUN_0042c4c0`, VA `0x42c4c0`, file `0x2c4c0`) and
     /// outlines/halos via offset `TextOutA` loops (`FUN_0042c730`, file `0x2c730`), not our
     /// cap-height top anchor or single-pass ab_glyph advance
-    /// (ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826). Note the test's
-    /// The expected edge is computed directly from the parsed face's scaled h_advance
+    /// (ev_5f74181f3c95e1bd2c64dcb51ea5bf3844ec1f6a965cac04d1c26b83ec907826). The
+    /// expected edge is computed directly from the parsed face's scaled h_advance
     /// (not through the production `advance_of`/`measure_text` helpers), so a changed
     /// advance path goes red; glyph outlines and advances still belong to the owner-approved
     /// ab_glyph + OFL face substitution, not GDI.

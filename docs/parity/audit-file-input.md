@@ -172,8 +172,8 @@ including `tables/`) and `crates/input-drive/src` (`backend.rs`, `lib.rs`,
 | CONFIRMED | 90 |
 | WRONG TEST | 5 |
 | WRONG CODE | 31 |
-| FIXED CODE | 4 |
-| OPEN DEVIATION | 118 |
+| FIXED CODE | 3 |
+| OPEN DEVIATION | 119 |
 | **total** | **248** |
 
 ## `crates/input-drive/src` (26 tests — all harness/OS adapter)
@@ -416,7 +416,7 @@ compare of album-art/cover decode against the exe panel.
 | `stage_sprite_keeps_non_ojs_extensions` | E13/E34 `%s%d.%s` + extension extraction `FUN_0040b4d0` (`ev_7a686bde…`); ojs arm is literal lower-case and case-insensitive | CONFIRMED | Call updated; added `_Playing_BG.OJS` → `Playing_BG2.ojs` and `_Note_Miss.OJT` → `Note_Miss2.OJT` asserts. |
 | `stage_prefix_resolves_through_the_stage_number_instead_of_deferring` | E13/E14 numbered lookup | CONFIRMED | No change. |
 | `stage_resolved_sprite_missing_reports_the_written_reference` | our error classification | OPEN DEVIATION | Next: shell error seam / live probe. |
-| `stage_arm_stems_format_the_exe_variant_and_bare_names` (was `stage_arm_stems_needing_more_than_the_stage_stay_deferred`) | E34 `FUN_004e7850` (`ev_6b78c673…`): in-song `Note_Click` → `%s%d_%d.ojt` (variant = `rand()%2+1` with high half, else `DAT_007789e0+1`); `Note_LongCombo`/`Note_LongComboNum` → bare `%s.ojt`; extension `ojs` → `%s%d.ojs`, else `%s%d.%s` | FIXED CODE | Root fix: added variant-aware `resolve_stage_sprite`/`resolve_sprite_entry_with_variant`/`note_click_variant` and loader variant path; test asserts Note_Click variants, deferred unknown variant, LongCombo bare `.ojt`, variant-source branch; red-proved on old deferral. |
+| `stage_arm_stems_format_the_exe_variant_and_bare_names` (was `stage_arm_stems_needing_more_than_the_stage_stay_deferred`) | E34 `FUN_004e7850` (`ev_6b78c673…`): in-song `Note_Click` → `%s%d_%d.ojt` (variant = `rand()%2+1` with high half, else `DAT_007789e0+1`); `Note_LongCombo`/`Note_LongComboNum` → bare `%s.ojt`; extension `ojs` → `%s%d.ojs`, else `%s%d.%s`; staged `Note_Click` without a variant is `Missing` (no bare `.ojs` fallback) | OPEN DEVIATION | Formatter pinned and red-proved, and the bare-fallback removal is in production; the variant-aware helper/`note_click_variant` has no non-test caller yet. Next: wire the note_click_variant source into staging/PlaySkin. |
 | `unshaped_underscore_reference_stays_deferred_even_with_a_stage` | E34 `FUN_004e7850` (`ev_6b78c673…`): `strlen(name)-5` underflows for `_Ab` (length 3) to a huge `strncpy` count; no defined exe format | OPEN DEVIATION | Safe deferral policy; no static outcome exists. Next: guard short `_` references upstream or ADR. |
 | `named_sprite_resolves_case_insensitively` | E14 | CONFIRMED | No change. |
 | `named_sprite_missing_reports_wanted_name` | our error classification | OPEN DEVIATION | Next: shell seam. |

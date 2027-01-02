@@ -467,7 +467,7 @@ fn decode_variant_entry(
 /// never invented.
 #[must_use]
 pub fn load_sound_bank(bank_bytes: &[u8], format_version: f32) -> HashMap<u32, PcmSamples> {
-    use o2jam_file::NEW_VARIANT_HIGH_BANK;
+    use o2jam_file::{NEW_VARIANT_HIGH_BANK, STRIKE_SLOT_LIMIT};
     let mut bank = HashMap::new();
     if bank_bytes.starts_with(b"M30") {
         if let Ok(samples) = o2jam_file::parse_m30(bank_bytes) {
@@ -485,18 +485,18 @@ pub fn load_sound_bank(bank_bytes: &[u8], format_version: f32) -> HashMap<u32, P
     if let Ok(tables) = o2jam_file::parse_new_variant_entries(bank_bytes) {
         let descriptor = o2jam_file::ojm_descriptor_for_version(format_version);
         let mut decoded_any = false;
+        // Walk the exe strike map through the shared table helper:
+        // mode-2 entries at their fetch ordinal, mode-3 at `+0x3e8`.
         // Mode-2 entries carry header WAV params (codec gate
         // `0x54d460`), so reject bad shapes before decode. Mode-3
         // splits carry none and gate post-decode instead.
-        for (ordinal, entry) in tables.mode2.iter().enumerate() {
-            if check_bank_entry(entry).is_err() {
+        for slot in 0..STRIKE_SLOT_LIMIT {
+            let Some(entry) = tables.resolve_strike_slot(slot) else {
+                continue;
+            };
+            if slot < NEW_VARIANT_HIGH_BANK && check_bank_entry(entry).is_err() {
                 continue;
             }
-            let slot = ordinal as u32;
-            decoded_any |= decode_variant_entry(&mut bank, slot, entry, bank_bytes, descriptor);
-        }
-        for (ordinal, entry) in tables.mode3.iter().enumerate() {
-            let slot = NEW_VARIANT_HIGH_BANK + ordinal as u32;
             decoded_any |= decode_variant_entry(&mut bank, slot, entry, bank_bytes, descriptor);
         }
         if decoded_any {

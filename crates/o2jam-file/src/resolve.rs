@@ -56,9 +56,8 @@ pub enum SpriteResolution<'a> {
     /// Leading `_` marks runtime resolution (numbered/`.oja`
     /// siblings live beside the bare stem); not an archive miss.
     /// [`resolve_sprite_entry`] refines this arm through the room
-    /// stage ([`resolve_stage_sprite`]); without a stage — or for
-    /// stems whose exe arm needs more (variant/bare) — it stays
-    /// deferred.
+    /// stage ([`resolve_stage_sprite`]); without a stage (UI-preview /
+    /// stage-less callers) it stays deferred.
     RuntimeDeferred {
         /// Quoted name as written in the block.
         wanted: &'a str,
@@ -195,9 +194,10 @@ pub fn classify_sprite(entry: &ControlEntry) -> SpriteResolution<'_> {
 ///
 /// The stage is formatted verbatim: the applier has no clamp (the
 /// upstream picker returns 1..=36 and setter `0x4ad350` rejects low
-/// words above `0x24`). A reference shorter than `_` + stem + 4
-/// chars returns unchanged: the exe's unsigned `strlen-5` underflows,
-/// so this seam keeps a safe deferral.
+/// words above `0x24`). A reference shorter than the 5-byte `_` +
+/// 4-char shape underflows the exe's unsigned `strlen-5`, and a
+/// 5-byte name strips to an empty stem (`strlen-5 == 0`); both name
+/// no file and return unchanged here (safe deferral).
 #[must_use]
 pub fn resolve_stage_sprite(arena_stage: u16, variant: u32, stem: &str) -> String {
     let Some((core, extension)) = runtime_parts(stem) else {
@@ -221,8 +221,9 @@ pub fn resolve_stage_sprite(arena_stage: u16, variant: u32, stem: &str) -> Strin
 /// stem between the `_` and the last 4 characters (`strncpy` count
 /// `strlen-5`), plus the extension after the last dot (`FUN_0040b4d0`
 /// scans for `.` from the end and copies the tail without the dot;
-/// empty when absent). `None` for names shorter than the 5-byte
-/// `_` + 4-char shape or cuts inside a multi-byte character.
+/// empty when absent). `None` for names shorter than 5 bytes (exe
+/// `strlen-5` would underflow), for a 5-byte name whose stem is empty
+/// (`strlen-5 == 0`), or for a cut inside a multi-byte character.
 fn runtime_parts(wanted: &str) -> Option<(&str, &str)> {
     let stem_end = wanted.len().checked_sub(EXTENSION_LEN)?;
     if stem_end < 2 {
@@ -254,9 +255,11 @@ pub fn note_click_variant(stage_word_has_high_half: bool, effect_toggle: u32, ra
 /// when the caller passes one (applier `0x4e7850`,
 /// [`resolve_stage_sprite`]): the formatted name is looked up like
 /// any other and a miss reports the written reference. Without a
-/// stage — UI-preview contexts, the exe's bare-name arm — or for
-/// `Note_Click` when the click variant is unknown, the entry stays
-/// [`SpriteResolution::RuntimeDeferred`].
+/// stage — UI-preview contexts, the exe's bare-name arm — the entry
+/// stays [`SpriteResolution::RuntimeDeferred`]. A staged `Note_Click`
+/// without a click variant is [`SpriteResolution::Missing`]: the exe
+/// has no bare `Note_Click.ojs` arm (gate-set names
+/// `Note_Click<stage>_<variant>.ojt`, gate-clear names `.oja`).
 #[must_use]
 pub fn resolve_sprite_entry<'a>(
     entry: &'a ControlEntry,
@@ -267,8 +270,9 @@ pub fn resolve_sprite_entry<'a>(
 }
 
 /// [`resolve_sprite_entry`] with the in-song click variant already
-/// chosen ([`note_click_variant`]); `None` keeps a `Note_Click`
-/// reference deferred when the variant source is not staged.
+/// chosen ([`note_click_variant`]); `None` makes a staged `Note_Click`
+/// [`SpriteResolution::Missing`] (the exe has no bare `.ojs` arm) while
+/// a stage-less reference stays deferred.
 #[must_use]
 pub fn resolve_sprite_entry_with_variant<'a>(
     entry: &'a ControlEntry,
@@ -303,7 +307,11 @@ fn resolve_runtime_entry<'a>(
         return SpriteResolution::RuntimeDeferred { wanted };
     };
     if core.eq_ignore_ascii_case("Note_Click") && click_variant.is_none() {
-        return SpriteResolution::RuntimeDeferred { wanted };
+        // Staged Note_Click has no bare `.ojs` fallback in FUN_004e7850:
+        // gate-set names `Note_Click<stage>_<variant>.ojt` and gate-clear
+        // names `Note_Click.oja`. Without a variant the staged slot stays
+        // empty instead of silently loading a bare name.
+        return SpriteResolution::Missing { wanted };
     }
     let numbered = resolve_stage_sprite(stage, click_variant.unwrap_or(1), wanted);
     match find_opi_entry(directory, &numbered) {
@@ -642,6 +650,15 @@ STATE_ROOM 0x02\n\
         );
     }
 
+    /// OPEN DEVIATION (variant source not wired to production). Fresh
+    /// FUN_004e7850 read (ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d):
+    /// gate-set Note_Click formats `%s%d_%d.ojt` from the stem, stage and
+    /// click variant; Note_LongCombo/Note_LongComboNum build bare `%s.ojt`;
+    /// staged Note_Click without a variant is Missing (no bare `.ojs`
+    /// fallback). The formatter and bare-fallback removal are pinned, but
+    /// `note_click_variant` and the variant-aware resolver have no non-test
+    /// caller. next evidence step: wire the note_click_variant source into
+    /// staging/PlaySkin.
     #[test]
     fn stage_arm_stems_format_the_exe_variant_and_bare_names() {
         // Fresh read of FUN_004e7850 (ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d)
@@ -682,14 +699,20 @@ STATE_ROOM 0x02\n\
             resolve_sprite_entry_with_variant(&click, &click_directory, Some(7), Some(1)),
             SpriteResolution::Found(entry) if entry.name == "Note_Click7_1.ojt"
         ));
-        // Without a variant the entry stays deferred for the caller's
-        // bare-name fallback. Variant source: FUN_004e7850 head
-        // (ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d)
+        // Without a variant a staged Note_Click is Missing: FUN_004e7850
+        // has no bare `Note_Click.ojs` arm. Variant source: the applier
+        // head (ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d)
         // uses rand()%2 + 1 when DAT_007789dc has a high half (the
         // signed modulo reduces to the low bit), else DAT_007789e0 + 1.
         assert_eq!(
             resolve_sprite_entry_with_variant(&click, &click_directory, Some(7), None),
-            SpriteResolution::RuntimeDeferred {
+            SpriteResolution::Missing {
+                wanted: "_Note_Click.ojs"
+            }
+        );
+        assert_eq!(
+            resolve_sprite_entry(&click, &click_directory, Some(7)),
+            SpriteResolution::Missing {
                 wanted: "_Note_Click.ojs"
             }
         );
