@@ -15,8 +15,9 @@ use std::thread::JoinHandle;
 use o2jam_net::frame::encode_frame;
 use o2jam_net::testing::{fake_gateway, read_frame};
 use o2jam_net::{
-    AuthResponse, ChannelList, ChannelLoginResponse, ChannelState, Frame, Gender, JoinRoomResponse,
-    Request, RoomList, RoomListEntry, RoomSlotState, UserJoinedWaiting, WireMessage,
+    AuthResponse, ChannelList, ChannelLoginResponse, ChannelState, CharacterInfo, Frame, Gender,
+    JoinRoomResponse, Request, RoomList, RoomListEntry, RoomSlotState, UserJoinedWaiting,
+    WireMessage,
 };
 use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
 use o2jam_shell::screens::game::{LobbyChat, PlanetModal};
@@ -239,6 +240,7 @@ fn spawn_leg_gateway_inner(
         // boot staging reads large archives, so a short quiet
         // timeout here would close under the test's feet (#52).
         let mut exit_playing_count = 0u32;
+        let mut relogin = false;
         while let Some(frame) = read_frame_until_eof(&mut stream) {
             if answer_result_back && frame.id == Request::StartGame.id() {
                 stream.write_all(&encode_frame(4011, &[])).unwrap();
@@ -248,6 +250,37 @@ fn spawn_leg_gateway_inner(
                 if answer_result_back && exit_playing_count == 2 {
                     stream.write_all(&encode_frame(4022, &[0u8; 13])).unwrap();
                 }
+            }
+            if frame.id == Request::ChannelLogout.id() {
+                // Memoryer's 2021 answer: `i32` result 0; the exe 2022 handler
+                // `FUN_0055c660` changes state to the channel board on 0.
+                stream
+                    .write_all(&encode_frame(2022, &0i32.to_le_bytes()))
+                    .unwrap();
+            }
+            if frame.id == Request::ChannelLogin.id() {
+                relogin = true;
+                stream
+                    .write_all(
+                        &ChannelLoginResponse {
+                            result_code: 0,
+                            restricted: Some(false),
+                        }
+                        .encode(),
+                    )
+                    .unwrap();
+            }
+            if frame.id == Request::GetCharacterInfo.id() && relogin {
+                stream
+                    .write_all(
+                        &CharacterInfo {
+                            nickname: "host".to_owned(),
+                            level: 4,
+                            ..CharacterInfo::default()
+                        }
+                        .encode(),
+                    )
+                    .unwrap();
             }
             if frame.id == Request::JoinWaiting.id() {
                 stream

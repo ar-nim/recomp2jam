@@ -121,8 +121,9 @@ wire_enum! {
         Announcement = 2016,
         SendWhisper = 2018,
         /// `ChannelLogout` 2021 answer (ticket #175 probe): `i32` result,
-        /// 0 on success. Decoded by [`crate::ChannelLogoutResponse`];
-        /// the session drain still skips the frame.
+        /// 0 on success. Decoded by [`crate::ChannelLogoutResponse`] and
+        /// dispatched by `OnlineSession::apply_lobby_frame` to
+        /// `apply_channel_logout`.
         ChannelLogout = 2022,
         GetMusicPlayRanking = 2028,
         GetMusicScoreList = 2031,

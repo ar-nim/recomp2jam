@@ -215,10 +215,22 @@ Counts: assigned 143 tests (111 `mod.rs`, 4 `create_room_gate.rs`, 5
 
 | verdict | assigned rows |
 |---|---:|
-| CONFIRMED | 83 |
+| CONFIRMED | 89 |
 | FIXED TEST | 5 |
-| OPEN DEVIATION | 55 |
+| FIXED CODE | 2 |
+| OPEN DEVIATION | 47 |
 | **assigned total** | **143** |
+
+P1/P3 burndown (this lane): 8 rows moved out of OPEN DEVIATION (7 P1 +
+1 P3) — 6 CONFIRMED (`app_wide_information_sheet_mounts_and_dismisses_without_a_cue`,
+`click_staged_room_option_opens_options_over_room`,
+`press_on_another_host_does_not_light_the_open_sheet`,
+`upsert_room_inserts_a_created_row_in_number_order`,
+`upsert_room_replaces_the_snapshot_for_the_created_slot`,
+`room_back_cues_slot_0x23_and_paging_cues_slot_6`), 2 FIXED CODE
+(`click_staged_room_back_returns_to_channel`, `room_chat_history_bounds_to_one_hundred_rows`
+renamed from `..._fifty_rows`). All remaining OPEN rows carry a concrete
+next evidence step; none claims exe parity.
 
 `FIXED CODE` production fixes outside the assigned-row tally: #1331 fresh
 create LIVE/7KEY refusal gates plus the QA rework code fixes for the byte/face
@@ -282,7 +294,7 @@ per-style records, not one generic 0/1 pair).
 | `hovered_control_repaints_the_first_record` | `E8` style record selection; dialog stand-in | OPEN DEVIATION | OPEN: next step per-sheet capture. |
 | `held_press_arms_the_active_record_over_hover` | `E8`; dialog stand-in | OPEN DEVIATION | OPEN: next step per-sheet capture. |
 | `release_returns_the_control_to_hover` | `E8`; dialog stand-in | OPEN DEVIATION | OPEN: next step per-sheet capture. |
-| `press_on_another_host_does_not_light_the_open_sheet` | shell host-pairing guard; no exe pin | OPEN DEVIATION | OPEN: next step pin against dialog pump host identity. |
+| `press_on_another_host_does_not_light_the_open_sheet` | pump `FUN_00476330` (VA `0x476330`, file `0x76330`) keeps one active dialog object pointer `local_12c` and constructs a class only while it is null (no destruction on a message-type change); it destroys the object and clears the pointer on close type 100 and when the show call (`+0x58`) returns 0, and each dialog object owns its controls' press state; fresh REA `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67` | CONFIRMED | Host key mirrors the pump's one live dialog object and its controls' own press state: a stale press on one sheet cannot light a different sheet's controls. Comment and pump description corrected. |
 
 ## `crates/o2jam-shell/tests/real_art.rs` (4)
 
@@ -308,7 +320,7 @@ per-style records, not one generic 0/1 pair).
 
 | test | exe site + evidence | verdict | change note |
 |---|---|---|---|
-| `channel_confirm_enters_highlighted_channel` | `FUN_00475260` sends 1004 `0x3ec` after row hit (`E17`); `FUN_0055a110` 1005 only posts 4030 and never calls ChangeState; real Room trigger OPEN (`ev_ea36f1c3…`, `ev_55124e7a…`) | OPEN DEVIATION | `MenuKey` Confirm mapping is shell; click arm now cues slot 9 and queues 1004; next step trace the real Room state-change site. |
+| `channel_confirm_enters_highlighted_channel` | `FUN_00475260` sends 1004 `0x3ec` after row hit; `FUN_0055a110` 1005 case 0 clamps + posts 4030; the 4031 answer handler `FUN_005593b0` calls `ChangeState(2)` (Room) at the end of its music-list walk (fresh REA `ev_458b7f328e4937ced379173a75bed72dede27c0c01a2a1ae5440c7f3dc9e7f0c`, `ev_7d523b1f1414e9e3b12721feab85217d6a35469ec52a0ddf582122254b0d28c3`). `MenuKey` Confirm mapping remains shell | OPEN DEVIATION | Room entry trigger is now pinned (1005 -> 4030 -> 4031 ChangeState(2)); the shell live login still completes after 2001 and the MenuKey Confirm mapping has no exe key table. Next step: pin the top-level key-to-control table or drop the scene key arm and drive the row face only. |
 | `face_click_selects_channel_row_and_enters_rooms` | `FUN_00474630` row arm + `FUN_00475260` emits 1004 and cues slot 9 (`ev_38cd70ac…`, `ev_b57e9b4a…`); Room trigger after login OPEN | OPEN DEVIATION | Seam test drives `click_channel_row` directly for queue/feedback then local `complete_channel_login`; exe Room transition site stays OPEN. |
 | `ch190_inactive_row_refuses_face_enter` | `FUN_00475260` tests `DAT_00769e80[idx]==0` -> notice, no 1004; `E17` | CONFIRMED | Inactive row stays Channel; fresh site added. |
 | `face_click_enters_the_highlighted_channel` | same as face_click row | OPEN DEVIATION | Seam test queues 1004 via `click_channel_row` then local `complete_channel_login`; exe Room trigger OPEN. |
@@ -318,7 +330,7 @@ per-style records, not one generic 0/1 pair).
 | `click_with_slash_draft_consumes_without_advancing` | `FUN_0048f3a0` slash branches; draft-vs-enter gate shell | OPEN DEVIATION | Marked OPEN: next step trace draft gate around row send. |
 | `click_selects_room_row_and_enters_waiting` | `FUN_00493a50` gates then 3002; Room->Waiting after 3003 answer | OPEN DEVIATION | Marked OPEN: direct `ScreenGame` local advance; next step 3002/3003 live chain. |
 | `click_selects_staged_room_panel` | `FUN_00493a50` password arm posts type 8 dialog last; `E1`; staged row rect | CONFIRMED | Locked row opens Password over Room; matches gates. |
-| `click_staged_room_back_returns_to_channel` | `FUN_0048fd20` `0x13200002` sends 2021 `0x7e5`; host send only, no state edge (`E3`) | OPEN DEVIATION | Marked OPEN: local Channel transition shell; next step trace 2022 handler state change. |
+| `click_staged_room_back_returns_to_channel` | `FUN_0048fd20` case `0x13200002` cues `0x23` and sends 2021 `0x7e5` with no state change; `FUN_0055c660` reads the 2022 `i32` result and only on 0 calls `ChangeState(8)` (Planet state hosting the channel dialog, `FUN_0048db90` via `FUN_00477990`), then posts 1002 when authorized (`DAT_007685b0`), then clears `0x76fc3c`/`0x769e74`; non-zero leaves the screen. Fresh REA: `ev_ca39414449c75c0e812f83f56b50e8e4b44d1c09da2833a02b5f8ec479b2c54d`, `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`, `ev_7d523b1f1414e9e3b12721feab85217d6a35469ec52a0ddf582122254b0d28c3` | FIXED CODE | Root cause: `exit_room_to_channel` moved to Channel on the click. Now it queues 2021 and stays Room; new `ScreenGame::apply_channel_logout_result` enters Channel only on 2022 result 0, and `OnlineSession::apply_lobby_frame` dispatches the 2022 frame. Test rewritten to assert click -> Room + 2021 queued, result 1 -> Room, result 0 -> Channel. Red run (old immediate-transition mutation): `left: Channel, right: Room`; green `cargo test -p o2jam-shell --lib click_staged_room_back_returns_to_channel`. Conditional 1002 refetch and channel-list word clear stay OPEN. |
 | `click_outside_room_back_keeps_room` | `FUN_0048fd20` control dispatch requires staged rect; off-control click no arm (`E3`) | CONFIRMED | No control selected -> no transition. |
 | `hovered_room_control_resolves_the_staged_chrome_button` | hover arm `FUN_004f6fd0` -> record rest+1, paint `FUN_00416250`; `E8`; staged rect | CONFIRMED | Hover resolution and frame-0 record match. |
 | `hovered_room_control_clears_off_the_room_scene` | state change drops scene hover; shell pointer gate; `E8`, `E3` | CONFIRMED | Leave scene clears hover. |
@@ -334,7 +346,7 @@ per-style records, not one generic 0/1 pair).
 | `room_hover_hides_behind_the_open_dialog` | modal pump owns input before scene `E7`, `E3`; hover gate mirrors clicks | CONFIRMED | Dialog blocks board hover; shell mirror of modal ownership. |
 | `bundled_room_chrome_answers_no_click_or_hover` | `FUN_0048e990` zeroes `+0x20`/`+0x24` for `0x13200038/39/3a` (`E3`); hit/face gates `FUN_00546bc0`/`FUN_005468d0` require `+0x24` (`E9`) | CONFIRMED | Was OPEN; fresh statics pin always-hidden; comment updated. |
 | `bundled_room_chrome_paints_no_pixels` | same gates; paint forwarding `FUN_0050ddf0`/`0050dea0` requires `+0x20` (`E9`) | CONFIRMED | Was OPEN; fresh statics pin withheld paint; comment updated. |
-| `click_staged_room_option_opens_options_over_room` | `FUN_0048fd20` `0x1320000b` post type 6 `FUN_00478c90(6,param,0,0)`; pump type 6 builds CDOption `FUN_0043adb0` (`E3`, `E7`) | OPEN DEVIATION | Open confirmed static; Back-close key edge is shell (#735); next step static option close key. |
+| `click_staged_room_option_opens_options_over_room` | `FUN_0048fd20` `0x1320000b` posts type 6 `FUN_00478c90(6,param,0,0)`; pump type 6 constructs `CDOptionSound` `FUN_0043adb0` (vtable `0x6452bc`); Esc handler `FUN_0043b660` (VA `0x43b660`, slot `+0x5c`) maps `0x1b` to control `0x26200012` (`IDC_BUTTON_DOPTIONSOUND_EXIT`) via owner slot `+0x28`, and `FUN_0043b2b0` (VA `0x43b2b0`, slot `+0x28`) handles it with `FUN_00551870(2,0)`, parent `(0xf, sheet[4], 1, 0)`, close event 100 and no state change; `FUN_00438df0`/`FUN_004383d0`/`0x25200017` belong to `CDOption` (pump case 5, Key tab). Fresh REA: `ev_ca39414449c75c0e812f83f56b50e8e4b44d1c09da2833a02b5f8ec479b2c54d`, `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`, `ev_a5f7efdcc0162e8a34a1e5522e6abfead323994e59e22c886b43d3d5fb23daae`, `ev_3c30ab90a3eda50aa4b97a8a8e28f542883963fcab262368eba9a23674119be7` | CONFIRMED | Test clicks OPTION and closes with `MenuKey::Back` (Escape), asserting modal None and Room kept; matches the pinned `CDOptionSound` ESC -> `0x26200012` close arm. Comment corrected. |
 | `room_highlight_moves_with_bounds` | `MenuKey` Up/Down row highlight; no exe key handler pin | OPEN DEVIATION | Marked OPEN: keyboard mapping shell; next step key table static/capture. |
 | `room_highlight_selects_details_panel` | `FUN_005251b0` enables and calls `FUN_00525240` text wells (`E20`); fallback colors presentation | CONFIRMED | Detail gate/text writer matches; fallback paint is shell presentation. |
 | `room_row_selection_gates_the_detail_readout_by_bound_name_and_word_floor` | `FUN_005251b0` (`0x5251b0`): title byte `+4` nonzero and `+0x88 >= 0x64` (`100`) enable, else `FUN_00409bd0(0)`; `E20` | CONFIRMED | Empty title and word 99 dark; 100/101 fill; matches. |
@@ -344,14 +356,14 @@ per-style records, not one generic 0/1 pair).
 | `tt222_room_breathing_no_stale_figure_pixels_across_ticks` | frame-clear paint behavior is shell renderer/ADR | OPEN DEVIATION | Comment moved above; OPEN: next step staged loop paint static. |
 | `room_idle_pulse_parks_while_covered_or_figure_less` | shell loop idle policy; no exe static | OPEN DEVIATION | Marked OPEN: same loop-policy step. |
 | `staged_room_art_paints_live_room_rows` | `FUN_00492300` clears/binds rows; `FUN_004925a0`/`FUN_00495a80`; `E6` | CONFIRMED | Staged panels keep row ink (rows painted after back). |
-| `listed_rooms_keep_titled_zero_numbered_first_room` | 2003 room-slot model/filter is shell; no fresh 2003 writer pin | OPEN DEVIATION | Marked OPEN: next step 2003 slot-table writer/filter statics. |
-| `upsert_room_inserts_a_created_row_in_number_order` | 2005 room-created insertion order is shell model | OPEN DEVIATION | Marked OPEN: next step trace 2005 handler room-list insert. |
-| `upsert_room_replaces_the_snapshot_for_the_created_slot` | 2005 room-created replace is shell model | OPEN DEVIATION | Marked OPEN: same next step. |
-| `room_entry_at_names_clicked_rows` | legacy 8-px band fallback (y154/162) not the `.bnd` row panels (`26,82,288,91`) | OPEN DEVIATION | Marked OPEN: next step retire legacy band or pin exe row rects. |
+| `listed_rooms_keep_titled_zero_numbered_first_room` | 2003 `FUN_0055b710`/`FUN_0055b780` stages every row into `0x76fc9c + i*0xb4` with no number/title filter; panel enable `FUN_005251b0` requires state `+4 != 0` AND song word `+0x88 >= 0x64`, not title; shell still filters at staging (`number != 0 \|\| title nonempty`). Fresh REA: `ev_a02b754cbf440034c29f342b01617282a3b405782e374c0cbb08ce5e20b4172a`, `ev_458b7f328e4937ced379173a75bed72dede27c0c01a2a1ae5440c7f3dc9e7f0c`, `ev_a536825d3507b30b594b404e07fd2c61fb5cd8e6f3041e9bf76ce9cf7b11b091` | OPEN DEVIATION | Static divergence is now exact: exe keeps all rows in the 100-slot table and hides panels by state/song floor; shell filters rows by number/title. Next step: model the slot table and `FUN_005251b0` enable gate. |
+| `upsert_room_inserts_a_created_row_in_number_order` | `FUN_0055b9a0` VA `0x55b9a0`/file `0x15b9a0` writes record `0x76fc9c + number*0xb4` directly (no insert); `FUN_00492300` resets all six panels then binds from pager word `+0x70` to `count-1` in slot order, so a created room at 5 shows between 3 and 7. Fresh REA: `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`, `ev_458b7f328e4937ced379173a75bed72dede27c0c01a2a1ae5440c7f3dc9e7f0c`, `ev_65b8903dddc6bf61982c9645455bc832f55f973116a37d4635932804036703a5`, `ev_ecb487b9d36178ec89090d4ebcfb4cb57469bcd76aeefbc3e9adebfe6d99d23c` | CONFIRMED | The shell's sorted-by-number list reproduces the exe slot display order; comment updated with the handler and repaint statics. (The shell does not carry the 0..count slot limit for out-of-range numbers.) |
+| `upsert_room_replaces_the_snapshot_for_the_created_slot` | `FUN_0055b9a0` clears record `0x76fc9c + number*0xb4` via `FUN_00435010` then reads the new descriptor into the same slot (no duplicate row). Fresh REA: `ev_458b7f328e4937ced379173a75bed72dede27c0c01a2a1ae5440c7f3dc9e7f0c`, `ev_65b8903dddc6bf61982c9645455bc832f55f973116a37d4635932804036703a5` | CONFIRMED | Replacement of the snapshot at the numbered slot matches the handler; comment updated. |
+| `room_entry_at_names_clicked_rows` | exe has no code row rects: `State_Room.bnd` rects 26..31 pair `0x1301201b..20` as a 2-column x 3-row grid `(26,82)-(314,173)` through `(317,272)-(605,363)`; the test guards only the no-art band fallback | OPEN DEVIATION | Legacy test-only fallback, not an exe static claim. Next step: retire the native-size band fallback or stage the `.bnd` grid in CI. |
 | `quiet_server_slot_table_leaves_no_rows_to_click` | 2003 empty-slot filtering shell; no fresh exe filter pin | OPEN DEVIATION | Comment moved above; OPEN: next step 2003 slot-filter statics. |
 | `room_lobby_session_replays_like_its_twin` | pure shell state-hash determinism; seam step | CONFIRMED | Seam: deterministic replay hash, no exe claim; comment states seam. |
 | `bound_room_panels_paint_numbered_rows` | `FUN_00492300`/`FUN_004925a0`/`FUN_00495a80` bind row bodies to `0x1301201b+i`; `E6` | CONFIRMED | Panel/row binder matches; staged art geometry. |
-| `room_back_cues_slot_0x23_and_paging_cues_slot_6` | `FUN_0048fd20` `0x13200002` cues `0x23` then 2021; `0x1320000c/0d` cue `6`; `E3` | OPEN DEVIATION | Cue slots confirmed; Room→Channel screen edge shell (2021/2022); marked OPEN, next step 2022 state edge. |
+| `room_back_cues_slot_0x23_and_paging_cues_slot_6` | `FUN_0048fd20` `0x13200002` cues `0x23` then 2021 with no state change; `0x1320000c/0d` cue `6`; `FUN_0055c660` on 2022 result 0 calls `ChangeState(8)`, then posts 1002 when authorized, then clears the channel-list words. Fresh REA: `ev_ca39414449c75c0e812f83f56b50e8e4b44d1c09da2833a02b5f8ec479b2c54d`, `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`, `ev_7d523b1f1414e9e3b12721feab85217d6a35469ec52a0ddf582122254b0d28c3` | CONFIRMED | Test asserts the slot cues, Room held after 2021, and Channel entered by `apply_channel_logout_result(0)`. Comment updated. |
 | `room_itemshop_shortcut_cues_slot_0x0a` | `FUN_0048fd20` `0x13200008` cue `10`, `FUN_00478c50(3)`, send `0x138e`; `E3` | CONFIRMED | Cue 0x0a and side visit match; order pinned. |
 | `room_create_mount_cues_slot_one_and_quickjoin_stays_silent` | `FUN_0048fd20` create arm cue `1` then post `(4,7)`; QUICKJOIN calls `FUN_004944c0` with no cue; `E3`, `E19` | CONFIRMED | Fresh cue split confirmed; comment has ev+chain added. |
 | `staged_room_chrome_buttons_reach_their_side_views` | `FUN_0048fd20` cases `08/09/37` cue10 + `FUN_00478c50(3/4/9)` + send 0x138e; `0x48e990` zeros 38/39/3a gates; `E3` | CONFIRMED | Side arms and hidden trio match fresh reads. |
@@ -371,7 +383,7 @@ per-style records, not one generic 0/1 pair).
 | `room_typing_feeds_the_open_create_dialog_instead` | fresh open focuses title edit (`FUN_004351e0` -> `FUN_00514800` title), edit owns typed chars; `E1` | CONFIRMED | Typing routes to title edit, draft untouched; matches focus seed. |
 | `room_confirm_with_a_draft_stays_in_the_lobby_and_clears_it` | Enter key mapping/draft clear shell; no fresh exe key pin | OPEN DEVIATION | Comment moved above; OPEN: next step key table + chat Enter arm. |
 | `room_dialog_keeps_the_leftover_draft_out_of_the_enter` | modal dialog owns input (`FUN_00476330` pump) before state; `E7` | CONFIRMED | Open dialog holds keys; draft survives. |
-| `room_chat_history_bounds_to_fifty_rows` | 50-row bound is shell perf/stand-in; exe list bounds not freshly read | OPEN DEVIATION | Marked OPEN: next step read exe chat list capacity/ring limit. |
+| `room_chat_history_bounds_to_one_hundred_rows` (was `..._fifty_rows`) | `FUN_00510730` VA `0x510730`/file `0x110730`: 100-slot rings at `rows % 100`, range seeds only while below 100, ring offset clamps to `rows - 100`; fresh REA `ev_8b8c1ae7eaa400374b02f775e67944947c3b797a568c26dfcf3c835645431c9f`, assembly `ev_3b653e56d70b994a5eed699e8a6d8dc2e24562e9c75ac36fc481a9318442ec8f` | FIXED CODE | Root cause: shell capped lobby chat at 50 (`MAX_MAIN_ROOM_CHAT_ROWS`, `MAX_WAITING_CHAT_ROWS`); now 100 like the exe ring. Test renamed and asserts 100 rows with line5..line104 (red run on old 50 failed length/first row; green run passed). Channel history bound tests renamed to `channel_history_bounds_to_one_hundred_rows` / `channel_notices_share_the_one_hundred_row_bound` with the same 100 constant. |
 | `room_chat_rows_paint_inside_the_staged_list_rect` | row ink clip to staged `IDC_LIST_SROOM_CHAT` rect; `FUN_00510730` appends; `E7` | CONFIRMED | Painter clip contract with staged rect; seam suffices. |
 | `room_exit_closes_the_user_sheet_and_refreshes_its_gift_on_url` | exe `FUN_00495a30` close/rebuild not freshly read (old ev only) | OPEN DEVIATION | Marked OPEN: next step fresh read `FUN_00495a30` + 2011 sheet URL; older ev cited in comment. |
 | `room_chat_rows_paint_user_gray_and_admin_amber_ink` | `FUN_0048f090` pushes `0xdedede` user, `0x71e6` admin, `0x129fc9` system; `E18` | CONFIRMED | Exact BGR->XRGB inks match fresh immediate sweep. |
@@ -418,7 +430,7 @@ per-style records, not one generic 0/1 pair).
 | `room_row_press_gate_order_is_unregistered_then_sevenkey_full_level_password` | `FUN_00493a50` order: relay then unregistered, then key-mode 0/2 gate -> 7Key level, full, loading, PT, level window, password; 5Key skips all in-gate; `E1` | CONFIRMED | Order and 5Key/one-bound edge cases match fresh decompile. |
 | `room_row_press_relay_down_refuses_live_rows_before_the_song_search` | `FUN_00493a50` first arm `[0x768358]+0x10410==1 && row+0x8e==1` -> `0x244d98`; `E1`, `E14`; `FUN_004944c0` uses same relay word in quickjoin `E6` | CONFIRMED | Relay word/notice/order with song search match. |
 | `started_room_row_press_has_no_local_refusal_arm` | `FUN_00493a50` has no started-room state gate; only `+0x04==3` loading; `E1` | CONFIRMED | Local refusal absent; matches (also covered in playing-test-audit-screen #63). |
-| `app_wide_information_sheet_mounts_and_dismisses_without_a_cue` | `FUN_00433f50` OK posts 100 with no cue (`E13`); mount path type1 `FUN_0033ba0` cue absence not freshly scanned | OPEN DEVIATION | Marked OPEN: client-side negative invariant per comment; next step static cue scan of type-1 mount. |
+| `app_wide_information_sheet_mounts_and_dismisses_without_a_cue` | `FUN_00558b10` fuse posts type-1 with no cue in two arms: its 15,000 ms arm posts `(1,0xfff,0x647cf4,0)`, and its separate 20,000 ms node gate posts `(1,0xffd,0x64d02c,0)`; pump `FUN_00476330` type 1 builds `CDInformation` `FUN_00433ba0`, writes via `+0x68` `FUN_00433f20`, shows via `+0x58` `FUN_00433c90` with no `FUN_00551870`; OK `FUN_00433f50` posts close 100, down `FUN_00433f40` empty; type 100 destroys with no cue. Fresh REA: `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`, `ev_0ad10e31635e9b4c5bcf2a591f95487a3a546d9be5b369d61318158e8daeeed9`, `ev_1ddca37ec72fe8ad64377c33146c9b25ad7bb650bc8555c63a185164cc218173`, `ev_c77c86d49ba2d264a01a274cca14811d7f344203c2c2f63fb0e27ae11e4e1cbd`, `ev_0eb0b7369b8179cc3076ccaaf1c4ad045d9f074229d49356d780e4da322797db`, `ev_7b3c63654908c008dd60dcfd9942a90f4d613208414e226f196563220c591794`, `ev_8a4161ac77f18e0ae9e6a86067cf10a882fda01e1c8299bafdfca1eedad6502f` | CONFIRMED | Test already asserts the negative invariant; fresh statics pin no cue on mount/show/dismiss. Comment updated with the fresh evidence IDs. |
 
 ## OPEN next evidence steps
 
@@ -427,36 +439,42 @@ per-style records, not one generic 0/1 pair).
    `channel_confirm…`, `body_click…`, `channel_enter_at…`, `highlighted_channel…`):
    the click arm cues slot 9, updates the highlight, and sends 1004
    (`FUN_00474630`/`FUN_00475260`, `ev_b57e9b4a…`). `FUN_0055a110` 1005 case 0
-   posts 4030 only and never calls ChangeState or mounts CStateRoom; the real
-   Room-entry trigger after login is OPEN. Shell completes locally offline
-   (`GameLoop::ingest_snapshot` drain) and after 2001 identity in the session.
-   Remaining OPEN: Room state-change site, `MenuKey` Confirm mapping, and the
-   body-highlight split. Next step: trace the real Room transition call and
-   key-table.
+   posts 4030 (`0xfbe`); the 4031 answer handler `FUN_005593b0` walks the music
+   list and calls `ChangeState(2)` (Room), posting 2000 when the nickname is
+   empty (fresh REA `ev_458b7f328e4937ced379173a75bed72dede27c0c01a2a1ae5440c7f3dc9e7f0c`,
+   `ev_7d523b1f1414e9e3b12721feab85217d6a35469ec52a0ddf582122254b0d28c3`).
+   Shell completes locally offline (`GameLoop::ingest_snapshot` drain) and
+   after 2001 identity in the session. Remaining OPEN: wiring the 4030/4031
+   exchange, `MenuKey` Confirm mapping, and the body-highlight split. Next
+   step: pin the key-to-control table or drop the scene key arm.
 2. **Shell key mapping and local screen edges** (`channel_confirm…`,
    `room_highlight_moves_with_bounds`, `room_confirm_with_a_draft…`,
-   `room_enter_with_an_open_dialog…`, `click_staged_room_back…`,
-   `room_back_cues…`, `result_retries…`, `waiting_backs…`): exe key tables
-   and 2022/Result answer state edges are not statically pinned. Next step:
-   key-table/channel-answer static reads or ADR acceptance.
+   `room_enter_with_an_open_dialog…`, `result_retries…`, `waiting_backs…`):
+   the 2022 result edge is pinned (`FUN_0055c660` result 0 -> `ChangeState(8)`)
+   and the Room options sheet ESC close is pinned (`FUN_0043b660` -> `0x26200012`, `FUN_0043b2b0` with cue slot 2 and close event 100); the
+   remaining exe key tables and Result answer edge are not statically pinned.
+   Next step: key-table/Result answer static reads or ADR acceptance.
 3. **Capture-pinned hover/dialog/frame presentation**
    (`room_row_panels_stay_static…` vs `room_hover_outline…`,
    `active_room_control_ignores_hover`, `two_record_dialog_button…`,
-   all 5 `dialog_frame.rs`, `room_marks_locked_room_row`,
+   the 4 OPEN `dialog_frame.rs` frame-state tests, `room_marks_locked_room_row`,
    `room_list_paints_rows_and_cursor`, room idle/breathing pulses): matched
    A/B captures or static paint path reads; the two panel hover tests
    contradict and must be reconciled by a stopped-state read.
 4. **Shell staging/diagnostic contracts** (`empty_room_list_hides…`,
    `room_filter_tabs…`, `staged_room_control_without_a_target…`,
    `unstaged_room_controls…`, `create_click_without_staged_sheet…`,
-   `locked_row_click_without_staged_sheet…`, `room_chat_history_bounds…`,
+   `locked_row_click_without_staged_sheet…`,
    `tt222_room_breathing_trail_diff`): ADR-0003/ADR staging gates or missing
    statics; next step accept ADR or replace with exe-static pins; the trail
    diff test has no assertion and should be retired or given one.
 5. **Wire/model edges** (`room_exit_closes…`, `listed_rooms_keep…`,
-   `upsert_room_*`, `quiet_server_slot_table…`, `click_selects_room_row…`):
-   read 2011 sheet URL builder `FUN_00495a30`, 2003/2005 room-table writers,
-   and 2002 filter body.
+   `quiet_server_slot_table…`, `click_selects_room_row…`): 2003/2005
+   room-table writers are now fresh (`FUN_0055b710`/`FUN_0055b780`/
+   `FUN_0055b9a0`); `listed_rooms_keep…` stays OPEN on the shell's
+   number/title staging filter vs the exe 100-slot table + `FUN_005251b0`
+   enable gate. Still read 2011 sheet URL builder `FUN_00495a30` and 2002
+   filter body.
 6. **One-07DA-per-visit latch** (`one_room_visit_requests…`): the fuse watcher
    scene gate is now static (`Screen::fuse_watcher_watched` skips only
    Avi/Planet/Channel and fires on all other scenes, node survives scene

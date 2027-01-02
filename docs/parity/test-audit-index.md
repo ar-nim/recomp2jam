@@ -33,12 +33,12 @@ Verdicts (same vocabulary in every ledger):
 | `playing-test-audit-screen.md` | screens `mod.rs` + `paint.rs` Playing | 48 | 1 | 6 | 24 |
 | `playing-test-audit-legs.md` | `recomp2jam` live Playing legs | 67 | 4 | 1 | 12 |
 | `playing-test-audit-art.md` | art, chrome, controls, clock, flow | 30 | 0 | 5 | 12 |
-| `audit-waiting-shell.md` | Waiting + music-select shell | 158 | 4 | 2 | 64 |
+| `audit-waiting-shell.md` | Waiting + music-select shell | 159 | 4 | 3 | 63 |
 | `audit-waiting-extra.md` | remaining Waiting paint/side/lobby tests | 90 | 0 | 7 | 60 |
 | `audit-options-shell.md` | Options | 70 | 6 | 6 | 3 |
-| `audit-room-shell.md` | Room + create-room (#1331) | 83 | 5 | 0 | 55 |
+| `audit-room-shell.md` | Room + create-room (#1331) | 89 | 5 | 2 | 47 |
 | `audit-result.md` | Result state | 67 | 1 | 1 | 48 |
-| `audit-planet-channel-loading.md` | Planet, Channel, Loading | 241 | 0 | 8 | 94 |
+| `audit-planet-channel-loading.md` | Planet, Channel, Loading | 241 | 0 | 9 | 94 |
 | `audit-side-shop.md` | Shop, MusicShop, payment | 293 | 0 | 32 | 65 |
 | `audit-side-social.md` | MyRoom, Lanking, Messenger | 175 | 12 | 12 | 71 |
 | `audit-render-audio.md` | `o2jam-render` + `o2jam-audio` | 128 | 2 | 7 | 25 |
@@ -46,11 +46,11 @@ Verdicts (same vocabulary in every ledger):
 | `audit-net-core.md` | `o2jam-net` protocol core | 316 | 1 | 15 | 58 |
 | `audit-net-services.md` | `o2jam-net` services (+65 dead-copy rows) | 265 | 5 | 18 | 8 |
 | `audit-residual-shell-a.md` | residual shell screens/paint | 121 | 1 | 15 | 59 |
-| `audit-residual-shell-b.md` | residual shell core/game/avatar/staging/window | 339 | 4 | 0 | 34 |
+| `audit-residual-shell-b.md` | residual shell core/game/avatar/staging/window | 337 | 4 | 2 | 34 |
 | `audit-residual-recomp-a.md` | residual `session.rs`/connect/loading/main | 298 | 3 | 9 | 32 |
 | `audit-residual-recomp-b.md` | residual shots, live legs, harness | 138 | 8 | 26 | 194 |
 | `audit-residual-other.md` | residual di-interposer, o2jam-text, dump, harness | 17 | 2 | 0 | 59 |
-| **total (24 slices)** | | **3,381** | **74** | **260** | **1,155** |
+| **total (24 slices)** | | **3,312** | **74** | **266** | **1,146** |
 
 Playing OPEN burndown: `docs/parity/playing-open-burndown.md` settled 18
 further Playing rows from fresh statics (JAM fill width, ring mapping).
@@ -95,10 +95,10 @@ further Playing rows from fresh statics (JAM fill width, ring mapping).
 
 ## Residual and blocked
 
-- 1,155 OPEN rows across the ledgers, each with a next evidence step
+- 1,147 OPEN rows across the ledgers, each with a next evidence step
   (capture pixels, stopped-state watchpoints, owned-sink runs, or ADR
   rulings). Split into buckets in `docs/parity/open-deviation-split.md`
-  (242 product gaps/stand-ins, 389 presentation/capture, 386 static proof,
+  (235 product gaps/stand-ins, 389 presentation/capture, 385 static proof,
   96 harness/self-tooling, 42 platform/ADR/policy).
 - Recorded production follow-ups: `parse_omc` 20-byte header/count bound;
   gate-clear `Note_<tier>.ojs` judgement-word branch; relay/Room-entry

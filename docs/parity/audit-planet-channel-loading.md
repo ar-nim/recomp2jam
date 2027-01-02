@@ -169,8 +169,8 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `loading_gate_paints_its_full_native_rect` | `MusicLoading.ojs` one 800x600 body at (0,0) (bnd audit 35); `FUN_004e47a0` mount | CONFIRMED | Data-pinned full-bleed body; seam. |
 | `loading_cover_paints_full_bleed_with_no_overlay` | `FUN_004e47a0` mounts cover and reads no gate fonts (`EV_LOAD`); painter seam | CONFIRMED | seam: cover-only frame pair; live chain named. |
 | `loading_cover_wins_over_planet_art` | `FUN_004e47a0` mounts `MusicLoading.ojs` only on load return 0 (`EV_LOAD`) | CONFIRMED | Cover/fallback precedence matches static conditional. |
-| `loading_fill_spans_the_walk_fraction_at_the_painter_seam` | hidden placeholder bar; `LOADING_BAR_VISIBLE` gated off | OPEN DEVIATION | Seam-only math of retired bar; next step none while hidden. |
-| `loading_fill_clamps_out_of_range_progress` | pure clamp math of hidden placeholder | OPEN DEVIATION | Seam-only; no exe bar exists. |
+| `loading_fill_spans_the_walk_fraction_at_the_painter_seam` | hidden placeholder bar; `LOADING_BAR_VISIBLE` gated off | OPEN DEVIATION | Seam-only math of retired bar; no exe bar exists (`FUN_004e47a0`, EV_LOAD). Next step: retire the hidden placeholder and this seam test. |
+| `loading_fill_clamps_out_of_range_progress` | pure clamp math of hidden placeholder | OPEN DEVIATION | Seam-only; no exe bar exists (`FUN_004e47a0`, EV_LOAD). Next step: retire the hidden placeholder and this seam test. |
 | `loading_scene_paints_no_runtime_song_text` | `FUN_004e47a0` creates fonts `+0x524/+0x528/+0x52c` (`EV_LOAD`) but no reader in gate; static negative | CONFIRMED | Negative matches fresh init; ev added. |
 | `loading_scene_paints_one_observed_lit_dot_at_the_pinned_slot_origin` | dot table capture-pinned (`b555123f…`), no static rect | OPEN DEVIATION | Next step stopped-state overlay-mount read; mapping stays OPEN. |
 | `loading_gate_six_bead_slots_match_the_hashed_exe_frame` | capture-pinned bead boxes from hashed exe frame | OPEN DEVIATION | Next step stopped-state overlay read; pixel oracle only. |
@@ -190,7 +190,7 @@ seam contract; no exe player parity is claimed for an OPEN row.
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `channel_lists_entries_with_highlight_cursor` | fallback flat colors/amber cursor; ADR-0003 presentation | OPEN DEVIATION | Fallback presentation, not exe art. |
+| `channel_lists_entries_with_highlight_cursor` | fallback flat colors/amber cursor; ADR-0003 presentation | OPEN DEVIATION | Fallback presentation, not exe art. Next step: stage real `Dialog_ChannelInfo`/row art or capture a qualified native frame naming the exe row paint. |
 | `loading_hides_the_unpinned_progress_bar` | fallback color ADR; no-open-bar static negative `EV_LOAD` | OPEN DEVIATION | Fallback presentation; next step native staged frame. |
 | `flow_rejects_jumps_the_client_never_makes` | existing OPEN: `docs/lifecycle.md`, not fresh state-table read | OPEN DEVIATION | Kept OPEN; next step exe state-change call sites. |
 | `flow_allows_every_documented_edge` | existing OPEN: allowed edges from lifecycle, not fresh exe read | OPEN DEVIATION | Kept OPEN; next step exe state-change call sites. |
@@ -248,7 +248,7 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `live_click_dialog_ok_releases_the_held_channel_rows` | relay notice model; #244 capture; `EV_PLANET` notice path | CONFIRMED | Tier-3 boot leg; client relay model note kept. |
 | `live_options_key_capture_from_planet_eats_unmapped_keys_and_rebinds_armed_lane` | options key capture (docs/options.md); no fresh REA this pass | OPEN DEVIATION | Next step fresh read of option key capture arm. |
 
-## `recomp2jam/src/session.rs` (59)
+## `recomp2jam/src/session.rs` (60)
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
@@ -273,8 +273,9 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `ok_dismisses_the_refusal_without_touching_the_channel_dialog` | info OK close = queue 100 (`EV_UI` `FUN_00433f50`), rows unchanged | CONFIRMED | Matches fresh info-OK arm. |
 | `channel_login_without_reply_keeps_painting_until_late_reply` | shell non-blocking poll; ticket #172 | CONFIRMED | seam: client poll contract; no exe blocking read claim. |
 | `channel_login_no_reply_never_blocks_paint` | shell non-blocking poll; ignored wall-clock test | CONFIRMED | seam/ignored; no exe claim. |
-| `channel_reentry_after_quick_back_paints_through` | `FUN_0048fd20` case 0x13200002 cues 0x23 and sends 0x7e5 (`EV_S3`); ignored wall-clock re-entry poll seam | CONFIRMED | 2021 static; test's ignored wall-clock poll stays seam. |
-| `channel_back_sends_pinned_logout_and_reentry_completes` | `FUN_0048fd20` 2021 empty body (`EV_S3`); 2022 answer and login expiry are scripted/probe seam | CONFIRMED | 2021 pinned static; 2022/expiry seam named in comment. |
+| `channel_reentry_after_quick_back_paints_through` | `FUN_0048fd20` case 0x13200002 cues 0x23 and sends 0x7e5 (`EV_S3`); `FUN_0055c660` on 2022 result 0 calls `ChangeState(8)` (`ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`); ignored wall-clock re-entry poll seam | CONFIRMED | Test now asserts Room stays up after 2021 until 2022 result 0; ignored wall-clock poll stays seam. |
+| `channel_back_sends_pinned_logout_and_reentry_completes` | `FUN_0048fd20` 2021 empty body (`EV_S3`); `FUN_0055c660` (VA `0x55c660`, file `0x15c660`) calls `ChangeState(8)` only on 2022 result 0 (`ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`); login expiry is scripted seam | CONFIRMED | Test now asserts 2021 alone keeps Room until 2022 result 0, then re-entry completes. |
+| `channel_logout_2022_nonzero_keeps_the_room_screen` | `FUN_0055c660` (VA `0x55c660`, file `0x15c660`, REA `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`) reads one `i32` and calls `ChangeState(8)` only on result 0; non-zero leaves the Room screen | WRONG CODE | NEW guard for fixed 2022 edge: 2021 answered with result 1 keeps Room; scripted gateway seam. |
 | `channel_login_expiry_clears_pending_and_ignores_late_reply` | shell login timeout; no exe static | OPEN DEVIATION | Next step exe login timeout read. |
 | `resident_channel_stages_the_waiting_header_number` | shell resident channel setter; wire id pin | CONFIRMED | seam: boot residency helper, no exe behavior. |
 | `ch190_scripted_gateway_inactive_row_refuses_face_enter_and_paints_dimmed` | inactive row gating OPEN (`FUN_00524750` active byte path) | OPEN DEVIATION | Next step active=0 with nonzero capacity; `EV_CHANNEL`. |
@@ -404,7 +405,7 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `empty_channel_art_clears_stale_splash_pixels` | no-fill corner rule capture; shell background | OPEN DEVIATION | Next step exe channel background paint read. |
 | `channel_click_maps_through_viewport` | row face top+slot (`EV_CHANNEL`) | CONFIRMED | Fresh index arithmetic. |
 | `planet_paints_staged_art_at_anchor` | staged single art anchor paint; `FUN_0048c570` docs | CONFIRMED | seam: staged anchor contract. |
-| `planet_fallback_paints_card_and_title` | ADR-0003 flat fallback | OPEN DEVIATION | Fallback presentation. |
+| `planet_fallback_paints_card_and_title` | ADR-0003 flat fallback | OPEN DEVIATION | Fallback presentation, not exe art. Next step: stage `State_Planet` art or capture a qualified fallback frame. |
 | `planet_captions_have_real_glyphs_in_the_system_font` | owner font decision, CP949 captions pinned in docs/planet.md | OPEN DEVIATION | Modern font rasterization, not exe glyph parity; next step GDI glyph read. |
 | `planet_captions_paint_into_their_bnd_rects` | bnd TEXT rects + shell text painter | OPEN DEVIATION | Capture/modern-font presentation; next step exe text draw origin. |
 | `options_button_hold_repaints_the_active_record_until_release` | labeled dialog frame stand-in (`docs/dialog-frame-states.md`) | OPEN DEVIATION | Next step qualified dialog frames. |
@@ -515,11 +516,12 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `recomp2jam/src/live_channel_input_legs.rs` | 12 | 12 | 0 | 0 | 0 |
 | `recomp2jam/src/live_boot_gate.rs` | 14 | 6 | 0 | 1 | 7 |
 | `recomp2jam/src/live_input_legs.rs` | 2 | 1 | 0 | 0 | 1 |
-| `recomp2jam/src/session.rs` | 59 | 47 | 0 | 1 | 11 |
+| `recomp2jam/src/session.rs` | 60 | 47 | 0 | 2 | 11 |
 | `screens/game/mod.rs` | 153 | 117 | 0 | 4 | 32 |
-| **total** | **343** | **241** | **0** | **8** | **94** |
+| **total** | **344** | **241** | **0** | **9** | **94** |
 
 Counts use one verdict per row; new guards added for fixed bugs are included
 (`channel_mode_press_cues_effect_one`,
-`timed_out_loading_gate_sends_the_pinned_leave_and_does_not_quit`), and the
+`timed_out_loading_gate_sends_the_pinned_leave_and_does_not_quit`,
+`channel_logout_2022_nonzero_keeps_the_room_screen`), and the
 renamed timeout guard is rowed under its new name.

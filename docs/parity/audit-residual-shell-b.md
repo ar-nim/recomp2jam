@@ -76,9 +76,9 @@ Verdict counts (assigned tests only):
 
 | verdict | count |
 |---|---:|
-| CONFIRMED | 339 |
+| CONFIRMED | 337 |
 | WRONG TEST | 4 |
-| WRONG CODE | 0 |
+| WRONG CODE | 2 |
 | OPEN DEVIATION | 34 |
 | **total** | **377** |
 
@@ -507,9 +507,9 @@ Verdict counts (assigned tests only):
 | `pushing_a_channel_rank_notification_paints_the_board_sentence` | rank notification stages admin row and formats board text; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `channel_rank_notification_resolves_the_catalog_title` | rank notification resolves catalog title for the song; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `refreshing_channels_clears_notice_rows` | set_channels clears staged notice rows; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
-| `channel_notices_share_the_fifty_row_bound` | notice history keeps the newest 50 rows; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
+| `channel_notices_share_the_one_hundred_row_bound` | notice history keeps the newest 100 rows, the exe `FUN_00510730` chat ring (100-slot rings at `rows % 100`; ev_8b8c1ae7eaa400374b02f775e67944947c3b797a568c26dfcf3c835645431c9f); seam: shell history bound | WRONG CODE | FIXED CODE: renamed from `..._fifty_row_bound`; production bound corrected 50 -> 100 with the exe ring static, same shared lobby-chat ring as Room. |
 | `refreshing_channels_clears_the_channel_history` | set_channels clears user history rows; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
-| `channel_history_bounds_to_fifty_rows` | user history keeps the newest 50 rows; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
+| `channel_history_bounds_to_one_hundred_rows` | user history keeps the newest 100 rows, the exe `FUN_00510730` chat ring (100-slot rings at `rows % 100`; ev_8b8c1ae7eaa400374b02f775e67944947c3b797a568c26dfcf3c835645431c9f); seam: shell history bound | WRONG CODE | FIXED CODE: renamed from `..._fifty_rows`; production bound corrected 50 -> 100 with the exe ring static. |
 | `chat_send_builds_a_3011_body_from_the_input_line` | waiting chat send builds raw 3011 body and clears draft; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `take_chat_message_builds_and_clears_in_one_step` | take_chat_message builds 3011 body and clears input; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `channel_send_builds_a_2012_body_from_the_input_line` | channel chat send builds raw 2012 body and clears draft; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
@@ -589,4 +589,4 @@ No OPEN row claims exe parity. Next evidence steps:
 - `firststep_tutorial_key_press_lights_its_cap_and_left_highway_glow` (`crates/o2jam-shell/src/screens/game/mod.rs`): static the tutorial key-press handler and frame swap.
 - `native_qa_page_open_inks_a_labeled_stand_in_and_hides_on_the_app_message` (`crates/o2jam-shell/src/screens/game/mod.rs`): capture the real QA page body and replace the stand-in.
 
-Counts: CONFIRMED 339, WRONG TEST 4, WRONG CODE 0, OPEN DEVIATION 34; total 377.
+Counts: CONFIRMED 337, WRONG TEST 4, WRONG CODE 2, OPEN DEVIATION 34; total 377.
