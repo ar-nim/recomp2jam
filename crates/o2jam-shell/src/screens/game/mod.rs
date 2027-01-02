@@ -5891,6 +5891,8 @@ impl ScreenGame {
     /// nonzero, an incoming 2019 is accepted only when the wire sender
     /// matches a friend record name (`0x10c`-stride vector at
     /// `0x7795e8`, string at record `+0xc` via `FUN_004089f0`).
+    /// OPEN: the production friend-list source is not wired yet; only
+    /// fixture callers use [`Self::stage_whisper_friend`].
     #[must_use]
     pub fn whisper_receive_allowed(&self, sender: &str) -> bool {
         if !self
@@ -5903,7 +5905,9 @@ impl ScreenGame {
         self.whisper_friends.iter().any(|name| name == sender)
     }
 
-    /// Stage one friend-record display name for the 2019 admin filter.
+    /// Stage one friend-record name for the 2019 admin filter tests.
+    /// OPEN: no production caller (the exe `0x7795e8` friend vector is
+    /// not loaded by this client yet).
     pub fn stage_whisper_friend(&mut self, name: &str) -> &mut Self {
         if !self.whisper_friends.iter().any(|known| known == name) {
             self.whisper_friends.push(name.to_owned());
@@ -48992,8 +48996,10 @@ mod game_tests {
         assert_eq!(game.playing.score().life.life(), 1000 - 50);
     }
 
-    /// FIXED CODE: exe startup/reset `FUN_00495110` (VA `0x495110`, file
-    /// `0x95110`) stores `1` to `DAT_007789dc` at VA `0x495141` (ev
+    /// CONFIRMED (static evidence only; the old code already returned 1,
+    /// so this guard is not red-capable): exe startup/reset
+    /// `FUN_00495110` (VA `0x495110`, file `0x95110`) stores `1` to
+    /// `DAT_007789dc` at VA `0x495141` (ev
     /// `ev_82efec472118eb6b67ba0b4d5313a900066e27e9fe186d40eaf47e42bad052ea`;
     /// callers `0x48fd20`/`0x490870`, ev
     /// `ev_2c1f83eb8e60e34a28a2b055ef58804608dda4016881f0bd5aca3469fecd01a0`).

@@ -5543,14 +5543,16 @@ mod tests {
         assert_eq!(rows[1].rank, None);
     }
 
-    /// FIXED CODE: `FUN_0055e740` (3012, VA `0x55e740`, file `0x15e740`)
-    /// formats `[%12s] %s` and pushes queue type `0xbc4` via
-    /// `FUN_00479010`; `FUN_0055eca0` (3013, VA `0x55eca0`, file `0x15eca0`)
-    /// pushes type `0xbc5`. `FUN_0047d8b0` appends at the vector end,
-    /// `FUN_004790d0` pops the front, and Waiting pump `FUN_004b9dc0`
-    /// appends `0xbc4` rows in `0xdedede` ink and `0xbc5` rows with
-    /// `0x71e6`; the 3013-then-3012 arrival order therefore stacks the
-    /// admin row first. Evidence
+    /// CONFIRMED (static evidence; fixture assertion cleanup only):
+    /// `FUN_0055e740` (3012, VA `0x55e740`, file `0x15e740`) formats
+    /// `[%12s] %s` and pushes queue type `0xbc4` via `FUN_00479010`;
+    /// `FUN_0055eca0` (3013, VA `0x55eca0`, file `0x15eca0`) pushes type
+    /// `0xbc5`. `FUN_0047d8b0` appends at the vector end, `FUN_004790d0`
+    /// pops the front, and Waiting pump `FUN_004b9dc0` appends `0xbc4`
+    /// rows in `0xdedede` ink and `0xbc5` rows with `0x71e6`; the
+    /// 3013-then-3012 arrival order therefore stacks the admin row first.
+    /// Production did not change and the old code passed these literal
+    /// assertions. Evidence
     /// `ev_fc478c187240af37cd6c573cfcf7d736899e500218fb574b7a210ea611a7fa28`,
     /// `ev_3a95b93fbdf6b3fda342a81578f2a200cc6cea180e48739ed3dc3fbd180b3ced`,
     /// `ev_f7e1d2bb41c86c2f47a91ef6c3c2d608defb6148eaadad40aa9eb6180945d068`.
@@ -7300,9 +7302,15 @@ mod tests {
             select_music_rows(&songs, SelectMusicFilter::ALL).len(),
             MUSICSELECT_FALLBACK_SONGS.len() * 3
         );
+        let mut legacy = vec![0_u8; 300];
+        legacy[4..8].copy_from_slice(&757_u32.to_le_bytes());
+        legacy[8..11].copy_from_slice(b"ojn");
+        legacy[20..24].copy_from_slice(&124.0_f32.to_le_bytes());
+        legacy[112..117].copy_from_slice(b"First");
+        legacy[240..251].copy_from_slice(b"o2ma757.ojm");
         assert!(
-            o2jam_file::parse_ojn_list(&bytes[4..]).is_err(),
-            "the exe reader never accepts a count-less record-only blob"
+            o2jam_file::parse_ojn_list(&legacy).is_err(),
+            "the exe reader never accepts a count-less record-only blob with magic at +8"
         );
     }
 
@@ -7505,31 +7513,31 @@ mod tests {
         }
     }
 
-    /// FIXED CODE: exe image draw `FUN_0042fff0` (VA `0x42fff0`, file
-    /// `0x2fff0`, ev
+    /// CONFIRMED (evidence-only closure; no code or test body change):
+    /// exe image draw `FUN_0042fff0` (VA `0x42fff0`, file `0x2fff0`, ev
     /// `ev_e8a9e298a330575531ff27a1bbb1e92205436d8afc895f27c469c7d2e4f80eb5`)
-    /// draws one frame (`+0x164` word, layer `frame - 1`) rather than
-    /// stacking all layers. Dialog construction `FUN_0043cf60` (ev
+    /// draws one frame (`+0x164` word -> `FUN_0041e0f0(frame - 1)`), not
+    /// stacked layers. Dialog construction `FUN_0043cf60` (ev
     /// `ev_824767727f9c4d48cecf7d7da315c3e3df71974ea2cdd3eb746a01188efea3ee`)
-    /// calls reset `FUN_0043d280`, which sets `+0x6c0 = 6` (all Step2
-    /// filters off) and `+0x6c4 = 8`; `FUN_0044f8a0` (ev
-    /// `ev_65f65067d11e883130b8f19ebcec995ba6726a47120d8236338a3e3f0bc9e31b`)
-    /// loops Step2 codes `0x2720b021..26` and with `+0x6c0 == 6` calls
-    /// `FUN_004f72b0(0)`, which for kind `0xB000` (`GOLD` code
-    /// `0x2720b022`) reaches `FUN_0042f810` and copies `+0x168 = 0` back
-    /// to `+0x164`. `FUN_004f60c0` creates `OK` (`0x27200002`, kind `0`)
-    /// with `FUN_0042f5a0(6)` also setting `+0x168 = 0`, `+0x164 = 0`
-    /// (`FUN_0042f5a0` in ev
-    /// `ev_e8a9e298a330575531ff27a1bbb1e92205436d8afc895f27c469c7d2e4f80eb5`).
-    /// Both buttons therefore paint layer 0 at open.
+    /// calls reset `FUN_0043d280` with `+0x6c0 = 6` and `+0x6c4 = 8`.
+    /// `FUN_004f60c0` sets `OK` (`0x27200002`, kind 0) with
+    /// `FUN_0042f5a0(6)` -> `+0x168 = +0x164 = 0`; frame 0's `frame - 1`
+    /// underflow leaves the default layer index 0. For `GOLD`
+    /// `0x2720b022` (kind `0xB000`) `FUN_004f60c0` calls
+    /// `FUN_0042f5a0(7)` -> `+0x168 = +0x164 = 1`; `FUN_0044f8a0` with
+    /// `+0x6c0 == 6` calls `FUN_004f72b0(0)` -> `FUN_004f6a30(1)` ->
+    /// `FUN_0042f810`, which copies `+0x168 = 1` back to `+0x164`.
+    /// Frame 1 draws layer `1 - 1 = 0`. Both buttons therefore paint
+    /// layer 0 at open.
     #[test]
     fn song_dialog_inactive_button_bodies_paint_one_state_frame() {
         // Live chain: `capture_all` -> `seeded_game` -> `walk_to_waiting`
         // -> `stage_select_music_scene` -> `stage_dialog` -> `paint_at`
         // -> `paint_waiting` -> `paint_select_music_art`. Sprite-55
         // frames of a button are states, not stacked layers: the exe's
-        // opening OK pill and inactive GOLD bucket show frame 0, while
-        // stacking every frame lets the dark state cover the lit art.
+        // opening OK pill and inactive GOLD bucket paint layer 0 (OK from
+        // frame word 0 default index; GOLD from frame word 1 -> 1 - 1),
+        // while stacking every frame lets the dark state cover the lit art.
         let Some(archive) = read_install_archives(&install_root()).interface else {
             println!("SKIP song_dialog_inactive_button_bodies_paint_one_state_frame: missing {INTERFACE_ARCHIVE}");
             return;

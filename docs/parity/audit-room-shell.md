@@ -177,8 +177,9 @@ Rust changes:
 - Rework (QA 5 findings): (1) committed byte/face split above, tests assert
   NORMAL/3KEY and 7KEY commits survive refusal (`ev_f9db1525…`,
   `ev_77d4c89d…`, `ev_f98fdd92…`); (2) `press_channel_mode` refuses the whole
-  five-code range under `channel_mode_gate` with no family/host/list write
-  (`ev_df13fd9c…`), new test
+  five-code range only while `music_download.is_running()` (`FUN_004f7a10`
+  download-manager path) with exact 69-byte `0x647210` caption and no
+  family/host/list write; relay state does not gate it. New test
   `download_active_refuses_every_channel_family_press_without_writing_the_family`;
   (3) fuse gate is `Screen::fuse_watcher_watched` (`FUN_00478a00() != 7 &&
   != 8`, i.e. skips Avi/Planet/Channel only), node survives scene changes,

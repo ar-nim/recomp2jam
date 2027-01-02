@@ -143,7 +143,7 @@ seats, the card/room figure, and the shop pane all use it. A face-only
 kit is the live case; an all-zero table gets the same default trio.
 
 Guards: `empty_equipment_stages_the_pinned_default_naked_kit` and
-`equipped_figure_keeps_its_own_layers_without_default_fallback`
+`base_kit_overwrites_body_slots_and_keeps_valid_face`
 (synthetic sprites; live chain named in each test), plus
 `live_boot_empty_body_slot_stages_the_default_naked_figure` (scripted
 gateway boot with the face-only wire table, skipped when
@@ -197,7 +197,7 @@ is kept at type 5, else the gender default 35/36 fills it. Faces
 All remaining worn rows follow. On installed `avatar.opa`, an explicit
 `[30,35]` kit therefore stacks 25 layers (body 30 12 frames + item 31
 one idle arm image + face 35 12 frames); rows 32/33/34 carry no idle
-image. Guards: `equipped_figure_keeps_its_own_layers_without_default_fallback`
+image. Guards: `base_kit_overwrites_body_slots_and_keeps_valid_face`
 and `capture_kit_stacks_the_default_body_beneath_the_face`.
 
 ## Worn-figure animation (pinned: 66 ms step, 48-step phase)

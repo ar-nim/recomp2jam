@@ -125,10 +125,11 @@ fn two_room_clients_drop_the_disbanded_row() {
 
 /// #974 Tier 2. Live chain: Room chat keys → `flush_room_chat_action` →
 /// C2S 2017 → fake Memoryer → S2C 2019 → `poll_lobby_chat` →
-/// `apply_lobby_whisper` → `paint_room_chat`. The painted sender equals the
-/// wire sender; our client has no friend-record display-name lookup
-/// (docs/pins/net-b.md:338-344), so that lookup stays OPEN.
-/// Live chain: Room chat keys -> flush_room_chat_action -> 2017 -> 2019 -> apply_lobby_whisper; exe 2019 FUN_0055c280 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); display-name lookup stays OPEN.
+/// `apply_lobby_whisper` → `paint_room_chat`. Exe `FUN_0055c280`
+/// (`ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`)
+/// formats the wire sender/content as `[%12s] >> %s`; both clients match.
+/// PARTIAL / OPEN: administrator filtering needs the `0x10c`-stride
+/// friend vector, and this client has no production friend source yet.
 #[test]
 fn one_whisper_reaches_both_room_chat_lists() {
     let guard = "one_whisper_reaches_both_room_chat_lists";

@@ -3014,36 +3014,25 @@ mod live_input_leg_tests {
         }
     }
 
-    /// OPEN DEVIATION (FRIEND/GUILD distinct mode & tab-lit claims pin our
-    /// stand-in, not the exe): fresh assembly of `FUN_004b7c60` (VA
-    /// `0x4b7c60` / file `0xb7c60`, asm `ev_0dfaf95298e8984392a68c9ad466147cb442f5afab605e0bb90a2a28c3503313`,
+    /// FIXED CODE: fresh assembly of `FUN_004b7c60` (VA `0x4b7c60` /
+    /// file `0xb7c60`, asm
+    /// `ev_0dfaf95298e8984392a68c9ad466147cb442f5afab605e0bb90a2a28c3503313`,
     /// raw bytes `ev_fa2b355348a888951b2ef5b5a191e7b1a1b2e70822d70bbf1ac3dcf467aba72d`,
     /// byte table `ev_a6701f92eb755adbaca0f01000a9852714e5830d10bbe0d07d6c27c45405c71c`)
-    /// shows codes `0x1620100f` (FRIEND) and `0x16201010` (GUILD) run blocks
-    /// `0x4b7d88`/`0x4b7db4` which call `FUN_0048c810(0x1620100e, 0x1620100e, 4)`
-    /// (lights ALL tab — `FUN_0048c810` loops matching arg1 == `base+i`,
+    /// shows `0x1620100f` (FRIEND) and `0x16201010` (GUILD) run blocks
+    /// `0x4b7d88`/`0x4b7db4`: both call
+    /// `FUN_0048c810(0x1620100e, 0x1620100e, 4)` (lights ALL; ev
     /// `ev_b4107c00c8ff9563cecb630154be6f94086bacc73975f245d63dbead0145b57f`)
-    /// and write `+0x298 = 0` (`MOV [..+0x298], 0`). Only WHISPER
-    /// `0x16201011` (byte table index 2 -> `0x4b7de0`) passes `param_1` to
-    /// light WHISPER, zeroes `0x100` bytes at `+0x18c` and posts
-    /// `(9, 0x16201011, 0x647d70, 0)` — and `+0x298 = 3` is written later
-    /// by prompt result case `0x11` param 1 of `FUN_004b07e0`
+    /// and write `+0x298 = 0`. Only WHISPER `0x16201011` lights its own
+    /// tab, clears 0x100 bytes at `+0x18c`, posts `(9, 0x16201011,
+    /// 0x647d70, 0)`, and leaves `+0x298` until prompt result `0x11`
+    /// param 1 of `FUN_004b07e0` writes 3
     /// (`ev_91090460a5c85a0d7acb434eb7091dca4e85e84603da8dc45115373a4ab1c78f`,
-    /// full `+0x298` writer sweep `ev_7cf83c227866caebada181e0023e394ab4fb91a187abc1e1082fc30b4c6201ce`).
-    /// Confirmed parts that DO match exe: tabs send no wire frame and no
-    /// audio cue, leave received rows unchanged, and WHISPER clears draft
-    /// and opens the nickname prompt whose confirm leads to 2017 send.
-    /// `waiting.rs` explicitly documents FRIEND/GUILD distinct modes as
-    /// a stand-in (`ChatSendMode`).
+    /// full writer sweep `ev_7cf83c227866caebada181e0023e394ab4fb91a187abc1e1082fc30b4c6201ce`).
     /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
     /// -> `OnlineSession::ingest_snapshot` -> `click_waiting_button` ->
     /// `ChatState::select_waiting_send_mode` -> `paint_waiting_chat_tabs`;
     /// prompt -> `confirm_whisper_prompt` -> `flush_chat_whisper` -> C2S 2017.
-    /// next evidence step: align Waiting FRIEND/GUILD to light ALL and set
-    /// Room mode like `room_chat_all_friend_and_guild_presses_drop_the_staged_whisper_mode`
-    /// (or capture a server-tapped FRIEND/GUILD send body naming a
-    /// non-zero `+0x298` from an unmapped writer) (#916 #770).
-    /// Verdict: OPEN DEVIATION (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_waiting_chat_tabs_keep_addressed_rows_and_send_with_the_selected_mode_from_boot() {
         use o2jam_net::rooms::SendWhisper;

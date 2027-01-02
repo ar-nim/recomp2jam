@@ -510,11 +510,14 @@ fn scripted_2019_whisper_keeps_the_wire_sender_not_the_user_sheet_name() {
     assert_eq!(session.game.last_whisper_peer(), Some("peer"));
 }
 
-/// FIXED CODE: exe `FUN_0055c280` drops an incoming 2019 when the
-/// 2001 administrator byte (`DAT_00768b6c`, `FUN_00555ea0`/`FUN_005400f0`
-/// path, ev `ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`)
+/// PARTIAL / OPEN (friend source): exe `FUN_0055c280` drops an incoming
+/// 2019 when the 2001 administrator byte (`DAT_00768b6c`,
+/// `FUN_00555ea0`/`FUN_005400f0` path, ev
+/// `ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`)
 /// is nonzero and the `0x10c`-stride friend vector has no record whose
 /// name matches the wire sender; it returns before formatting the row.
+/// `stage_whisper_friend` has no production caller yet, so the friend
+/// vector source stays OPEN; this guard proves the drop arm only.
 #[test]
 fn admin_whisper_filter_drops_a_non_friend_2019() {
     let (mut session, server) = room_session(|mut stream| {
@@ -560,6 +563,58 @@ fn admin_whisper_filter_drops_a_non_friend_2019() {
         "admin byte set with no friend record drops the non-friend whisper"
     );
     assert_eq!(session.game.last_whisper_peer(), None);
+}
+
+/// PARTIAL / OPEN (friend source): the allowed-friend arm of the same
+/// `FUN_0055c280` gate — a wire sender listed in `stage_whisper_friend`
+/// passes when the administrator byte is set. Production has no caller
+/// for `stage_whisper_friend` yet (exe friend vector `0x7795e8`).
+#[test]
+fn admin_whisper_filter_accepts_a_listed_friend_2019() {
+    let (mut session, server) = room_session(|mut stream| {
+        stream
+            .write_all(
+                &ReceiveWhisper {
+                    sender: "friend".to_owned(),
+                    content: "allowed".to_owned(),
+                }
+                .encode(),
+            )
+            .unwrap();
+        stream
+            .write_all(
+                &MainRoomAdminMessage {
+                    sender: "op".to_owned(),
+                    content: b"marker".to_vec(),
+                }
+                .encode(),
+            )
+            .unwrap();
+    });
+    session
+        .game_mut()
+        .set_myroom_character(o2jam_net::CharacterInfo {
+            is_administrator: true,
+            ..o2jam_net::CharacterInfo::default()
+        });
+    session.game_mut().stage_whisper_friend("friend");
+    paint_until(&mut session, |session| {
+        session
+            .game
+            .room_chat()
+            .iter()
+            .any(|row| row.text == "marker")
+    });
+    server.join().unwrap();
+    assert!(
+        session
+            .game
+            .room_chat()
+            .iter()
+            .any(|row| !row.system_line && row.sender == "friend" && row.text == "allowed"),
+        "listed friend whisper passes the administrator filter"
+    );
+    assert_eq!(session.game.last_whisper_peer(), Some("friend"));
 }
 
 /// Live chain: main.rs::run_play -> apply_room_state; exe 2020 FUN_0055c600 room index and state byte (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).

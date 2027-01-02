@@ -787,22 +787,18 @@ mod live_dual_client_leg_tests {
         gateway.finish(vec![alpha, beta]);
     }
 
-    /// OPEN DEVIATION: two-Rust-client whisper fan-out on a fake server,
-    /// with two OPEN shell stand-ins. Exe 2019 `FUN_0055c280` (VA `0x55c280`,
+    /// PARTIAL / OPEN (admin friend source): two-Rust-client whisper
+    /// fan-out on a fake server. Exe 2019 `FUN_0055c280` (VA `0x55c280`,
     /// file `0x15c280`, ev
-    /// `ev_e0ead61b18c72cdaff51499e816978891952035f27ec7f698b90bbada0c681dd`)
-    /// reads two strings; when `DAT_00768b6c != 0` it drops the frame unless
-    /// sender matches a `0x10c`-stride friend record in `0x7795e8..ec`, then
-    /// formats one single string `"[%12s] >> %s"` and posts via `0x479010`
-    /// (`0x7e3` -> `0x48f090` ink `0xffff` per ev
-    /// `ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`).
-    /// Shell instead stages `row.sender` / `whisper_recipient` (local user
-    /// name) and renders `[sender -> recipient] text` from a staged user
-    /// sheet name lookup. next evidence step: pin the `0x10c` friend-record
-    /// name field and `0x768b6c` filter source in REA and capture two exe
-    /// clients receiving one 2019 from Memoryer (plus local `<<` sender
-    /// row on sender side) to compare rendered frames (#916). Archives
-    /// absent -> skip cleanly.
+    /// `ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`)
+    /// reads two strings, formats the wire sender and content as
+    /// `"[%12s] >> %s"`, and posts via `0x479010` (`0x7e3` -> `0x48f090`
+    /// ink `0xffff`). The wire sender/content format now matches both
+    /// clients. When `DAT_00768b6c != 0` the exe also checks a
+    /// `0x10c`-stride friend vector at `0x7795e8`; this client has no
+    /// production friend-vector source (`stage_whisper_friend` is test
+    /// only), so administrator filtering remains OPEN. Archives absent
+    /// -> skip cleanly.
     #[test]
     fn one_whisper_reaches_both_room_chat_lists() {
         let guard = "one_whisper_reaches_both_room_chat_lists";

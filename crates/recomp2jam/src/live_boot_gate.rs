@@ -2988,16 +2988,20 @@ mod live_boot_gate_tests {
         );
     }
 
-    /// FIXED CODE: the test drives the shell's `#858` ADR 07DA poll
-    /// latch to open the sheet, then clicks only the staged
-    /// `INFORMATION_OK_CODE` (`0x21200002`) rect center derived from
-    /// `Dialog_Information.bnd`; no literal aim remains. The exe
-    /// dispatch chain is `FUN_00433840` (VA `0x433840`, file `0x33840`,
-    /// event-2 control callback) -> `FUN_00433f50` (VA `0x433f50`, file
-    /// `0x33f50`), which tests `0x21200002` and posts
+    /// CONFIRMED (static evidence; test cleanup only, not red-capable):
+    /// the test drives the shell's `#858` ADR 07DA poll latch to open
+    /// the sheet, then clicks only the staged `INFORMATION_OK_CODE`
+    /// (`0x21200002`) rect center derived from `Dialog_Information.bnd`;
+    /// no literal aim remains. `FUN_00433f50` (VA `0x433f50`, file
+    /// `0x33f50`) tests `0x21200002` and posts
     /// `FUN_00478c90(100, 0, 0, 0)` (VA `0x478c90`, file `0x78c90`,
-    /// queue type `100`). The sheet stages from `Dialog_Information`
-    /// via `FUN_0048a060` and `FUN_00548640` ordinal rect pairing.
+    /// queue type `100`). Its code reference is the CDInformation vtable
+    /// data slot at `0x6449c4`; a direct `FUN_00433840` call path is not
+    /// proven. The sheet stages from `Dialog_Information` via
+    /// `FUN_0048a060` and `FUN_00548640` ordinal rect pairing. The old
+    /// literal aims `(1,1)` and center `(401,369)` also passed the old
+    /// code because the fallback OK rect `(343,356,117,26)` equals the
+    /// staged rect `(102,150)` + origin `(241,206)`.
     /// Evidence: ev_ed68de2411ab409a01de160d0c63bcb8c1589be35f74096e8796eb11f9cfe277,
     /// ev_9e42481338fe93f06265345b3afd7c5898811030af26e1442d1f3280a72444e6,
     /// ev_02c42f02bcf7f4f1e06ffab6080c758af919d702aaf1562c2e65702c040c457f,

@@ -14031,7 +14031,9 @@ mod paint_tests {
     /// OPEN DEVIATION: text now matches exe `Lv:%2d %s`
     /// (FUN_0052a7d0, ev_4c6cda9a85e0fe7521017a6c75e1e8487de29e38f67ce794c3380de3c967646e;
     /// fresh read `ev_21d0c45520340d5dcf389ee92d1b4d25408fe796e3cfca1ab8bca8079a9c7201`),
-    /// but the cell bearing (+1,+4) and ready-dot ink are capture-pinned.
+    /// but the cell bearing (+1,+4) is capture-pinned. The staged path no
+    /// longer paints a shell ready dot; the seat template's
+    /// `Wait_ReadyText.ojs` child owns that mark.
     /// Next evidence step: read the exe text-cell draw origin.
     #[test]
     fn waiting_cover_names_ink_the_template_text_cell() {
@@ -14660,9 +14662,10 @@ mod paint_tests {
     ///   -> paint_waiting_scene -> paint_waiting_seat_avatar
     ///   -> paint_figure_in_seat_slot -> AvatarFigure::paint_at_stored_origin.
     /// Archives absent -> skipped (CI has no game data).
-    /// OPEN DEVIATION: face-only kit fallback arm item and archive pixels are
-    /// install-data composition, not freshly traced exe statics.
-    /// Next evidence step: pin the exe default-body/arm item selection.
+    /// CONFIRMED: `FUN_00540e40`
+    /// (`ev_e745df128098894bb6140c0ad4b996072c4bcd11504dbe992db27d63a1ecffa6`)
+    /// writes base kit item 31 into type slot 1; the real `avatar.opa`
+    /// row supplies the bare arm/hand sprite painted by this seat path.
     #[test]
     fn waiting_seat_paints_bare_arms_for_the_face_only_row() {
         let mut face_only = [0i32; 17];

@@ -139,10 +139,10 @@ Verdicts:
 | `base_ready_waits_on_the_plain_backdrop_without_a_select_popup` | backdrop record setter untraced; role-2 popup static (EV_W_LIVE) | OPEN DEVIATION | Next step trace State_Waiting record setter. |
 | `challenger_waits_on_the_versus_sheet_with_the_select_popup` | popup role-2 static (EV_W_LIVE); VS record untraced | OPEN DEVIATION | Next step trace State_Waiting record setter. |
 | `champion_waits_on_the_versus_sheet_without_the_select_popup` | role-2 popup gate static (EV_W_LIVE); VS record untraced | OPEN DEVIATION | Next step trace State_Waiting record setter. |
-| `waiting_cover_names_ink_the_template_text_cell` | `FUN_0052a7d0` `Lv:%2d %s` (EV_W_SEATCAP); bearing capture | OPEN DEVIATION | Fixed expected text; bearing/ready dot stay capture-pinned. |
+| `waiting_cover_names_ink_the_template_text_cell` | `FUN_0052a7d0` `Lv:%2d %s` (EV_W_SEATCAP); bearing capture | OPEN DEVIATION | Fixed expected text; bearing stays capture-pinned. Staged path paints no shell ready dot; `Wait_ReadyText.ojs` child owns that mark. |
 | `waiting_zero_skill_counts_leave_the_x_boxes_bare` | zero count writes empty string 0x644d87 (EV_W_LIVE) | CONFIRMED | Added live chain/ev IDs. |
 | `waiting_seat_avatar_centers_the_stacked_worn_figure_in_its_slot` | `FUN_0052a6a0` offset (0x5a,0x3c) (EV_W_SEAT) | CONFIRMED | Added live chain/ev IDs. |
-| `waiting_seat_paints_bare_arms_for_the_face_only_row` | avatar.opa kit/equip composition | OPEN DEVIATION | Marked install-data composition; next step equip statics. |
+| `waiting_seat_paints_bare_arms_for_the_face_only_row` | `FUN_00540e40` base kit 30/31/33/32/34 (`ev_e745df128098894bb6140c0ad4b996072c4bcd11504dbe992db27d63a1ecffa6`) | CONFIRMED | Static-evidence closure: item 31 base-kit arm/hand layer is painted by the seat path on real `avatar.opa`. |
 | `waiting_seat_avatar_paints_the_local_figure_into_its_slot` | `FUN_0052a6a0` offset + draw +1 x (EV_W_SEAT) | CONFIRMED | Added live chain/ev IDs. |
 | `waiting_seat_avatars_paint_each_occupied_seat_slot` | 3003/3004 seats + `FUN_0052a6a0` (EV_W_MAP, EV_W_SEAT) | CONFIRMED | Added seam/ev IDs. |
 | `waiting_seat_avatars_skip_empty_and_locked_seats` | `FUN_004b2e30` empty branch (EV_W_FUNC2E) | CONFIRMED | Added seam/ev IDs. |
@@ -326,7 +326,7 @@ Verdicts:
   `waiting_bpm_defaults...`: non-finite guard only; next step MSVCRT `%0f`.
 - **Owner decision #278** (`host_paints...`, `waiting_song_rect...`):
   exe display rule stays OPEN; next step qualified exe capture (#312).
-- **Archive/install data** (`waiting_notice_board...`, `waiting_seat_paints_bare_arms...`,
+- **Archive/install data** (`waiting_notice_board...`,
   `song_dialog_controls_keep...`, `select_chrome_inventory...`,
   `chat_strip_faces_stage_at_their_composite_origin`): next step fresh loader/
   pairing-wrapper statics; tests skip without install-root.
@@ -340,13 +340,13 @@ Verdicts:
 
 | scope | assigned | CONFIRMED | WRONG TEST | WRONG CODE | OPEN DEVIATION |
 |---|---:|---:|---:|---:|---:|
-| `src/screens/paint.rs` | 86 | 33 | 0 | 3 | 50 |
+| `src/screens/paint.rs` | 86 | 34 | 0 | 3 | 49 |
 | `src/screens/side.rs` | 33 | 26 | 0 | 4 | 3 |
 | `src/screens/lobby_controls.rs` | 18 | 18 | 0 | 0 | 0 |
 | `src/staging/tests.rs` | 13 | 9 | 0 | 0 | 4 |
 | `src/screen.rs` | 6 | 3 | 0 | 0 | 3 |
 | `src/window.rs` | 1 | 1 | 0 | 0 | 0 |
-| **total** | **157** | **90** | **0** | **7** | **60** |
+| **total** | **157** | **91** | **0** | **7** | **59** |
 
 ## Root-cause code fixes (exe statics won over captures)
 

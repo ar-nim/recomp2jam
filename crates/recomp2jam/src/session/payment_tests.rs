@@ -1460,9 +1460,9 @@ fn web_cart_report_back_stages_only_the_two_pinned_flag_slots() {
 /// never writes the chat list. Evidence:
 /// `ev_25965468194672efa326897e9918d363c4fd9374adc591d116ec84959eb236c5`.
 #[test]
-fn web_document_complete_payload_carries_only_the_billing_url() {
+fn web_document_complete_payload_carries_requested_url_for_any_navigation() {
     // seam: the 0x12 / 0x1bbd notify body is the requested URL bytes;
-    // the Tier 3 notice leg walks the boot chain into the same arm.
+    // the Tier 3 navigation leg walks the boot chain into the same arm.
     use o2jam_shell::screens::game::{
         WebDocumentNotify, BILLING_BUTTONS_URL_SUFFIX, WEB_NOTIFY_DOCUMENT_COMPLETE,
         WEB_NOTIFY_TYPE,

@@ -1269,11 +1269,11 @@ pub fn avatar_item_by_id(
 /// family (instrument or idle, [`worn_pose`]), then per nonzero item id
 /// (in slot order) resolve the item row, pick its wear bodies (one per
 /// part block in that pose, [`pick_wear_sprites`]), and stack every
-/// decodable body as layers. A set with no body-type item composes the
-/// exe's naked default kit (body, bare arms, face;
-/// [`compose_worn_rows`]) beneath the worn
-/// pieces; a set with a body item keeps its own composition.
-/// Unresolvable pieces — unknown ids, missing archive entries,
+/// decodable body as layers. `FUN_00540e40` overwrites item-type
+/// slots 0..4 with base kit ids 30/31/33/32/34 (or 0x2f9/0x2fa/0x2fc/
+/// 0x2fb/34 for faces 0x2fd/0x2fe), keeps a valid type-5 face, or
+/// fills default male/female 35/36; remaining worn rows follow (see
+/// [`compose_worn_rows`]). Unresolvable pieces — unknown ids, missing archive entries,
 /// non-sprite or undecodable bodies — are skipped, never fatal: one
 /// bad sprite must not blank the whole avatar.
 #[must_use]
@@ -3426,7 +3426,11 @@ mod avatar_figure_tests {
     ///   -> connect::stack_worn_figure -> o2jam_shell::load_worn_figure
     ///   (also ScreenGame::stage_seat_figures and restage_shop_avatar).
     /// Archives absent -> N/A (synthetic archive and table).
-    /// OPEN DEVIATION: empty equipment stages default body 30 + face 35/36; face-only wire gains default body. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the exe equip-to-default composer statically; seam: #336/#243 live capture-pinned default kit.
+    /// CONFIRMED: `FUN_00540e40` (`ev_e745df128098894bb6140c0ad4b996072c4bcd11504dbe992db27d63a1ecffa6`) writes base kit
+    /// 30/31/33/32/34 into types 0..4 and `FUN_0053fe50`
+    /// (`ev_e0e0390067552fb4ff7957af58ad0357c996a2eaf6b0f0c9810db363897d4971`)
+    /// fills default face 35/36; absent rows in this synthetic table are
+    /// skipped, leaving body 30 + face.
     #[test]
     fn empty_equipment_stages_the_pinned_default_naked_kit() {
         let body = sprite55_blob(1, 0, 2, 1, &[0, 0, 0, 0x7C]);
@@ -3489,7 +3493,10 @@ mod avatar_figure_tests {
     ///   -> connect::stack_worn_figure -> o2jam_shell::load_worn_figure
     ///   -> compose_worn_rows -> pick_wear_sprites -> AvatarFigure::paint.
     /// Archives absent -> N/A (synthetic archive and table).
-    /// OPEN DEVIATION: face-only wire kit also stages default arm item 31. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the exe item-31 companion rule statically; seam: #375 live crop-pinned bare arms.
+    /// CONFIRMED: base kit id 31 is written into item-type slot 1 by
+    /// `FUN_00540e40` (`ev_e745df128098894bb6140c0ad4b996072c4bcd11504dbe992db27d63a1ecffa6`)
+    /// even for a face-only wire kit, so the arm body resolves between
+    /// body 30 and face 35.
     #[test]
     fn face_only_wire_kit_stages_the_default_bare_arms() {
         let body = sprite55_blob(1, 0, 1, 1, &[0, 0x7C]);
@@ -3548,7 +3555,11 @@ mod avatar_figure_tests {
     ///   -> connect::stack_worn_figure -> o2jam_shell::load_worn_figure
     ///   -> compose_worn_rows -> pick_wear_sprites.
     /// Archives absent -> skipped (CI has no game data).
-    /// OPEN DEVIATION: real avatar.opa face-only wire stages 01MI13LA arm at (128,121) 43x43. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: static equip composer + fresh crop check; seam: #375 exe-crop pinned arm art.
+    /// CONFIRMED: base kit item 31 from `FUN_00540e40`
+    /// (`ev_e745df128098894bb6140c0ad4b996072c4bcd11504dbe992db27d63a1ecffa6`)
+    /// resolves the installed `avatar.opa` arm sprite
+    /// `01MI13LA0000001.ojs` at `(128,121)` 43x43 between body 30 and
+    /// face 35.
     #[test]
     fn live_face_only_kit_stages_the_pinned_arm_sprite() {
         let archive_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -3611,7 +3622,7 @@ mod avatar_figure_tests {
     ///   -> compose_worn_rows.
     /// Archives absent -> N/A (synthetic archive and table).
     #[test]
-    fn equipped_figure_keeps_its_own_layers_without_default_fallback() {
+    fn base_kit_overwrites_body_slots_and_keeps_valid_face() {
         let hair = sprite55_blob(1, 0, 1, 1, &[0, 0x7C]);
         let worn_body = sprite55_blob(1, 0, 1, 1, &[0x1F, 0x00]);
         let default_body = sprite55_blob(1, 0, 1, 1, &[0xE0, 0x03]);

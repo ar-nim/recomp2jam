@@ -716,6 +716,39 @@ fn waiting_layers_seats_over_bound_waiting_art() {
     };
     let (placements, figures) = (art.placements, art.figures);
     let staged = staged_palette(&placements, &figures);
+    let ready = placements
+        .iter()
+        .find(|placed| placed.code == 0x1650_0030 && placed.id == "IDC_BUTTON_SWAIT_EXTEND1")
+        .expect("seat 0 stages the Wait_ReadyText clone");
+    let ready_figure = figures
+        .get("Wait_ReadyText.ojs")
+        .expect("Wait_ReadyText.ojs stages");
+    let ready_layer = ready_figure.layer(0).expect("ready plate layer 0");
+    let ready_sprite = ready_layer.image.view();
+    let mut ready_counts = HashMap::new();
+    for &word in ready_sprite.pixels {
+        if word != ready_layer.colorkey {
+            *ready_counts.entry(word).or_insert(0usize) += 1;
+        }
+    }
+    let (&ready_word, _) = ready_counts
+        .iter()
+        .max_by_key(|(_, count)| **count)
+        .expect("ready plate has an opaque pixel");
+    let ready_index = ready_sprite
+        .pixels
+        .iter()
+        .position(|pixel| *pixel == ready_word)
+        .expect("ready word in sprite");
+    let (ready_px, ready_py) = (ready_index % ready_sprite.w, ready_index / ready_sprite.w);
+    let (ready_r, ready_g, ready_b) = o2jam_file::rgb555_to_rgb888(ready_word);
+    let expected_ready_ink = pack_xrgb(ready_r, ready_g, ready_b);
+    let ready_rect = o2jam_render::scale_rect_to_frame(&ready.rect, PROBE_W, PROBE_H);
+    let ready_x =
+        usize::try_from(ready_rect.x + ready_layer.dx + ready_px as i32).expect("ready x fits");
+    let ready_y =
+        usize::try_from(ready_rect.y + ready_layer.dy + ready_py as i32).expect("ready y fits");
+
     let mut game = ScreenGame::new();
     game.set_joined_room(seated_room());
     game.load_scene(Screen::Waiting, placements, figures);
@@ -725,8 +758,12 @@ fn waiting_layers_seats_over_bound_waiting_art() {
     game.menu_key(MenuKey::Confirm, true);
     assert_eq!(game.screen(), Screen::Waiting);
     let frame = painted(&mut game, 0);
-    // Ready is the staged `Wait_ReadyText.ojs` child, not a shell dot.
     assert_composed(&frame, &staged, &[WHITE_TEXT], "waiting");
+    assert_eq!(
+        frame[ready_y * PROBE_W + ready_x],
+        expected_ready_ink,
+        "ready seat paints the staged Wait_ReadyText.ojs child frame"
+    );
 }
 
 /// #343: the shipped `State_Waiting.ojs` carries a plain eight-card

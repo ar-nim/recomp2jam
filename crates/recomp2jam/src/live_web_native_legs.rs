@@ -640,9 +640,9 @@ mod live_web_native_leg_tests {
     /// ev_25965468194672efa326897e9918d363c4fd9374adc591d116ec84959eb236c5,
     /// ev_a7da1c7296d8b13ed7912abcdbcbb008951b13129dba47d373ad5899c93584aa.
     #[test]
-    fn live_web_document_complete_report_back_inks_the_notice_frame() {
+    fn live_web_document_complete_reports_navigation_without_inking_room_chat() {
         if !archives_present() {
-            println!("SKIP live_web_document_complete_report_back_inks_the_notice_frame: missing install-root interface archive");
+            println!("SKIP live_web_document_complete_reports_navigation_without_inking_room_chat: missing install-root interface archive");
             return;
         }
         let gateway = spawn_live_leg_gateway(joined_room(0, true));
