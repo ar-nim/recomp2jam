@@ -977,9 +977,15 @@ pub fn myroom_bag_rows_with_filter<'a>(
         .collect()
 }
 
-/// One gift-box row: item and song gifts share the page run (items
-/// first — order is ours-by-design, no exe sequence is pinned).
-/// Names resolve from parsed data (item table, song catalog);
+/// One gift-box row: item and song gifts share the page run. The exe's
+/// 2001 handler `FUN_0055a350` (VA `0x55a350`, batch
+/// `ev_8a6a88006188889749fa7e2933f64941f45fe1e1c0f15794fd7ea28393180d7a`)
+/// reads one item-gift count and its type-0 rows, then one song-gift
+/// count and its type-1 rows, each appended to the `0x24`-stride run by
+/// `FUN_005647e0` (`ev_fefecb64456637d9e97cfe80f677ad524822f2180cbd3244a602178ec19c3e86`),
+/// so item rows always precede song rows. Names resolve from parsed data
+/// (item table record `+0x1c`, song catalog record `+0x6c`; `FUN_0051f1a0`,
+/// `ev_bfa8ca832160b7f86b631959b051281af2fcdff2395daf35950e905ff1055573`);
 /// unknown ids skip exactly like the equipment rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MyRoomGiftView {
@@ -996,8 +1002,8 @@ pub struct MyRoomGiftView {
     pub is_music: bool,
 }
 
-/// Gift-box rows in box order (item gifts first, then song gifts)
-/// from fetched character data (`GetCharacterInfo` 2001).
+/// Gift-box rows in the 2001 run order: item gifts first, then song
+/// gifts, matching `FUN_0055a350`'s two consecutive counted loops.
 #[must_use]
 pub fn myroom_gift_views(
     table: &AvatarItemTable,

@@ -301,7 +301,7 @@ Verdicts:
 | `music_shop_cashfillup_posts_id_0x12_and_the_next_press_dismisses_it` | `FUN_004c7f70` case `0x1a200009` `FUN_00556680(0)==0` → notice `0x12` (`EV_MS_DISP`) | CONFIRMED | Notice id matches. |
 | `cashfillup_press_stages_the_exe_charge_request_shape_tier0` | charge host literals/`USER_INDEX_ID=` form shape (`EV_PAY` `0x45e010` row; `EV_MS_DISP` case) | CONFIRMED | Tier0 seam. |
 | `music_shop_search_press_keeps_the_web_body_from_the_entry_arm_tier0` | `FUN_004c7f70` case `0x1a20007c` filters local, no `FUN_004d3170` (`EV_MS_DISP`) | CONFIRMED | Web body unchanged. |
-| `music_shop_cashfillup_inks_its_client_side_notice_caption` | id-0x12 copy OPEN; local caption presentation | OPEN DEVIATION | Comment says copy OPEN; next step exe caption source. |
+| `music_shop_cashfillup_inks_its_client_side_notice_caption` | `FUN_004c7f70` case `0x1a200009` calls `FUN_00478c90(0x12, 0, 0, 0)` (empty text); hub routes `0x12` to `FUN_0045e450` cash-bill opener; no local caption literal | OPEN DEVIATION | Our caption over the staged CASHFILLUP rect is shell presentation; next evidence step: qualified press frame with the web host suppressed plus stopped-state read of the notice queue record. |
 | `music_shop_exit_cues_the_pinned_back_slot` | `FUN_004c7f70` case `0x1a200008` cues `0x23`, host `0x138f` (`EV_MS_DISP`, `EV_DECOMP_MS`) | CONFIRMED | Cue slot matches. |
 | `room_itemshop_shortcut_cues_slot_0x0a` | Room dispatch `FUN_0048fd20` case `0x13200008` cues `10` (existing static; `docs/parity/room.md`) | CONFIRMED | Existing cue pin; Room audit owns room side. |
 | `shop_submenu_press_before_any_category_cues_the_entry_row` | `FUN_00497f60` zero category; `DAT_00648530` row 0 word `0x1d` (`EV_IT_DATA`) | CONFIRMED | Entry row cues 0x0a. |
@@ -322,7 +322,7 @@ Verdicts:
 | `music_shop_search_uses_a_lowercased_substring_and_marks_hits` | `FUN_004c7f70` case `0x1a20007c` `_strlwr` containment (`EV_MS_DISP`) | CONFIRMED | Search matches. |
 | `music_shop_search_reports_empty_text_repeated_queries_and_no_hits` | case `0x1a20007c` literals `0x64a654`/`0x64a628` (`EV_MS_DISP`) | CONFIRMED | Prompt/no-hit branches match. |
 | `music_shop_search_edit_inks_its_hint_until_text_is_typed` | edit object text `FUN_00517fb0` (`EV_MS_DISP` search row); hint pixels capture | OPEN DEVIATION | Hint/draft glyph pixels presentational; next step rendered manifest. |
-| `music_shop_lightboard_rest_notice_yields_to_the_hover_tooltip` | `FUN_004c7b80` fallback literal; hover copy capture | OPEN DEVIATION | Rest-vs-hover pixels capture-pinned; next step rendered manifest. |
+| `music_shop_lightboard_rest_notice_yields_to_the_hover_tooltip` | `FUN_004c7b80` fallback literal; hover tooltip line walk `0x1c` stride (`EV_IT_INPUT`); rest-vs-hover pixels capture-pinned | OPEN DEVIATION | Tooltip line walk is static, but which notice yields to hover is capture-pinned; next evidence step: state-matched rendered oracle manifest. |
 | `music_shop_lightboard_tooltip_renders_each_staged_line` | `FUN_004c7b80` 0x1c-stride line walk (`EV_IT_INPUT`); synthetic text seam | CONFIRMED | Pure staged painter seam. |
 | `music_shop_msall_left_holds_at_the_first_page_and_right_clamps_at_the_last` | cases `0x1a20000a/0b` page only when non-zero; right clamp (`EV_MS_DISP`) | WRONG CODE | `MsPrev` holds at 0; test rewritten and renamed. |
 | `music_shop_msall_page_turn_clears_the_staged_preview_and_rank_plates` | cases `0x0a/0b` clear plate/rank headers + rebuild (`EV_MS_DISP`) | CONFIRMED | Page turn clears plates. |
@@ -337,7 +337,7 @@ Verdicts:
 | `tier_press_restarts_the_six_rank_header_directions_ascending` | tier arm memset `+0x194` 0x18, writes `+0x14e`; `FUN_004d5720` (`EV_MS_DISP`, `EV_MS_CORE`) | WRONG CODE | Shell selector now only holds 6/7 for 3KEY/7KEY; test presses 3KEY before tier; header presses keep selector. |
 | `music_shop_genre_filter_inks_all_four_box_line_frames` | tier arm frames four box plates at tier+1 (`EV_MS_DISP`) | CONFIRMED | Four-frame paint seam. |
 | `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | MS_EX row pick adds cart, no 5015; exe press frame open (`EV_MS_DISP`) | OPEN DEVIATION | Comment marks exe press frames OPEN; next step 5015 tap. |
-| `music_shop_row_pick_inks_the_staged_row_chrome` | row chrome ours-by-design over staged rect (`EV_MS_DISP` hit) | OPEN DEVIATION | Chrome capture/design; next step rendered manifest. |
+| `music_shop_row_pick_inks_the_staged_row_chrome` | row pick hit is exe-pinned (`FUN_004c7f70` MS_EX range); row chrome is ours-by-design over staged rect | OPEN DEVIATION | Ours-by-design row chrome has no exe static; next evidence step: rendered oracle manifest with a picked row. |
 | `music_shop_row_pick_stages_the_cart_and_cart_buy_sends_one_empty_5015` | case `0x1a20005d` virtual `0x1397` after gates (`EV_MS_DISP`); gate values staged | CONFIRMED | One empty 5015. |
 | `music_shop_msall_left_holds_and_right_clamps_without_a_wire` | cases `0x1a20000a/0b` (`EV_MS_DISP`) | WRONG CODE | Rewritten to LEFT hold/step and RIGHT clamp; renamed. |
 | `refused_music_purchase_notice_owns_the_next_click_without_a_wire` | notice contract native by design; Tier 2 guard in session (`EV_PAY` notice row) | OPEN DEVIATION | Comment marks seam native; next step 5011 failure gallery frame. |
@@ -352,7 +352,7 @@ Verdicts:
 | `music_shop_conference_and_messenger_post_their_pinned_notices` | case `0x1a200087`: `FUN_00478c90(0x14,0,0,0)` host `0`; case `0x1a200088`: `0x647dc0` host `0x13200048`, `0x647e08` host `0` (`EV_MS_DISP`, `EV_MS_HOSTS`) | WRONG CODE | Conference and messenger hosts fixed; tests assert host `0`, `0x13200048`, `0`. |
 | `music_shop_rank_headers_select_their_table_and_clear_the_search` | cases `0x7e..83`: 3KEY→6, 7KEY→7, TITLE/DIFF/BPM/PRICE keep selector (`EV_MS_CORE`, `EV_MS_DISP`) | WRONG CODE | Shell `rank_key` now selector 6/7 only; test expectations rewritten. |
 | `music_shop_entry_clears_the_top100_press_and_stages_no_ranking_board` | `FUN_004c6d70` finds `0x1a20007d`, calls `FUN_00409bd0(0)` (`EV_MS_CORE`, `EV_TOP100`) | CONFIRMED | Static pin now cited; stale OPEN comment removed; ranking content is a separate OPEN row. |
-| `music_shop_top100_press_reaches_staged_chrome_without_a_wire` | TOP100 press marker over staged rect; no standings source (`EV_MS_DISP` range) | OPEN DEVIATION | Ours-by-design chrome; next step 5011 rank source. |
+| `music_shop_top100_press_reaches_staged_chrome_without_a_wire` | TOP100 press range `0x1A20007D..84` (`EV_MS_DISP`); entry clears press property via `FUN_00409bd0(0)` (`EV_TOP100`); no standings source | OPEN DEVIATION | Press marker is ours-by-design chrome; next evidence step: 5011 rank source or rendered oracle manifest. |
 | `download_progress_advances_the_row_readout_and_styles_the_bars` | `FUN_004cef60`/`FUN_004f7a10` style/index; numeric/notify OPEN (`EV_MS_DISP`) | OPEN DEVIATION | Comment marks numeric/notify OPEN; next step two mid-download frames. |
 | `idle_music_shop_progress_keeps_the_panel_groove_border` | `FUN_004ce800` clips progress to value-scaled width (`EV_IT_INPUT`) | CONFIRMED | Idle width zero paints nothing. |
 | `down_cancel_asks_before_dropping_the_active_queue_from_boot` | case `0x1a20000f` asks only while transfer stands (`EV_MS_DISP`); confirm clear OPEN | OPEN DEVIATION | Comment marks OPEN; next step confirm handler + 0x20000004. |
@@ -415,7 +415,7 @@ Verdicts:
 | `music_shop_top100_press_inks_only_the_pressed_staged_rect` | shell top100 marker over staged rect; no exe standings | OPEN DEVIATION | Presentation marker; next step rank wire/source. |
 | `music_shop_top100_board_inks_only_the_staged_decoded_rows` | shell native top100 board; no exe static contents | OPEN DEVIATION | Presentation board; next step 5011 rank rows. |
 | `music_shop_staged_art_paints_at_anchor` | synthetic scene paint seam | CONFIRMED | Pure seam. |
-| `shop_no_archive_fallback_carries_the_offline_stand_in_marker` | no-archive fallback labeled stand-in | OPEN DEVIATION | Comment marks OPEN; next step staged archive proof. |
+| `shop_no_archive_fallback_carries_the_offline_stand_in_marker` | no-archive fallback labeled stand-in; exe paints staged Interface scenes (`FUN_0048c570` walk) | OPEN DEVIATION | Shell no-archive fallback only; next evidence step: staged archive proof (CI hidden arm has no archive). |
 
 ## Other shell test files (16)
 

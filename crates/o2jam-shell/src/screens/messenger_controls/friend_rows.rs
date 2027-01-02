@@ -43,6 +43,9 @@ pub const ROW_TEXT_EVENT: u32 = 0x19;
 pub const INVITE_EVENT: u32 = 0x43;
 /// Notice shown when the friend has a refusal word. File `0x60730`, ev `ev_fc93d592…`.
 pub const INVITE_BLOCKED_EVENT: u32 = 0x1a;
+/// Text buffer VA passed with notice `0x1a`. `FUN_00460730`, VA
+/// `0x460730`, batch `ev_aea8ab83b0b637315ff21c6db24eb9b153f8f8fe74c75f7ec92cd15bccaa68d1`.
+pub const INVITE_BLOCKED_TEXT_VA: u32 = 0x0064_6a30;
 /// Four visible chat tabs. File `0x60730`, ev `ev_fc93d592…`.
 pub const CHAT_TAB_COUNT: u32 = 4;
 
@@ -62,6 +65,9 @@ pub enum FriendHit {
 pub struct FriendRowState {
     /// Roster index whose nickname matches the pressed row's name.
     pub matching_friend_index: Option<u32>,
+    /// Row data byte `+0x48`: non-zero admits the invite/refusal arms;
+    /// zero makes a face press with no matched friend inert.
+    pub invite_allowed: bool,
     /// Row's `+0x4b` word: non-zero means the invite is refused.
     pub invite_blocked: bool,
 }
@@ -105,6 +111,8 @@ pub enum FriendRowAction {
         row: u32,
         /// File `0x60730` notice event 26.
         event: SheetEvent,
+        /// Text buffer VA passed with notice `0x1a`.
+        text_va: u32,
     },
 }
 
@@ -121,10 +129,13 @@ pub fn action_for(code: u32, hit: FriendHit, state: FriendRowState) -> Option<Fr
                     friend_page,
                     tab,
                 })
+            } else if !state.invite_allowed {
+                None
             } else if state.invite_blocked {
                 Some(FriendRowAction::InviteBlockedNotice {
                     row,
                     event: SheetEvent::new(INVITE_BLOCKED_EVENT, 0),
+                    text_va: INVITE_BLOCKED_TEXT_VA,
                 })
             } else {
                 Some(FriendRowAction::Invite {
@@ -268,23 +279,34 @@ mod tests {
         );
     }
 
-    // tier 0 seam: no live sheet mount; a refused friend shows notice
-    // event 26 instead of invite event 67 (`FUN_00460730`, VA
-    // `0x460730`, `ev_79d30e78a14859d958e2ec438eafb45b1c8be34445d6d4374994afbe5eb514ee`).
-    // OPEN DEVIATION: the exe gates both invite arms on the control
-    // data byte `+0x48` being non-zero; the seam state does not carry
-    // that byte. Next evidence step: pin the writer of `+0x48` on the
-    // friend row data and stage it in FriendRowState.
+    // tier 0 seam: no live sheet mount. Fresh read `FUN_00460730` (VA
+    // `0x460730`, file `0x60730`, batch
+    // `ev_aea8ab83b0b637315ff21c6db24eb9b153f8f8fe74c75f7ec92cd15bccaa68d1`):
+    // after the roster-name scan misses, both invite arms sit behind
+    // row data byte `+0x48` being non-zero (`local_134[0x48] != 0`);
+    // zero leaves the face press inert. With the gate open, `+0x4b`
+    // zero emits parent event `0x43` carrying the pressed control code,
+    // and `+0x4b` non-zero posts notice `0x1a` with text VA `0x646a30`.
     #[test]
     fn face_hit_sends_invite_event_67_or_shows_the_refusal_notice() {
         assert_eq!(
             action_for(FIRST_CODE, FriendHit::Face, FriendRowState::default()),
+            None,
+            "zero +0x48 gate leaves the face press inert"
+        );
+        let allowed = FriendRowState {
+            invite_allowed: true,
+            ..FriendRowState::default()
+        };
+        assert_eq!(
+            action_for(FIRST_CODE, FriendHit::Face, allowed),
             Some(FriendRowAction::Invite {
                 row: 0,
                 event: SheetEvent::new(0x43, FIRST_CODE),
             })
         );
         let blocked = FriendRowState {
+            invite_allowed: true,
             invite_blocked: true,
             ..FriendRowState::default()
         };
@@ -293,7 +315,9 @@ mod tests {
             Some(FriendRowAction::InviteBlockedNotice {
                 row: 0,
                 event: SheetEvent::new(0x1a, 0),
+                text_va: 0x0064_6a30,
             })
         );
+        assert_eq!(INVITE_BLOCKED_TEXT_VA, 0x0064_6a30);
     }
 }

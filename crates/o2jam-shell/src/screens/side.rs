@@ -11480,6 +11480,22 @@ mod side_tests {
         );
     }
 
+    // Exe pin: the 2001 character handler `FUN_0055a350` (VA `0x55a350`,
+    // file `0x15a350`, batch
+    // `ev_8a6a88006188889749fa7e2933f64941f45fe1e1c0f15794fd7ea28393180d7a`)
+    // parses an item-gift count/run with record type 0 and then a
+    // song-gift count/run with type 1, appending each `0x24`-byte row in
+    // order through `FUN_005647e0`
+    // (`ev_fefecb64456637d9e97cfe80f677ad524822f2180cbd3244a602178ec19c3e86`).
+    // The MyRoom grid pager `FUN_004a8dc0`
+    // (`ev_98c80087639c627a56d0e117afa77ea934b0dd7f5db1673eaf744680a0bb48f1`)
+    // walks that run at five cells per page; `FUN_0051ef30` copies the
+    // row and calls `FUN_0051f1a0`
+    // (`ev_003f31c02a80bb231a8ea9a84ce67515cd3793a1e210aa375108a68794574270`,
+    // `ev_bfa8ca832160b7f86b631959b051281af2fcdff2395daf35950e905ff1055573`),
+    // which resolves type 0 from the item row's `+0x1c` name and type 1
+    // from the catalog record's `+0x6c` title; the sender string is the
+    // row's string field.
     #[test]
     fn myroom_gift_views_resolve_names_and_senders() {
         let table = side_item_table();

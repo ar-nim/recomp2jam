@@ -3,8 +3,9 @@
 //! The 7.55 main-sheet mount has no qualified capture (ADR-0012), so this
 //! module is a client-side sheet stand-in: it routes staged `.bnd` control
 //! codes through the same arm functions the static pins guard. It claims
-//! no exe mount frame. The one wire it emits is the existing 2017 whisper
-//! body, carried by the shell's command/body outbox.
+//! no exe mount frame. These sheets emit no wire frame: the whisper
+//! picker only selects the peer and switches Room to whisper mode; the
+//! Room chat edit's Enter arm later builds the 2017 body.
 
 // The audit resolves a path call by its crate name; alias our own
 // crate so the production callers name the same key as the port.
@@ -136,10 +137,12 @@ pub struct MessengerControlState {
     whisper: whisper::WhisperForm,
     nickname: nickname::NicknameRequest,
     last_event: Option<SheetEvent>,
+    last_close_event: Option<SheetEvent>,
     last_event_code: Option<u32>,
     last_note_argument: Option<u32>,
     nickname_post: Option<u32>,
     selected_row_offset: Option<u32>,
+    friend_copy: Option<main_chrome::FriendWordCopy>,
 }
 
 impl Default for MessengerControlState {
@@ -162,10 +165,12 @@ impl Default for MessengerControlState {
             whisper: whisper::WhisperForm::default(),
             nickname: nickname::NicknameRequest::default(),
             last_event: None,
+            last_close_event: None,
             last_event_code: None,
             last_note_argument: None,
             nickname_post: None,
             selected_row_offset: None,
+            friend_copy: None,
         }
     }
 }
@@ -195,6 +200,12 @@ impl MessengerControlState {
         self.last_event
     }
 
+    /// Last close event posted by an arm (new-note save posts 100 after 57).
+    #[must_use]
+    pub const fn last_close_event(&self) -> Option<SheetEvent> {
+        self.last_close_event
+    }
+
     /// Last bare event code (note rows post `0x35`).
     #[must_use]
     pub const fn last_event_code(&self) -> Option<u32> {
@@ -220,9 +231,17 @@ impl MessengerControlState {
         self.selected_row_offset
     }
 
+    /// Two-word copy the last close arm staged into the active record.
+    #[must_use]
+    pub const fn last_friend_copy(&self) -> Option<main_chrome::FriendWordCopy> {
+        self.friend_copy
+    }
+
     /// Fold one set of staged inputs into the exe's dwords and forms.
     pub fn apply_inputs(&mut self, inputs: MessengerControlInputs) {
         self.friend.matching_friend_index = inputs.matching_friend;
+        self.chrome.selected_friend_words = inputs.selected_friend_words;
+        self.chrome.active_record_index = inputs.active_record_index;
         self.note.tab_word = if inputs.note_tab {
             note_rows::NOTE_TAB_WORD
         } else {
@@ -230,7 +249,6 @@ impl MessengerControlState {
         };
         self.whisper = whisper::WhisperForm {
             recipient: inputs.recipient,
-            content: inputs.content,
         };
         self.nickname = inputs.nickname;
     }
@@ -252,7 +270,10 @@ impl MessengerControlState {
     fn apply_main(&mut self, action: main_chrome::MainChromeAction) {
         use main_chrome::MainChromeAction as Action;
         match action {
-            Action::Close { event, .. } => self.last_event = Some(event),
+            Action::Close { event, copy, .. } => {
+                self.last_event = Some(event);
+                self.friend_copy = copy;
+            }
             Action::TurnNotePage(delta) => {
                 self.chrome.note_page = add_page(self.chrome.note_page, delta);
                 self.note.note_page = self.chrome.note_page;
@@ -347,18 +368,35 @@ impl MessengerControlState {
             Action::Close => self.last_event = Some(note_dialog::CLOSE_EVENT),
             Action::FocusSearch { event } => self.last_event = Some(event),
             Action::Reply { .. } => {}
-            Action::Save { event, .. } => {
+            Action::Save {
+                event, close_event, ..
+            } => {
                 if let Some(event) = event {
                     self.last_event = Some(event);
                 }
+                self.last_close_event = close_event;
             }
         }
     }
 
     fn apply_whisper(&mut self, action: whisper::WhisperAction) {
         match action {
-            whisper::WhisperAction::Send { .. } => {}
-            whisper::WhisperAction::Cancel { event, .. } => self.last_event = Some(event),
+            whisper::WhisperAction::SelectPeer {
+                close_event,
+                parent_event,
+                ..
+            } => {
+                self.last_event = Some(parent_event);
+                self.last_close_event = Some(close_event);
+            }
+            whisper::WhisperAction::Cancel {
+                event,
+                parent_event,
+                ..
+            } => {
+                self.last_event = Some(parent_event);
+                self.last_close_event = Some(event);
+            }
         }
     }
 
@@ -387,8 +425,11 @@ pub struct MessengerControlInputs {
     pub note_tab: bool,
     /// Recipient typed into the whisper stand-in.
     pub recipient: String,
-    /// Message body typed into the whisper stand-in.
-    pub content: String,
+    /// Two dwords at `+0xb8`/`+0xbc` of the object pointed by main byte
+    /// `+0x52c` (the close arm's source).
+    pub selected_friend_words: Option<[u32; 2]>,
+    /// Dword `+0x1ac` of the object pointed by main byte `+0x528`.
+    pub active_record_index: u32,
     /// Candidate and word-list flags for nickname lookup.
     pub nickname: nickname::NicknameRequest,
 }
@@ -500,5 +541,69 @@ fn note_hit(hit: MessengerControlHit) -> note_rows::NoteRowHit {
         MessengerControlHit::NoteName => note_rows::NoteRowHit::Name,
         MessengerControlHit::NoteDate => note_rows::NoteRowHit::Date,
         _ => note_rows::NoteRowHit::Body,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::screens::messenger_controls::main_chrome::{
+        CLOSE_CODE, FRIEND_COPY_SOURCE_OFFSETS, FRIEND_COPY_TARGET_OFFSETS,
+        FRIEND_SELECTED_POINTER_OFFSET, STATE_INDEX_OFFSET, STATE_OBJECT_POINTER_OFFSET,
+        STATE_RECORD_STRIDE, STATE_VECTOR_OFFSET,
+    };
+
+    /// Fresh `FUN_00461500` assembly
+    /// `ev_e89a9df5ef486291d2b3d2cedca727d58d10577cce76c99b5cdcee868e9cdd96`
+    /// (batch `ev_aea8ab83b0b637315ff21c6db24eb9b153f8f8fe74c75f7ec92cd15bccaa68d1`):
+    /// close reads the pointer at main byte `+0x52c`, copies its dwords
+    /// `+0xb8`/`+0xbc` into the active record returned for the pointer at
+    /// `+0x528` (`+0x19c` vector, `+0x1ac` index, `0x6a5c` stride) at
+    /// `+0x6a50`/`+0x6a54`, then posts UI event 100. This test wires the
+    /// staged inputs through dispatch and asserts the copy lands.
+    #[test]
+    fn main_close_copy_is_wired_through_dispatch_inputs() {
+        let mut state = MessengerControlState::default();
+        state.apply_inputs(MessengerControlInputs {
+            selected_friend_words: Some([0x1122_3344, 0x5566_7788]),
+            active_record_index: 2,
+            ..MessengerControlInputs::default()
+        });
+        let effect = dispatch_and_apply(
+            MessengerControlSheet::Main,
+            CLOSE_CODE,
+            MessengerControlHit::Basic,
+            &mut state,
+        );
+        assert!(matches!(
+            effect,
+            Some(MessengerControlEffect::Main(main_chrome::MainChromeAction::Close {
+                friend_index: Some(0),
+                copy: Some(_),
+                event,
+            })) if event == SheetEvent::new(100, 0)
+        ));
+        let copy = state.last_friend_copy().expect("close copies staged words");
+        assert_eq!(copy.source_index, 0);
+        assert_eq!(copy.source_pointer_offset, FRIEND_SELECTED_POINTER_OFFSET);
+        assert_eq!(copy.source_pointer_offset, 0x52c);
+        assert_eq!(
+            copy.state_object_pointer_offset,
+            STATE_OBJECT_POINTER_OFFSET
+        );
+        assert_eq!(copy.state_object_pointer_offset, 0x528);
+        assert_eq!(copy.source_offsets, FRIEND_COPY_SOURCE_OFFSETS);
+        assert_eq!(copy.source_offsets, [0xb8, 0xbc]);
+        assert_eq!(copy.words, [0x1122_3344, 0x5566_7788]);
+        assert_eq!(copy.target_record_index, 2);
+        assert_eq!(copy.state_vector_offset, 0x19c);
+        assert_eq!(copy.state_vector_offset, STATE_VECTOR_OFFSET);
+        assert_eq!(copy.state_index_offset, 0x1ac);
+        assert_eq!(copy.state_index_offset, STATE_INDEX_OFFSET);
+        assert_eq!(copy.record_stride, 0x6a5c);
+        assert_eq!(copy.record_stride, STATE_RECORD_STRIDE);
+        assert_eq!(copy.target_offsets, FRIEND_COPY_TARGET_OFFSETS);
+        assert_eq!(copy.target_offsets, [0x6a50, 0x6a54]);
+        assert_eq!(state.last_event(), Some(SheetEvent::new(100, 0)));
     }
 }

@@ -572,11 +572,13 @@ impl ScreenGame {
         })
     }
 
-    /// Press one gift cell: the exe stores the derived index and calls
-    /// the 5023 send builder immediately (`FUN_004a3ee0`, files
-    /// `0xa4622`/`0xa4f98`). The separate MOVE control remains an
-    /// ours-by-design fallback for an unsent claim; it never doubles
-    /// a queued press.
+    /// Press one gift cell: the exe stores the derived index at state
+    /// `+0xb4` and calls the 5023 send builder immediately
+    /// (`FUN_004a3ee0`, files `0xa4622`/`0xa4f98`, batch
+    /// `ev_98c80087639c627a56d0e117afa77ea934b0dd7f5db1673eaf744680a0bb48f1`).
+    /// The separate MOVE control `0x15500053` has no exe dispatcher case
+    /// and remains an ours-by-design fallback for an unsent claim; it
+    /// never doubles a queued press.
     fn apply_myroom_gift_cell_pick(&mut self, cell: usize) {
         self.myroom.pick_gift_cell(Some(cell));
         if let Some(claim) = self.staged_gift_claim(Some(cell)) {
@@ -584,8 +586,9 @@ impl ScreenGame {
         }
     }
 
-    /// MOVE fallback: queue the selected gift's 5023 only when the
-    /// cell press has not already queued one.
+    /// MOVE fallback (`0x15500053`, no exe dispatcher case): queue the
+    /// selected gift's 5023 only when the cell press has not already
+    /// queued one.
     fn apply_myroom_claim(&mut self) {
         if self.outbox.pending_gift_claim.is_some() {
             return;

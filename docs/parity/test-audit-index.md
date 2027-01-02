@@ -40,7 +40,7 @@ Verdicts (same vocabulary in every ledger):
 | `audit-result.md` | Result state | 67 | 1 | 17 | 34 |
 | `audit-planet-channel-loading.md` | Planet, Channel, Loading | 243 | 0 | 10 | 91 |
 | `audit-side-shop.md` | Shop, MusicShop, payment | 293 | 0 | 32 | 65 |
-| `audit-side-social.md` | MyRoom, Lanking, Messenger | 175 | 12 | 12 | 71 |
+| `audit-side-social.md` | MyRoom, Lanking, Messenger | 178 | 12 | 19 | 63 |
 | `audit-render-audio.md` | `o2jam-render` + `o2jam-audio` | 128 | 2 | 7 | 25 |
 | `audit-file-input.md` | `o2jam-file` + `input-drive` | 90 | 5 | 34 | 119 |
 | `audit-net-core.md` | `o2jam-net` protocol core | 316 | 1 | 15 | 58 |

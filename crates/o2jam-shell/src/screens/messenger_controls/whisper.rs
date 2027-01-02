@@ -4,12 +4,22 @@
 //! carries a nickname prompt (literal at file `0x247d70`), and the
 //! writer focuses one recipient edit capped at `0x14` bytes. OK reads
 //! that edit, accepts a non-empty string shorter than `0x15` bytes,
-//! posts the close event, copies the name out and resolves it against
-//! the user list. CANCEL posts the same close event and stores the
-//! sheet's word at `+0x18c` into the global at `0x7795f4`. Neither arm
-//! posts a wire frame: the sheet's OK reaches the parent sink as event
-//! `0xf`, and no 2017 is built here. Batch evidence: `ev_96765d47…`,
-//! fresh read `ev_2211eb8f41faed9254864e38faf192f8fdf2079d45e4168a0e66ad48a9b97457`.
+//! posts the close event 100, copies `0x100` bytes of the name, resolves
+//! it against the user-list vector with `FUN_00457bc0` (storing the
+//! match index at `+0x11064`), and posts parent event `(0xf, 1)` to the
+//! screen's secondary interface. In Room that forwarder
+//! (`FUN_0048c2f0`) pushes task `0xf`; the state task handler
+//! `FUN_00490870` sees code `0x11`/subtype 1 and lights the WHISPER tab
+//! with mode word `+0x78 = 3`. CANCEL posts close 100, saves the sheet's
+//! 16-bit `+0x18c` into global `0x7795f4`, and posts parent `(0xf, 0)`
+//! (ALL tab, mode 0). Neither arm posts a wire frame; the next Room
+//! chat Enter reads mode `+0x78` (`FUN_00492960`) and the selected peer
+//! name (`FUN_00457600`) to choose 2017. Fresh batches:
+//! `ev_223bf1082c76b3ba4e0c80675065b3f159331f7bbe8fbe90bf7ea6ed01d545f9`
+//! (`FUN_00457970`), `ev_9c0a5522d180e65263022eda151fac0676355d1fe24d72c4d083f18566108f73`
+//! (`FUN_0048c2f0`, `FUN_00490870`),
+//! `ev_a2dd0382279e98a04e9f40969e440b9bd3915e8c2cae6a6548f306ea2847173d`
+//! (`FUN_00457600`, `FUN_00492960`).
 
 use super::SheetEvent;
 
@@ -34,18 +44,25 @@ pub const EDIT_COPY_BYTES: usize = 0x100;
 pub const CANCEL_WORD_OFFSET: u32 = 0x18c;
 /// Global receiving that word. File `0x57970`, ev `ev_96765d47…`.
 pub const CANCEL_WORD_GLOBAL: u32 = 0x0077_95f4;
-/// Close event posted by CANCEL. File `0x478c90`, ev `ev_96765d47…`.
+/// Close event posted by both arms. File `0x478c90`, ev `ev_96765d47…`.
 pub const CLOSE_EVENT: SheetEvent = SheetEvent::new(100, 0);
-/// C→S opcode from `docs/net-protocol.md` §4c.
-pub const WHISPER_OPCODE: u16 = 2017;
+/// Parent sink event code both arms post. `FUN_00457970`, batch
+/// `ev_223bf1082c76b3ba4e0c80675065b3f159331f7bbe8fbe90bf7ea6ed01d545f9`.
+pub const PARENT_EVENT_CODE: u32 = 0x0f;
+/// OK parent subtype: lights the WHISPER tab and writes mode 3 through
+/// `FUN_00490870`, batch
+/// `ev_9c0a5522d180e65263022eda151fac0676355d1fe24d72c4d083f18566108f73`.
+pub const OK_PARENT_SUBTYPE: u32 = 1;
+/// CANCEL parent subtype: relights ALL and writes mode 0 through
+/// `FUN_00490870`, same batch.
+pub const CANCEL_PARENT_SUBTYPE: u32 = 0;
 
-/// Text the whisper sheet holds when a button is pressed.
+/// Recipient text the whisper sheet holds when a button is pressed.
+/// The sheet is a peer picker with one edit and no message body.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WhisperForm {
     /// Recipient nickname read by `FUN_00517fb0`.
     pub recipient: String,
-    /// Message body sent with the recipient.
-    pub content: String,
 }
 
 /// The sheet's one edit: the recipient nickname the player types.
@@ -87,14 +104,13 @@ impl WhisperRecipient {
         self.recipient.pop().is_some()
     }
 
-    /// The form the OK/CANCEL arms read. The sheet carries no message
-    /// body (its record text asks for a nickname), so `content` stays
-    /// empty.
+    /// The form the OK/CANCEL arms read. The sheet carries one recipient
+    /// edit and no message body; `FUN_00457970` (`ev_223bf108...`) reads
+    /// only that nickname.
     #[must_use]
     pub fn form(&self) -> WhisperForm {
         WhisperForm {
             recipient: self.recipient.clone(),
-            content: String::new(),
         }
     }
 }
@@ -102,22 +118,25 @@ impl WhisperRecipient {
 /// One whisper-sheet arm's outcome.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WhisperAction {
-    /// Send the addressed whisper through the existing codec.
-    Send {
-        /// Existing whisper opcode. The sheet's own arms post no frame;
-        /// this stays the codec the resolved peer later rides.
-        opcode: u16,
+    /// OK: close the sheet, select the typed peer, and switch the Room
+    /// chat to whisper mode. No wire frame rides this arm.
+    SelectPeer {
         /// Validated recipient.
         recipient: String,
-        /// Message body.
-        content: String,
         /// Edit bytes copied by the exe.
         copied_bytes: usize,
+        /// Close event 100 posted first.
+        close_event: SheetEvent,
+        /// Parent sink event `(0xf, 1)`.
+        parent_event: SheetEvent,
     },
-    /// Close the sheet and save the control's word.
+    /// Close the sheet, save the control's word, and return to public
+    /// chat mode. No wire frame rides this arm.
     Cancel {
-        /// Close event.
+        /// Close event 100.
         event: SheetEvent,
+        /// Parent sink event `(0xf, 0)`.
+        parent_event: SheetEvent,
         /// Word offset read from the control.
         word_offset: u32,
         /// Global receiving the saved word.
@@ -138,15 +157,16 @@ pub const fn is_sheet_control(code: u32) -> bool {
 #[must_use]
 pub fn action_for(code: u32, form: &WhisperForm) -> Option<WhisperAction> {
     match code {
-        OK_CODE if valid_recipient(&form.recipient) => Some(WhisperAction::Send {
-            opcode: WHISPER_OPCODE,
+        OK_CODE if valid_recipient(&form.recipient) => Some(WhisperAction::SelectPeer {
             recipient: form.recipient.clone(),
-            content: form.content.clone(),
             copied_bytes: EDIT_COPY_BYTES,
+            close_event: CLOSE_EVENT,
+            parent_event: SheetEvent::new(PARENT_EVENT_CODE, OK_PARENT_SUBTYPE),
         }),
         OK_CODE => None,
         CANCEL_CODE => Some(WhisperAction::Cancel {
             event: CLOSE_EVENT,
+            parent_event: SheetEvent::new(PARENT_EVENT_CODE, CANCEL_PARENT_SUBTYPE),
             word_offset: CANCEL_WORD_OFFSET,
             word_global: CANCEL_WORD_GLOBAL,
         }),
@@ -165,26 +185,25 @@ mod tests {
     use super::*;
 
     // tier 0 seam: no live Whisper sheet mount (ADR-0012); OK validation
-    // (`0 < len < 0x15`, 0x40-dword copy, close 100 + parent sink 0xf)
-    // is `FUN_00457970`, VA `0x457970`,
-    // `ev_18d80274ae6f051ac3bc73b570646ce1e6f133a3abe7f977137f8f40e4dbe7e5`.
-    // OPEN DEVIATION: the exe arm posts no 2017 frame and reads no
-    // message body; the 2017 opcode and content passthrough are the
-    // shell codec contract. Next evidence step: capture the resolved
-    // peer sink (FUN_00457bc0) and its wire send.
+    // (`0 < len < 0x15`, 0x40-dword = 0x100-byte copy, close 100, parent
+    // sink `(0xf, 1)`) is `FUN_00457970`, VA `0x457970`, batch
+    // `ev_223bf1082c76b3ba4e0c80675065b3f159331f7bbe8fbe90bf7ea6ed01d545f9`.
+    // The sheet carries no message body; its OK selects the peer in the
+    // user list (`FUN_00457bc0`) and the parent `0xf` task switches Room
+    // to WHISPER mode 3 (`FUN_0048c2f0`/`FUN_00490870`, batch
+    // `ev_9c0a5522d180e65263022eda151fac0676355d1fe24d72c4d083f18566108f73`).
     #[test]
-    fn whisper_ok_sends_a_one_to_twenty_byte_recipient_with_the_2017_codec() {
+    fn whisper_ok_selects_a_one_to_twenty_byte_recipient_peer_without_a_wire_frame() {
         let form = WhisperForm {
             recipient: "네임".to_owned(),
-            content: "안녕".to_owned(),
         };
         assert_eq!(
             action_for(OK_CODE, &form),
-            Some(WhisperAction::Send {
-                opcode: 2017,
+            Some(WhisperAction::SelectPeer {
                 recipient: "네임".to_owned(),
-                content: "안녕".to_owned(),
                 copied_bytes: 0x100,
+                close_event: SheetEvent::new(100, 0),
+                parent_event: SheetEvent::new(0x0f, 1),
             })
         );
     }
@@ -198,16 +217,14 @@ mod tests {
         assert_eq!(action_for(OK_CODE, &empty), None);
         let too_long = WhisperForm {
             recipient: "a".repeat(0x15),
-            ..WhisperForm::default()
         };
         assert_eq!(action_for(OK_CODE, &too_long), None);
         let last_valid = WhisperForm {
             recipient: "a".repeat(0x14),
-            ..WhisperForm::default()
         };
         assert!(matches!(
             action_for(OK_CODE, &last_valid),
-            Some(WhisperAction::Send { .. })
+            Some(WhisperAction::SelectPeer { .. })
         ));
     }
 
@@ -242,7 +259,6 @@ mod tests {
             edit.form(),
             WhisperForm {
                 recipient: "abcdefghij\u{c544}\u{c544}".to_owned(),
-                content: String::new(),
             },
             "the sheet carries a nickname and no message body"
         );
@@ -258,6 +274,7 @@ mod tests {
             action_for(CANCEL_CODE, &WhisperForm::default()),
             Some(WhisperAction::Cancel {
                 event: SheetEvent::new(100, 0),
+                parent_event: SheetEvent::new(0x0f, 0),
                 word_offset: 0x18c,
                 word_global: 0x0077_95f4,
             })
