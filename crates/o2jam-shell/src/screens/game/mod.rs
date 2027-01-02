@@ -18030,10 +18030,15 @@ mod game_tests {
 
     /// OPEN DEVIATION: `FUN_0055fa20` folds the 4015 slot/rank echo into
     /// the member slots (ev_2ea43fd24fd33ea9ab9fb396842e9297d54e5feea895cf22bc8e4826bf55e3bd),
-    /// but the exe per-seat life-gauge painter/fill reader is not located;
-    /// the green fill and its rect are shell fallback ink.
+    /// and `FUN_004e07b0` places each occupied seat's
+    /// `Avatar_Info_LifeGauge.ojs` gauge at the seat origin +
+    /// `Avatar_Info.bnd` record 4 with mode 2 / frame 1
+    /// (`ev_7944e7ab6f73b911149c59a1333ee7249d2056bd8b5ee553fd71896c3766718d`),
+    /// but the life-based gauge frame/rect writer is not located; the
+    /// green fill and its rect are shell fallback ink.
     /// Live chain: main.rs::run_play -> OnlineSession::poll_stats -> apply_peer_echo -> paint_at -> paint_playing.
-    /// Next evidence step: locate the exe peer gauge control painter and pin the fill rect/ink.
+    /// Next evidence step: stopped-state watch on the gauge view
+    /// `+0x164/+0x148` across a 4015 life change, then stage the gauge art.
     #[test]
     fn peer_echo_seats_a_gauge_in_playing_paint() {
         // Session-mirror wiring: one Life echo seats slot 0 (queue

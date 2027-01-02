@@ -323,17 +323,21 @@ pub const NATIVE_JAM_BOTTOM_BAR: Rect = Rect {
 /// `Life_gauge_bar.ojs` fill `(203,247)` 11x301), so jam fills
 /// occupy the shell interior instead of the full shell extent.
 const GAUGE_FILL_INSET: u32 = 1;
-/// Highway-panel strip content row on the native canvas:
-/// `Playing_Exit.ojs` anchors `(751,554)` and `Normal_TimeBar.ojs`
-/// `(489,556)` pin the strip band, and `Playing_Menu.ojs` `(204,558)`
-/// 596x42 is the strip panel. Score digits center over the bottom
-/// jam bar, combo digits take its left edge — the photo's panel
-/// strip: MAX COMBO left, score center (`docs/playing-reference.md`).
-const STRIP_ROW_NATIVE: i32 = 554;
-/// Jam-level digit fallback row (frame pixels, not scaled):
-/// `Note_JamNum.ojs` anchors `(0,0)` (unbound), so the top-center
-/// digits keep their prior row.
-pub const JAM_DIGIT_FALLBACK_Y: i32 = 4;
+/// JAM-level digit anchor arms (fresh REA of 7.55):
+/// `FUN_004e21c0` passes the solo HUD base x `0x1e` to the two-slot
+/// digit painter `FUN_0050d6b0`, at y `0x73` (115). A one-digit
+/// value draws its units at base `+ 0x55` (115); a two-digit value
+/// draws units at base `+ 0x66` (132) and tens at units `- 0x1a`
+/// (106). Any digit equal to 1 is nudged `+3` px. Evidence:
+/// `ev_4fc78cf79a01d5a63edea9ecd49099fb4449884953311a05d02484f4b7edeef6`,
+/// `ev_88f5195b9e4a3d0310b7dcc034a303aade3c49aafc8b31985117ab644b3a52dd`,
+/// `ev_9f09338bd9e6137e35dd73b4a79ea427028e0b234a558213e7ede95287921bb7`.
+pub const JAM_LEVEL_BASE_X: i32 = 0x1e;
+pub const JAM_LEVEL_SINGLE_UNITS_OFFSET_X: i32 = 0x55;
+pub const JAM_LEVEL_TWO_DIGIT_UNITS_OFFSET_X: i32 = 0x66;
+pub const JAM_LEVEL_DIGIT_SLOT_PITCH: i32 = 0x1a;
+pub const JAM_LEVEL_NATIVE_Y: i32 = 0x73;
+pub const JAM_LEVEL_DIGIT_ONE_NUDGE: i32 = 3;
 /// Peer life-bar boxes on the native canvas: one 46x8
 /// `Avatar_Info_LifeGauge.ojs` gauge per seat at its `Map_Avatar.bnd`
 /// seat origin plus `Avatar_Info.bnd` record 4 (85,55)-(131,63)
@@ -621,12 +625,20 @@ pub const NOTE_FRAMES_PER_LANE: usize = 3;
 pub const NOTE_IMAGE_BODY_SLOT_OFFSET: usize = 7;
 /// Receptor frames per tutorial body.
 pub const TUTORIAL_FRAMES_PER_LANE: usize = 5;
-/// Receptor animation step in song ms (visual only; timing untouched).
-pub const RECEPTOR_FRAME_MS: u64 = 45;
-/// Note-click burst frame step: the exe event-100 arm calls
-/// `FUN_0042f400(0, 0x1e, 0, 0)` (`FUN_004ec700` case 100; fresh REA
-/// `ev_470a9933…`, `ev_db1f3d1a…`), so the staged `Note_Click` frames
-/// step every `0x1e` = 30 ms.
+/// Image-control animation step in song ms: the ctor `FUN_0042ee70`
+/// writes the view frame period `+0x140 = 0x1e` (30 ms), and
+/// `FUN_0042f400` keeps `0x1e` when its interval argument is zero
+/// (`+0x140`); `FUN_0042f040` advances the frame whenever its timer
+/// (`FUN_00411ea0` over `+0x140`) crosses. Fresh REA
+/// `ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7`.
+pub const RECEPTOR_FRAME_MS: u64 = 0x1e;
+/// Note-click burst frame step: `FUN_004ec700` case 100 (the solo
+/// Playing command handler) and `FUN_004e5250` case 100 both arm the
+/// lane's click view with `FUN_0042f400(0, 0x1e, 0, 0)`, so its
+/// `+0x140` interval is `0x1e` = 30 ms. Fresh REA
+/// `ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88`,
+/// `ev_de676bdaab58849ac11ca7f2ebc3e2943519dce847055b8019a87ad5c2cd1330`,
+/// `ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7`.
 pub const HIT_BURST_FRAME_MS: u64 = 0x1e;
 /// Staged hit-burst body: the playing screen's explosion art. The
 /// `STATE_PLAYING` control list carries `IDC_IMAGE_SPLAY_NOTECLICK1..7`
@@ -897,6 +909,17 @@ pub const TIER_DIGIT_ONE_NUDGE: i32 = 1;
 /// Ink box centre of the exe's `MISS` judgement word (x97..155,
 /// y360..375). The shell's line-relative anchor lands 84 px lower.
 const HUD_JUDGEMENT_CENTER_NATIVE: (i32, i32) = (126, 368);
+/// Solo control origin of the four judgement-word controls
+/// (`0x11..0x14`) from the Playing word attribute pass
+/// `FUN_004e85f0`: x is the first dword of the table at `0x64aa3c`
+/// (`0x7d` = 125; peer entry `+8` is `0x2a0` = 672) and y is
+/// `0x172` = 370. The paired MISS capture ink centre `(126,368)`
+/// differs by `(1,-2)` px because the stamped word sprite carries its
+/// own anchor; the exe code origin is the oracle for the no-archive
+/// fallback text anchor. Fresh REA
+/// `ev_6683ea20c99939a43097d60c4c69bc46e8be092a16b6949f85ce6e8975251ca1`,
+/// table bytes `ev_6bbea6ad556c084404160d665f64dc3f1420f2512804d3060c5b5882ac9fb33d`.
+pub const JUDGEMENT_WORD_CONTROL_NATIVE: (i32, i32) = (0x7d, 0x172);
 /// Bottom tally label ink origins from the exe strip table `0x67e120`
 /// (caller `FUN_004df5d0` -> `FUN_0050d590`,
 /// ev_adfb322da65ba421bf627ecd687be67b8426babd1d46b71579437add5cf1344a,
@@ -1480,6 +1503,60 @@ impl DigitFont {
             blit_rgb555(frame, &sprite.image.view(), pen, y, Some(sprite.colorkey));
             pen += i32::try_from(sprite.image.w).unwrap_or(0) + gap;
         }
+    }
+}
+
+/// Exe JAM-level digit slots `(digit, native_x)` from
+/// `FUN_004e21c0` -> `FUN_0050d6b0`: one digit at solo base
+/// `0x1e + 0x55` (115); two digits with tens at base `+ 0x4c` (106)
+/// and units at base `+ 0x66` (132). A digit 1 is nudged `+3` px.
+/// The exe scratch painter has two slots; values >= 100 paint the
+/// low two digits here and stay outside the readable exe arm.
+#[must_use]
+fn jam_level_digit_slots(level: u32) -> Vec<(u8, i32)> {
+    let digits = decimal_digits(level);
+    let units = *digits.last().unwrap_or(&0);
+    let nudge = |digit: u8| {
+        if digit == 1 {
+            JAM_LEVEL_DIGIT_ONE_NUDGE
+        } else {
+            0
+        }
+    };
+    if digits.len() <= 1 {
+        vec![(
+            units,
+            JAM_LEVEL_BASE_X + JAM_LEVEL_SINGLE_UNITS_OFFSET_X + nudge(units),
+        )]
+    } else {
+        let tens = digits[digits.len() - 2];
+        let units_x = JAM_LEVEL_BASE_X + JAM_LEVEL_TWO_DIGIT_UNITS_OFFSET_X + nudge(units);
+        let tens_x = JAM_LEVEL_BASE_X + JAM_LEVEL_TWO_DIGIT_UNITS_OFFSET_X
+            - JAM_LEVEL_DIGIT_SLOT_PITCH
+            + nudge(tens);
+        vec![(tens, tens_x), (units, units_x)]
+    }
+}
+
+/// Procedural fallback of the exe right-aligned digit ladder
+/// (`FUN_0050d2d0` / `FUN_0050d430`): each digit blits at its ladder
+/// slot, ones at `right_x`, with a digit 1 nudged by `one_nudge` px.
+fn paint_fallback_right_aligned(
+    frame: &mut Frame<'_>,
+    right_x: i32,
+    y: i32,
+    value: u32,
+    offsets: &[i32],
+    one_nudge: i32,
+    color: u32,
+) {
+    let digits = decimal_digits(value);
+    for (from_right, digit) in digits.iter().rev().enumerate() {
+        if from_right >= offsets.len() {
+            continue;
+        }
+        let x = right_x + offsets[from_right] + if *digit == 1 { one_nudge } else { 0 };
+        draw_number(frame, x, y, u32::from(*digit), color);
     }
 }
 
@@ -2405,18 +2482,30 @@ const JUDGEMENT_WORD_SCALE: (u32, u32) = (1, 2);
 /// writes `+0x148` only when that count is nonzero (a zero-frame
 /// body leaves the ctor end default 0 in place; fresh batch
 /// ev_b2c2a79a9ed81c9a5611ae327ff22419bc8a6fc8222e86b63c08bfc6a37874a7).
-/// No mode
-/// setter call lands on the word arrays (the Playing applier
-/// sets mode 8 only on the lane-beam arrays, file `0x4e8513`),
-/// so a rated word keeps mode 0: the tick never advances or
-/// stops it, and it paints until the next rating's arm hides
-/// all four and restarts the rated one (`FUN_004deec0`).
+/// Setup ruling (fresh REA,
+/// ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b,
+/// ev_c7fb8c4650493c75b31925c3f2e58a54c34946451fd962752cdb1d2b0fbc244f,
+/// ev_d0576ef1a61579f6630bc3ef53e0f1b25a3eeb81d29de4afe4f4b37816fad5a6,
+/// ev_645256a3d02c4bd81a2689f82b71235d4a539a1a8948a67aa0f249de204d5e04):
+/// state setup does arm mode 4 on word controls `0x11..0x16`.
+/// `FUN_004e85f0`, `FUN_004eec80` and `FUN_004f2f50` (the three
+/// callers of `FUN_004dbf60`) run `FUN_0042f5a0(4)` over the
+/// `0x11..0x16` loop when `FUN_00417410() >= 0`; `FUN_004dbf60`
+/// runs the same loop when that gate is negative. The earlier
+/// claim that no word-control setter exists and mode 0 is the
+/// runtime mode is superseded: mode 4 is reachable and is the setup
+/// mode. `FUN_0042ee70`'s ctor default 0 is only the pre-setup
+/// value. The exact solo live word view stays OPEN (capture fade
+/// ~180 ms contradicts both mode-0 persistence and the current
+/// mode-4 helper window; next step: stopped-state read of
+/// `+0x154/+0x164` across a miss). The shell still paints with the
+/// ctor default (mode 0), an OPEN deviation tracked by live-2 row 6.
 pub const JUDGEMENT_WORD_FRAME_MS: u64 = 0x1e;
 /// Loop step count the word arm passes as the player's first
 /// argument (`0x32`, file `0xdeec0`).
 pub const JUDGEMENT_WORD_STEP_COUNT: u64 = 0x32;
 /// Word view animation-mode ctor default (`+0x154`,
-/// `FUN_0042ee70`): 0, which the tick switch does not advance.
+/// `FUN_0042ee70`): 0, pre-setup only; state setup arms mode 4.
 pub const JUDGEMENT_WORD_MODE_DEFAULT: u32 = 0;
 /// Word view end-frame ctor default (`+0x148`, `FUN_0042ee70`),
 /// before the type-3 staging arm writes the body frame count.
@@ -2433,8 +2522,10 @@ const JUDGEMENT_WORD_STAGED_END_FRAME: u32 = 1;
 /// when the current frame reaches the end frame, so one loop is
 /// `max(1, frames - 1)` ticks at [`JUDGEMENT_WORD_FRAME_MS`] per
 /// tick; it stops after [`JUDGEMENT_WORD_STEP_COUNT`] loops.
-/// Retained as the pinned parameters of the arm; the word mode is
-/// the ctor default 0 (above), so this is not the paint window.
+/// Mode 4 is reachable and armed by state setup (`FUN_004e85f0`/
+/// twins via `FUN_0042f5a0(4)`; `FUN_004dbf60` on the negative
+/// gate branch); ctor default 0 is pre-setup only. Exact solo word
+/// lifetime stays OPEN (above).
 #[must_use]
 pub fn judgement_word_lifetime_ms(frames: u64) -> u64 {
     JUDGEMENT_WORD_STEP_COUNT * frames.saturating_sub(1).max(1) * JUDGEMENT_WORD_FRAME_MS
@@ -2446,11 +2537,10 @@ pub fn judgement_word_lifetime_ms(frames: u64) -> u64 {
 /// nothing. The arm sets the current frame to start + 1,
 /// clamped back to start when the end frame is below it (so
 /// the ctor end default 0 paints nothing before staging).
-/// Mode 0 — the word controls' settled mode — never advances,
-/// so the same frame paints until the next rating re-arms.
-/// Mode 4 stops after [`judgement_word_lifetime_ms`]. Other
-/// modes keep the arm frame here: no word-control path sets
-/// them (see the ctor note above).
+/// Mode 0 (ctor default, not the setup mode) never advances, so
+/// the same frame paints until re-armed. Mode 4 (armed by state
+/// setup over controls `0x11..0x16`) stops after
+/// [`judgement_word_lifetime_ms`]. Other modes keep the arm frame.
 #[must_use]
 pub fn exe_judgement_word_paint_frame(
     mode: u32,
@@ -2674,7 +2764,9 @@ pub fn shorten_label_to_cell(text: &str, cell_width: usize) -> String {
     text[..fitted].to_owned()
 }
 
-/// Frame index for a flash/ring age: one step per [`RECEPTOR_FRAME_MS`],
+/// Frame index for a flash/ring age: one step per [`RECEPTOR_FRAME_MS`]
+/// (the exe view period `+0x140`, 0x1e ms from `FUN_0042ee70`,
+/// `ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7`),
 /// clamped to the last staged frame (the one-shot flash/ring presentation;
 /// the exe manual-step arithmetic `FUN_0042f9b0` is pinned separately by
 /// [`clamped_frame_step`]).
@@ -2688,8 +2780,9 @@ fn stepped_frame(count: usize, age_ms: u64) -> usize {
 /// `0x42f040`): each timer tick advances the current frame. Mode 3
 /// wraps to its rest frame (1) at the frame count and keeps looping;
 /// mode 4 stops at its rest frame (0) after one pass. The interval is
-/// the presentation stand-in [`RECEPTOR_FRAME_MS`] — the exe reads the
-/// interval from the control's view, so no literal is pinned here.
+/// the view's `+0x140` period, initialised by `FUN_0042ee70` to 0x1e ms
+/// (`ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7`),
+/// pinned by [`RECEPTOR_FRAME_MS`].
 fn avatar_animation_frame(mode: u8, age_ms: u64, frame_count: usize) -> Option<usize> {
     let tick = age_ms / RECEPTOR_FRAME_MS;
     match mode {
@@ -5200,14 +5293,14 @@ impl LivePlay {
         intersect_rect(&requested, &column)
     }
 
-    /// One tail span: the staged kit lane beam on held heads (the
-    /// exe's held lane light, [`LANE_BEAM_STEM`]), then the staged
-    /// `.oja` hold rings stepping from the hold strike
-    /// ([`HOLD_RING_SPRITE`]), then the staged static long effect; the
-    /// staged release beam on untouched holds, else the procedural
-    /// [`TAIL_BEAM`] core. The tail arms (release beam and procedural
-    /// core) carry the selected `NoteTail` width; the struck-lane
-    /// lights keep their own staged bodies.
+    /// One tail span: the exe long-note painter `FUN_0056eea0`
+    /// (fresh REA `ev_53cbb1670fa4ab4f1e88fc82306844e5ba34af0803a84474ee33a704a2cd2094`)
+    /// blits the lane's body column (`Note_Image.ojs` slot `lane + 7`,
+    /// records 21..41) over the whole span, band-clamped; it never
+    /// consults a separate release-beam control. Held heads then take
+    /// the staged kit lane beam ([`LANE_BEAM_STEM`]), the `.oja` hold
+    /// rings ([`HOLD_RING_SPRITE`]) or the static long effect; without
+    /// staged art the procedural [`TAIL_BEAM`] core stands in.
     fn paint_tail_span(
         &self,
         frame: &mut Frame<'_>,
@@ -5291,12 +5384,6 @@ impl LivePlay {
                 art.paint_bottom_anchored(frame, geom, lane, geom.line_y);
                 return;
             }
-        } else if let (Some(beam), Some(clip)) = (
-            self.view.skin.release_beam(lane),
-            self.hold_width_clip(geom, lane, top, height),
-        ) {
-            beam.paint_clipped_to(frame, geom, lane, bottom, &clip);
-            return;
         }
         if self
             .view
@@ -5461,26 +5548,36 @@ impl LivePlay {
         }
     }
 
-    /// Judgement word above the line, centered on the highway. The
-    /// staged word art is center-anchored — every `Note_Cool/Good/
-    /// Bad/Miss.ojs` frame carries a signed anchor near `(-w/2, -h/2)`
-    /// (e.g. `Note_Cool` frame 2 `(-78,-37)` 154x72) — so the draw
-    /// point is the word center, and the word keeps its line-relative
-    /// staged anchor (its own controls' setter trace is a separate
-    /// evidence arm, not A45). Combo digits paint at the exe-pinned
-    /// layout box [`COMBO_DIGIT_LAYOUT_BOX`] through the staged
-    /// `Note_ComboNum.ojs` font when present (the big photo digits),
-    /// procedural glyphs at the same origin otherwise.
-    fn paint_judgement_word(&self, frame: &mut Frame<'_>, geom: &HighwayGeometry, now_ms: u64) {
+    /// FIXED CODE: no-archive word fallback centres on the exe
+    /// word-control origin [`JUDGEMENT_WORD_CONTROL_NATIVE`]
+    /// `(0x7d,0x172)` from `FUN_004e85f0` (table `0x64aa3c`, solo
+    /// player 0; fresh REA
+    /// `ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b`,
+    /// bytes
+    /// `ev_6bbea6ad556c084404160d665f64dc3f1420f2512804d3060c5b5882ac9fb33d`);
+    /// the paired MISS frame pins the staged centre at `(126,368)`.
+    /// The staged word art is center-anchored — every
+    /// `Note_Cool/Good/Bad/Miss.ojs` frame carries a signed anchor
+    /// near `(-w/2, -h/2)` (e.g. `Note_Cool` frame 2 `(-78,-37)`
+    /// 154x72) — so the draw point is the word center; the old
+    /// line-relative anchor claim is superseded. Combo digits paint
+    /// at the exe-pinned layout box [`COMBO_DIGIT_LAYOUT_BOX`]
+    /// through the staged `Note_ComboNum.ojs` font when present (the
+    /// big photo digits), procedural glyphs at the same origin
+    /// otherwise.
+    fn paint_judgement_word(&self, frame: &mut Frame<'_>, _geom: &HighwayGeometry, now_ms: u64) {
         let Some((judgement, at)) = self.last_word else {
             return;
         };
         // Visibility = the per-rating word arm: every tier 1..=4
         // selects its control (tier 1 -> 0x11 ... tier 4 -> 0x14) and
-        // arms `FUN_0042f400`; the word view's ctor mode is 0, so its
-        // tick never advances or stops the frame and the rated word
-        // paints until the next rating re-arms (`FUN_004deec0` hides
-        // all four; see [`exe_judgement_word_paint_frame`]). Staged
+        // arms `FUN_0042f400` (`FUN_004deec0` hides all four; see
+        // [`exe_judgement_word_paint_frame`]). State setup arms mode
+        // 4 on controls 0x11..0x16 (`FUN_004e85f0`/twins via
+        // `FUN_0042f5a0(4)`, fresh REA
+        // ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b),
+        // but the shell currently passes the ctor default 0: OPEN
+        // deviation (solo stopped-state read stays OPEN). Staged
         // word bodies carry one frame, so the end frame is 1.
         // Content = the latest tier word. The G5 stepper
         // (`FUN_00578110`) is the long-note tick bonus, not this
@@ -5501,9 +5598,14 @@ impl LivePlay {
         }
         // #843: the paired MISS frame pins the word centre at
         // (126,368), not on the highway centre above the line. The
-        // no-archive fallback keeps the old line-relative anchor.
+        // no-archive fallback uses the exe word-control origin
+        // `(0x7d, 0x172)` from `FUN_004e85f0` (the 1-2 px capture
+        // conflict is documented on the constant).
         let (center_x, center_y) = self.hud.judgement_center.map_or(
-            (Self::highway_center_x(geom), geom.line_y - 40),
+            (
+                scale_scene_axis(JUDGEMENT_WORD_CONTROL_NATIVE.0, frame.w, NATIVE_WIDTH),
+                scale_scene_axis(JUDGEMENT_WORD_CONTROL_NATIVE.1, frame.h, NATIVE_HEIGHT),
+            ),
             |(x, y)| {
                 (
                     scale_scene_axis(x, frame.w, NATIVE_WIDTH),
@@ -5517,10 +5619,12 @@ impl LivePlay {
         } else {
             let word = word_of(judgement);
             let text_w = i32::try_from(text_width(word)).unwrap_or(0);
+            // Box-cell text paints its ink 7..12 px below draw y; centre
+            // the fallback word's ink on the exe word-control point.
             draw_text(
                 frame,
                 center_x - text_w / 2,
-                center_y,
+                center_y.saturating_sub(10),
                 word,
                 pack_xrgb(0xFF, 0xFF, 0xFF),
             );
@@ -5725,103 +5829,91 @@ impl LivePlay {
         word.paint_at(frame, x, y);
     }
 
-    /// Jam level digits: the staged `Note_JamNum.ojs` font when bound,
-    /// procedural glyphs otherwise (the shell fallback that predates
-    /// the HUD sprite-bank pin).
+    /// Jam level digits at the exe's two-slot anchor (`FUN_004e21c0` ->
+    /// `FUN_0050d6b0`): solo base x 0x1e, one-digit units at +0x55
+    /// (115), two-digit tens/units at +0x4c/+0x66 (106/132), row
+    /// 0x73 (115), digit 1 nudged +3 px. The staged `Note_JamNum.ojs`
+    /// font blits its frames there when bound; procedural glyphs
+    /// otherwise. Levels >= 100 exceed the exe's two-slot scratch
+    /// painter and paint the low two digits only.
     fn paint_jam_level(&self, frame: &mut Frame<'_>) {
         let level = self.score.jam.level();
-        let center = i32::try_from(frame.w).unwrap_or(0) / 2;
-        if let Some(font) = self.view.skin.jam_digit_font() {
-            font.paint_centered(frame, center, JAM_DIGIT_FALLBACK_Y, level);
-            return;
+        let slots = jam_level_digit_slots(level);
+        let y = scale_scene_axis(JAM_LEVEL_NATIVE_Y, frame.h, NATIVE_HEIGHT);
+        for (digit, native_x) in slots {
+            let x = scale_scene_axis(native_x, frame.w, NATIVE_WIDTH);
+            if let Some(font) = self.view.skin.jam_digit_font() {
+                if let Some(sprite) = font.digit(digit) {
+                    blit_rgb555(frame, &sprite.image.view(), x, y, Some(sprite.colorkey));
+                }
+            } else {
+                draw_number(frame, x, y, u32::from(digit), pack_xrgb(0xFF, 0xC0, 0x40));
+            }
         }
-        let digits = i32::try_from(number_width(level)).unwrap_or(0);
-        draw_number(
-            frame,
-            center - digits / 2,
-            JAM_DIGIT_FALLBACK_Y,
-            level,
-            pack_xrgb(0xFF, 0xC0, 0x40),
-        );
     }
 
-    /// Scaled panel-strip readout origins: `(combo x, score center x,
-    /// row)` from the staged bottom jam bar and strip row. Score
-    /// digits center over the bar (photo: score center of the panel
-    /// strip), combo digits take the bar's left edge (photo: MAX
-    /// COMBO left).
-    fn strip_origins(frame_w: usize, frame_h: usize) -> (i32, i32, i32) {
-        let bar = jam_bar_rects(frame_w, frame_h)[2];
-        let row = scale_row(STRIP_ROW_NATIVE, frame_h);
-        let bar_w = i32::try_from(bar.w).unwrap_or(0);
-        (bar.x, bar.x + bar_w / 2, row)
-    }
-
-    /// Score and combo digits in the highway-panel strip (below the
-    /// jam bar, on the staged strip row). With the staged font the
-    /// score and own combo follow the exe chain of E1..E4
-    /// (right-aligned at the `CCNumberCtrl` table origins); the
-    /// procedural fallback layout is capture-pinned and no exe rule
-    /// is claimed for it.
+    /// Score and combo digits in the highway-panel strip at the exe
+    /// strip table origins [`NUMBER_CTRL_ROW_NORMAL`] (`0x67e120`).
+    /// The staged fonts blit right-aligned along the exe ladder;
+    /// the procedural fallback uses the same table origin and ladder,
+    /// so no capture-pinned centre anchor remains. Fresh REA:
+    /// `ev_e9644f1733fc1a07a76182ec26aa5ec6100aff3f5a931d64ba246b7e9fb4a1ab`
+    /// (`0x67e120` bytes), `ev_3b311c0ce59ca8b214d46189c167107bd93a4bd832a9862055e3cb72dcc21fe2`
+    /// (`FUN_0050d2d0`/`FUN_0050d590`/`FUN_0050d430`).
     fn paint_panel_strip(&self, frame: &mut Frame<'_>) {
-        let (combo_x, score_center_x, row) = Self::strip_origins(frame.w, frame.h);
         let points = u32::try_from(self.score.points).unwrap_or(u32::MAX);
+        let (score_x, score_y) = scale_scene_origin(
+            (
+                NUMBER_CTRL_ROW_NORMAL.score.right_x,
+                NUMBER_CTRL_ROW_NORMAL.score.y,
+            ),
+            frame.w,
+            frame.h,
+        );
         match self.view.skin.score_font() {
-            Some(font) => {
-                let (x, y) = scale_scene_origin(
-                    (
-                        NUMBER_CTRL_ROW_NORMAL.score.right_x,
-                        NUMBER_CTRL_ROW_NORMAL.score.y,
-                    ),
-                    frame.w,
-                    frame.h,
-                );
-                font.paint_right_aligned(
-                    frame,
-                    x,
-                    y,
-                    points,
-                    &STRIP_DIGIT_OFFSETS,
-                    STRIP_DIGIT_ONE_NUDGE,
-                );
-            }
-            None => {
-                let digits = i32::try_from(number_width(points)).unwrap_or(0);
-                draw_number(
-                    frame,
-                    score_center_x - digits / 2,
-                    row,
-                    points,
-                    pack_xrgb(0xFF, 0xFF, 0xFF),
-                );
-            }
+            Some(font) => font.paint_right_aligned(
+                frame,
+                score_x,
+                score_y,
+                points,
+                &STRIP_DIGIT_OFFSETS,
+                STRIP_DIGIT_ONE_NUDGE,
+            ),
+            None => paint_fallback_right_aligned(
+                frame,
+                score_x,
+                score_y,
+                points,
+                &STRIP_DIGIT_OFFSETS,
+                STRIP_DIGIT_ONE_NUDGE,
+                pack_xrgb(0xFF, 0xFF, 0xFF),
+            ),
         }
         // #843: the exe's own-combo zero sits below the strip row.
         // It stays visible at combo 0; the caption lives in
-        // [`Self::paint_combo_word`] above it.
-        if let Some(origin) = self.hud.own_combo {
-            let (x, y) = scale_scene_origin((origin.right_x, origin.y), frame.w, frame.h);
-            match self.view.skin.own_combo_font() {
-                Some(font) => font.paint_right_aligned(
-                    frame,
-                    x,
-                    y,
-                    self.score.combo & 0xFFFF,
-                    &STRIP_DIGIT_OFFSETS,
-                    STRIP_DIGIT_ONE_NUDGE,
-                ),
-                None => {
-                    draw_number(frame, x, y, self.score.combo, pack_xrgb(0xFF, 0xFF, 0x40));
-                }
-            }
-        } else if self.score.combo > 0 {
-            draw_number(
+        // [`Self::paint_combo_word`] above it. The no-placement
+        // fallback uses the same strip-table origin as the batched
+        // call, not the photo's left-edge capture pin.
+        let origin = self.hud.own_combo.unwrap_or(NUMBER_CTRL_ROW_NORMAL.combo);
+        let (x, y) = scale_scene_origin((origin.right_x, origin.y), frame.w, frame.h);
+        match self.view.skin.own_combo_font() {
+            Some(font) => font.paint_right_aligned(
                 frame,
-                combo_x,
-                row,
+                x,
+                y,
+                self.score.combo & 0xFFFF,
+                &STRIP_DIGIT_OFFSETS,
+                STRIP_DIGIT_ONE_NUDGE,
+            ),
+            None => paint_fallback_right_aligned(
+                frame,
+                x,
+                y,
                 self.score.combo,
+                &STRIP_DIGIT_OFFSETS,
+                STRIP_DIGIT_ONE_NUDGE,
                 pack_xrgb(0xFF, 0xFF, 0x40),
-            );
+            ),
         }
     }
 
@@ -7382,47 +7474,61 @@ mod live_play_tests {
         assert_eq!(live.score().combo, 2);
     }
 
-    /// OPEN: score and judgement-word fallback anchors in the no-archive layout are capture-pinned, not exe-static (the combo box origin is exe-pinned A45). Next evidence step: trace the exe HUD word paint for a fallback layout. Seam: paint geometry TX.
+    /// FIXED CODE: score and judgement-word fallback anchors are now
+    /// exe-static. `FUN_0050d2d0` paints score digits right-aligned at
+    /// the strip table row `0x67e120` (`score.right_x=0xd0,
+    /// y=0x23a`; ladder `STRIP_DIGIT_OFFSETS`, digit 1 `+2`; fresh
+    /// bytes `ev_e9644f1733fc1a07a76182ec26aa5ec6100aff3f5a931d64ba246b7e9fb4a1ab`,
+    /// painter `ev_3b311c0ce59ca8b214d46189c167107bd93a4bd832a9862055e3cb72dcc21fe2`).
+    /// The four word controls `0x11..0x14` sit at the `FUN_004e85f0`
+    /// solo origin `(0x7d,0x172)` (table `0x64aa3c`; fresh read
+    /// `ev_6683ea20c99939a43097d60c4c69bc46e8be092a16b6949f85ce6e8975251ca1`,
+    /// bytes `ev_6bbea6ad556c084404160d665f64dc3f1420f2512804d3060c5b5882ac9fb33d`).
+    /// Fallback ink colours stay ADR-0003. Seam: paint geometry at
+    /// the 70x60 probe; live chain `LivePlay::paint` ->
+    /// `paint_panel_strip` / `paint_judgement_word`.
     #[test]
     fn paint_shows_score_combo_and_word() {
+        assert_eq!(JUDGEMENT_WORD_CONTROL_NATIVE, (0x7d, 0x172));
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
         live.strike_lane(0, 1000);
-        let mut buf = vec![0u32; 70 * 60];
+        let mut buf = vec![0u32; 800 * 600];
         live.paint(
             &mut Frame {
                 buf: &mut buf,
-                w: 70,
-                h: 60,
+                w: 800,
+                h: 600,
             },
-            &geom(),
+            &HighwayGeometry::centered(800, 600),
             1100,
         );
-        // Score "200" centered over the staged bottom jam bar (probe
-        // bar x 0..16 → center 8, strip row 55), combo "1" at the
-        // scaled exe layout-box origin (7,6), "COOL" centered over
-        // the highway (center 8).
+        // Score "200": right-aligned at the exe table origin
+        // (right edge 208, row 570): hundreds at 186, tens 197, ones
+        // 208. Combo "1" at the exe layout box (89,60); "COOL" at
+        // the exe word-control origin (125,370). The TTF cell's ink
+        // sits a few rows below the draw origin.
         assert!(ink_near(
             &buf,
-            70,
-            60,
-            (0, 53),
-            (18, 8),
+            800,
+            600,
+            (184, 574),
+            (32, 14),
             pack_xrgb(0xFF, 0xFF, 0xFF)
         ));
         assert!(ink_near(
             &buf,
-            70,
-            60,
-            (6, 5),
-            (10, 10),
+            800,
+            600,
+            (88, 65),
+            (12, 12),
             pack_xrgb(0xFF, 0xFF, 0x40)
         ));
         assert!(ink_near(
             &buf,
-            70,
-            60,
-            (0, 6),
-            (18, 9),
+            800,
+            600,
+            (105, 362),
+            (45, 16),
             pack_xrgb(0xFF, 0xFF, 0xFF)
         ));
     }
@@ -7555,7 +7661,7 @@ mod live_play_tests {
         oja55_body(&refs)
     }
 
-    /// Seam: archive parser and PlaySkin frame staging. Exe applier FUN_004e7850 resolves Playing_Effect_Jam to the bare Playing_Effect_Jam.oja arm (ev_5c70c90e...). The 45 ms step is the shell presentation stand-in, not an exe literal.
+    /// Seam: archive parser and PlaySkin frame staging. Exe applier FUN_004e7850 resolves Playing_Effect_Jam to the bare Playing_Effect_Jam.oja arm (ev_5c70c90e...). The view interval is the exe ctor default 0x1e ms (FUN_0042ee70, ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7).
     #[test]
     fn playing_effect_jam_oja_frames_stage_the_jam_flash() {
         // The `.oja` bare arm of `_Playing_Effect_Jam` stages the jam
@@ -7577,7 +7683,7 @@ mod live_play_tests {
         assert!(skin.jam_flash_frame(RECEPTOR_FRAME_MS * 3).is_none());
     }
 
-    /// Seam: paint_playing_avatar_animations over the texture atlas. Exe avatar builders FUN_004e0b00/FUN_004e0bf0 set animation modes 3 (ohm) and 4 (one-shot) and tick FUN_0042f040 advances/wraps mode 3 and stops mode 4 (ev_5c70c90e..., ev_59ae8dd854e91dd25c4b3d8e971e87801afa8c516bf0d64e1264c338657bf9ac). The 45 ms interval is a presentation stand-in.
+    /// Seam: paint_playing_avatar_animations over the texture atlas. Exe avatar builders FUN_004e0b00/FUN_004e0bf0 set animation modes 3 (ohm) and 4 (one-shot) and tick FUN_0042f040 advances/wraps mode 3 and stops mode 4 (ev_5c70c90e..., ev_59ae8dd854e91dd25c4b3d8e971e87801afa8c516bf0d64e1264c338657bf9ac). The view interval is the exe ctor default 0x1e ms (FUN_0042ee70, ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7).
     #[test]
     fn avatar_ohm_and_jam_effects_animate_on_the_occupied_seat() {
         // Live chain: ScreenGame::paint_playing ->
@@ -7993,11 +8099,18 @@ mod live_play_tests {
         assert_eq!(buf[546 * 800 + 5], shell);
     }
 
-    /// OPEN: the no-archive JAM gauge paint inks/anchors are not exe-static;
-    /// the fill width formula is exe-pinned (`ev_ab2b24a5…`,
-    /// `ev_fff43e6f…`), and the level/progress feed/grant is pinned
-    /// (`ev_9b04a523...`). Next evidence step: staged JAM word/digit anchors
-    /// and fallback ink. Seam: shell fallback paint.
+    /// FIXED CODE: the JAM level digits moved from the shell's
+    /// top-centre anchor to the exe's two-slot anchor. `FUN_004e21c0`
+    /// -> `FUN_0050d6b0` (fresh REA
+    /// `ev_4fc78cf79a01d5a63edea9ecd49099fb4449884953311a05d02484f4b7edeef6`,
+    /// `ev_88f5195b9e4a3d0310b7dcc034a303aade3c49aafc8b31985117ab644b3a52dd`)
+    /// draws the level word at solo base x 0x1e: single digit at
+    /// +0x55 (115), two digits at tens +0x4c / units +0x66
+    /// (106/132), y 0x73 (115), digit 1 +3 px. The level/progress
+    /// feed and strict-greater grant are pinned (`E_HELP`,
+    /// `ev_9b04a523...`), the fill width formula is exe-pinned
+    /// (`ev_ab2b24a5…`, `ev_fff43e6f…`); fallback ink colour remains
+    /// ADR-0003. Seam: shell fallback paint.
     #[test]
     fn jam_gauge_grant_advances_level_digits_and_empties_fill() {
         // 26 Cools: 25 fill the 50-progress level exactly (no grant
@@ -8028,12 +8141,29 @@ mod live_play_tests {
             3500,
         );
         let jam_ink = pack_xrgb(0xFF, 0xC0, 0x40);
-        // The lane span left of the level line stays flat; the line's
-        // digits ink from x 35 on (the staged lane span ends at x 16,
-        // the level line starts at x 35).
+        // Exe slots: level 1 is one digit at x = 0x1e+0x55+3 (0x76 =
+        // 118), y 0x73 (115), which scales to (10,11) at 70x60.
+        assert_eq!(JAM_LEVEL_NATIVE_Y, 0x73);
+        assert_eq!(jam_level_digit_slots(1), vec![(1, 0x76)]);
+        assert_eq!(jam_level_digit_slots(12), vec![(1, 0x6d), (2, 0x84)]);
+        assert_eq!(jam_level_digit_slots(25), vec![(2, 0x6a), (5, 0x84)]);
+        // The lane span left of the level line stays flat; the shell bar
+        // stays empty at level progress 2.
         assert_eq!(buf[4 * 70 + 20], pack_xrgb(0x0A, 0x0A, 0x0A));
-        assert!(ink_near(&buf, 70, 60, (33, 1), (8, 10), jam_ink));
         assert_eq!(buf[53 * 70 + 2], pack_xrgb(0x10, 0x10, 0x30));
+        // Probe the native anchor (118,115): the 70x60 canvas cannot
+        // separate this digit from the big combo glyph at (89,60).
+        let mut native = vec![0u32; 800 * 600];
+        live.paint(
+            &mut Frame {
+                buf: &mut native,
+                w: 800,
+                h: 600,
+            },
+            &HighwayGeometry::centered(800, 600),
+            3500,
+        );
+        assert!(ink_near(&native, 800, 600, (108, 108), (30, 25), jam_ink));
     }
 
     /// Live chain: main.rs::run_play -> ScreenGame::strike_at -> LivePlay::strike_lane -> sink Bad pill arm calls scorer tier 4 (ev_1b3807e0...) which feeds jam +2 and bumps the plain combo (ev_9b04a523...).
@@ -8059,7 +8189,17 @@ mod live_play_tests {
         );
     }
 
-    /// OPEN: the 1.5 s outro window is a shell constant; exe song-end scan FUN_00577630 walks the chart event list (ev_6c9ce5e1f1e798c831bb3002360f5ff4ed22f247ac41dbd2af18781189f8b688) and emits end event 10. Next evidence step: map the end-marker event list. Seam: judged gate.
+    /// OPEN DEVIATION: the 1.5 s outro window is a shell constant. Exe
+    /// song-end scan `FUN_00577630` (VA `0x577630`, called from song
+    /// clock `FUN_00575d70`) drains the chart per-measure tick list at
+    /// `+0x4f0` while `max(0, tick - +0x884)` exceeds each entry, then
+    /// sets `+0x828 = 4` and emits sink event 10; `FUN_0056e170` case 10
+    /// writes `+0x3c = 4` (fresh REA
+    /// ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88).
+    /// `FUN_00571d60` builds that measure-tick list (tick step 0xc0).
+    /// Next evidence step: port the `FUN_00571d60` per-measure tick list
+    /// into `LivePlay` and replace `last + 1500` with its exhaustion
+    /// test. Seam: judged gate.
     #[test]
     fn finishes_after_tail_with_all_judged() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -8069,7 +8209,14 @@ mod live_play_tests {
         assert!(live.is_finished(2500));
     }
 
-    /// OPEN: empty-chart finish rule is a shell model; exe song-end scan FUN_00577630 (ev_6c9ce5e1...). Next evidence step: map empty event lists. Seam: pure model.
+    /// OPEN DEVIATION: the empty-chart finish rule is a shell model. Exe
+    /// `FUN_00577630` (VA `0x577630`) emits sink event 10 as soon as
+    /// the `+0x4f0` list is exhausted, so an empty list ends on the first
+    /// active tick (`FUN_0056e170` case 10 sets `+0x3c = 4`; fresh REA
+    /// ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88).
+    /// Next evidence step: stage the chart measure-tick list on
+    /// `LivePlay` and flip this guard to the exe list-exhaustion rule.
+    /// Seam: pure model.
     #[test]
     fn empty_chart_never_finishes() {
         let live = LivePlay::default();
@@ -9177,12 +9324,19 @@ mod live_play_tests {
         assert_eq!(buf[218 * 800 + 550], pack_xrgb(0x20, 0xE0, 0x20));
     }
 
-    // Exe: the rated word arm FUN_004deec0 (fresh batch
+    // OPEN DEVIATION: shell path only. The rated word arm FUN_004deec0
+    // (fresh batch
     // ev_f5daec99745093bde49edbd19c03aa77f00d2717c6ed5debf7913517548ee4c0) hides all
     // four tier controls and arms the rated one through FUN_0042f400(0x32,0x1e,0,0);
-    // the view keeps ctor defaults mode 0 / end 0 (FUN_0042ee70,
-    // ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f), so the
-    // word paints until the next rating re-arms it. Live chain: LivePlay::paint ->
+    // the ctor default is mode 0 / end 0 (FUN_0042ee70,
+    // ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f).
+    // Exe state setup arms mode 4 on controls 0x11..0x16
+    // (FUN_004e85f0/FUN_004eec80/FUN_004f2f50 and FUN_004dbf60,
+    // ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b,
+    // ev_c7fb8c4650493c75b31925c3f2e58a54c34946451fd962752cdb1d2b0fbc244f), so
+    // the shell's ctor-default persistence is a deviation; exact solo
+    // word mode/path stays OPEN (next step: stopped-state read of
+    // view +0x154/+0x164 across a miss). Live chain: LivePlay::paint ->
     // paint_judgement_word.
     #[test]
     fn judgement_word_persists_past_the_retired_600ms_window() {
@@ -9199,8 +9353,8 @@ mod live_play_tests {
             2600,
         );
         assert!(
-            ink_near(&buf, 70, 60, (0, 6), (18, 9), pack_xrgb(0xFF, 0xFF, 0xFF)),
-            "mode-0 word persists past the retired 600 ms window"
+            ink_near(&buf, 70, 60, (0, 32), (20, 10), pack_xrgb(0xFF, 0xFF, 0xFF)),
+            "shell ctor-default (mode 0) word persists past the retired 600 ms window"
         );
     }
 
@@ -9424,12 +9578,17 @@ mod live_play_tests {
         clear_hold_art_inputs();
     }
 
-    // OPEN: RECEPTOR_LIT / HIT_BURST inks and BURST_MS are shell fallback visuals
-    // (ADR-0003); the exe stages Note_Click / KeyDown art. The event-100 burst
-    // interval is pinned at 0x1e (30 ms; FUN_0042f400(0,0x1e,0,0),
-    // ev_db1f3d1a...); the remaining gap is the Note_Click control rect and
-    // animation mode. next evidence step: trace the control rect setter and
-    // mode #916.
+    // OPEN DEVIATION: RECEPTOR_LIT / HIT_BURST inks and the 150 ms shell
+    // lifetime remain shell fallback visuals (ADR-0003); the exe stages
+    // Note_Click / KeyDown art. Event 100 arms the lane view via
+    // FUN_004ec700 case 100 (FUN_0042f400(0,0x1e,0,0)); stop event 0x65
+    // calls FUN_0042f4f0 (fresh REA
+    // ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b; prior
+    // ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88,
+    // ev_de676bdaab58849ac11ca7f2ebc3e2943519dce847055b8019a87ad5c2cd1330).
+    // FUN_004e5250 case 100/0x65 (team) uses +0xd8+lane*4 when
+    // param_4 == 0 and +0x780+lane*4 when param_4 == 1. Next evidence
+    // step: pin the Note_Click view mode/end frame and stop-event timing.
     // Live seam: LivePlay::strike_lane -> paint_hit_bursts -> paint_lane_flash.
     #[test]
     fn strike_lights_receptor_and_burst_then_fades() {
@@ -9492,18 +9651,34 @@ mod live_play_tests {
         assert_ne!(buf[42 * 70 + 7], HIT_BURST);
     }
 
-    // The burst frame step is the exe event-100 interval: HIT_BURST_FRAME_MS
-    // = 0x1e (30 ms) from FUN_0042f400(0,0x1e,0,0) (ev_db1f3d1a..., ev_470a9933...).
-    // OPEN: the Note_Click control rect and animation mode stay shell-side;
-    // next evidence step: trace the control rect setter and mode #916.
-    // Live seam: LivePlay::paint_lane_flash -> PlaySkin::hit_burst_frame.
+    // OPEN DEVIATION: the burst frame interval is the exe event-100
+    // interval: FUN_004ec700 case 100 (solo) and FUN_004e5250 case 100
+    // (team; +0xd8+lane*4 for param_4 == 0, +0x780+lane*4 for param_4 == 1)
+    // arm the lane's view with FUN_0042f400(0, 0x1e, 0, 0), which stores
+    // +0x140 = 0x1e (fresh REA
+    // ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b,
+    // ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88,
+    // ev_de676bdaab58849ac11ca7f2ebc3e2943519dce847055b8019a87ad5c2cd1330,
+    // ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7);
+    // FUN_0042f040 advances each +0x140 tick. The Note_Click control rect,
+    // view mode and armed frame start stay OPEN (row 16); next evidence
+    // step: read the Note_Click control view mode/frame start from the
+    // Playing control record or a stopped-state read. Seam pin only: the
+    // 29/30 ms asserts below pass on old code because HIT_BURST_FRAME_MS
+    // was already 0x1e and hit_burst_frame is unchanged; they are not a
+    // red proof. Live seam: LivePlay::paint_lane_flash ->
+    // PlaySkin::hit_burst_frame.
     #[test]
     fn staged_burst_animates_across_flash_frames() {
+        assert_eq!(HIT_BURST_FRAME_MS, 0x1e);
         let mut live = LivePlay::new_holds(&[(3, 1_000, 1_010, 7)]);
-        live.set_skin(PlaySkin::default().with_hit_bursts(vec![
+        let skin = PlaySkin::default().with_hit_bursts(vec![
             solid_sprite(10, 10, 0x7FE0),
             solid_sprite(10, 10, 0x03E0),
-        ]));
+        ]);
+        assert_eq!(skin.hit_burst_frame(29).unwrap().image.words[0], 0x7FE0);
+        assert_eq!(skin.hit_burst_frame(30).unwrap().image.words[0], 0x03E0);
+        live.set_skin(skin);
         live.strike_lane(3, 1000);
         let mut first = vec![0u32; 70 * 60];
         live.paint(
@@ -9570,13 +9745,20 @@ mod live_play_tests {
         assert!(!buf.contains(&TAIL_BEAM));
     }
 
-    // OPEN: frame stepping uses the shell stand-in RECEPTOR_FRAME_MS (45 ms); the
-    // exe kit controls arm animation mode 8 (FUN_004e7850 fresh batch
-    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c) and read
-    // their interval from the control view. next evidence step: pin that interval
-    // and the mode-8 step #916. Live seam: paint_burst_column -> lane_beam_frame.
+    // OPEN: the kit beam view period is the exe default 0x1e ms
+    // (FUN_0042ee70 writes +0x140 = 0x1e, FUN_0042f400 keeps 0x1e when
+    // its interval arg is zero; fresh REA
+    // ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7).
+    // FUN_004e7850's tail loop arms mode 8 on the cached kit beam views
+    // and clears +0x158 (fresh REA
+    // ev_53cbb1670fa4ab4f1e88fc82306844e5ba34af0803a84474ee33a704a2cd2094;
+    // team twin FUN_004ee600 same batch). The test pins the 29/30 ms edge;
+    // the press-time arm and mode-8 start frame/direction stay OPEN. Next
+    // step: trace the key-press arm and the mode-8 step order. Live seam:
+    // paint_burst_column -> lane_beam_frame.
     #[test]
     fn press_flash_steps_the_kit_beam_frames() {
+        assert_eq!(RECEPTOR_FRAME_MS, 0x1e);
         let mut live = LivePlay::new(&[(3, 1000, 7)]);
         live.set_skin(PlaySkin::default().with_lane_beams(
             3,
@@ -9595,6 +9777,18 @@ mod live_play_tests {
         );
         assert!(first.contains(&solid_ink(0x03FF)));
         assert!(!first.contains(&solid_ink(0x001F)));
+        let mut edge = vec![0u32; 70 * 60];
+        live.paint(
+            &mut Frame {
+                buf: &mut edge,
+                w: 70,
+                h: 60,
+            },
+            &geom(),
+            1029,
+        );
+        assert!(edge.contains(&solid_ink(0x03FF)));
+        assert!(!edge.contains(&solid_ink(0x001F)));
         let mut second = vec![0u32; 70 * 60];
         live.paint(
             &mut Frame {
@@ -9603,7 +9797,7 @@ mod live_play_tests {
                 h: 60,
             },
             &geom(),
-            1060,
+            1030,
         );
         assert!(second.contains(&solid_ink(0x001F)));
         assert!(!second.contains(&solid_ink(0x03FF)));
@@ -9614,7 +9808,16 @@ mod live_play_tests {
     // FUN_0042f400 stores 0x32 steps and 0x1e ms, FUN_0042f040 advances modes 3..9,
     // and the CImageObject ctor FUN_0042ee70 writes mode 0 / end 0 (fresh batch
     // ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f).
-    // The mode-4 lifetime is an unreachable candidate helper, not the word path.
+    // Ruling: mode 4 is reachable and armed by state setup — FUN_004e85f0,
+    // FUN_004eec80 and FUN_004f2f50 call FUN_0042f5a0(4) over controls 0x11..0x16
+    // when FUN_00417410() >= 0, and FUN_004dbf60 does the same when it is < 0
+    // (fresh REA ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b,
+    // ev_c7fb8c4650493c75b31925c3f2e58a54c34946451fd962752cdb1d2b0fbc244f,
+    // ev_d0576ef1a61579f6630bc3ef53e0f1b25a3eeb81d29de4afe4f4b37816fad5a6,
+    // ev_645256a3d02c4bd81a2689f82b71235d4a539a1a8948a67aa0f249de204d5e04).
+    // Mode 0 is the pre-setup ctor default only. Exact solo word view
+    // (+0x154/+0x164) stays OPEN pending a stopped-state read; the shell's
+    // current mode-0 persistence below is an OPEN deviation.
     // Live chain: LivePlay::strike_lane -> finish_rating -> paint_judgement_word.
     #[test]
     fn judgement_word_player_parameters_pin_the_exe_arm() {
@@ -9624,9 +9827,9 @@ mod live_play_tests {
         assert_eq!(judgement_word_lifetime_ms(1), 1500);
         assert_eq!(judgement_word_lifetime_ms(4), 4500);
         assert_eq!(judgement_word_lifetime_ms(0), 1500);
-        // Ctor defaults (`FUN_0042ee70`): mode 0, end frame 0.
-        // Mutation: mode 0 -> 4 fails the persistence pin below
-        // through the production paint consumer.
+        // Ctor defaults (`FUN_0042ee70`): mode 0, end frame 0 — the
+        // pre-setup values; state setup overwrites mode with 4 (ruling
+        // above). This asserts the ctor default constant only.
         assert_eq!(JUDGEMENT_WORD_MODE_DEFAULT, 0);
         assert_eq!(JUDGEMENT_WORD_END_FRAME_DEFAULT, 0);
         // Unstaged (end 0) paints nothing; staged mode 0 keeps
@@ -9636,8 +9839,10 @@ mod live_play_tests {
         assert_eq!(exe_judgement_word_paint_frame(0, 1, 0, 100_000), Some(0));
         assert_eq!(exe_judgement_word_paint_frame(4, 1, 0, 1499), Some(0));
         assert_eq!(exe_judgement_word_paint_frame(4, 1, 0, 1500), None);
-        // Live persistence: a Cool strike still paints its word
-        // 100 s later (the retired provisional window was 600 ms).
+        // Current shell path (OPEN deviation): paint_judgement_word
+        // passes the ctor default 0, so a Cool strike still paints
+        // 100 s later. Exe setup arms mode 4; the stopped-state read
+        // for the exact solo view stays OPEN.
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
         live.strike_lane(0, 1000);
         let mut buf = vec![0u32; 70 * 60];
@@ -9651,8 +9856,8 @@ mod live_play_tests {
             101_000,
         );
         assert!(
-            ink_near(&buf, 70, 60, (0, 6), (18, 9), pack_xrgb(0xFF, 0xFF, 0xFF)),
-            "the mode-0 rated word persists until the next rating"
+            ink_near(&buf, 70, 60, (0, 32), (20, 10), pack_xrgb(0xFF, 0xFF, 0xFF)),
+            "the shell's ctor-default mode-0 word persists until the next rating"
         );
     }
 
@@ -9845,17 +10050,23 @@ mod live_play_tests {
         assert!(!buf.contains(&solid_ink(0x7C00)));
     }
 
-    // OPEN: the word's line-relative anchor is not statically pinned (its control
-    // position setter is the open arm), while the combo digit layout box
-    // (0x59,0x3c)-(0xd5,0xd2) is exe-pinned by FUN_00528e20 (fresh batch
-    // ev_e1ff342e112905094d17c71802ff178414669653cb34cae38756a8e8201739a1). The amber
-    // glyph is the shell procedural fallback. next evidence step: trace the word
-    // control position writer and the glyph table offsets #916.
-    // Live seam: LivePlay::paint -> paint_judgement_word.
+    // FIXED CODE: the four judgement-word controls 0x11..0x14 are
+    // positioned by FUN_004e85f0 at table 0x64aa3c[player] x and y 0x172
+    // (solo (0x7d,0x172) = (125,370); fresh REA
+    // ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b,
+    // ev_6683ea20c99939a43097d60c4c69bc46e8be092a16b6949f85ce6e8975251ca1,
+    // bytes ev_6bbea6ad556c084404160d665f64dc3f1420f2512804d3060c5b5882ac9fb33d).
+    // The combo digit layout box (0x59,0x3c)-(0xd5,0xd2) is exe-pinned by
+    // FUN_00528e20 (fresh batch
+    // ev_e1ff342e112905094d17c71802ff178414669653cb34cae38756a8e8201739a1).
+    // The fallback word centres on the exe control origin, not the old
+    // line-relative anchor; the amber glyph is the shell procedural
+    // fallback. Live seam: LivePlay::paint -> paint_judgement_word.
     #[test]
-    fn judgement_word_stays_at_the_line_while_combo_digits_ink_the_box() {
-        // The word keeps its line-relative staged anchor; the combo
-        // digits moved to the exe layout box (scaled (7,6) here).
+    fn judgement_word_centres_on_the_exe_control_origin_while_combo_digits_ink_the_box() {
+        assert_eq!(JUDGEMENT_WORD_CONTROL_NATIVE, (0x7d, 0x172));
+        // The fallback word lands at the exe control origin (10,37 at
+        // 70x60); the combo digits start at the exe layout box (7,6).
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
         live.strike_lane(0, 1000);
         let mut buf = vec![0u32; 70 * 60];
@@ -9869,14 +10080,12 @@ mod live_play_tests {
             1100,
         );
         let amber = pack_xrgb(0xFF, 0xFF, 0x40);
-        // Word centers on the highway (center 8, draw x 1); combo
-        // digits "1" paint left to right from the scaled box origin.
         assert!(ink_near(
             &buf,
             70,
             60,
-            (0, 6),
-            (18, 9),
+            (0, 32),
+            (20, 10),
             pack_xrgb(0xFF, 0xFF, 0xFF)
         ));
         assert!(ink_near(&buf, 70, 60, (6, 5), (10, 10), amber));
@@ -9913,14 +10122,19 @@ mod live_play_tests {
         assert!(PlaySkin::from_archive(&archive).is_some());
     }
 
-    // OPEN: frame order is the strided-atlas parser contract (record-major), but
-    // the age-to-frame step uses the shell stand-in RECEPTOR_FRAME_MS (45 ms); the
-    // exe reads the interval from the control view (ctor default 0x1e in
-    // FUN_0042ee70, ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f).
-    // next evidence step: pin the glow control interval and frame count #916.
-    // seam: parser/staging contract.
+    // FIXED CODE: frame order is the strided-atlas parser contract
+    // (record-major), and the age-to-frame step is the exe view interval
+    // 0x1e ms: ctor FUN_0042ee70 writes +0x140 = 0x1e and FUN_0042f040
+    // advances at +0x140 (fresh REA
+    // ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7);
+    // FUN_004e7850 resolves the stage-numbered Note_Combo<stage>.ojt body
+    // (batch ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c).
+    // Replaced the 45 ms shell stand-in with 0x1e and pinned the 209/210 ms
+    // boundary; seam: parser/staging contract remains, and the glow control
+    // mode/placement is a separate OPEN row (`combo_glow_plays_behind_the_combo_digits`).
     #[test]
     fn combo_glow_stages_parser_frames_in_stored_order() {
+        assert_eq!(RECEPTOR_FRAME_MS, 0x1e);
         let frames: Vec<u16> = (0..8u16).map(|frame| 0x7C00 + frame).collect();
         let body = strided55_body(&[(0, 0, 1, 1); 2], 4, &frames);
         let archive = opi_blob(&[("Note_Combo4.ojt", &body)]);
@@ -9933,6 +10147,13 @@ mod live_play_tests {
         assert_eq!(
             skin.combo_glow_frame(Some(0)).unwrap().image.words,
             vec![0x7C00]
+        );
+        assert_eq!(
+            skin.combo_glow_frame(Some(RECEPTOR_FRAME_MS * 7 - 1))
+                .unwrap()
+                .image
+                .words,
+            vec![0x7C06]
         );
         assert_eq!(
             skin.combo_glow_frame(Some(RECEPTOR_FRAME_MS * 7))
@@ -9975,9 +10196,11 @@ mod live_play_tests {
         );
     }
 
-    // OPEN: the glow band centre/placement and the RECEPTOR_FRAME_MS step are shell
-    // presentation; the exe Note_Combo control position and view interval are not
-    // pinned. next evidence step: trace the glow control rect/interval #916.
+    // OPEN: the glow band centre/placement and the exe Note_Combo control
+    // position/mode stay shell presentation; the view interval is pinned to the
+    // exe ctor default 0x1e ms (FUN_0042ee70,
+    // ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7).
+    // next evidence step: trace the glow control rect/position and mode #916.
     // Live seam: LivePlay::paint -> paint_judgement_word -> paint_combo_glow.
     #[test]
     fn combo_glow_plays_behind_the_combo_digits() {
@@ -10019,11 +10242,13 @@ mod live_play_tests {
         assert_eq!(second[4 * 70 + 6], solid_ink(0x001F));
     }
 
-    // OPEN: the Sudden band is the exe FUN_0056eca0 mode 2 cull; the exe skill
-    // ring occlusion geometry is not verified in this audit. The tail ink is the
-    // ADR-0003 fallback TAIL_BEAM. next evidence step: verify the exe item-effect
-    // curtain spans and tail occlusion #916. Live seam: LivePlay::paint ->
-    // paint_hold_tails -> tail_shown.
+    // OPEN DEVIATION: FUN_0056eea0 (fresh REA
+    // ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b)
+    // clamps a long-note span to the mode-2 band (rows >= 0xf0) before
+    // blitting the lane body column; fallback TAIL_BEAM ink is ADR-0003.
+    // Next evidence step: clamp the fallback TAIL_BEAM span through the
+    // same body_span_in_mode_band arm and pin a crossing-span pixel test.
+    // Live seam: LivePlay::paint -> paint_hold_tails -> tail_shown.
     #[test]
     fn sudden_curtain_hides_tail_beams() {
         let mut live = LivePlay::new_holds(&[(0, 1500, 2900, 7)]);
@@ -10299,9 +10524,10 @@ mod live_play_tests {
         assert!(!buf.contains(&RECEPTOR_LIT));
     }
 
-    // OPEN: receptor pad frames are the shell tutorial/staged stand-in and the
-    // 45 ms step is a shell stand-in; the exe view interval is not pinned here.
-    // next evidence step: map the exe receptor pad source and interval #916.
+    // OPEN: receptor pad frames are the shell tutorial/staged stand-in; the
+    // view interval is pinned to the exe ctor default 0x1e ms (FUN_0042ee70,
+    // ev_46983684224be5a5d0ea76de0da0f1d4cd80ca1b3ef3f7f1b0ad5cfdf16de6c7).
+    // next evidence step: map the exe receptor pad source (G6/keydown layer) and mode #916.
     // Live seam: LivePlay::paint_lane_flash -> PlayingView::paint_receptor.
     #[test]
     fn receptor_animates_across_flash_frames() {
@@ -10337,15 +10563,21 @@ mod live_play_tests {
         assert!(!second.contains(&solid_ink(0x03E0)));
     }
 
-    // OPEN: exe paints a long-note span with the Note_Image lane body column
-    // FUN_0056eea0 (fresh batch ev_e1ff342e112905094d17c71802ff178414669653cb34cae38756a8e8201739a1);
-    // the release_beam (Keyeffect) slice is the shell stand-in fallback. next
-    // evidence step: replace with the staged body column and match a capture #916.
-    // Live seam: LivePlay::paint_hold_tails -> paint_tail_span.
+    // FIXED CODE: the exe long-note body painter FUN_0056eea0 (fresh
+    // REA ev_53cbb1670fa4ab4f1e88fc82306844e5ba34af0803a84474ee33a704a2cd2094)
+    // blits only the lane body column (Note_Image.ojs slot lane+7,
+    // records 21..41); it never reads a separate release-beam control.
+    // The shell release-beam overlay was removed from paint_tail_span;
+    // the body column wins even when a release beam is staged. Live
+    // seam: LivePlay::paint_hold_tails -> paint_tail_span.
     #[test]
     fn skinned_tail_span_shows_beam_art() {
         let mut live = LivePlay::new_holds(&[(3, 1500, 1900, 7)]);
-        live.set_skin(PlaySkin::default().with_release_beam(3, solid_sprite(8, 64, 0x7FE0)));
+        live.set_skin(
+            PlaySkin::default()
+                .with_note_body(3, solid_sprite(8, 64, 0x7C00))
+                .with_release_beam(3, solid_sprite(8, 64, 0x7FE0)),
+        );
         let mut buf = vec![0u32; 70 * 60];
         live.paint(
             &mut Frame {
@@ -10356,7 +10588,11 @@ mod live_play_tests {
             &geom(),
             1000,
         );
-        assert!(buf.contains(&solid_ink(0x7FE0)));
+        assert!(buf.contains(&solid_ink(0x7C00)), "body column paints");
+        assert!(
+            !buf.contains(&solid_ink(0x7FE0)),
+            "release beam must not overlay the body column"
+        );
         assert!(!buf.contains(&TAIL_BEAM));
     }
 
@@ -10620,15 +10856,14 @@ mod live_play_tests {
                 assert_ne!(buf[y * 800 + x], digit_ink(0), "no old-row 0 at ({x},{y})");
             }
         }
-        // The strip combo keeps its procedural amber glyph: the TTF
-        // rasterizes it with antialiased coverage near the bar's
-        // left edge (x 0..16 on the strip row).
+        // The strip combo keeps its procedural amber glyph at the exe
+        // strip-table combo origin (0x6b, 0x23d); digit 1 nudges +2.
         assert!(ink_near(
             &buf,
             800,
             600,
-            (0, 552),
-            (16, 16),
+            (106, 578),
+            (24, 14),
             pack_xrgb(0xFF, 0xFF, 0x40)
         ));
     }
@@ -10658,16 +10893,13 @@ mod live_play_tests {
         // the 8 px-wide digit "1" frame covers x 89..97 on rows
         // 60..64, the staged sprite blit keeps exact pixels.
         assert_eq!(buf[62 * 800 + 93], digit_ink(1));
-        // The strip combo keeps its procedural amber glyph: the TTF
-        // rasterizes it with antialiased coverage around (5,554).
+        // The strip combo keeps its procedural amber glyph at the exe
+        // strip-table combo origin (0x6b, 0x23d); digit 1 nudges +2.
         assert!(
-            (0..16)
-                .flat_map(|row| (0..16).map(move |col| (col, row)))
-                .any(|(col, row)| near_xrgb(
-                    buf[(548 + row) * 800 + col],
-                    pack_xrgb(0xFF, 0xFF, 0x40)
-                )),
-            "strip combo amber must ink near (0,548)"
+            (578..592)
+                .flat_map(|row| (106..130).map(move |col| (col, row)))
+                .any(|(col, row)| near_xrgb(buf[row * 800 + col], pack_xrgb(0xFF, 0xFF, 0x40))),
+            "strip combo amber must ink at the strip-table combo origin"
         );
     }
 
@@ -11743,10 +11975,12 @@ mod live_play_tests {
 
     // Exe: FUN_004a1310 arms the JAM word control 0x14500087 with mode 2 and
     // FUN_0050d060 loads Note_JamNum.ojs at +0xc (fresh batch
-    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c). OPEN: the
-    // word/label origin and top-centre digit row are shell/capture presentation
-    // (Note_JamNum anchors unbound); next evidence step: pin the control
-    // positions #916. Data-gated: skipped without install-root.
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c).
+    // The JAM level digit anchor is exe-static: FUN_004e21c0 -> FUN_0050d6b0
+    // paints solo x=0x1e+0x55 (1 digit) or tens 0x6a/units 0x84 (2 digits),
+    // y=0x73 (fresh REA ev_4fc78cf7..., ev_88f5195b...). OPEN: the JAM word
+    // label origin stays capture-pinned; next evidence step: pin its control
+    // rect #916. Data-gated: skipped without install-root.
     #[test]
     fn jam_level_repaints_the_staged_word_and_digits() {
         let Some(skin) = staged_skin(stringify!(jam_level_repaints_the_staged_word_and_digits))
@@ -11787,8 +12021,8 @@ mod live_play_tests {
         no_digits.jam_digit_font = None;
         let digitless = paint_granted(no_digits);
         assert!(
-            differing_pixels(&full, &digitless, (350, 0, 450, 45)) > 0,
-            "the staged JAM digits must repaint at the digit box"
+            differing_pixels(&full, &digitless, (100, 100, 160, 145)) > 0,
+            "the staged JAM digits must repaint at the exe digit anchor"
         );
     }
 

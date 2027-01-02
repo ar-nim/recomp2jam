@@ -354,12 +354,18 @@ mod live_result_input_leg_tests {
     /// for a Cool/Good hold head — payload bit 25 set, bit 24 clear
     /// (`FUN_0056e170` case 1 Cool 0x56e550 / Good 0x56e6cf gate
     /// `0x3000000 == 0x2000000`, `ev_5bc4842d…`, `ev_72ad92f7…`,
-    /// `ev_14ac3e61…`); `FUN_004ec700` case 100 calls
-    /// `FUN_0042f400(0,0x1e,0,0)` = 30 ms (`ev_470a9933…`,
-    /// `ev_db1f3d1a…`). Plain taps paint no burst; this leg uses a hold
-    /// head. The pad-centred anchor `HighwayGeometry` is shell-side with
-    /// no exe control-rect evidence. next evidence step: trace the
-    /// Note_Click control rect setter.
+    /// `ev_14ac3e61…`). Fresh REA: `FUN_004ec700` case 100 uses the
+    /// lane control at `+0xd8+lane*4`; `FUN_004e5250` case 100 uses
+    /// `+0xd8+lane*4` when `param_4 == 0` and `+0x780+lane*4` when
+    /// `param_4 == 1`; both call `FUN_0042f400(0,0x1e,0,0)` = 30 ms
+    /// (`ev_47db5f2fe819aebac4c02494020e9ea3537be3ada3549f5e1b43cdfd9dd8699b`,
+    /// `ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88`,
+    /// `ev_de676bdaab58849ac11ca7f2ebc3e2943519dce847055b8019a87ad5c2cd1330`).
+    /// Plain taps paint no burst; this leg uses a hold head. The
+    /// pad-centred anchor `HighwayGeometry` is shell-side with no exe
+    /// control-rect evidence. Next evidence step: pin the Note_Click
+    /// control rect and view mode from `State_Playing.bnd`/the control
+    /// record.
     #[test]
     fn live_staged_hit_burst_lands_as_one_body_from_boot() {
         if !archives_present() {

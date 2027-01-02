@@ -9,8 +9,12 @@ new REA evidence for this lane (Ghidra 12.2 via REA).
 ## Result
 
 - OPEN rows at start: **122**.
-- Rows settled: **18** (15 CONFIRMED, 2 FIXED CODE, 1 FIXED TEST).
-- Rows kept OPEN: **104**, each with an exact next evidence step.
+- Rows settled: **23** (15 CONFIRMED, 7 FIXED CODE, 1 FIXED TEST; the last 5 were
+  closed by later lane `pocket/p1-playing-presentation-107234`: live-1 #22/#35,
+  live-2 #26/#29/#38).
+- Rows kept OPEN: **100**, each with an exact next evidence step (later lane
+  removed the 5 closed above and moved live-2 #6 to OPEN DEVIATION after the
+  mode-4 setup ruling).
 - Production fixes: JAM gauge fill width/orientation + exact-threshold
   `% 50` wrap; ring catalog mapping (`Itemdata_Korea.dat` row byte `+10`)
   and `SkillRing::all()` catalog order.
@@ -18,7 +22,7 @@ new REA evidence for this lane (Ghidra 12.2 via REA).
   ADR-deviation rows stay OPEN.
 
 Master counts after burndown (`docs/parity/playing-test-audit.md`):
-CONFIRMED 418, FIXED TEST 15, FIXED CODE 71, OPEN 104 (608 rows).
+CONFIRMED 417, FIXED TEST 15, FIXED CODE 76, OPEN 100 (608 rows).
 
 ## Fresh evidence IDs (this lane)
 
@@ -93,7 +97,7 @@ CONFIRMED 418, FIXED TEST 15, FIXED CODE 71, OPEN 104 (608 rows).
   `0x1B500002` = `Playing_ChatWindow.oji`, `0x1B50000F` =
   `Playing_Hottime_Alram.ojs`, `0x1B500073` = `Playing_Menu.ojs`.
 
-## Rows settled (18)
+## Rows settled (23)
 
 | ledger / row | test | verdict | evidence + change |
 |---|---|---|---|
@@ -115,6 +119,11 @@ CONFIRMED 418, FIXED TEST 15, FIXED CODE 71, OPEN 104 (608 rows).
 | legs #63 | `shots::playing_shot_paints_the_staged_volume_readout` | CONFIRMED | `EV_4E9B70_ASM`, `EV_4EF920_ASM`, `EV_PAINTERS`: volume `+0xeac` / double 2.55 at `0x644890`, trunc, `%d％` at `0x64b308`, control `+0x7b0`; 148 -> `58％`. |
 | legs #66 | `shots::playing_time_fill_stays_inside_the_staged_bar_rect` | CONFIRMED | `EV_4EF920_ASM`, `EV_4E9B70_ASM`, `EV_PAINTERS`: TIME fill width = `trunc((right-left)*percent/100.0)` on the control's own rect (`FUN_0050dc60` copy); no separate y=560 fill row. |
 | art | `gauge_rows_carry_their_fill_arms` | CONFIRMED | `ControlList_Playing.txt` local read: `0x1B50007F` = `Jamgauge_left_bar.ojs`, `0x1B500004` = `BpPoint_Left_bar.ojs`; JAM fill `EV_JAM_FILL_ASM`, `EV_JAM_FILL_ASM2`, `EV_50_DOUBLE`. |
+| live-1 #22 | `paint_shows_score_combo_and_word` | FIXED CODE | Strip table `0x67e120` (`ev_3b311c0c…`) and `FUN_004e85f0` solo word origin `(0x7d,0x172)` (`ev_47db5f2f…`, `ev_6683ea20…`); exact `JUDGEMENT_WORD_CONTROL_NATIVE` assert added. |
+| live-1 #35 | `jam_gauge_grant_advances_level_digits_and_empties_fill` | FIXED CODE | `FUN_004e21c0` -> `FUN_0050d6b0` level anchors (`ev_4fc78cf7…`, `ev_88f5195b…`); exact `JAM_LEVEL_NATIVE_Y = 0x73` assert added. |
+| live-2 #26 | `judgement_word_centres_on_the_exe_control_origin_while_combo_digits_ink_the_box` (was `judgement_word_stays_at_the_line_while_combo_digits_ink_the_box`) | FIXED CODE | Fallback word centres on `(0x7d,0x172)` from `FUN_004e85f0` (`ev_47db5f2f…`, `ev_6683ea20…`); exact assert, test rename and doc fix. |
+| live-2 #29 | `combo_glow_stages_parser_frames_in_stored_order` | FIXED CODE | View interval `0x1e` from `FUN_0042ee70`/`FUN_0042f400` (`ev_46983684…`); replaced the old stand-in and pinned the 209/210 ms boundary; comment aligned to FIXED CODE. |
+| live-2 #38 | `skinned_tail_span_shows_beam_art` | FIXED CODE | `FUN_0056eea0` blits only the lane body column (`ev_47db5f2f…`, `ev_53cbb167…`); release-beam overlay removed. |
 
 Settled rows that were already CONFIRMED but whose OPEN commentary was
 refreshed (no verdict change): live-1 #69, #70, #75, #76, #77;
@@ -122,12 +131,12 @@ highway `hold_tick_count_paints_under_the_caption_plate` (count source now
 tied; anchor only OPEN); game `unknown_modifier_byte_plays_straight_through`
 (mode 0 arm confirmed; mode 2/3 unknown arm stays OPEN).
 
-## Rows kept OPEN (104)
+## Rows kept OPEN (100)
 
 Every row below keeps its ledger evidence IDs; fresh negative reads are
 named where this lane re-read them. None claims exe parity.
 
-### `playing-test-audit-live-1.md` (21)
+### `playing-test-audit-live-1.md` (19)
 
 | row | test | next evidence step |
 |---:|---|---|
@@ -136,13 +145,11 @@ named where this lane re-read them. None claims exe parity.
 | 3 | `life_band_paints_orange_ink_inside_the_pinned_rect` | Same; life edge fill now `EV_JAM_FILL_ASM` (rect top from life), anchor remains capture-pinned. |
 | 4 | `jam_label_ink_lands_in_the_paired_rows_when_the_gauge_is_staged` | Trace `Jam_gauge_text.ojs` (`0x1B500080`) placement arm; control list row read locally. |
 | 6 | `capture_pins_move_the_count_grid_and_time_bar_when_fields_are_staged` | Trace count-grid/time-bar binding; staged TIME fill now CONFIRMED (legs #66). |
-| 22 | `paint_shows_score_combo_and_word` | Fallback score/word anchors untraced; capture-pinned. |
 | 27 | `jam_level_grant_flashes_the_staged_jam_effect` | Stopped-state watch on Playing `EFFECTJAM` controls across a jam grant (`FUN_004a29c0` writer sweep names only shop paint; `EV_PAINTERS`). |
 | 28 | `long_note_effect_oja_rings_stage_the_hold_paint` | Implement generic `FUN_004e7850` stage-suffixed `LongNote_Effect` arm in `PlaySkin`; trace `FUN_004189b0` gate + stage `.ojt` frames. |
 | 29 | `held_note_paints_the_staged_ring_frames` | Same stage-numbered body gap. |
 | 33 | `jam_gauge_empty_shows_shell_without_fill` | No-archive fallback ink/anchors; exe fill width pinned (`EV_JAM_FILL_ASM`). |
 | 34 | `jam_gauge_cool_and_good_fill_both_edge_bars` | Fill shape pinned; fallback ink/anchors remain. |
-| 35 | `jam_gauge_grant_advances_level_digits_and_empties_fill` | Staged JAM word/digit anchors and fallback digit ink. |
 | 37 | `finishes_after_tail_with_all_judged` | Map end-event list `+0x4f0` timing and `FUN_00577630` window (`EV_SONG_END`); 1.5 s shell outro unchanged. |
 | 38 | `empty_chart_never_finishes` | Same end-event list/window mapping; empty event list rule. |
 | 39 | `release_strike_rates_the_armed_tail_exact_cool` | Rating confirmed; 1.5 s finish window remains OPEN (`EV_SONG_END`). |
@@ -153,27 +160,25 @@ named where this lane re-read them. None claims exe parity.
 | 67 | `sudden_curtain_culls_overhang_while_the_neighbour_lanes_note_survives` | Same lane-column clip deviation. |
 | 74 | `reverse_dark_ring_keeps_lanes_and_covers_the_middle` | Catalog kind 9 -> `FUN_0056f900` mode 4 pinned; trace the mode 4/6/5 effect sub-object paint/vtable. |
 
-### `playing-test-audit-live-2.md` (25)
+### `playing-test-audit-live-2.md` (23)
 
 | row | test | next evidence step |
 |---:|---|---|
 | 1 | `empty_peer_slots_paint_no_gauges` | Locate exe per-seat life-gauge painter/control insertion order; staged-art compare. |
 | 4 | `paint_shows_peer_life_fill_over_empty_bar` | Same per-seat gauge fill reader; fallback ink is ADR-0003. |
 | 5 | `peer_bars_paint_over_staged_venue_art` | Same venue-vs-peer ordering and fill reader. |
+| 6 | `judgement_word_persists_past_the_retired_600ms_window` | Shell ctor-default mode-0 persistence; exe setup arms mode 4 on word controls `0x11..0x16`; exact solo view (`+0x154/+0x164`) OPEN; next step: stopped-state read across a miss. |
 | 8 | `notes_carry_cap_highlight_over_blue_core` | Fallback note cap/ink constants; next archive pixel check / ADR. |
 | 9 | `receptors_rest_above_the_line` | Receptor/line layer mapping (G6) and capture. |
-| 16 | `strike_lights_receptor_and_burst_then_fades` | Control view interval/placement writer; fallback burst ink. |
-| 18 | `staged_burst_animates_across_flash_frames` | Same 45 ms stand-in vs exe control interval `+0x140`. |
+| 16 | `strike_lights_receptor_and_burst_then_fades` | Note_Click view mode/end frame and stop timing OPEN; interval pinned at `0x1e`; fallback burst ink. |
+| 18 | `staged_burst_animates_across_flash_frames` | Note_Click view mode/frame order OPEN; `0x1e` interval pinned; 29/30 ms asserts are seam pin only. |
 | 19 | `held_lane_lights_the_staged_kit_beam_column` | Held-lane/layer precedence trace. |
-| 20 | `press_flash_steps_the_kit_beam_frames` | Control interval writer. |
-| 26 | `judgement_word_stays_at_the_line_while_combo_digits_ink_the_box` | Word rect/anchor setter trace. |
-| 29 | `combo_glow_stages_parser_frames_in_stored_order` | Glow frame interval/position writer. |
-| 31 | `combo_glow_plays_behind_the_combo_digits` | Glow placement/layer trace. |
-| 32 | `sudden_curtain_hides_tail_beams` | Exit-ring tail-span trace; fallback `TAIL_BEAM`. |
+| 20 | `press_flash_steps_the_kit_beam_frames` | Press-time mode-8 kit arm and start/direction OPEN; interval pinned at `0x1e`. |
+| 31 | `combo_glow_plays_behind_the_combo_digits` | Glow control mode, placement and layer OPEN; interval pinned at `0x1e`. |
+| 32 | `sudden_curtain_hides_tail_beams` | `FUN_0056eea0` span clamp OPEN; fallback `TAIL_BEAM`. |
 | 33 | `remap_clears_lane_flashes` | Trace exe remap vs flash clear writer. |
 | 36 | `full_lane_skin_replaces_burst_inks_on_strike` | Layer-stack precedence trace. |
-| 37 | `receptor_animates_across_flash_frames` | Receptor frame source/interval. |
-| 38 | `skinned_tail_span_shows_beam_art` | Release-beam slice trace (`EV_HELD_CONSUMER` confirms the segment blit pass; sprite identity unmatched). |
+| 37 | `receptor_animates_across_flash_frames` | Receptor pad source/mode OPEN; interval pinned at `0x1e`. |
 | 39 | `held_note_shows_long_effect` | Hold overlay placement trace. |
 | 53 | `hud_digits_keep_procedural_fallback_without_fonts` | Fallback HUD ink/TIME shell; staged comparison. |
 | 66 | `zero_aliased_keyeffect_sprite_skips_zero_words_at_its_anchor` | Read sprite vtable draw colorkey skip branch behind `FUN_0056b730` (`EV_HELD_CONSUMER` shows the vtable+0xc call only). |

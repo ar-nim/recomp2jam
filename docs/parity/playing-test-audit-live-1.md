@@ -78,23 +78,23 @@ Fresh evidence legend:
 | 19 | `life_read_reports_the_painted_bar_word` | life word `+0x3970` via `0x540a80`; `E_HELP`, `E_HELPERS` | CONFIRMED | comment with fresh evidence. |
 | 20 | `empty_press_skips_the_note_click_burst_without_rating_a_note` | judge code-9 emit; sink case 9 sound `FUN_005703f0`, no scorer, no event 100; `E_JUDGE`, `E_SINK`, `E_LIFE` | CONFIRMED | comment with fresh evidence (QA: code-9 burst statically absent). |
 | 21 | `nearest_note_wins_in_lane` | judge nearest before/after compare; `E_JUDGE` | CONFIRMED | comment with fresh evidence. |
-| 22 | `paint_shows_score_combo_and_word` | combo box exe-pinned A45; fallback score/word capture-pinned | OPEN DEVIATION | comment moved and marked OPEN (fallback anchors). |
+| 22 | `paint_shows_score_combo_and_word` | `FUN_0050d2d0` right-aligned score ladder with strip table `0x67e120` row 0 (`right_x=0xd0`, `y=0x23a`): `ev_e9644f1733fc1a07a76182ec26aa5ec6100aff3f5a931d64ba246b7e9fb4a1ab`, `ev_3b311c0ce59ca8b214d46189c167107bd93a4bd832a9862055e3cb72dcc21fe2`; word control pass `FUN_004e85f0` solo origin `(0x7d,0x172)` with table `0x64aa3c`: `ev_6683ea20c99939a43097d60c4c69bc46e8be092a16b6949f85ce6e8975251ca1`, `ev_6bbea6ad556c084404160d665f64dc3f1420f2512804d3060c5b5882ac9fb33d`; combo box A45 | FIXED CODE | Fallback score now right-aligns at the exe strip-table origin (ladder offsets, +2 digit-1 nudge), combo uses the strip-table origin, word fallback centres on the exe solo control origin; test asserts exact `JUDGEMENT_WORD_CONTROL_NATIVE = (0x7d,0x172)` and uses native 800x600 probes. Fallback ink colours stay ADR-0003. |
 | 23 | `jam_fill_width_scales_verified_progress_to_width` (was `jam_fill_rows_scales_verified_progress_to_height`) | `FUN_004df5d0`/`FUN_004dfa90`: rect width = `trunc(width * (jam progress % 50) / 50.0)`, double 50.0 at `0x64ad80`; `ev_ab2b24a580b8b7904ea16269472ba7380f4d96a8a9f1414c2a92dc9eafa44efc`, `ev_fff43e6f059f1a3aebb6d7d4fbc2ed52f6ce758d3111f269df3fd62a88d5d2e5`, `ev_811197d701d1be0f47fefa908eef3e366c363d2d12d2c7aabbef8b43afee72b3` | FIXED CODE | Shell painted a vertical bottom-up row fill of `level_progress`; exe fills both edge gauges left-to-right by width from cumulative progress `% 50` (so exactly 50 wraps empty). Replaced `jam_fill_rows` with `jam_fill_width`; fallback and staged painters fill horizontally; bottom bar left unfilled. |
 | 24 | `note_click_oja_frames_stage_the_hit_burst` | `FUN_004e7850` Note_Click bare `.oja` arm; `E_APP` | CONFIRMED | comment with fresh evidence; seam parser. |
-| 25 | `playing_effect_jam_oja_frames_stage_the_jam_flash` | `FUN_004e7850` Playing_Effect_Jam bare `.oja` arm; `E_APP` | CONFIRMED | comment with fresh evidence; 45 ms step stand-in noted. |
-| 26 | `avatar_ohm_and_jam_effects_animate_on_the_occupied_seat` | avatar builders mode 3/4; tick `FUN_0042f040`; `E_APP`, `E_TICK` | CONFIRMED | comment with fresh evidence; interval stand-in noted. |
+| 25 | `playing_effect_jam_oja_frames_stage_the_jam_flash` | `FUN_004e7850` Playing_Effect_Jam bare `.oja` arm; `E_APP`; view interval `0x1e` (`FUN_0042ee70`, `ev_7903a772…`) | CONFIRMED | comment with fresh evidence; view interval pinned to exe ctor default 0x1e, old stand-in retired. |
+| 26 | `avatar_ohm_and_jam_effects_animate_on_the_occupied_seat` | avatar builders mode 3/4; tick `FUN_0042f040`; `E_APP`, `E_TICK`; view interval `0x1e` (`FUN_0042ee70`, `ev_7903a772…`) | CONFIRMED | comment with fresh evidence; view interval pinned to exe ctor default 0x1e, old stand-in retired. |
 | 27 | `jam_level_grant_flashes_the_staged_jam_effect` | EFFECTJAM Playing trigger untraced | OPEN DEVIATION | comment moved and marked OPEN (trigger only shop paint). |
 | 28 | `long_note_effect_oja_rings_stage_the_hold_paint` | `FUN_004e7850` generic arm resolves stage-suffixed body, never literal `LongNote_Effect.oja`; `E_APP` | OPEN DEVIATION | comment marked OPEN; next implement generic stage arm. |
 | 29 | `held_note_paints_the_staged_ring_frames` | same generic `LongNote_Effect` arm gap; `E_APP` | OPEN DEVIATION | comment marked OPEN; next stage-numbered body. |
 | 30 | `hit_burst_ojt_stages_when_the_oja_arm_is_absent_or_corrupt` | `FUN_004e7850` two display-gate arms; `E_APP` | CONFIRMED | comment with fresh evidence; shell merges both arms. |
 | 31 | `note_click_oja_burst_bypasses_the_white_column` | `Note_Click.oja` arm + shell burst slot; `E_APP` | CONFIRMED | comment with fresh evidence. |
 | 32 | `packed_run_spans_land_as_one_centered_hit_burst_body` | live chain to `paint_staged_burst`; seam parser math | CONFIRMED | comment moved with live chain. |
-| 33 | `jam_gauge_empty_shows_shell_without_fill` | no-archive fallback JAM gauge paint untraced; empty width at progress 0 matches the exe width fill (`ev_ab2b24a5…`, `ev_fff43e6f…`) | OPEN DEVIATION | comment updated: empty fill follows exe formula; fallback ink/anchors remain OPEN. |
-| 34 | `jam_gauge_cool_and_good_fill_both_edge_bars` | +2/+1 jam feed pinned (`E_HELPERS`); exe width fill formula `ev_ab2b24a5…`, `ev_fff43e6f…`; fallback colours/anchors untraced | OPEN DEVIATION | test updated to exe horizontal 16-column fill at progress 4; verdict stays OPEN only for no-archive ink/anchors. |
-| 35 | `jam_gauge_grant_advances_level_digits_and_empties_fill` | level/progress feed + strict-greater grant pinned (`E_HELP`); fill formula `ev_ab2b24a5…`; fallback paint anchors/digits untraced | OPEN DEVIATION | comment updated; verdict stays OPEN for fallback digit ink/anchors. |
+| 33 | `jam_gauge_empty_shows_shell_without_fill` | no-archive fallback JAM gauge colours are ADR-0003; empty width at progress 0 matches the exe width fill (`ev_ab2b24a5…`, `ev_fff43e6f…`); level digit anchor now exe-pinned (`ev_4fc78cf7…`, `ev_88f5195b…`) | OPEN DEVIATION | remains OPEN only for the no-archive fallback ink colours; next evidence step: stage `Jamgauge_*_bar.ojs` art and compare the filled gauge against a matched frame. |
+| 34 | `jam_gauge_cool_and_good_fill_both_edge_bars` | +2/+1 jam feed pinned (`E_HELPERS`); exe width fill formula `ev_ab2b24a5…`, `ev_fff43e6f…`; fallback colours are ADR-0003 (bar anchors are the archive record rects) | OPEN DEVIATION | test pins the exe horizontal 16-column fill at progress 4; remains OPEN only for the fallback ink colours; next evidence step: stage the gauge shells and compare the fill ink against a matched frame. |
+| 35 | `jam_gauge_grant_advances_level_digits_and_empties_fill` | level/progress feed + strict-greater grant pinned (`E_HELP`); fill formula `ev_ab2b24a5…`; level digit anchor `FUN_004e21c0` -> `FUN_0050d6b0`: solo base `0x1e`, one digit +0x55 (115), two digits tens 106 / units 132, y 0x73 (115), digit 1 +3 px (`ev_4fc78cf79a01d5a63edea9ecd49099fb4449884953311a05d02484f4b7edeef6`, `ev_88f5195b9e4a3d0310b7dcc034a303aade3c49aafc8b31985117ab644b3a52dd`, scorer writer `+0xe98` `ev_9f09338bd9e6137e35dd73b4a79ea427028e0b234a558213e7ede95287921bb7`) | FIXED CODE | Replaced the shell top-centre digit anchor with the exe two-slot anchor and pinned the slot table in the test (110/118 etc); test asserts exact `JAM_LEVEL_NATIVE_Y = 0x73`; fallback digit ink colour stays ADR-0003. |
 | 36 | `jam_gauge_pill_saved_bad_feeds_progress_like_cool` | sink Bad pill arm scorer tier 4 jam +2 and combo +1 (`E_SINK`, `E_SCORER_ASM`) | FIXED TEST | combo expectation 15 -> 16; comment with fresh evidence. |
-| 37 | `finishes_after_tail_with_all_judged` | 1.5 s outro shell constant; exe song-end scan `FUN_00577630` `E_SONG` | OPEN DEVIATION | comment marked OPEN; next map end-event list. |
-| 38 | `empty_chart_never_finishes` | empty-chart rule shell model; `E_SONG` | OPEN DEVIATION | comment marked OPEN. |
+| 37 | `finishes_after_tail_with_all_judged` | 1.5 s outro shell constant; fresh `FUN_00577630` (VA `0x577630`) scan drains the chart's measure-tick list at `+0x4f0` against `max(0, tick - +0x884)`, emits event 10 when the list is empty, and `FUN_0056e170` case 10 writes state `+0x3c = 4` (`ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88`) | OPEN DEVIATION | source comment updated with `FUN_00577630` (VA `0x577630`) list exhaustion, `FUN_0056e170` case 10 and `FUN_00571d60` map; next step: port the per-measure tick list into `LivePlay` and replace `last + 1500` with the list-exhaustion test. |
+| 38 | `empty_chart_never_finishes` | empty-chart rule is a shell model; fresh `FUN_00577630` (VA `0x577630`) emits event 10 as soon as the `+0x4f0` list is exhausted, so an empty list ends on the first active tick (`FUN_0056e170` case 10 sets `+0x3c = 4`; `ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88`) | OPEN DEVIATION | source comment updated with `FUN_00577630` (VA `0x577630`) empty-list exhaustion and `FUN_0056e170` case 10; next step: stage the chart measure-tick list on `LivePlay` and flip this guard to the exe list-exhaustion rule. |
 | 39 | `release_strike_rates_the_armed_tail_exact_cool` | judge key-up tail + sink Cool (`E_JUDGE`, `E_SINK`, `E_HELP`); outro OPEN | OPEN DEVIATION | rating confirmed; 1.5 s finish window OPEN in comment. |
 | 40 | `tier0_battle_hold_uses_the_exe_bit_masks_for_every_seat` | judge head/tail mask tests `FUN_00576540`; `E_JUDGE`, `E_HELP` | CONFIRMED | comment with fresh evidence. |
 | 41 | `tail_judgement_is_one_shot_per_armed_cursor` | judge key-up cursor read/clear `+0x864`; `E_JUDGE` | CONFIRMED | comment with fresh evidence. |
@@ -150,7 +150,10 @@ Fresh evidence legend:
    exe-traced (`FUN_004df5d0`/`FUN_004dfa90`: width =
    `trunc(width * (progress % 50) / 50.0)`, double 50.0 at `0x64ad80`,
    `ev_ab2b24a5…`, `ev_fff43e6f…`, `ev_811197d7…`); test 23 is FIXED CODE.
-   Fallback colours/anchors and staged word/digit anchors remain OPEN.
+   The JAM level digit anchor is now exe-static (`FUN_004e21c0` ->
+   `FUN_0050d6b0`, test 35 FIXED CODE). Fallback ink colours remain
+   ADR-0003 (tests 33-34); the staged JAM word label origin is still OPEN
+   (stage a matched `Jam_gauge_text.ojs` frame or pin its `.bnd` rect).
 3. **EFFECTJAM Playing trigger (test 27)**: the writer sweep found only the
    shop paint caller. Next step: stopped-state watch on the Playing
    `EFFECTJAM` controls across a jam level grant.
@@ -160,9 +163,14 @@ Fresh evidence legend:
    `FUN_004189b0` gate arm and stage-numbered `.ojt` frames, implement that
    arm in `PlaySkin`, and re-pin the hold-ring guard.
 5. **Chat/song end 1.5 s outro (tests 37–39, 45–46, 61)**: `is_finished`
-   uses a shell 1500 ms constant; exe song-end scan `FUN_00577630` walks the
-   chart event list and emits event 10. Next step: parse the end-event list
-   (`+0x4f0`) timing and port it.
+   uses a shell 1500 ms constant. Fresh read: `FUN_00577630` drains the
+   persistent iterator over the chart's per-measure tuple list at `+0x4f0`
+   (tuple value fields: measure, ms, tick) while `max(0, tick - +0x884)`
+   exceeds each entry's tick; when the list is exhausted it sets state
+   `+0x828 = 4` and calls sink event 10 (then `FUN_0056e170` case 10 writes
+   `+0x3c = 4`). An empty list exhausts on the first active tick. Next step:
+   port `FUN_00571d60`'s per-measure tick list into `LivePlay` and replace
+   `last + 1500` with this list-exhaustion arm.
 6. **Curtain bands ported; item link, reverse-dark and lane clip still OPEN (tests 66–67, 71–74)**:
    exe `FUN_0056f900` maps code bytes 5/6/7 -> modes 1/2/3 and `FUN_0056eca0`
    culls on the 480-row canvas (mode 1 `y <= 240`, mode 2 `y >= 240`, mode 3

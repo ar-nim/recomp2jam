@@ -3226,10 +3226,15 @@ mod tests {
     }
 
     /// OPEN DEVIATION: the 4015 Life echo reaches the peer word
-    /// (`FUN_0055fa20`, `ev_470a9933…`), but the green fill in the 46x8
-    /// slot is the shell's own bar, not the exe
-    /// `Avatar_Info_LifeGauge.ojs` paint. next evidence step: trace the exe
-    /// peer-gauge fill painter and stage the gauge art.
+    /// (`FUN_0055fa20`, `ev_470a9933…`), and `FUN_004e07b0` places each
+    /// occupied seat's `Avatar_Info_LifeGauge.ojs` control at the seat
+    /// origin + `Avatar_Info.bnd` record 4 (46x8) with mode 2 / frame 1
+    /// (`ev_7944e7ab6f73b911149c59a1333ee7249d2056bd8b5ee553fd71896c3766718d`,
+    /// `ev_f76d06b2a413af8790a34ac0f7a892aceb889030c78b958f2bf9eb42f5d8c00c`),
+    /// but the green fill in the 46x8 slot is the shell's own bar. Next
+    /// evidence step: stopped-state watch on the gauge view
+    /// `+0x164/+0x148` across a 4015 life change, then stage the gauge
+    /// art instead of the fallback fill.
     #[test]
     fn playing_shot_paints_session_fed_peer_gauge() {
         // The session bridge seats the wire peer's gauge: the
