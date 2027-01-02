@@ -1058,6 +1058,9 @@ pub fn load_archive_sprite_for_stage(
 
 /// [`load_archive_sprite_for_stage`] with the in-song click variant
 /// (`note_click_variant`): selects `Note_Click<stage>_<variant>.ojt`.
+/// No production caller supplies a variant yet (staging and `PlaySkin`
+/// call the wrapper); this variant-aware seam stays ledger-OPEN until
+/// the waiting-effect/random variant source is wired.
 #[must_use]
 pub fn load_archive_sprite_for_stage_with_variant(
     archive: &[u8],
@@ -5177,11 +5180,18 @@ mod avatar_figure_tests {
         assert!(load_archive_sprite_for_stage(&archive, "_Playing_BG.ojs", Some(1)).is_some());
     }
 
-    /// FIXED CODE (fresh FUN_004e7850 read ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d):
-    /// the in-song `_` formatter names `Note_Click<stage>_<variant>.ojt`,
-    /// keeps `Note_LongCombo` bare as `%s.ojt`, and formats the other
-    /// extensions (`%s%d.%s`). The stage-less preview arm (archive flag
-    /// clear) is the only one that names `.ojs`. Seam: pure archive loader.
+    /// OPEN DEVIATION (variant source not wired to production): fresh
+    /// FUN_004e7850 read (ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d):
+    /// gate-set names `Note_Click<stage>_<variant>.ojt`, keeps
+    /// `Note_LongCombo`/`Note_LongComboNum` bare `%s.ojt`, names an `ojs`
+    /// extension `%s%d.ojs` and other extensions `%s%d.%s`; gate-clear
+    /// names `Note_Click`/`Playing_Effect_Jam` `%s.oja`, names `ojs`
+    /// extension `%s%d.ojs`, and names `LongCombo`/`LongComboNum` (or any
+    /// other non-`ojs` extension) bare `%s.ojs`. The loader now rejects a
+    /// bare `Note_Click.ojs` for a staged ref (negative assertion below);
+    /// `load_archive_sprite_for_stage_with_variant` has no non-test caller
+    /// yet, so this row stays OPEN until the variant source is wired.
+    /// Seam: pure archive loader.
     #[test]
     fn stage_kit_arms_follow_the_variant_and_bare_ojt_formats() {
         let red = sprite55_blob(1, 0x0000, 1, 1, &[0x00, 0x7C]);
@@ -5208,6 +5218,19 @@ mod avatar_figure_tests {
         // The old `.ojs` body is not the in-song LongCombo name.
         let only_ojs = opa_blob(&[("Note_LongCombo.ojs", &red)]);
         assert!(load_archive_sprite_for_stage(&only_ojs, "_Note_LongCombo.ojs", Some(7)).is_none());
+        // Staged Note_Click never falls back to bare `Note_Click.ojs`:
+        // the exe has no such arm (gate-set is `%s%d_%d.ojt`, gate-clear
+        // is `%s.oja`). Even when the bare body exists, the staged load
+        // leaves the slot empty.
+        let bare_click = opa_blob(&[("Note_Click.ojs", &red)]);
+        assert!(load_archive_sprite_for_stage(&bare_click, "_Note_Click.ojs", Some(7)).is_none());
+        assert!(load_archive_sprite_for_stage_with_variant(
+            &bare_click,
+            "_Note_Click.ojs",
+            Some(7),
+            Some(2)
+        )
+        .is_none());
     }
 
     // Evidence: the `_`-name applier rule (`FUN_004ee600`/`FUN_004e7850`)
