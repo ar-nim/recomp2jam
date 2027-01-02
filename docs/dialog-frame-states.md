@@ -9,12 +9,18 @@ body frame 0, hover repaints body frame 0 at full colour, and an active
 selection paints body frame 1 without reacting to hover. The qualified
 story-matrix packs for dialogs carry **rest frames only**; the row
 `docs/captures/journey-audit/316-app-wide-dialogs.md:60` is BLOCKED and
-asks for a hover/press A/B pair (#245 class). The shell applies the
-language as a labeled stand-in for two-record push-button bodies: rest
-leaves the staged stack alone, pointer hover repaints record 0, and a
-held press on a control whose modal stays open repaints record 1. No
-sheet below has a rendered hover/press A/B capture yet. The dialog
-owner dispatch timing is instead pinned per control from exe code in
+asks for a hover/press A/B pair (#245 class). The dialog control frame
+machine is statically pinned from exe code (`FUN_004f60c0`,
+`FUN_004f6a30`, `FUN_004f6e20`, `FUN_004f6fd0`, `FUN_004f7130`,
+`FUN_0042f5a0(6)`, `FUN_0042f7c0`, `FUN_0042f810`): kind 0 push buttons
+repaint record 0 on hover and record 1 while held; kind `0xa000`
+toggles a per-control `+0x60` latch; kind `0x1000` radios latch record
+1 until the owner clears the sibling; and dialog close destroys the
+controls (`FUN_00476330`), clearing every latch. The shell applies that
+static rule to two-record push-button bodies. No sheet below has a
+rendered hover/press A/B capture yet, so the rendered pixel pairs stay
+OPEN. The dialog owner dispatch timing is also pinned per control from
+exe code in
 `docs/create-room-click-model.md` §6: `FUN_00433840` routes event
 1/code 10 to the owner's primary vtable `+0x24` on pointer-down and
 event 2/code 10 to `+0x28` on release-inside. `CDCreateRoom` has
@@ -78,14 +84,16 @@ oracle.
 
 ### Options sheets (spec #314 story 20)
 
-The three option sheets inherit the same button language as the other
-dialogs, but B3/B4 carry rest frames only. Each sheet stays unpinned;
-no hover or press frame is claimed as exe-verified.
+The three option sheets inherit the same statically pinned button
+language as the other dialogs (`FUN_004f60c0`, `FUN_004f6a30`,
+`FUN_004f6e20`, `FUN_0042f5a0(6)`), but B3/B4 carry rest frames only.
+No qualified rendered hover or press frame is claimed as exe-verified;
+the rendered A/B pairs stay OPEN.
 
 | Sheet | States pinned by a pack? | Next evidence step |
 | --- | --- | --- |
 | `DIALOG_OPTION_KEY` | No — rest only | Hover/press `KEY1..7`, `3KEY_1..4`, `3KEY`/`7KEY`, `KEYTEST`, `KEYSET`/`SOUNDSET`/`GAMESET`, `DEFAULT`/`SAVE`/`EXIT` in one boot; name each record pair |
-| `DIALOG_OPTION_SOUND` | No — B3/B4 show only the four rest sliders and `DEFAULT`/`SAVE`/`EXIT` | Hover/press each Up/Down arm, the four knobs and the tab/footer buttons; name the rendered record pair (the release-inside hold remains the labeled stand-in) |
+| `DIALOG_OPTION_SOUND` | No — B3/B4 show only the four rest sliders and `DEFAULT`/`SAVE`/`EXIT` | Hover/press each Up/Down arm, the four knobs and the tab/footer buttons; name the rendered record pair (release-inside timing and the static record machine are pinned; the rendered pair stays OPEN) |
 | `DIALOG_OPTION_GAME` | No — rest only | Hover/press each NoteType/NoteTail/guide/EQ/Mode/Longnote/effect arm and the tab/footer buttons; name which settings draw frame 1 |
 
 ## Composition rules
@@ -104,7 +112,7 @@ no hover or press frame is claimed as exe-verified.
   `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5`,
   `ev_82a4be5f7b4e00e107f266735aa634915b985cc2d3c21c0d17bcd0a0685e89b3`.
   This settles the code records; rendered A/B captures remain OPEN.
-- **The stand-in applies to push-button bodies only** (#1326). A
+- **The static frame pass applies to push-button bodies only** (#1326). A
   placement is hover/press-repaintable when its staged figure is a
   button body: exactly two records at one anchor (the rest body and the
   pressed body) — `dialog_button_has_hover_face` in
@@ -149,17 +157,22 @@ no hover or press frame is claimed as exe-verified.
   controls keep their old down arm and stay OPEN until pinned. Channel
   X and Exit hold on press and run on release-inside through
   `ChannelScene`; release off cancels, and channel entry stays down.
-- An open options sheet keeps its held record until release-inside;
-  the click then dispatches on the same staged control. This release
-  behavior is preserved as a labeled stand-in, not re-pinned by the
-  `+0x24`/`+0x28` read (`FUN_005474a0`, `FUN_005468d0`, `FUN_00409c30`;
+- An open options sheet holds its active record on press and commits
+  the click on release-inside; release outside cancels. This timing is
+  statically pinned (`CDOption` primary vtable `0x644fc4`
+  `+0x24 = FUN_004383c0` empty, `+0x28 = FUN_004383d0`;
+  `CDOptionSound` `0x6452bc` `+0x24 = FUN_0043b230` sliders,
+  `+0x28 = FUN_0043b2b0` commands; `FUN_00433840` routes event 1/code
+  10 down and event 2/code 10 release; `FUN_005474a0`, `FUN_005468d0`,
+  `FUN_00409c30`;
   `ev_736550db548962f38bd4dc2af6fdc0929c7316bcc8eeb4eca2c5a1345acc1ce7`,
   `ev_9ff611c68b8344914d97677e70b4bf1466f8f16408f298f7a339c612b44e64c2`).
-  Keeping the held record through release is a labeled frame-art
-  stand-in: it keeps a tab switch from replacing the art under a held
-  press, with no rendered A/B pack yet (next step above). A release
-  outside the pressed control commits nothing; an unstaged sheet has
-  no held code and keeps its fallback button on release.
+  The held-record face mapping and release hold are pinned by the
+  static record machine; the rendered A/B pack remains OPEN (next step
+  above). Per-control latches follow `FUN_004f6a30`, and dialog
+  close/open clears them (`FUN_00476330`). A release outside the
+  pressed control commits nothing; an unstaged sheet has no held code
+  and keeps its fallback button on release.
 - Room/planet chrome hover is unchanged: the board resolver returns
   `None` while a modal owns it (`docs/hover.md`), and the dialog arm
   paints only the modal's staged controls on top.
@@ -170,7 +183,8 @@ no hover or press frame is claimed as exe-verified.
 ## Guards
 
 - `dialog_frame` unit tests pin the pure state choice (rest, hover,
-  active precedence, release, foreign-host press).
+  active precedence, release, foreign-host press, per-control latches,
+  clear on dialog close).
 - `quit_confirm_ok_hover_restores_its_staged_first_frame` drives the
   live power-disc → modal → pointer-snapshot → painter chain on a
   synthetic two-record OK body. It is a composition guard, not an exe
@@ -178,7 +192,8 @@ no hover or press frame is claimed as exe-verified.
 - `options_sheets_paint_rest_hover_and_active_frames` composes the same
   chain on all three options sheets; `options_tab_press_holds_its_active_frame_until_release`
   pins the held tab face through release. Both use synthetic two-record
-  bodies; all three sheet rows above stay OPEN.
+  bodies and pin the static record mapping; the three rendered sheet
+  rows above stay OPEN until a qualified A/B pack exists.
 - Release-inside owner controls (`docs/create-room-click-model.md` §6,
   `ev_25e1766ad83b95d887667b84c3a8e404650d13c2c1021a4a386d5f7ea6400410`,
   `ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9`,

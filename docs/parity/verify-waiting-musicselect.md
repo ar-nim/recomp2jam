@@ -25,7 +25,7 @@ Shot bytes changed (274 px, all inside the title cells plus the chosen-song pane
 | Region | Shot | Photo | Verdict + residual |
 |---|---|---|---|
 | Filter columns (level/wheel/genre) | 24.6 | 61.5 | HOLD — staged art + column/button ink on both; lower shot std is the 562-song catalog vs the photo's 1608 plus ASCII stand-ins; pager/search/chosung display-only |
-| Search table (label/note/title/artist/lvl/icons/grade) | 25.4 | 30.8 | HOLD — 10 staged rows + header on both; titles/artists now ink real CP949 glyphs (ticket #15 rows read Korean where the exe draws text); per-chart level still draws the unknown dash (never staged), grade blank, 다운/듣기/정보 icon cells blank (no staged art); the picked row's letter inks the active orange (stand-in highlight, exe rendering OPEN) |
+| Search table (label/note/title/artist/lvl/icons/grade) | 25.4 | 30.8 | HOLD — 10 staged rows + header on both; titles/artists now ink real CP949 glyphs (ticket #15 rows read Korean where the exe draws text); per-chart level still draws the unknown dash (never staged), grade blank, 다운/듣기/정보 icon cells blank (no staged art); a picked row keeps the normal white title ink (`FUN_0044e1a0`/`FUN_00527610`; `picked_select_row_keeps_the_normal_title_ink`) |
 | Status + search row | 26.2 | 39.0 | HOLD — `ALL -> ALL SEARCH RESULT.` + pager `1/<pages>` + title/artist radios + edit + search button on both; photo page `3/161`, shot page 1 (no paging input staged) |
 | Chosung + OK | 37.4 | 46.3 | HOLD — `A`–`Z` letters + OK pill on both; hangul jamo now ink through the embedded face (ticket #15 — the old micro-font gap is closed), 숫자/기타 word cells stay blank (no caption source); dialog bind pairing proven (154-entry proof incl. `DAILOG_SELECTMUSIC`, ticket #15) |
 

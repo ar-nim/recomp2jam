@@ -15,9 +15,9 @@ of song 757, audited table band `SELECT_ROW_TOP` 150 pitch 23)
 commits the room song (`SetRoomMusic { music_id: 757, difficulty: 1,
 speed: 3 }` — speed survives from the staged selection) and queues
 the 4000 body for the session bridge (`take_music_send`). The table
-repaints with only the picked row's difficulty letter in the
-active-tab orange (stand-in highlight). Confirm then runs the START
-readiness gate into Loading.
+repaints with the picked row keeping the normal white title ink
+(`FUN_0044e1a0` writes no row color; `FUN_00527610` uses dialog color
+`+0x74`). Confirm then runs the START readiness gate into Loading.
 
 Evidence: screen path `waiting → waiting → loading`, state hashes
 `7792a697e1a94dfe` (pre-pick) → `b8c43476c182a3f1` (post-pick) →
@@ -25,17 +25,16 @@ Evidence: screen path `waiting → waiting → loading`, state hashes
 `waiting_hand_session_picks_song_then_starts` (plus
 `click_staged_select_row_commits_song_and_queues_4004`,
 `select_row_click_without_master_or_art_commits_nothing`,
-`picked_select_row_highlights_its_title`).
+`picked_select_row_keeps_the_normal_title_ink`).
 
 ## Deltas found (new rows, never silent fixes)
 
-1. **Picked-row highlight renders the active-tab orange stand-in.**
-   The picked row's *title* takes the ink (ticket #272 moved it off the
-   difficulty letter, which is baked into the row's note icon now).
-   The exe's picked-row rendering is unpinned — no capture pins it.
-   Next step: SendInput row-click sweep on the live dialog per the
-   `~/scratch/planet-verify/` recipe, capture the picked row, then
-   replace the stand-in.
+1. **Picked-row ink (resolved statically).** The earlier orange
+   stand-in is removed: `FUN_0044e1a0` sets picked flag `+0x630` and
+   writes no row color; `FUN_00527610` paints every title with the
+   dialog color `+0x74`, so a picked row keeps normal white title ink.
+   Guard: `picked_select_row_keeps_the_normal_title_ink`. A rendered
+   pick-frame capture stays OPEN if a pixel claim is required.
 2. **Dialog chrome clicks (filters, pager, search, chosung, OK) fall
    through to the seat buttons below.** No consumer pins the chrome,
    so it stays display-only and BACK stays reachable. Next step: rig
@@ -48,4 +47,4 @@ Evidence: screen path `waiting → waiting → loading`, state hashes
    `OnlineSession::select_song`) and confirming the room echo.
 4. **Exe key codes for the dialog stay unpinned** (same OPEN as the
    team keys). Next step: SendInput arrow/Enter sweep on the live
-   dialog, reading the highlight via captures.
+   dialog, reading the row state via captures.

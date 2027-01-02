@@ -28,10 +28,10 @@ Cross-checks run on the finished state:
 |---|---|---:|---:|---:|---:|---:|
 | lead (input/options-key, trace/ledger/replay/walk/e2e/bench/guards/provenance) | 10 | 35 | 0 | 1 | 86 | 122 |
 | S1 (shots + popup detection) | 2 | 16 | 0 | 0 | 49 | 65 |
-| S2 (waiting wire/seat/input/music-select/stats/tail) | 6 | 30 | 8 | 4 | 13 | 55 |
+| S2 (waiting wire/seat/input/music-select/stats/tail) | 6 | 31 | 8 | 4 | 12 | 55 |
 | S3 (room wire/chat/shell/seat/input, dual-client, replay, window) | 8 | 20 | 16 | 2 | 14 | 52 |
 | S4 (art, boot gate, web native, payment, formats, relay gate) | 6 | 37 | 2 | 1 | 32 | 72 |
-| **Total** | **32** | **138** | **26** | **8** | **194** | **366** |
+| **Total** | **32** | **139** | **26** | **8** | **193** | **366** |
 
 ### Per-file rollup
 
@@ -57,7 +57,7 @@ Cross-checks run on the finished state:
 | `crates/recomp2jam/src/live_session_tail_legs.rs` | 3 | 0 | 0 | 0 | 3 |
 | `crates/recomp2jam/src/live_stats.rs` | 4 | 1 | 0 | 2 | 7 |
 | `crates/recomp2jam/src/live_waiting_input_legs.rs` | 11 | 0 | 4 | 7 | 22 |
-| `crates/recomp2jam/src/live_waiting_seat_legs.rs` | 5 | 1 | 0 | 3 | 9 |
+| `crates/recomp2jam/src/live_waiting_seat_legs.rs` | 6 | 1 | 0 | 2 | 9 |
 | `crates/recomp2jam/src/live_waiting_wire_legs.rs` | 5 | 5 | 0 | 0 | 10 |
 | `crates/recomp2jam/src/live_web_native_legs.rs` | 5 | 2 | 0 | 8 | 15 |
 | `crates/recomp2jam/src/live_window_legs.rs` | 0 | 4 | 0 | 0 | 4 |
@@ -69,7 +69,7 @@ Cross-checks run on the finished state:
 | `crates/recomp2jam/src/trace.rs` | 0 | 0 | 0 | 16 | 16 |
 | `crates/recomp2jam/tests/channel_popup_detection.rs` | 0 | 0 | 0 | 2 | 2 |
 | `crates/recomp2jam/tests/rig_provenance_manifest.rs` | 0 | 0 | 0 | 11 | 11 |
-| **Total** | **138** | **26** | **8** | **194** | **366** |
+| **Total** | **139** | **26** | **8** | **193** | **366** |
 
 ## Tests and guards run (QA pass 2 state; real install data via slot 6)
 
@@ -677,7 +677,7 @@ Tags are used in ledger rows alongside VA/file offsets. Each tag maps to one pri
 | `live_waiting_team_press_sends_4004_then_4008_from_boot` | `FUN_004b22d0` VA `0x4b22d0` `0x16201004..0b` master ready-clear arm posts `0xfa4` then `0xfa8`; `ev_c518a1bd7d4f332bf26690349039db753d61f6292f0f865df0e4b4c8edf2b6a8`, `ev_5c9decc1bf56e8bef36b8bb88526af86c5d908936d31896b5012fc9ff3c8beaf` | CONFIRMED | Added full `ev_...` IDs and verified `Live chain` (`select_team` -> `flush_team_send`) above `#[test]`; wire order assertions unchanged; passed. |
 | `live_waiting_ready_answer_clears_the_4039_progress_and_opens_start` | 4039 `FUN_004b6620` `0xfc7` stores control `+0xa4`; 4037 `FUN_00559990` writes `+0x217c` only; START gate `FUN_004b5560` uses ready `0x77eec2` and music `+0x217c` (`1/2/4`) and never `+0xa4`; `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86`, `ev_c903a76a0aa0c05ff97d7d14a6e2c3ade2cb4fe006c28bfba3a428741ab84bbd`, `ev_21d3e5f81e750beafd1ed84e28012dec70873d7d528e890736c5956accc58150` | OPEN DEVIATION | Headline 4037-clears-progress assertion is a client mirror rule, while START `Startable` verdict from Ready `music_state` and `ready` flag is exe-backed. OPEN comment with fresh ev IDs and capture/consumer next step added; assertions unchanged; passed. |
 | `live_waiting_removal_cause_captures_different_notice_pixels` | `FUN_0055e2f0` VA `0x55e2f0` (`ev_b1f7c796d689ba01eb9a7c277a4e38ca84c0cf5a0f8eea4ffde0abd94b02fb1f`), `0x4bb700`/`0x52adf0` (`ev_90c58a3318f5346b0d760e4c8c836b527ad84aa9b77d54757a5981d8cefe1987`, `ev_019777fa4d5842acc2fbf351d1cc26ef6177592d2073585581e8e2ee0a0fedca`), `FUN_0052ac00` (`ev_ca0c8a55a7c74e0e69c50088351315b094d6331089a34a409a5a15ca0d9db319`, 19/19 callers push 0 `ev_b8f8df8ce5a3982842d07d9ff85fdaee1bbbe7b793582be90af967ec7920f69f`) | WRONG CODE | **QA pass:** removed `music_state` (`+0x217c`) proxy in `room_closed_removal_cause`; now reads seat control `+0x8c` mirror under exact `game_mode` in `{0,1}` and Waiting (`[+0xf6c]!=0`) gate. All 19 `0x52ac00` setter call sites push 0 so live `+0x8c` is 0 -> plain `0x64da88` caption. Test now pins identical `0x64da88` caption and identical modal frames for `music_state` 0 and 4 (name kept historical); companion `removal_notice` tests verify `+0x8c` nonzero and mode gate branches. Green. |
-| `live_waiting_picker_keeps_the_catalog_when_no_member_owns_a_song_from_boot` | `FUN_00540db0` `0x540db0` id/category split, row builder `FUN_004441f0` VA `0x4441f0`, 2031 `0x7ef` dialog open; `ev_c518a1bd7d4f332bf26690349039db753d61f6292f0f865df0e4b4c8edf2b6a8`, `ev_bad6967881782a7c83a0709f803f6afe88b797fdf230ee646874cef53f22b4d3`, `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86`, `ev_8c1fbf14f1f08ec1e51d8645cdb5bae5458806675057a73ec44ac508f5fe68f3` | OPEN DEVIATION | Owned-union narrowing and empty-union keep-all remain an ASSUMED wire-side filter (not found in `0x4441f0` row builder). Fixed leg boot to mount dialog via real wire 2031 (replacing failed bare MUSELECT open); OPEN doc replaces the old truncated-hash body comment and moves nibble note above `#[test]`; pixel assertions unchanged; passed. |
+| `live_waiting_picker_keeps_the_catalog_when_no_member_owns_a_song_from_boot` | `FUN_00540db0` `0x540db0` id/category split, row builder `FUN_004441f0` VA `0x4441f0`, 2031 `0x7ef` dialog open; `ev_c518a1bd7d4f332bf26690349039db753d61f6292f0f865df0e4b4c8edf2b6a8`, `ev_bad6967881782a7c83a0709f803f6afe88b797fdf230ee646874cef53f22b4d3`, `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86`, `ev_8c1fbf14f1f08ec1e51d8645cdb5bae5458806675057a73ec44ac508f5fe68f3` | CONFIRMED | Local catalog row source matches `FUN_004441f0` (no owned-union predicate) and the shell uses `select_rows` -> `select_music_rows` with no member filter; wire 2031 mounts the dialog and the leg keeps all catalog rows visible. Narrow claim: ownership behavior only; the exe lane/level/chart-bit prefilter stays OPEN (unported; fixtures set `lanes = 0`). |
 
 ### `crates/recomp2jam/src/live_waiting_wire_legs.rs` (10 assigned)
 
@@ -976,7 +976,7 @@ Every one of the 26 `WRONG CODE` tests was observed RED on unpatched production 
 | `live_memoryer_session_frames_decode_with_the_shipped_codecs` | `crates/recomp2jam/src/live_session_replay_legs.rs` | Fixed `score_completed_probe_body` probe bug (zero `value` rows were 5-byte bare heads leaving 40 trailing bytes; now `value=1` gives 45-byte rows of exact body length) and added decoded `scores.len()` check. Also removed vestigial install-root skip (fixture `docs/captures/session-replay-1187.json` is committed, not machine-local). Now green. |
 | `live_boot_myroom_data_path_paints_on_channel_login` | `crates/recomp2jam/src/live_boot_gate.rs` | Test asserted OK clears `equipment[0]` locally (`Some(0)`) while production correctly queues 5002 and waits for 5003 (non-assigned `myroom_vacate_ok_queues_5002_with_selected_slot_and_item` already pins that). Rewrote tail to assert no send before OK, confirm closed after OK, worn set unchanged (slot 0 still item 1), exactly one 5002 send with `SellItem { selection: 0, entry: 1 }`. Now passes. |
 
-## OPEN section — all 194 `OPEN DEVIATION` guards and next evidence steps
+## OPEN section — all 193 `OPEN DEVIATION` guards and next evidence steps
 
 ### S1 OPEN items (shots/popup)
 
@@ -1047,7 +1047,7 @@ Song-select dialog paint and guest role views:
 
 ### S2 OPEN items (waiting)
 
-All 13 `OPEN DEVIATION` tests are named verbatim below with their concrete next evidence step (also in each test's `///` doc comment; `#916`):
+All 12 `OPEN DEVIATION` tests are named verbatim below with their concrete next evidence step (also in each test's `///` doc comment; `#916`):
 
 1. EXTEND whisper family (7 tests) — `tier3_live_waiting_extend2_whispers_the_second_seat_from_boot`, `tier3_live_waiting_extend3_whispers_the_third_seat_from_boot`, `tier3_live_waiting_extend4_whispers_the_fourth_seat_from_boot`, `tier3_live_waiting_extend5_whispers_the_fifth_seat_from_boot`, `tier3_live_waiting_extend6_whispers_the_sixth_seat_from_boot`, `tier3_live_waiting_extend7_whispers_the_seventh_seat_from_boot`, `tier3_live_waiting_extend8_whispers_the_eighth_seat_from_boot`:
    - What is confirmed: seat code -> seat index (`code - 0x16015022` in `0x4b7c60`/`0x4b8b90`), `0x14`-byte name copy cap, empty/own-name (`0x77cd05`) rejection, no socket write; for EXTEND8, seat 7 arrives by 3004 (`0x55d420` `< 8` gate) after the 7-entry 3003 loop (`0x55cad0`).
@@ -1062,15 +1062,11 @@ All 13 `OPEN DEVIATION` tests are named verbatim below with their concrete next 
    - Exe 4037 writes `+0x217c` only and START gate `0x4b5560` reads `0x77eec2` and `+0x217c` (never control `+0xa4`); clearing the 4039 percentage on 4037 is a shell mirror rule in `ScreenGame::set_member_music_state`.
    - Next evidence step: find the paint/layout reader of seat control `+0xa4` (search xrefs/instructions reading control `+0xa4` around `0x52...` seat panel draw and `0x4b...` tick functions, following `ev_21d3e5f81e750beafd1ed84e28012dec70873d7d528e890736c5956accc58150`) and run a two-client Wine capture where a peer reaches `4039` percentage ~42 then sends `4037` Ready; compare seat progress bar pixels before/after 4037 to decide whether the client mirror clear is real or should be removed (`#916`).
 
-4. `live_waiting_picker_keeps_the_catalog_when_no_member_owns_a_song_from_boot`:
-   - Dialog mount via wire 2031 now works, but the owned-union narrowing and empty-union keep-all behavior of `waiting_picker_owned_song_ids`/`select_music_rows_owned_by` is an unverified assumption (`0x4441f0` row builder did not contain an owned-union predicate).
-   - Next evidence step: find the writer of the music dialog's `0x238`-stride source vector at `dialog+0x684` (and global `DAT_007797e4`) by decompiling dialog ctor `FUN_0043cf60` and its init/reset callees (`0x44...` callers writing `+0x684`/`+0x688`), checking whether member owned arrays at `seat + 0x38` / count `+0x34` participate. Then capture two master MUSELECT opens on the exe (members owning songs 101+202 only vs empty owned lists via 5027 SyncMemberMusicList) and record visible row counts/titles (`#916`).
-
-5. `tier3_live_music_select_row_pick_commits_the_song_from_boot`:
+4. `tier3_live_music_select_row_pick_commits_the_song_from_boot`:
    - `FUN_004492d0` toggles checked-row flag `+0x228` and vector `+0x694` on row band press, while `DAT_007789d8` is written on OK. Our wire 4000 is already held until dialog close (asserted in test), but `selected_music` mirror commits on row click.
    - Next evidence step: trace the scene parent handler for dialog notify `(0xf, this, 1, 0)` (vtable slot for `in_ECX[0x5e]` parent) and the code that sends 4000 after song dialog close (`0x4b...` parent event `0xf` arm) to see when `DAT_007789d8` and `selected_music` should update relative to OK; verify with a single exe row-click screenshot followed by OK screenshot (`#916`).
 
-6. `applies_life_echo_to_mirror_bars_and_ranks` and `unknown_channel_stores_nothing_but_still_broadcasts_ranks` (2 `PeerBars` bridge tests):
+5. `applies_life_echo_to_mirror_bars_and_ranks` and `unknown_channel_stores_nothing_but_still_broadcasts_ranks` (2 `PeerBars` bridge tests):
    - Exe `0x55fa20` matches packet bytes against member IDs (`DAT_0077cd04` local slot byte when `0x77cd05 != 0`, then `0x77ee94 + slot*0x2190`) and writes outer index `0..7` to member `+0x217d` via `0x5414a0` with no duplicate suppression (last occurrence wins). `PeerBars::apply_rank_broadcast` instead matches against `global_rank`/`stored_rank` and writes `rank_rows[outer_position] = byte`; `ScreenGame::seat_ranked_members` maps member ids correctly but skips repeated member ids after first match (`if places[slot] != RANK_EXCHANGE_UNMATCHED { continue; }`), which also diverges from last-write-wins.
    - Next evidence step: trace consumers of member field `+0x217d` (`search_instructions` displacement `0x217d` in `.text`, e.g. gauge/rank widget in `0x4e...`/`0x4c...`) to pin where rank rows are read from; then align `PeerBars` (or retire it in favor of `ScreenGame::apply_stats_exchange` in `connect::mirror_peer_bar`) and remove first-match-only dedup in `ScreenGame::seat_ranked_members` (`#916`).
 
@@ -1240,7 +1236,7 @@ Every `OPEN DEVIATION` test (32 total) with its concrete next evidence step. Eac
 11. ~~`exe_new_arrivals_goods` filter divergence past card 6~~ — **RESOLVED in QA pass** (see row for `live_boot_default_stages_exe_new_arrivals_avatar_catalog` and FIXED CODE section): production now implements exact `0x49e2d0(1)` category-28, sub-bucket `1..=11`, id-descending and `gender || 2` filter and re-stages on `enter_side`/gender press, and the test asserts the full list against the literal formula.
 12. **2025 / 2011 DESC native sheet and 3003 tail layout**: `0x55cad0` 2025/2011 native DESC user-sheet mappings and 3003 tail `JoinedRoom.champion`/`champion_streak` codec layout remain `OPEN DEVIATION` stand-ins. Also `2023` member-word map keyed by `room.number` still stores per-room word rather than direct `0x76fd24 + slot*0xb4` byte-array table layout (painter lookup by room number).
 13. **S1 unverified specifics**: exact pre-dispatch disabled/hit gate on Planet FREE/DRUM emblems `0x19201005`/`0x19201006` (`FUN_0048e280` accepts all five codes uniformly; `+0x24` press-skip not claimed verified); exact exe chat-list reset on room re-entry; initial `+0x164` frame words of `0x27200053`/`0x27200055` and filter/OK buttons at open; `OJNList.dat` 300-byte file record reader internals inside `FUN_00479f90` (`0x47a03a` xref, not decompiled line-by-line); tutorial state `0xb` lane key-down static handler for receptor frame swaps; Options modal first-open Sound tab mount path (`0x2660000e` KEYSET switch pinned, type-5 open init not decompiled).
-14. **Pixel probes, capture-pinned literals, and stand-in adapters**: across all 194 `OPEN DEVIATION` rows, specific RGB tuples/rects/tolerances, click aims, native non-IE stand-in surfaces (`WebSheetHost`, `COUPON_FORM_RECT`, Jamcard/Q&A bands, HotTime enum/notice band), capture-pinned notice/shop/mascot art policy, and dev-tool/harness policies (JSON trace validator schema, markdown ledger linter, provenance manifest script fields, `state_hash` repeat equality, gitignore hygiene, env-gated walk notes) are harness or ours-by-design contracts with no single exe static pin; per-row next steps are in the ledger tables and OPEN sections above. Wall-clock shop benchmarks (`shop_open_bench` `#[ignore]`) and `O2JAM_LIVE_GATEWAY`-gated live server tests were not executed in this audit.
+14. **Pixel probes, capture-pinned literals, and stand-in adapters**: across all 193 `OPEN DEVIATION` rows, specific RGB tuples/rects/tolerances, click aims, native non-IE stand-in surfaces (`WebSheetHost`, `COUPON_FORM_RECT`, Jamcard/Q&A bands, HotTime enum/notice band), capture-pinned notice/shop/mascot art policy, and dev-tool/harness policies (JSON trace validator schema, markdown ledger linter, provenance manifest script fields, `state_hash` repeat equality, gitignore hygiene, env-gated walk notes) are harness or ours-by-design contracts with no single exe static pin; per-row next steps are in the ledger tables and OPEN sections above. Wall-clock shop benchmarks (`shop_open_bench` `#[ignore]`) and `O2JAM_LIVE_GATEWAY`-gated live server tests were not executed in this audit.
 15. **Oracle statics vs rendered oracle**: per `docs/parity-method.md` and owner static-first ruling, this audit pins statics and runs harness tests; no Wine rendered-comparison run (`scripts/check-rendered-compare.py`) was performed by this lane for these guards.
 
 ## QA pass 2 addendum (9 QA findings + 4 remaining pre-existing failures)
@@ -1258,7 +1254,7 @@ Summary of all 9 QA findings (exe statics win; code and tests fixed):
 8. 5012 gate and `+0x12c`/`+0x15c` side effects ported (item 1 of FIXED CODE above).
 9. `chat_row_ink_for` doc fixed to describe `ink_override` system/cyan inks instead of zero-ink refusal.
 
-Four remaining pre-existing failures (all non-assigned, all settled by fresh REA as **WRONG TEST** and fixed here; none are in the 366 ledger rows, so 366 verdict counts stay **138 / 26 / 8 / 194 = 366**):
+Four remaining pre-existing failures (all non-assigned, all settled by fresh REA as **WRONG TEST** and fixed here; none are in the 366 ledger rows, so 366 verdict counts stay **139 / 26 / 8 / 193 = 366**):
 - `tier3_live_musicshop_select_all_marks_then_clears_owned_rows_from_boot`: expected all 7 staged rows marked; exe `0x4c7f70` `0x1a200084` -> `FUN_004cd310(1)` caps at five (`4 < +0x450` stop; `ev_94b8396…`, `ev_277cc59b…`). Test now asserts exactly 5 marked + 2 unmarked.
 - `live_gift_pager_wraps_clamps_and_clears_the_picked_row_from_boot`: expected LEFT wrap on page 0; exe `0x4a3ee0` `0x15200048` moves page only while page != 0 and `0x15200049` only while `page+1 < count` (`ev_b4b393ec…`). Test now pins hold-at-0 on LEFT, RIGHT advance to 1, clamp at last, LEFT back to 0, cursor clear and wire-quiet.
 - `live_select_music_row_filter_narrows_the_dialog_from_boot`: expected dialog mount on latch-0 MUSELECT click without 2031 reply; exe latch 0 posts requests without restage and dialog mounts once `0x7ef` sets latch (`ev_24f35536…`, `ev_11e21380…`). Test now asserts no local mount at latch 0, injects scripted wire 2031 through a new gateway writer channel (`spawn_live_leg_gateway_with_wire_inject`), and runs original filter narrowing checks.

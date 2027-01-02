@@ -408,10 +408,10 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `planet_fallback_paints_card_and_title` | ADR-0003 flat fallback | OPEN DEVIATION | Fallback presentation, not exe art. Next step: stage `State_Planet` art or capture a qualified fallback frame. |
 | `planet_captions_have_real_glyphs_in_the_system_font` | owner font decision, CP949 captions pinned in docs/planet.md | OPEN DEVIATION | Modern font rasterization, not exe glyph parity; next step GDI glyph read. |
 | `planet_captions_paint_into_their_bnd_rects` | bnd TEXT rects + shell text painter | OPEN DEVIATION | Capture/modern-font presentation; next step exe text draw origin. |
-| `options_button_hold_repaints_the_active_record_until_release` | labeled dialog frame stand-in (`docs/dialog-frame-states.md`) | OPEN DEVIATION | Next step qualified dialog frames. |
+| `options_keytest_latches_its_active_record_across_release` | KEYTEST `0x2520a005` kind `0xa000`: style 6 (`FUN_0042f5a0(6)`); `FUN_004f6a30` toggles `+0x60`, `FUN_0042f7c0` record 1 or `FUN_0042f810` rest; `FUN_004f6e20` leaves selected record standing; `FUN_00476330` clears controls on close; `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`, `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5` | FIXED CODE | `DialogFrameState` models per-control kind-`0xa000` latches, clears them on dialog close/open, and adds two-latch plus close/reopen regressions; red: release returned hover vs latched active. |
 | `quit_confirm_ok_hover_restores_its_staged_first_frame` | labeled stand-in | OPEN DEVIATION | Next step qualified dialog frames. |
-| `options_sheets_paint_rest_hover_and_active_frames` | labeled stand-in | OPEN DEVIATION | Next step qualified dialog frames. |
-| `options_tab_press_holds_its_active_frame_until_release` | labeled stand-in down/up | OPEN DEVIATION | Next step exe press split read. |
+| `options_sheets_paint_rest_hover_and_active_frames` | kind-0 buttons (`0x25100001`, `0x26100001`, `0x2f100001`) style 6: rest base 0, hover `FUN_0042f850` record 0, press `FUN_0042f7c0` record 1, release `FUN_004f6e20` record 0, leave `FUN_0042f810`; `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`, `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5` | CONFIRMED | Frame sequence matches fresh style-6 statics. |
+| `options_tab_press_holds_its_active_frame_until_release` | `CDOption` primary vtable `0x644fc4` `+0x24=0x4383c0` empty, `+0x28=0x4383d0`; `CDOptionSound` `0x6452bc` `+0x28=0x43b2b0`; `FUN_00433840` routes event 1/code10 down, event2/code10 release; `ev_68a20350e404b623df2de545e63406807f95632d276458753eefe5bd396261ed`, `ev_85854d42d55650b30b863aa8fa7828f76d18246909d4103264baaf0565284ce8`, `ev_107a9e9092155769be06d949d958abe481d755b620fbe72921e91f6a69b6152d`, `ev_912c7f8276393811b3881246ab11418db4328ac77faf7e2d6f39f17043633772`, `ev_695a5cb1eed026049c0e192ce896717186783ac2672438ce8aa31ee79df98e00` | CONFIRMED | Tab/flip stays release-inside; held face from down arm. |
 | `options_sheets_paint_one_body_on_hover_and_tab_switches` | sheet anchor body single paint; shell composition | CONFIRMED | seam: staged dialog body geometry; no exe pixel claim. |
 | `power_disc_opens_quit_confirm_and_ok_quits` | `FUN_0048e000` exit cues 5/posts 0xffe; `FUN_00434580` OK cue1 (`EV_PLANET`, `EV_UI`) | CONFIRMED | Fresh dispatch confirms sheet/cue; OK quit is shell window arm. |
 | `lit_emblem_click_opens_the_channel_dialog_and_records_the_pick` | `FUN_0048e280` family index + cue 1 + dialog (`EV_PLANET`) | CONFIRMED | Fresh read confirms pick/dialog. |
@@ -517,8 +517,8 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `recomp2jam/src/live_boot_gate.rs` | 14 | 6 | 0 | 1 | 7 |
 | `recomp2jam/src/live_input_legs.rs` | 2 | 1 | 0 | 0 | 1 |
 | `recomp2jam/src/session.rs` | 60 | 47 | 0 | 2 | 11 |
-| `screens/game/mod.rs` | 153 | 117 | 0 | 4 | 32 |
-| **total** | **344** | **241** | **0** | **9** | **94** |
+| `screens/game/mod.rs` | 153 | 119 | 0 | 5 | 29 |
+| **total** | **344** | **243** | **0** | **10** | **91** |
 
 Counts use one verdict per row; new guards added for fixed bugs are included
 (`channel_mode_press_cues_effect_one`,

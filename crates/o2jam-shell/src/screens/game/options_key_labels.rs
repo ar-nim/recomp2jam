@@ -1114,9 +1114,15 @@ mod tests {
             return;
         };
         let mut game = open_key_sheet(&art);
-        click_staged(&mut game, staged_point(&art, OPTION_KEY_7KEY_MODE, false));
+        let pre_click = paint_pointer_at(&mut game, (10, 10));
+        let seven_key_at = staged_point(&art, OPTION_KEY_7KEY_MODE, false);
+        click_staged(&mut game, seven_key_at);
         assert!(!game.options().three_key(), "7KEY switches the mode");
         let rest = paint_pointer_at(&mut game, (10, 10));
+        assert!(
+            frame_changes(&pre_click, &rest) > 0,
+            "the post-click 7KEY face must differ from the pre-click 3K rest"
+        );
         for at in [(360, 225), (430, 220), (310, 220), (455, 350), (330, 350)] {
             let hovered = paint_pointer_at(&mut game, at);
             assert_eq!(
@@ -1133,11 +1139,28 @@ mod tests {
         // Fresh evidence
         // `ev_82a4be5f7b4e00e107f266735aa634915b985cc2d3c21c0d17bcd0a0685e89b3`,
         // `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`.
-        let hovered = paint_pointer_at(&mut game, staged_point(&art, OPTION_KEY_7KEY_MODE, false));
+        let hovered = paint_pointer_at(&mut game, seven_key_at);
         assert_eq!(
             frame_changes(&rest, &hovered),
             0,
             "the latched 7KEY radio keeps its active record on hover"
+        );
+        // Close/reopen clears the latch (fresh controls): with the same
+        // 7K sheet mounted, the cleared rest and hover record 0 must
+        // differ from the latched active record 1. This fails if the
+        // post-click face is rest or hover record 0 instead of active.
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(729, 580);
+        assert_eq!(game.planet_modal(), Some(PlanetModal::Options));
+        let cleared_rest = paint_pointer_at(&mut game, (10, 10));
+        let record0_hover = paint_pointer_at(&mut game, seven_key_at);
+        assert!(
+            frame_changes(&rest, &cleared_rest) > 0,
+            "the latched 7KEY paints active record 1, not the cleared rest"
+        );
+        assert!(
+            frame_changes(&rest, &record0_hover) > 0,
+            "the latched 7KEY paints active record 1, not hover record 0"
         );
     }
 

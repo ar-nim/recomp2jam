@@ -1,10 +1,13 @@
 //! Dialog control frame states: rest, hover, and active.
 //!
-//! `docs/hover.md` pins the exe's button language on room and planet
-//! chrome. The qualified dialog packs carry rest frames only (spec
-//! #316 story 17), so applying that language to dialog buttons is a
-//! labeled stand-in. `docs/dialog-frame-states.md` names every sheet
-//! whose states stay OPEN and the capture needed to pin them.
+//! The exe's control frame machine is statically pinned (7.55
+//! `FUN_004f60c0`, `FUN_004f6a30`, `FUN_004f6e20`, `FUN_004f6fd0`,
+//! `FUN_004f7130`, `FUN_0042f5a0(6)`, `FUN_0042f7c0`, `FUN_0042f810`;
+//! `docs/dialog-frame-states.md`): kind 0 push buttons hover on record
+//! 0 and hold record 1; kind `0xa000` toggles a per-control `+0x60`
+//! latch on press; kind `0x1000` latches record 1 until the owner
+//! clears the radio group. Qualified rendered A/B packs remain absent,
+//! so no pixel-equality claim is made.
 //!
 //! Keeping the state here, apart from `ScreenGame`, lets the frame
 //! choice be tested without a display or game data. The painter gets
@@ -71,7 +74,11 @@ impl DialogControlFrame {
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct DialogFrameState {
     pressed: Option<(DialogHost, u32)>,
-    latched: Option<(DialogHost, u32)>,
+    /// Per-control `+0x60` latch bits (kind `0xa000` toggles, kind
+    /// `0x1000` radio selections). The exe stores one word per
+    /// control, so two latched controls coexist until the dialog is
+    /// closed or the owner clears a radio sibling.
+    latched: Vec<(DialogHost, u32)>,
 }
 
 impl DialogFrameState {
@@ -88,18 +95,41 @@ impl DialogFrameState {
         code & 0xf000 == 0x1000
     }
 
+    /// Whether this control's `+0x60` latch is set.
+    #[must_use]
+    fn is_latched(&self, host: DialogHost, code: u32) -> bool {
+        self.latched.contains(&(host, code))
+    }
+
     /// Arm one control on pointer-down.
     pub(super) fn arm_press(&mut self, host: DialogHost, code: u32) {
+        let entry = (host, code);
         if Self::toggles_on_press(code) {
-            if self.latched == Some((host, code)) {
-                self.latched = None;
+            if let Some(index) = self.latched.iter().position(|&item| item == entry) {
+                self.latched.remove(index);
             } else {
-                self.latched = Some((host, code));
+                self.latched.push(entry);
             }
-        } else if Self::latches_on_press(code) && self.latched != Some((host, code)) {
-            self.latched = Some((host, code));
+        } else if Self::latches_on_press(code) && !self.is_latched(host, code) {
+            self.latched.push(entry);
         }
-        self.pressed = Some((host, code));
+        self.pressed = Some(entry);
+    }
+
+    /// Clear one control's latch (the owner's radio-group clear).
+    pub(super) fn clear_latched(&mut self, host: DialogHost, code: u32) {
+        self.latched.retain(|&item| item != (host, code));
+    }
+
+    /// Clear every latch and held press owned by one dialog host. The
+    /// exe destroys a dialog's controls on close (`FUN_00476330`) and
+    /// remounts fresh controls on open, so no `+0x60` word survives a
+    /// close/reopen or a sheet remount.
+    pub(super) fn clear_host(&mut self, host: DialogHost) {
+        self.latched.retain(|&(item_host, _)| item_host != host);
+        if self.pressed.is_some_and(|(item_host, _)| item_host == host) {
+            self.pressed = None;
+        }
     }
 
     /// Held press while the pointer is down on the control.
@@ -123,7 +153,7 @@ impl DialogFrameState {
         hovered: Option<u32>,
         code: u32,
     ) -> DialogControlFrame {
-        if self.latched == Some((host, code)) {
+        if self.is_latched(host, code) {
             return DialogControlFrame::Active;
         }
         if self.pressed == Some((host, code)) {
@@ -259,5 +289,55 @@ mod tests {
             DialogControlFrame::Rest,
             "a stale press must not repaint a different sheet"
         );
+    }
+
+    /// Exe: each control owns its own `+0x60` latch (`FUN_004f6a30`,
+    /// VA `0x4f6a30`), so a latched KEYTEST (`0x2520a005`, kind
+    /// `0xa000`) and a latched 7KEY radio (`0x25201004`, kind `0x1000`)
+    /// coexist; toggling one does not clear the other. Dialog close
+    /// destroys the controls (`FUN_00476330`), so closing clears every
+    /// latch and the reopened sheet starts at rest. Fresh evidence:
+    /// `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`,
+    /// `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`.
+    #[test]
+    fn latches_are_per_control_and_clear_on_dialog_close() {
+        const KEYTEST: u32 = 0x2520_a005;
+        const SEVEN_KEY: u32 = 0x2520_1004;
+        let mut state = DialogFrameState::default();
+        state.arm_press(DialogHost::Options, KEYTEST);
+        state.release();
+        assert_eq!(
+            state.frame_for(DialogHost::Options, None, KEYTEST),
+            DialogControlFrame::Active
+        );
+        state.arm_press(DialogHost::Options, SEVEN_KEY);
+        state.release();
+        assert_eq!(
+            state.frame_for(DialogHost::Options, None, KEYTEST),
+            DialogControlFrame::Active,
+            "a second latched control must not clear KEYTEST"
+        );
+        assert_eq!(
+            state.frame_for(DialogHost::Options, None, SEVEN_KEY),
+            DialogControlFrame::Active
+        );
+        state.arm_press(DialogHost::Options, KEYTEST);
+        state.release();
+        assert_eq!(
+            state.frame_for(DialogHost::Options, None, KEYTEST),
+            DialogControlFrame::Rest,
+            "the KEYTEST toggle clears only its own latch"
+        );
+        assert_eq!(
+            state.frame_for(DialogHost::Options, None, SEVEN_KEY),
+            DialogControlFrame::Active
+        );
+        state.clear_host(DialogHost::Options);
+        assert_eq!(
+            state.frame_for(DialogHost::Options, None, SEVEN_KEY),
+            DialogControlFrame::Rest,
+            "dialog close clears the remaining latches"
+        );
+        assert_eq!(state, DialogFrameState::default());
     }
 }
