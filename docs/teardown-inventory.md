@@ -141,7 +141,7 @@ Worst 3: (1) paint.rs:1507 `shop_card_attribute_lines` procedural; (2) game/mod.
 Files: `crates/o2jam-shell/src/screens/messenger*.rs`,
 `crates/o2jam-shell/src/screens/paint/chat.rs`.
 
-KEEP: messenger frame universal machine (`messenger_frame.rs`, rest=record0/hover=record1/active=record1 per docs/hover.md), staged chat strip, emotion rows.
+KEEP: messenger frame universal machine (`messenger_frame.rs`, exe kind/style frame machine per `docs/messenger-frame-states.md`), staged chat strip, emotion rows.
 
 DELETE: 3 invented messenger hover repaint rules in `messenger_control_dispatch.rs` (per-control repaint not traceable; search of `State_Messenger.bnd` found no per-control hover record).
 

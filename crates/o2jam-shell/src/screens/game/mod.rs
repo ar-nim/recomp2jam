@@ -33548,17 +33548,18 @@ mod game_tests {
     }
 
     /// OPEN DEVIATION: Messenger sheets have no qualified exe mount
-    /// capture (`N-MOUNT`, ADR-0012), so the hover record pair is a
-    /// labelled stand-in. Next evidence step: pin one mount capture per
-    /// sheet. Seam: pure painter double-blit guard.
+    /// capture (`N-MOUNT`, ADR-0012), so the rendered record pair stays
+    /// OPEN. The static selector now follows the exe kind/style machine
+    /// (`docs/messenger-frame-states.md`). Next evidence step: pin one
+    /// mount capture per sheet. Seam: pure painter double-blit guard.
     #[test]
     fn messenger_hover_repaints_the_parent_relative_staged_record() {
         // Spec #315 M20. seam: no exe mount pin exists for a Messenger
         // sheet (`N-MOUNT`), so no boot chain can reach this painter yet.
-        // The guard composes the new state selector with the Messenger
+        // The guard composes the static state selector with the Messenger
         // record painter; it pins that a parent-relative staged child is
         // repainted once at its parsed canvas rect, never twice.
-        use super::messenger_frame::{MessengerFrame, MessengerFrameState};
+        use super::messenger_frame::{MessengerFramePhase, MessengerFrameState};
         use crate::staging::MessengerSheet;
         let code = crate::screens::messenger::POPUP_MENU_CODES[0];
         let cover_code = 0xDEAD_BEEF;
@@ -33627,7 +33628,7 @@ mod game_tests {
 
         let state = MessengerFrameState::default();
         let hovered = state.frame_for(MessengerSheet::PopUpMenu, Some(code), code);
-        assert_eq!(hovered, MessengerFrame::Hover);
+        assert_eq!(hovered.phase(), MessengerFramePhase::Hover);
         let record = hovered
             .record(&art.figures["popup.ojs"])
             .expect("hover record exists");
@@ -33641,7 +33642,7 @@ mod game_tests {
         let mut pressed = MessengerFrameState::default();
         pressed.arm_press(MessengerSheet::PopUpMenu, code);
         let active = pressed.frame_for(MessengerSheet::PopUpMenu, Some(code), code);
-        assert_eq!(active, MessengerFrame::Active);
+        assert_eq!(active.phase(), MessengerFramePhase::Active);
         let record = active
             .record(&art.figures["popup.ojs"])
             .expect("active record exists");

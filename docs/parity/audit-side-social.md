@@ -88,16 +88,17 @@ tests in the same files are owned by their lane and are not rowed.
 
 ## Messenger control helper modules
 
-### `src/screens/game/messenger_frame.rs` (6)
+### `src/screens/game/messenger_frame.rs` (7)
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `messenger_rest_leaves_the_staged_stack_alone` | no Messenger mount capture (`N-MOUNT`, ADR-0012); `messenger_frame_exe_pin` stays None | OPEN DEVIATION | Comment above test states OPEN; next step pin one mount pack per sheet. |
-| `messenger_hover_selects_the_first_record_when_the_sheet_carries_it` | stand-in selector only; it does not read kind/style or `+0x148`. Exe kind-0 style-6 target: `FUN_0042f5a0(6)` rest base `+0x168=0`; hover `FUN_004f6fd0` -> `FUN_0042f850` sets `+0x164=+0x168+1=1`; paint `FUN_0042f870`/`FUN_0042fff0` uses frame-1 record 0 (`ev_c7f0d828…`, `ev_72b4ff8c…`) | OPEN DEVIATION | Reverted from FIXED TEST: Rust selector never reads `code & 0xf000`, style or `+0x148`, so old tests pass unchanged. Fixture uses real kind-0 code `0x86200002`. Next: model kind/style in selector or pin per-sheet mount pack. |
-| `messenger_held_press_selects_the_second_record_over_hover` | stand-in selector only; exe kind-0 press `FUN_004f6a30` sets `+0x60=1` and calls `FUN_0042f7c0` (`+0x164=+0x148+1`; style 6 decrements `+0x148` to 1 -> record 1; `ev_c7f0d828…`, `ev_72b4ff8c…`) | OPEN DEVIATION | Reverted from FIXED TEST: selector does not model kind/style/`+0x148`; held active is hard-coded record 1. Next: model kind/style or pin per-sheet mount pack. |
-| `messenger_release_returns_the_control_to_hover` | stand-in selector only; exe kind-0 release `FUN_004f6e20` clears `+0x60` and calls `FUN_0042f850` (record 0); leave `FUN_004f7130` -> `FUN_0042f810` base (`ev_c7f0d828…`) | OPEN DEVIATION | Reverted from FIXED TEST: release just clears the pressed key in shell state, no kind/style machine. Next: model kind/style or pin per-sheet mount pack. |
-| `messenger_press_on_another_sheet_does_not_light_the_open_sheet` | stand-in selector only; exe pump `FUN_00476330` keeps one active dialog and each dialog owns its controls' `+0x60` state (`ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`) | OPEN DEVIATION | Reverted from FIXED TEST: sheet key approximates one-host ownership but the selector has no kind/style model. Next: model kind/style or pin per-sheet mount pack. |
-| `messenger_single_record_control_has_no_active_frame` | stand-in selector only; exe style-6 press frame `+0x148+1` and paint frame-1 (`FUN_0042f7c0`/`FUN_0042f870`/`FUN_0042fff0`, `ev_c7f0d828…`, `ev_72b4ff8c…`) | OPEN DEVIATION | Reverted from FIXED TEST: selector hard-codes record 1 and does not compute style-6 `+0x148`; ADR-0003 keeps no invented record. Next: model kind/style or pin per-sheet mount pack. |
+| `messenger_rest_leaves_the_staged_stack_alone` | no Messenger mount capture (`N-MOUNT`, ADR-0012); `messenger_frame_exe_pin` stays None. Static style-6 rest rule: `FUN_0042f5a0(6)` rest base `+0x168=0`, paint `FUN_0042fff0` record `+0x164-1` (`ev_300cbafd…`, `ev_3dd0998b…`) | OPEN DEVIATION | Test rewritten to assert the style-6 rest `record` is None; rendered per-sheet pair stays OPEN until a mount pack. |
+| `messenger_hover_selects_the_first_record_when_the_sheet_carries_it` | `FUN_004f60c0` maps kind 0 (`code & 0xf000`) to style 6; `FUN_0042f5a0(6)` sets rest base `+0x168=0` and decrements `+0x148` (figure count `+0x11c` via `FUN_0042f760`); hover `FUN_004f6fd0` -> `FUN_0042f850` sets `+0x164=+0x168+1=1`; paint `FUN_0042fff0`/`FUN_00416250` selects record `frame-1=0`. Kind `0xb000` -> style 7 rest base 1, hover record 1 (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_300cbafdc1966780dda3d3d2c480addd9f0d28289d02d387c71c1b25e93f0043`, `ev_3dd0998bd78de97e6ff970f29314fcdcaed22051bc9d6a7e4f9186d15957aa16`) | FIXED CODE | `MessengerFrameState` now reads `code & 0xf000`, style setup and record cap `+0x148`; test rewritten with fresh ev. Red: old selector returned `Some(0)` for kind `0xb000` hover, expected `Some(1)`; green after model. |
+| `messenger_held_press_selects_the_second_record_over_hover` | press `FUN_004f6a30(0)` sets `+0x60=1` and calls `FUN_0042f7c0` (`+0x164=+0x148+1`, styles 5/6/7); style 6 cap `+0x148=records-1` -> 2-record record 1, 3-record record 2; kind `0xb000` style 7 three-record record 2; paint `FUN_0042fff0`/`FUN_00416250` frame-1 (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_300cbafdc1966780dda3d3d2c480addd9f0d28289d02d387c71c1b25e93f0043`) | FIXED CODE | Selector now computes `+0x148` from the body record count and the style cap; active frame word `+0x148+1`. Red: 3-record style-6 press returned `Some(1)`, expected `Some(2)`; green after model. |
+| `messenger_release_returns_the_control_to_hover` | release `FUN_004f6e20` clears kind-0 `+0x60` and calls `FUN_0042f850` (`+0x164=+0x168+1` -> hover record 0); leave `FUN_004f7130` -> `FUN_0042f810` (`+0x164=+0x168=0`, no repaint); kinds `0x1000`/`0xb000` have no reset arm in `FUN_004f6e20` and keep their `+0x60` latch and pressed frame (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_300cbafdc1966780dda3d3d2c480addd9f0d28289d02d387c71c1b25e93f0043`) | FIXED CODE | Selector now keeps per-control latches for kinds `0x1000`/`0x2000`/`0xb000` across `release` and returns kind 0 to hover. Red: 2-record kind `0x1000` release returned `Some(0)`, expected `Some(1)`; green after model. |
+| `messenger_press_on_another_sheet_does_not_light_the_open_sheet` | pump `FUN_00476330` (VA `0x476330`) keeps one active dialog object pointer, constructs only while null and destroys on close type 100; each dialog owns its controls' `+0x60` state; selector keys by sheet+code. Style rule adds kind `0xb000` style 7 rest record 0 / hover record 1 / pressed record 2 (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_300cbafdc1966780dda3d3d2c480addd9f0d28289d02d387c71c1b25e93f0043`) | FIXED CODE | Selector now models style 7 rest/hover/active records as well as one-host sheet ownership. Red: style-7 pressed PopUpMenu returned `Some(1)`, expected `Some(2)`, and rest Information returned `None`, expected `Some(0)`; green after model. |
+| `messenger_single_record_control_has_no_active_frame` | figure count `+0x11c=1` seeds `+0x148=1` via `FUN_0042f760`; `FUN_0042f5a0(6)` decrements to 0; press `FUN_0042f7c0` writes `+0x164=+0x148+1=1`; paint `FUN_0042fff0`/`FUN_00416250` selects record `frame-1=0`, the same only record hover paints; no record 1 invented (ADR-0003) (`ev_3dd0998bd78de97e6ff970f29314fcdcaed22051bc9d6a7e4f9186d15957aa16`, `ev_300cbafdc1966780dda3d3d2c480addd9f0d28289d02d387c71c1b25e93f0043`, `ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`) | FIXED CODE | Selector computes style-6 `+0x148=0` -> press frame 1 -> record 0. Red: old single-record active returned `None`, expected `Some(0)`; green after model. |
+| `messenger_kind_mask_selects_the_exe_style_setup` | `FUN_004f60c0` kind table over `code & 0xf000`: kind 0/`0x1000`/`0x6000`/`0x7000`/`0xa000` style 6, `0xb000` style 7, `0x2000` style 1 then `FUN_0042f910(1)` rest base 1, `0x3000`/`0x8000`/`0x9000` style 1, `0x4000`/`0xc000` style 2, `0x5000` style 4; `FUN_004f6fd0` hover arms (`0x3000`/`0x5000` no arm, `0x6000` -> `FUN_0042f7c0`); kind `0x2000` press clamps `min(3,+0x148)` through `FUN_0042f9b0(1)`/`FUN_0042f870(3,0)` (`ev_c0f1bd7b19449c8eaebb5b66267dab489f506434949d2c0af38b9dbf721d3850`, `ev_300cbafdc1966780dda3d3d2c480addd9f0d28289d02d387c71c1b25e93f0043`, `ev_8f1dedd0b93b3c1043ecd3872335ee9e66b48147b6ff7894747fa828d9d27815`) | FIXED CODE | Added guard for the kind mask/style setup table and `FUN_004f6fd0` hover arms. Red: old selector returned `Some(0)` for kind `0x2000` hover, expected `Some(1)`; green after model. |
 
 ### `src/screens/messenger_controls/emotion.rs` (4)
 
@@ -505,14 +506,14 @@ tests in the same files are owned by their lane and are not rowed.
   refs and `FUN_004a9890`/no owner sets a frame; `exe_setup_frame` yields current frame
   0 (nothing painted) for its class/style. Next: live Lanking entry path capture (or
   prove none exists dynamically).
-- **Messenger sheets**: the parked frame selector and its five P1 tests are a
-  labeled shell stand-in. The selector does not read control kind (`code & 0xf000`),
-  style 6 setup or `+0x148`; the exe statics (`FUN_0042f5a0(6)`, `FUN_004f6fd0`,
-  `FUN_004f6a30`, `FUN_004f6e20`, `FUN_004f7130`, `FUN_0042f7c0`, `FUN_0042f870`,
-  `FUN_0042fff0`; fresh `ev_c7f0d8…`, `ev_72b4ff…`) document the target kind-0 style-6
-  machine. Rendered per-sheet record pairs also have no qualified mount capture
-  (`docs/messenger-frame-states.md`). Next: model kind/style in the selector or pin
-  one mount pack per sheet.
+- **Messenger sheets**: the parked frame selector now models the exe
+  kind/style/`+0x148` machine (`FUN_004f60c0`, `FUN_0042f5a0`, `FUN_004f6fd0`,
+  `FUN_004f6a30`, `FUN_004f6e20`, `FUN_004f7130`, `FUN_0042f7c0`, `FUN_0042f850`,
+  `FUN_0042f810`, paint `FUN_0042fff0`/`FUN_00416250`, pump `FUN_00476330`; fresh
+  `ev_c0f1bd7b…`, `ev_300cbafd…`, `ev_3dd0998b…`, `ev_8f1dedd0…`, `ev_4da1c5e6…`).
+  The five P1 frame rows are closed (FIXED CODE); rendered per-sheet record pairs
+  still have no qualified mount capture (`docs/messenger-frame-states.md`). Next:
+  pin one mount pack per sheet.
 - **Messenger friend invite gate**: `+0x48`/`+0x4b` handler gate is now modeled and
   closed; the control data writer is still the real peer-data source (no live friend
   row staged). Next: pin one real friend row frame when the sheet mounts.
@@ -578,7 +579,13 @@ its own oracle.
   `FUN_00492960`), `ev_33f3411f…`/`ev_d2a31ae8…` (5018 parser `FUN_00562eb0` and append
   `FUN_00564390`), `ev_c7f0d828…` and `ev_72b4ff8c…` (dialog frame machine/paint),
   `ev_8a6a8800…`/`ev_fefecb64…`/`ev_98c80087…`/`ev_003f31c0…`/`ev_bfa8ca83…`
-  (2001 gift table, gift-cell press).
+  (2001 gift table, gift-cell press). Fresh Messenger frame batch:
+  `ev_c0f1bd7b…` (`FUN_004f60c0`, `FUN_004f6a30`, `FUN_004f6e20`, `FUN_004f6fd0`,
+  `FUN_004f7130`, `FUN_00476330`), `ev_300cbafd…` (`FUN_0042f5a0`, `FUN_0042f7c0`,
+  `FUN_0042f810`, `FUN_0042f850`, `FUN_0042f870`, `FUN_0042fff0`),
+  `ev_3dd0998b…` (`FUN_0042f760`, `FUN_0041e140`, `FUN_00416250`, `FUN_0042fc70`),
+  `ev_8f1dedd0…` (`FUN_0042f780`, `FUN_0042f910`, `FUN_0042f9b0`, `FUN_0042f990`,
+  `FUN_0041e0f0`), `ev_4da1c5e6…` (`FUN_004f6760`, `FUN_004f69f0`).
 - Closed rows: `face_hit_sends_invite_event_67_or_shows_the_refusal_notice` (FIXED CODE),
   `main_close_copies_the_selected_friend_words_and_posts_event_100` (FIXED CODE;
   dispatch guard `main_close_copy_is_wired_through_dispatch_inputs`),
@@ -589,19 +596,28 @@ its own oracle.
   `live_messenger_control_whisper_ok_stages_the_room_target_without_a_wire_frame_from_boot`
   (legacy `live_messenger_control_whisper_send_on_loopback_from_boot`; FIXED CODE),
   `myroom_gift_views_resolve_names_and_senders` (CONFIRMED),
-  `myroom_gift_claim_queues_5023_for_the_picked_cell` (CONFIRMED). The five
-  `messenger_*` frame rows remain OPEN as stand-ins.
+  `myroom_gift_claim_queues_5023_for_the_picked_cell` (CONFIRMED), and the five
+  `messenger_*` frame rows (`messenger_hover_selects_the_first_record_when_the_sheet_carries_it`,
+  `messenger_held_press_selects_the_second_record_over_hover`,
+  `messenger_release_returns_the_control_to_hover`,
+  `messenger_press_on_another_sheet_does_not_light_the_open_sheet`,
+  `messenger_single_record_control_has_no_active_frame`; FIXED CODE) plus new guard
+  `messenger_kind_mask_selects_the_exe_style_setup`.
 - Red proofs run: friend gate default returned `Invite` instead of `None`; note SAVE
   left the sheet open; whisper OK left target `None` (and old code left the sheet open);
   main-close copy test failed to compile before the copy model and dispatch mutation
   (drop `apply_inputs` word wiring) failed; note SAVE and whisper mutations failed on
-  assertions. Green after fixes.
-- Remaining P1 rows stay OPEN with concrete next steps: five Messenger frame selectors
-  (stand-in lacks kind/style), MyRoom apply/equip controls (`0x15203035` has no exe
-  case, real bag-cell 5004 gesture already pinned), MOVE fallback, slot-filter
-  ours-by-design, capture-pinned slot/gift frames, shot pass-word scenario, hand
-  session, Lanking shell-only board, web stand-ins, and Shop capture/stand-in chrome
-  rows.
+  assertions. Messenger frame tests failed on the old stand-in selector: kind `0xb000`
+  hover returned `Some(0)` not `Some(1)`, 3-record style-6 press returned `Some(1)` not
+  `Some(2)`, kind `0x1000` release returned `Some(0)` not `Some(1)`, style-7 foreign
+  sheet checks returned `Some(1)`/`None` not `Some(2)`/`Some(0)`, single-record active
+  returned `None` not `Some(0)`, and kind `0x2000` hover returned `Some(0)` not `Some(1)`;
+  green after the selector model.
+- Remaining P1 rows stay OPEN with concrete next steps: MyRoom apply/equip controls
+  (`0x15203035` has no exe case, real bag-cell 5004 gesture already pinned), MOVE
+  fallback, slot-filter ours-by-design, capture-pinned slot/gift frames, shot
+  pass-word scenario, hand session, Lanking shell-only board, web stand-ins, and Shop
+  capture/stand-in chrome rows.
 
 ## Counts
 
@@ -612,12 +628,13 @@ its own oracle.
 | CONFIRMED | 178 |
 | WRONG TEST | 12 |
 | WRONG CODE | 12 |
-| FIXED CODE | 7 |
+| FIXED CODE | 13 |
 | FIXED TEST | 0 |
-| OPEN DEVIATION | 63 |
-| **total** | **272** |
+| OPEN DEVIATION | 58 |
+| **total** | **273** |
 
-Assigned tests: 269. Three added guards (`myroom_well_codes_skip_equipment_slot_eleven`,
-`note_save_posts_event_57_and_closes_the_open_sheet` and
-`main_close_copy_is_wired_through_dispatch_inputs`) sit in the tables above
-(272 rows total).
+Assigned tests: 269. Four added guards (`myroom_well_codes_skip_equipment_slot_eleven`,
+`note_save_posts_event_57_and_closes_the_open_sheet`,
+`main_close_copy_is_wired_through_dispatch_inputs` and
+`messenger_kind_mask_selects_the_exe_style_setup`) sit in the tables above
+(273 rows total).
