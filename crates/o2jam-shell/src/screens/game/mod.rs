@@ -1526,9 +1526,10 @@ pub struct ScreenGame {
     /// `ResultMemberRecord`). `None` while no admitted row named the
     /// seat; the row painter falls back to local score only there.
     result_member_records: [Option<ResultMemberRecord>; 8],
-    /// Result settle flag (exe state `+0x10d28`): the first Result paint
-    /// says the panel has settled. The keyboard BACK mirror waits for it;
-    /// the mouse button arm keeps its own path.
+    /// Result settle flag (exe state `+0x10d28`): set by the count-up when
+    /// counter `+0x10d20` exceeds `0x65` (>10 ms ticks, `FUN_004c28e0` at
+    /// `0x4c2ac2`). Both mouse BACK/RETRY (`FUN_004c2cf0` checks it at
+    /// `0x4c2d1d` and `0x4c2e00`) and the keyboard BACK mirror wait for it.
     result_settled: bool,
     /// Paint clock stamp of the count-up / settle (exe state `+0x10d24`):
     /// refreshed on every >10 ms count-up tick; after the settle tick it is
@@ -9408,8 +9409,14 @@ impl ScreenGame {
     /// Result button click: RETRY replays the staged song, BACK queues
     /// the pinned empty 4021 and settles in Waiting on the next wire
     /// poll (`FUN_004c2cf0`, file `0xc2cf0`, and the state-5 install,
-    /// file `0x477990`; #294 T3, #1185).
+    /// file `0x477990`; #294 T3, #1185). Both arms are gated on the
+    /// settled flag `state+0x10d28` (`CMP` at `0x4c2d1d`/`0x4c2e00`,
+    /// `ev_13e0398c2beaf0ecb25a55f31d77e9092b4285319cca6fb042a60c442b8c8936`):
+    /// a click before the count-up settles arms nothing.
     fn click_result_button(&mut self, x: i32, y: i32) {
+        if !self.result_settled {
+            return;
+        }
         if self.result_button_hit(RESULT_RETRY_ID, &RESULT_RETRY_RECT, x, y) {
             if self.retry_blocked_by_ready_sibling() {
                 self.post_myroom_notice(MyRoomNotice::RetrySiblingReady);
@@ -23543,6 +23550,7 @@ mod game_tests {
     #[test]
     fn click_retries_result_into_waiting() {
         let mut game = result_game();
+        settle_result_panel(&mut game);
         // Pinned RETRY rect (625,570)-(708,592).
         game.ingest_snapshot(&InputSnapshot::click_at(666, 581));
         assert_eq!(game.screen(), Screen::Waiting);
@@ -23638,9 +23646,72 @@ mod game_tests {
         // until the scripted 4022 installs Waiting (the session owns
         // that wire answer; the shell's keyboard Back stays ours).
         let mut game = result_game();
+        settle_result_panel(&mut game);
         game.ingest_snapshot(&InputSnapshot::click_at(752, 581));
         assert_eq!(game.screen(), Screen::Result);
         assert!(game.take_result_back().is_some(), "BACK queues 4021");
+    }
+
+    /// Exe `FUN_004c2cf0` checks settled state `+0x10d28` at `0x4c2d1d`
+    /// (BACK) and `0x4c2e00` (RETRY): a click before the count-up settles
+    /// arms neither button (`ev_13e0398c2beaf0ecb25a55f31d77e9092b4285319cca6fb042a60c442b8c8936`,
+    /// count-up `ev_47e931ae…`). Live chain: main.rs::run_play ->
+    /// GameLoop::ingest_snapshot -> ScreenGame::click_result ->
+    /// click_result_button.
+    #[test]
+    fn result_mouse_buttons_reject_clicks_before_the_count_up_settles() {
+        let mut game = result_game();
+        game.ingest_snapshot(&InputSnapshot::click_at(666, 581));
+        assert_eq!(game.screen(), Screen::Result, "unsettled RETRY is ignored");
+        assert!(game.take_result_retry().is_none());
+        game.ingest_snapshot(&InputSnapshot::click_at(752, 581));
+        assert_eq!(game.screen(), Screen::Result, "unsettled BACK is ignored");
+        assert!(game.take_result_back().is_none());
+        let mut buf = vec![0u32; 70 * 70];
+        game.paint_at(
+            &mut Frame {
+                buf: &mut buf,
+                w: 70,
+                h: 70,
+            },
+            7_000,
+        );
+        for step in 1..=100u64 {
+            game.paint_at(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 70,
+                    h: 70,
+                },
+                7_000 + step * 11,
+            );
+        }
+        assert!(!game.result_settled);
+        game.ingest_snapshot(&InputSnapshot::click_at(666, 581));
+        assert_eq!(game.screen(), Screen::Result);
+        assert!(game.take_result_retry().is_none());
+        game.ingest_snapshot(&InputSnapshot::click_at(752, 581));
+        assert_eq!(game.screen(), Screen::Result);
+        assert!(game.take_result_back().is_none());
+        // Tick 101 settles: BACK now queues and holds Result.
+        game.paint_at(
+            &mut Frame {
+                buf: &mut buf,
+                w: 70,
+                h: 70,
+            },
+            7_000 + 101 * 11,
+        );
+        assert!(game.result_settled);
+        game.ingest_snapshot(&InputSnapshot::click_at(752, 581));
+        assert_eq!(game.screen(), Screen::Result);
+        assert!(game.take_result_back().is_some());
+        // A settled panel arms RETRY too.
+        let mut retry = result_game();
+        settle_result_panel(&mut retry);
+        retry.ingest_snapshot(&InputSnapshot::click_at(666, 581));
+        assert_eq!(retry.screen(), Screen::Waiting);
+        assert!(retry.take_result_retry().is_some());
     }
 
     /// Exe button dispatch only reacts to the two control codes
@@ -42649,6 +42720,7 @@ mod game_tests {
                 game.flow.go(next).unwrap();
             }
             assert_eq!(game.screen(), Screen::Result);
+            settle_result_panel(&mut game);
             let before = effects.borrow().len();
             game.ingest_snapshot(&InputSnapshot::click_at(click.0, click.1));
             assert_eq!(
@@ -46933,6 +47005,21 @@ mod game_tests {
         assert!(game.result_settled, "101 count-up ticks settle the panel");
     }
 
+    /// Paint a Result panel once at 7,000 ms, then run the full 101-tick
+    /// count-up so its mouse and keyboard arms are enabled.
+    fn settle_result_panel(game: &mut ScreenGame) {
+        let mut buf = vec![0u32; 70 * 70];
+        game.paint_at(
+            &mut Frame {
+                buf: &mut buf,
+                w: 70,
+                h: 70,
+            },
+            7_000,
+        );
+        settle_result_after_first_paint(game);
+    }
+
     /// One qualified solo Result band: the gem word in the 4018 row
     /// (and the TOTAL GEM field in the frame), the different C2S
     /// 4016 score word, and the frame's sha256.
@@ -47633,6 +47720,7 @@ mod game_tests {
         finish_song(&mut game);
         paint_result_frame(&mut game);
         assert_eq!(game.screen(), Screen::Result);
+        settle_result_after_first_paint(&mut game);
         game.ingest_snapshot(&InputSnapshot::click_at(666, 581));
         assert_eq!(game.screen(), Screen::Waiting);
         let score = game.playing.score();
@@ -47665,6 +47753,7 @@ mod game_tests {
         finish_song(&mut game);
         paint_result_frame(&mut game);
         assert_eq!(game.screen(), Screen::Result);
+        settle_result_after_first_paint(&mut game);
         game.ingest_snapshot(&InputSnapshot::click_at(666, 581));
         assert_eq!(game.screen(), Screen::Waiting);
         assert!(game.take_result_retry().is_some());
@@ -47698,6 +47787,7 @@ mod game_tests {
         stage_result_button(&mut game, RESULT_RETRY_ID, RESULT_RETRY_RECT);
         finish_song(&mut game);
         paint_result_frame(&mut game);
+        settle_result_after_first_paint(&mut game);
         game.ingest_snapshot(&InputSnapshot::click_at(666, 581));
         let retry = game.take_result_retry().expect("RETRY queues 4010");
         assert!(
@@ -47723,6 +47813,7 @@ mod game_tests {
         stage_result_button(&mut game, RESULT_RETRY_ID, RESULT_RETRY_RECT);
         finish_song(&mut game);
         paint_result_frame(&mut game);
+        settle_result_after_first_paint(&mut game);
         game.ingest_snapshot(&InputSnapshot::click_at(666, 581));
         assert_eq!(game.myroom_notice(), None, "solo RETRY posts no notice");
         assert!(
@@ -47753,6 +47844,7 @@ mod game_tests {
         finish_song(&mut game);
         game.set_member_ready(1, false);
         paint_result_frame(&mut game);
+        settle_result_after_first_paint(&mut game);
         game.ingest_snapshot(&InputSnapshot::click_at(666, 581));
 
         assert_eq!(game.screen(), Screen::Result, "refusal keeps Result");
@@ -47798,6 +47890,7 @@ mod game_tests {
         finish_song(&mut game);
         paint_result_frame(&mut game);
         assert_eq!(game.screen(), Screen::Result);
+        settle_result_after_first_paint(&mut game);
         game.ingest_snapshot(&InputSnapshot::click_at(752, 581));
         assert_eq!(game.screen(), Screen::Result);
         assert!(game.take_result_back().is_some());
@@ -47964,6 +48057,7 @@ mod game_tests {
         stage_result_button(&mut retry, RESULT_RETRY_ID, RESULT_RETRY_RECT);
         finish_song(&mut retry);
         paint_result_frame(&mut retry);
+        settle_result_after_first_paint(&mut retry);
         retry.ingest_snapshot(&InputSnapshot::click_at(666, 581));
         assert_eq!(retry.screen(), Screen::Waiting);
         assert!(retry.take_result_retry().is_some());
@@ -47973,11 +48067,11 @@ mod game_tests {
         stage_result_button(&mut back, RESULT_BACK_ID, RESULT_BACK_RECT);
         finish_song(&mut back);
         paint_result_frame(&mut back);
+        settle_result_after_first_paint(&mut back);
         back.ingest_snapshot(&InputSnapshot::click_at(752, 581));
         assert_eq!(back.screen(), Screen::Result, "BACK holds for its answer");
         assert!(back.take_result_back().is_some());
         assert!(back.take_result_retry().is_none());
-        settle_result_after_first_paint(&mut back);
 
         use crate::{route_key_event, Keymap};
         use winit::keyboard::KeyCode;
@@ -48564,6 +48658,7 @@ mod game_tests {
         );
         paint_result_frame(&mut game);
         assert_eq!(game.screen(), Screen::Result);
+        settle_result_after_first_paint(&mut game);
         game
     }
 

@@ -313,8 +313,12 @@ frame in the inherited slot-9 draw-all. (`ev_df8e0ca4…`)
 
 ## Update and exits (`FUN_004c28e0`, `FUN_004c2cf0`, `FUN_004c2f00`)
 
-Update animates a count-up into `this+0x4349` (+10 per tick); past 100
-it enables back/retry via `FUN_004c47a0`. Back sends net event `0xfb5`;
+Update runs the count-up: ctor `FUN_004c1730` starts counter `state+0x10d20`
+at 1, clears settled `state+0x10d28` and stamps `state+0x10d24`; each
+>10 ms `FUN_00411ea0` tick (resetting the stamp) adds +1 to the counter,
+and only `counter > 0x65` sets settled `state+0x10d28` at `0x4c2ac2` and
+enables back/retry via `FUN_004c47a0` (fresh assembly
+`ev_47e931ae…`; ctor `ev_d0cebf90…`). Back sends net event `0xfb5`;
 retry sends `0xfaa` and is blocked with a waiting-user message (string
 VA `0x64a3a0`) while siblings are ready. The relay wraps
 `0xfb5`/`0xfaa`/`0xfca`/`0xbbd` for the sender. (`ev_77ce98f1…`)

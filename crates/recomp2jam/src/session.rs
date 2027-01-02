@@ -11582,6 +11582,7 @@ pub(super) mod session_tests {
         );
         assert_eq!(session.game.screen(), Screen::Result, "all notes missed");
         paint_frame(&mut session);
+        settle_result_panel(&mut session);
 
         session.ingest_snapshot(&InputSnapshot::click_at(666, 581));
         assert_eq!(session.game.screen(), Screen::Waiting);
@@ -12303,6 +12304,25 @@ pub(super) mod session_tests {
         assert_eq!(session.game.screen(), Screen::Result);
     }
 
+    /// Drive a Result panel through the exe count-up so the mouse BACK/RETRY
+    /// arms are enabled (`FUN_004c28e0` counter `+0x10d20` exceeds `0x65` at
+    /// more than 10 ms ticks, settled `+0x10d28`; assembly
+    /// `ev_47e931aec2454b914dfc87ef3d6b3c0e18224eb6dabb3e701df00fbdf6bc9c5c`).
+    fn settle_result_panel(session: &mut OnlineSession) {
+        assert_eq!(session.game.screen(), Screen::Result);
+        let mut buf = vec![0u32; 800 * 600];
+        for step in 0..=102u64 {
+            session.game_mut().paint_at(
+                &mut o2jam_render::Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                2_000_000 + step * 11,
+            );
+        }
+    }
+
     /// #1184 tier-2 guard for the retry handoff. Live chain:
     /// `main.rs::run_play` -> `OnlineSession::ingest_snapshot` ->
     /// `ScreenGame::click_result_button` (RETRY rect 6) ->
@@ -12363,6 +12383,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.screen(), Screen::Result, "all notes missed");
         assert_eq!(session.game.life(), 0, "the finished song emptied life");
         paint_frame(&mut session);
+        settle_result_panel(&mut session);
 
         session.ingest_snapshot(&InputSnapshot::click_at(666, 581));
         assert_eq!(
@@ -13727,6 +13748,7 @@ pub(super) mod session_tests {
         );
         assert_eq!(session.game.screen(), Screen::Result);
         paint_frame(&mut session);
+        settle_result_panel(&mut session);
 
         session.ingest_snapshot(&InputSnapshot::click_at(752, 581));
         assert_eq!(session.game.screen(), Screen::Result, "BACK posts 4021");
@@ -13852,6 +13874,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.screen(), Screen::Result, "fail emptied life");
         assert_eq!(session.game.life(), 0);
         paint_frame(&mut session);
+        settle_result_panel(&mut session);
 
         // Result BACK waits for the 4022 answer; the gateway answers the
         // clicked 4021 with the captured state-5 answer above.
@@ -13977,6 +14000,7 @@ pub(super) mod session_tests {
         );
         paint_frame(&mut session);
         assert_eq!(session.game.screen(), Screen::Result, "settled panel is up");
+        settle_result_panel(&mut session);
         session.ingest_snapshot(&InputSnapshot::click_at(752, 581));
         assert_eq!(
             session.game.screen(),

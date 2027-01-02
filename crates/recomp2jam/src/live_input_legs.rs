@@ -218,6 +218,7 @@ mod live_input_leg_tests {
         let gateway = spawn_result_start_only_gateway(joined_room(0, true));
         let mut session = walk_to_all_miss_result(&gateway);
         let before = paint_frame(&mut session);
+        settle_result_panel(&mut session);
 
         let (x, y) = staged_code_centre(&mut session, Screen::Result, 0x1720_2006);
         session.ingest_snapshot(&InputSnapshot::click_at(x, y));
@@ -274,6 +275,7 @@ mod live_input_leg_tests {
         let gateway = spawn_result_start_only_gateway(joined_room(0, true));
         let mut session = walk_to_all_miss_result(&gateway);
         let before = paint_frame(&mut session);
+        settle_result_panel(&mut session);
 
         let (x, y) = staged_code_centre(&mut session, Screen::Result, 0x1720_0005);
         session.ingest_snapshot(&InputSnapshot::click_at(x, y));
@@ -380,6 +382,7 @@ mod live_input_leg_tests {
         paint(&mut session);
         let _ = observed(&gateway.reports);
         let before = paint_frame(&mut session);
+        settle_result_panel(&mut session);
 
         let (x, y) = staged_code_centre(&mut session, Screen::Result, 0x1720_0005);
         session.ingest_snapshot(&InputSnapshot::click_at(x, y));

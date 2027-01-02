@@ -61,11 +61,11 @@ Verdict counts (assigned tests only):
 | CONFIRMED | 67 |
 | WRONG TEST | 1 |
 | WRONG CODE | 1 |
-| FIXED CODE | 15 |
+| FIXED CODE | 16 |
 | OPEN DEVIATION | 34 |
-| **total** | **118** |
+| **total** | **119** |
 
-## crates/o2jam-shell/src/screens/game/mod.rs (54)
+## crates/o2jam-shell/src/screens/game/mod.rs (55)
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
@@ -74,7 +74,7 @@ Verdict counts (assigned tests only):
 | `chart_end_moves_to_result_with_score` | `FUN_004c3120` fill; queue-empty end prior pin; small frame GDI guard; `ev_82c48cce…` | CONFIRMED | Comment already names chain/ev; no assertion change. |
 | `life_empty_ends_song_into_result` | `FUN_00570510` scorer freezes at zero; life-zero Result arm is OPEN; `ev_c96b45fc…` | OPEN DEVIATION | Comment keeps OPEN trigger and next stopped-state watch. |
 | `click_retries_result_into_waiting` | `FUN_004c2cf0` RETRY `0x17202006`; `ev_82c48cce…` | CONFIRMED | Doc comment above #[test] added with ev + live chain. |
-| `click_result_back_waits_for_the_4022_answer` | `FUN_004c2cf0` BACK `0x17200005`; `FUN_004c36e0` `0x1bbd`; `ev_226fbcfd…`, `ev_f57af130…` | CONFIRMED | Doc comment now states the 4022 answer (`FUN_00560160`) installs Waiting; the invented no-answer settle is removed and the 10,000 ms timer only re-dispatches BACK. |
+| `click_result_back_waits_for_the_4022_answer` | `FUN_004c2cf0` BACK `0x17200005`; `FUN_004c36e0` `0x1bbd`; `ev_226fbcfd…`, `ev_f57af130…` | CONFIRMED | Doc comment now states the 4022 answer (`FUN_00560160`) installs Waiting; the invented no-answer settle is removed and the 10,000 ms timer only re-dispatches BACK. Test drives the count-up so the settled mouse arm accepts the click. |
 | `click_outside_result_buttons_keeps_result` | `FUN_004c2cf0` only two control codes; `ev_82c48cce…` | CONFIRMED | Comment with ev + live chain added. |
 | `result_music_pane_uses_staged_opi_not_the_walked_ojn_cover` | `FUN_004c3120` fill `0x17100001` at `0x4c3171`, no `0x17500004`; `0x17500004` only in `FUN_004c2bc0` at `0x4c2c8a`; `ev_82c48cce…`, `ev_ef6fa297…`, `ev_57d66970…`, `ev_d77d080c…`, `ev_77a9603f…` | CONFIRMED | Fixed test/comment exe site: fill selects `0x17100001`; tab id only in `FUN_004c2bc0`; pane claim unchanged.
 | `lifebar_zero_fail_stops_the_song_voice_from_the_playing_seam` | Playing exit into Result; `FUN_004c1b90` entry; `ev_82c48cce…` | OPEN DEVIATION | Existing OPEN life-zero trigger; Playing teardown owned by Playing audit; entry confirmed. |
@@ -86,6 +86,7 @@ Verdict counts (assigned tests only):
 | `scene_art_backs_result_without_small_frame_digits` | `FUN_004c3120` staged background; small-frame GDI guard ADR-0003; `ev_82c48cce…` | CONFIRMED | Existing ev/chain; presentational small-frame guard noted. |
 | `result_without_battle_claim_paints_no_verdict` | `FUN_004c3120` solo frame 4; retired caption negative is shell-side; `ev_82c48cce…` | OPEN DEVIATION | Existing OPEN negative assertion; next step #916 unchanged. |
 | `result_settled_panel_auto_presses_back_after_10_seconds` | `FUN_004c28e0` count-up (>10 ms ticks, counter 1 -> 102 > `0x65`, settled at `0x4c2ac2`) then `>10,000 ms` auto-BACK `0x17200005`; ctor `FUN_004c1730`, helper `FUN_00411ea0`; `ev_47e931ae…`, `ev_d0cebf90…`, `ev_b5b2bf4b…` | FIXED CODE | Test asserts unsettled entry, 100 ticks still unsettled, tick 101 settles, strict >10,000 ms dispatch and reset. Red: old first-paint stamp fired early / old code had no timer (ran with temporary mutation). |
+| `result_mouse_buttons_reject_clicks_before_the_count_up_settles` | `FUN_004c2cf0` checks settled state `+0x10d28` at `0x4c2d1d` (BACK) and `0x4c2e00` (RETRY); `ev_13e0398c…`, `ev_47e931ae…` | FIXED CODE | New guard: unsettled and 100-tick clicks at RETRY/BACK arm nothing; tick 101 (settled) arms BACK and RETRY. Red: old `click_result_button` armed both while unsettled. |
 | `result_verdict_is_battle_only_in_team_play` | `FUN_004c3120` mode/role/player table; state `+0x21d2` = record `+0x2166` 4018 result byte (writer `FUN_005411a0` `0x54126f`/`0x541279`); `ev_226fbcfd…`, `ev_10a268ee…` | FIXED CODE | Test stages local 4018 result byte 1/2 and asserts Battle Win/Lose; no-record Live Spectator still Observer. Role word `0x77ee86` writer stays OPEN (shell stands in Challenger for an admitted local row). |
 | `result_verdict_normal_mode_takes_battle_frames_from_two_seats` | `FUN_004c3120` mode0 `0x778a50 < 2` frame4, else state `+0x21d2` = record `+0x2166` (1→1, 2→2, else→3); writer `FUN_005411a0` `0x54126a`-`0x541279`, 4018 head `0x55fbe0`; `ev_226fbcfd…`, `ev_10a268ee…`, `ev_c21d101e…`, `ev_98165f9a…` | FIXED CODE | `result_verdict` reads the local admitted 4018 `result` byte instead of team totals; test stages Win/Lose/Draw and confirms frames 1/2/3 plus the playing_state count exclusions. Red: old team-total path gave Other vs Win; green passes. |
 | `result_rows_carry_local_score_solo_without_rank_with_local_speed` | `FUN_004c3b40` rank gate/modifiers/speed label; `FUN_00570510` combo-1; `ev_56852ee4…`, `ev_8ec14800…`, `ev_c96b45fc…` | CONFIRMED | Existing doc has ev + chain; local row is shell fallback (noted). |
@@ -192,7 +193,7 @@ Verdict counts (assigned tests only):
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `decoded_4040_places_never_change_the_result_banner_frame` | 4040 store `+0x217d`; verdict reads state `+0x21d2` = record `+0x2166` (writer 4018 row reader `0x54126f`/`0x541279`); `ev_226fbcfd…`, `ev_98165f9a…`, `ev_10a268ee…` | FIXED CODE | Moved to session tests; feeds decoded 4040 frames through `OnlineSession::apply_rank_update` (last_rank_places changes), asserts verdict/frame/painted banner unchanged, then flips the 4018 result byte Win→Lose and asserts frame 2 + pixels change. Red: old team-total path gave Battle(Other). |
+| `decoded_4040_places_never_change_the_result_banner_frame` | 4040 handler `FUN_00559a60` stores `+0x217d`; verdict reads state `+0x21d2` = record `+0x2166` (writer 4018 row reader `0x54126f`/`0x541279`); `ev_dc377f8105f822dc3cb9992d569014a0c7016d436c96a260ea2584eba67dca6f`, `ev_226fbcfd…`, `ev_98165f9a…`, `ev_10a268ee…` | FIXED CODE | Moved to session tests; feeds decoded 4040 frames through `OnlineSession::apply_rank_update` (last_rank_places changes), asserts verdict/frame/painted banner unchanged, then flips the 4018 result byte Win→Lose and asserts frame 2 + pixels change. Red: old team-total path gave Battle(Other). |
 | `result_retry_restages_the_walked_loading_cover_from_the_second_4011` | RETRY 4010 static; 4011 captured body; cover archive data; `ev_82c48cce…` | CONFIRMED | Doc comment expanded with ev; cover pixel archive-pinned. |
 | `result_retry_restarts_with_a_full_life_bar_and_stays_in_playing` | RETRY reset `0x53fd30(1)` life1000, `0x540110(0)`; `ev_a687d4d0…` | CONFIRMED | Doc comment expanded with ev. |
 | `result_entry_submits_live_tally_then_finalizes_and_exits` | 4016 `FUN_004dd460` cases 0xfb0/0xfc9/0xfb5 + floor life byte; `ev_c96b45fc…`, `ev_68e06c20…` | CONFIRMED | Doc comment added above #[test] with fresh evs + chain. |

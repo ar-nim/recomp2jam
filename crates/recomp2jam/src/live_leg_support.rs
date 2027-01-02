@@ -767,6 +767,29 @@ pub(crate) fn paint_frame(session: &mut OnlineSession) -> Vec<u32> {
     buf
 }
 
+/// Drive a Result panel through the exe count-up so its BACK/RETRY mouse and
+/// keyboard arms are enabled (`FUN_004c28e0` counter `+0x10d20` exceeds
+/// `0x65` at >10 ms ticks, settled `+0x10d28`; fresh assembly
+/// `ev_47e931aec2454b914dfc87ef3d6b3c0e18224eb6dabb3e701df00fbdf6bc9c5c`).
+/// A stamp past every test clock makes the ticks independent of the earlier
+/// Result paint instant; 103 ticks cover both fresh and already-stamped cases.
+pub(crate) fn settle_result_panel(session: &mut OnlineSession) {
+    assert_eq!(session.screen(), Screen::Result);
+    let width = usize::try_from(NATIVE_WIDTH).expect("native width fits a buffer index");
+    let height = usize::try_from(NATIVE_HEIGHT).expect("native height fits a buffer index");
+    let mut buf = vec![0u32; width * height];
+    for step in 0..=102u64 {
+        session.game_mut().paint_at(
+            &mut o2jam_render::Frame {
+                buf: &mut buf,
+                w: width,
+                h: height,
+            },
+            2_000_000 + step * 11,
+        );
+    }
+}
+
 /// Click path to the Room lobby: the pinned emblem face opens the
 /// channel list, the resident row replays locally on its press.
 pub(crate) fn enter_room_by_clicks(session: &mut OnlineSession) {
