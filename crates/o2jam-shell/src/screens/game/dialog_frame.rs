@@ -116,7 +116,17 @@ impl DialogFrameState {
         self.pressed = Some(entry);
     }
 
-    /// Clear one control's latch (the owner's radio-group clear).
+    /// Set one control's latch without a pointer press (owner init:
+    /// `FUN_00433b60(0x25201003)` calls `FUN_004f72b0(1)` for 3KEY on
+    /// the Key sheet open).
+    pub(super) fn set_latched(&mut self, host: DialogHost, code: u32) {
+        if !self.is_latched(host, code) {
+            self.latched.push((host, code));
+        }
+    }
+
+    /// Clear one control's latch (the owner's radio-group clear or a
+    /// refused key-test click's own clear).
     pub(super) fn clear_latched(&mut self, host: DialogHost, code: u32) {
         self.latched.retain(|&item| item != (host, code));
     }

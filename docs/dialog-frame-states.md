@@ -107,10 +107,16 @@ the rendered A/B pairs stay OPEN.
   Kind `0xa000` (KEYTEST) toggles the latch on press and keeps record 1
   across release/hover-leave until the second press clears it; kind
   `0x1000` (3KEY/7KEY) latches record 1 until `FUN_00433af0` /
-  `FUN_004f72b0(0)` clears the unselected radio. Evidence
+  `FUN_004f72b0(0)` clears the unselected radio, or a key-test refusal
+  clears only the pressed radio's own latch (`FUN_004383d0`: 7KEY always,
+  3KEY only in 7K mode). A fresh `CDOption` ctor (`FUN_00437e80`) zeroes
+  key-test `+0x1c8` and mode `+0x1cc`; show (`FUN_00438080`) resets
+  KEYTEST latch and dispatches 3KEY (3K, 3Key reload, slot 1, 3KEY latch).
+  Evidence
   `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`,
   `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5`,
-  `ev_82a4be5f7b4e00e107f266735aa634915b985cc2d3c21c0d17bcd0a0685e89b3`.
+  `ev_82a4be5f7b4e00e107f266735aa634915b985cc2d3c21c0d17bcd0a0685e89b3`,
+  `ev_d73a1c116c8a1d2280b957ddf2bb20f759f7e672a1b9d22ef1d1f04ba0e1b5fa`.
   This settles the code records; rendered A/B captures remain OPEN.
 - **The static frame pass applies to push-button bodies only** (#1326). A
   placement is hover/press-repaintable when its staged figure is a

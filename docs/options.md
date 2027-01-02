@@ -103,6 +103,22 @@ fell through to the key map. Every older tier-3 leg routed through
 `session.game_mut()` (the inner `ScreenGame`), which is why the suite
 stayed green.
 
+**Key-test gate and key-sheet reset.** A fresh `CDOption` constructor
+`FUN_00437e80` (VA `0x437e80`) zeroes the key-test word `+0x1c8` and
+the key-count mode word `+0x1cc`; the show arm `FUN_00438080`
+(VA `0x438080`) resets KEYTEST's latch through `FUN_004f72b0(0)` and
+dispatches the 3KEY command (`FUN_00433b60(0x25201003)` sets the 3KEY
+latch; `FUN_004383d0(0x25201003)` selects 3K, reloads the 3Key binds
+and slot 1). While key test is on, `FUN_004383d0` refuses 3KEY/7KEY and
+clears only the pressed radio's own `+0x60` latch (7KEY always; 3KEY
+only while mode `+0x1cc != 0`, i.e. 7K); an accepted radio clears its
+sibling via `FUN_00433af0`. Fresh REA evidence
+`ev_d73a1c116c8a1d2280b957ddf2bb20f759f7e672a1b9d22ef1d1f04ba0e1b5fa`,
+`ev_3708e132814fd55c413f26568ddc77e9be00c5aa40d59fd7f2f17265b41885c3`.
+Guards: `key_test_gates_7key_and_open_resets_mode_and_key_test`,
+`options_keytest_latches_its_active_record_across_release`,
+`hovering_key_sheet_state_controls_leaves_the_seven_key_frame_unchanged`.
+
 **Paint.** An image control shows exactly one frame. `FUN_00438080`
 (VA `0x438080`, evidence `ev_03027def…`) builds the sheet: it moves
 each key cell to its `.bnd` rect, sets the 3-key / 7-key key-test

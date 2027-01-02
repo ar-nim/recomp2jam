@@ -11540,7 +11540,6 @@ impl ScreenGame {
                 && self.dialog_control_at(x, y) == Some((host, code))
             {
                 self.click_dispatch(x, y);
-                self.clear_dialog_radio_siblings(host, code);
             }
             return;
         }
@@ -11708,28 +11707,55 @@ impl ScreenGame {
             self.cue_ui_effect(UiEffectId::EmblemPick);
             self.enter(Screen::Channel);
         } else if self.planet_modal() != modal_before {
-            self.dialog_frames = DialogFrameState::default();
+            if let Some(modal) = self.planet_modal() {
+                self.prepare_planet_modal_state(modal);
+            } else {
+                self.dialog_frames = DialogFrameState::default();
+            }
+        }
+    }
+
+    /// Mount fresh dialog state for one board modal: the exe destroys
+    /// a dialog's controls on close (`FUN_00476330`) and constructs new
+    /// ones on open. A fresh `CDOption` ctor zeroes key-test and mode
+    /// (`FUN_00437e80`); opening the Key sheet resets KEYTEST latch
+    /// (`FUN_004f72b0(0)`) and dispatches 3KEY (`FUN_00438080` ->
+    /// `FUN_00433b60(0x25201003)` -> `FUN_004383d0(0x25201003)`), which
+    /// selects 3K, loads 3Key binds, slot 1, and latches 3KEY active.
+    fn prepare_planet_modal_state(&mut self, modal: PlanetModal) {
+        self.dialog_frames = DialogFrameState::default();
+        if modal != PlanetModal::Options {
+            return;
+        }
+        if self.options_dialog.tab() == PlanetOptionTab::Key {
+            self.options_dialog.reset_key_sheet();
+            self.dialog_frames
+                .set_latched(DialogHost::Options, super::side::OPTION_KEY_3KEY_MODE);
+        } else {
+            self.options_dialog.reset_key_state();
         }
     }
 
     /// Open one board modal over the bare board and mount fresh control
-    /// state: the exe destroys a dialog's controls on close
-    /// (`FUN_00476330`) and constructs new ones on open, so no `+0x60`
-    /// latch may survive a close/reopen.
+    /// state.
     fn open_planet_modal(&mut self, modal: PlanetModal) {
-        self.dialog_frames = DialogFrameState::default();
+        self.prepare_planet_modal_state(modal);
         self.planet_board.open_modal(modal);
     }
 
-    /// Close the open board modal and drop its control latches.
+    /// Close the open board modal and drop its control latches; closing
+    /// Options also resets Key-tab key-test and mode state.
     fn close_planet_modal(&mut self) {
+        if self.planet_modal() == Some(PlanetModal::Options) {
+            self.options_dialog.reset_key_state();
+        }
         self.dialog_frames = DialogFrameState::default();
         self.planet_board.close_modal();
     }
 
-    /// Clear the unselected sibling of an options key-mode radio on
-    /// release (`FUN_00433af0` clears the group; the latch is per
-    /// control, so KEYTEST survives).
+    /// Clear the unselected sibling of an accepted options key-mode
+    /// radio (`FUN_00433af0` clears the group; a refused click clears
+    /// only its own control through [`Self::clear_refused_options_latch`]).
     fn clear_dialog_radio_siblings(&mut self, host: DialogHost, code: u32) {
         if host != DialogHost::Options {
             return;
@@ -11741,6 +11767,20 @@ impl ScreenGame {
         };
         if let Some(sibling) = sibling {
             self.dialog_frames.clear_latched(host, sibling);
+        }
+    }
+
+    /// A key-test-gated radio click is refused; `FUN_004383d0` clears
+    /// only the pressed control's own `+0x60` latch: 7KEY always, 3KEY
+    /// only while mode `+0x1cc != 0` (currently 7K).
+    fn clear_refused_options_latch(&mut self, code: u32) {
+        let clear_own = match code {
+            super::side::OPTION_KEY_7KEY_MODE => true,
+            super::side::OPTION_KEY_3KEY_MODE => !self.options_dialog.settings().three_key(),
+            _ => false,
+        };
+        if clear_own {
+            self.dialog_frames.clear_latched(DialogHost::Options, code);
         }
     }
 
@@ -11831,6 +11871,10 @@ impl ScreenGame {
     pub fn switch_option_tab(&mut self, tab: PlanetOptionTab) {
         self.options_dialog.switch_tab(tab);
         self.dialog_frames.clear_host(DialogHost::Options);
+        if tab == PlanetOptionTab::Key {
+            self.dialog_frames
+                .set_latched(DialogHost::Options, super::side::OPTION_KEY_3KEY_MODE);
+        }
     }
 
     /// Options-dialog values (every tab's settings).
@@ -12001,8 +12045,17 @@ impl ScreenGame {
         if outcome.close {
             self.close_planet_modal();
         }
-        if outcome.switched_to.is_some() {
+        if let Some(tab) = outcome.switched_to {
             self.dialog_frames.clear_host(DialogHost::Options);
+            if tab == PlanetOptionTab::Key {
+                self.dialog_frames
+                    .set_latched(DialogHost::Options, super::side::OPTION_KEY_3KEY_MODE);
+            }
+        }
+        if let Some(code) = outcome.refused_code {
+            self.clear_refused_options_latch(code);
+        } else if let Some(code) = outcome.radio_selected {
+            self.clear_dialog_radio_siblings(DialogHost::Options, code);
         }
         if let Some(effect) = outcome.effect {
             self.cue_ui_effect(effect);
@@ -32882,19 +32935,21 @@ mod game_tests {
     /// (`FUN_0042f850`, `FUN_0042f870`, `FUN_0042f7c0`, `FUN_0042f5a0`).
     /// Live chain: boot -> gear -> modal -> `paint_at` ->
     /// `paint_dialog_frame_states` -> `DialogFrameState::frame_for`.
-    /// Two-latch and close/reopen regressions: kind `0xa000` KEYTEST
-    /// and kind `0x1000` 7KEY keep separate `+0x60` words, the 7KEY
-    /// group clear leaves KEYTEST latched (`FUN_00433af0`), and
-    /// closing/reopening Options destroys and remounts the controls
-    /// (`FUN_00476330`), so every latch returns to rest.
+    /// Two-latch and close/reopen regressions, exe-reachable: the Key
+    /// sheet opens in 3K with key test off and 3KEY latched active
+    /// (`FUN_00438080` -> `FUN_00433b60(0x25201003)` + `FUN_004383d0`);
+    /// KEYTEST + 7KEY can coexist only in 7K mode (click 7KEY, then
+    /// KEYTEST); clicking 7KEY while key test is on refuses the switch
+    /// and clears only 7KEY's own latch (`FUN_004383d0` else arm);
+    /// closing/reopening resets key test off and mode to 3K
+    /// (`FUN_00437e80` ctor / `FUN_00438080` show). Fresh evidence:
+    /// `ev_d73a1c116c8a1d2280b957ddf2bb20f759f7e672a1b9d22ef1d1f04ba0e1b5fa`,
+    /// `ev_3708e132814fd55c413f26568ddc77e9be00c5aa40d59fd7f2f17265b41885c3`.
     #[test]
     fn options_keytest_latches_its_active_record_across_release() {
         let mut game = ScreenGame::new();
         game.menu_key(MenuKey::Back, true);
-        game.switch_option_tab(PlanetOptionTab::Key);
-        game.click_planet(729, 580);
-        assert_eq!(game.planet_modal(), Some(PlanetModal::Options));
-        let control_rect = Rect {
+        let keytest_rect = Rect {
             x: 60,
             y: 181,
             w: 40,
@@ -32902,6 +32957,12 @@ mod game_tests {
         };
         let seven_key_rect = Rect {
             x: 110,
+            y: 181,
+            w: 40,
+            h: 20,
+        };
+        let three_key_rect = Rect {
+            x: 160,
             y: 181,
             w: 40,
             h: 20,
@@ -32940,13 +33001,13 @@ mod game_tests {
                         w: 366,
                         h: 510,
                     },
-                    ..placement("options-back", 0, "Dialog_Option_Key.ojs", control_rect)
+                    ..placement("options-back", 0, "Dialog_Option_Key.ojs", keytest_rect)
                 },
                 placement(
                     "options-keytest",
                     super::super::side::OPTION_KEY_TEST,
                     "option-keytest.ojs",
-                    control_rect,
+                    keytest_rect,
                 ),
                 placement(
                     "options-7key",
@@ -32954,8 +33015,15 @@ mod game_tests {
                     "option-7key.ojs",
                     seven_key_rect,
                 ),
-                placement("options-cover", 0, "option-cover.ojs", control_rect),
+                placement(
+                    "options-3key",
+                    super::super::side::OPTION_KEY_3KEY_MODE,
+                    "option-3key.ojs",
+                    three_key_rect,
+                ),
+                placement("options-cover", 0, "option-cover.ojs", keytest_rect),
                 placement("options-cover-7key", 0, "option-cover.ojs", seven_key_rect),
+                placement("options-cover-3key", 0, "option-cover.ojs", three_key_rect),
             ],
             HashMap::from([
                 (
@@ -32966,9 +33034,16 @@ mod game_tests {
                     "option-7key.ojs".to_owned(),
                     chrome_two_layer_figure(40, 20),
                 ),
+                (
+                    "option-3key.ojs".to_owned(),
+                    chrome_two_layer_figure(40, 20),
+                ),
                 ("option-cover.ojs".to_owned(), solid_figure(0x7C00)),
             ]),
         );
+        game.switch_option_tab(PlanetOptionTab::Key);
+        game.click_planet(729, 580);
+        assert_eq!(game.planet_modal(), Some(PlanetModal::Options));
         let pixel_at = |game: &mut ScreenGame, x: usize| {
             let mut buf = vec![0u32; 800 * 600];
             game.paint_at(
@@ -32981,82 +33056,134 @@ mod game_tests {
             );
             buf[230 * 800 + x]
         };
+        let click = |game: &mut ScreenGame, x: i32| {
+            game.ingest_snapshot(&InputSnapshot::click_at(x, 230));
+        };
+        let away = |game: &mut ScreenGame| {
+            game.ingest_snapshot(&InputSnapshot::motion_to(10, 10));
+        };
         let rest = pixel_at(&mut game, 285);
         let rest_seven = pixel_at(&mut game, 345);
         let hover = pack_xrgb(0, 0, 0xFF);
         let active = pack_xrgb(0, 0xFF, 0);
+        assert!(game.options().three_key(), "open selects 3K");
+        assert!(!game.options().key_test(), "open resets key test off");
+        assert!(
+            near_xrgb(pixel_at(&mut game, 385), active),
+            "open 3KEY command latches 3KEY active"
+        );
+        assert_eq!(pixel_at(&mut game, 285), rest);
+        assert_eq!(pixel_at(&mut game, 345), rest_seven);
+
         game.ingest_snapshot(&InputSnapshot::motion_to(285, 230));
         assert!(
             near_xrgb(pixel_at(&mut game, 285), hover),
             "hover repaints frame 0"
         );
         game.ingest_snapshot(&InputSnapshot::press_at(285, 230));
-        assert_eq!(game.planet_modal(), Some(PlanetModal::Options));
         assert!(
             near_xrgb(pixel_at(&mut game, 285), active),
             "press latches active record 1"
         );
         game.ingest_snapshot(&InputSnapshot::release_at(285, 230));
         assert!(
+            game.options().key_test(),
+            "KEYTEST release turns key test on"
+        );
+        assert!(
             near_xrgb(pixel_at(&mut game, 285), active),
             "kind 0xa000 keeps the active record after release"
         );
-        game.ingest_snapshot(&InputSnapshot::motion_to(10, 10));
+        away(&mut game);
         assert!(
             near_xrgb(pixel_at(&mut game, 285), active),
             "latched toggle ignores hover-leave"
         );
-        // Dialog close destroys the controls (FUN_00476330): the reopened
-        // Options sheet starts fresh with no latch from the old sheet.
-        game.menu_key(MenuKey::Back, true);
-        assert_eq!(game.planet_modal(), None);
-        game.click_planet(729, 580);
-        assert_eq!(game.planet_modal(), Some(PlanetModal::Options));
-        assert_eq!(
-            pixel_at(&mut game, 285),
-            rest,
-            "close/reopen clears the latched KEYTEST"
-        );
+
+        // Key test refuses 7KEY and clears only 7KEY's own latch: mode
+        // stays 3K and KEYTEST/3KEY stay active.
+        click(&mut game, 345);
+        assert!(game.options().three_key(), "7KEY refused in 3K mode");
+        assert!(game.options().key_test(), "refused 7KEY leaves key test on");
+        away(&mut game);
         assert_eq!(
             pixel_at(&mut game, 345),
             rest_seven,
-            "close/reopen clears the latched 7KEY"
+            "refused 7KEY clears its own latch"
         );
-        // Re-latch KEYTEST, then latch 7KEY: the two controls keep
-        // independent +0x60 words (FUN_004f6a30).
-        game.ingest_snapshot(&InputSnapshot::click_at(285, 230));
         assert!(near_xrgb(pixel_at(&mut game, 285), active));
-        game.ingest_snapshot(&InputSnapshot::click_at(345, 230));
-        assert!(!game.options().three_key(), "7KEY switches the mode");
+        assert!(near_xrgb(pixel_at(&mut game, 385), active));
+
+        // Turn key test off, then switch to 7K and turn key test on
+        // again: KEYTEST + 7KEY is the exe-reachable two-latch state.
+        click(&mut game, 285);
         assert!(
-            near_xrgb(pixel_at(&mut game, 285), active),
-            "pressing 7KEY must not clear the latched KEYTEST"
+            !game.options().key_test(),
+            "second KEYTEST turns key test off"
         );
+        away(&mut game);
+        assert_eq!(pixel_at(&mut game, 285), rest);
+        click(&mut game, 345);
+        assert!(!game.options().three_key(), "7KEY switches to 7K");
         assert!(
             near_xrgb(pixel_at(&mut game, 345), active),
             "7KEY latches its active record"
         );
-        game.ingest_snapshot(&InputSnapshot::press_at(285, 230));
-        let second_press = pixel_at(&mut game, 285);
+        assert!(
+            !near_xrgb(pixel_at(&mut game, 385), active),
+            "accepted 7KEY clears 3KEY latch"
+        );
+        click(&mut game, 285);
+        assert!(game.options().key_test());
+        assert!(near_xrgb(pixel_at(&mut game, 285), active));
+        assert!(
+            near_xrgb(pixel_at(&mut game, 345), active),
+            "KEYTEST + 7KEY two latches coexist in 7K"
+        );
+        click(&mut game, 345);
+        assert!(!game.options().three_key(), "refused 7KEY keeps 7K mode");
+        assert!(game.options().key_test(), "refused 7KEY keeps key test on");
+        away(&mut game);
         assert_eq!(
-            second_press, rest,
-            "second press clears only the KEYTEST latch to rest"
+            pixel_at(&mut game, 345),
+            rest_seven,
+            "refused 7KEY clears its own latch in 7K"
         );
         assert!(
-            near_xrgb(pixel_at(&mut game, 345), active),
-            "the 7KEY latch survives the KEYTEST clear"
+            near_xrgb(pixel_at(&mut game, 285), active),
+            "KEYTEST survives the refused 7KEY click"
         );
-        game.ingest_snapshot(&InputSnapshot::release_at(285, 230));
-        assert!(
-            near_xrgb(pixel_at(&mut game, 285), hover),
-            "release-inside after clearing returns to hover record 0"
-        );
-        game.ingest_snapshot(&InputSnapshot::motion_to(10, 10));
+        click(&mut game, 285);
+        assert!(!game.options().key_test());
+        away(&mut game);
         assert_eq!(pixel_at(&mut game, 285), rest);
+        assert_eq!(pixel_at(&mut game, 345), rest_seven);
+        assert!(!game.options().three_key(), "mode stays 7K after refusal");
+
+        // Close/reopen resets key test off and mode to 3K, and remounts
+        // the 3KEY active latch; the first KEYTEST click turns key test
+        // on, then 7KEY is refused and clears its own latch.
+        game.menu_key(MenuKey::Back, true);
+        assert_eq!(game.planet_modal(), None);
+        game.click_planet(729, 580);
+        assert_eq!(game.planet_modal(), Some(PlanetModal::Options));
+        assert!(game.options().three_key(), "reopen resets Key to 3K");
+        assert!(!game.options().key_test(), "reopen resets key test off");
+        assert!(near_xrgb(pixel_at(&mut game, 385), active));
+        assert_eq!(pixel_at(&mut game, 285), rest);
+        assert_eq!(pixel_at(&mut game, 345), rest_seven);
+        click(&mut game, 285);
         assert!(
-            near_xrgb(pixel_at(&mut game, 345), active),
-            "7KEY stays latched after KEYTEST release"
+            game.options().key_test(),
+            "first KEYTEST after reopen turns key test on"
         );
+        click(&mut game, 345);
+        assert!(game.options().three_key(), "reopened 7KEY click is refused");
+        assert!(game.options().key_test());
+        away(&mut game);
+        assert_eq!(pixel_at(&mut game, 345), rest_seven);
+        assert!(near_xrgb(pixel_at(&mut game, 285), active));
+        assert!(near_xrgb(pixel_at(&mut game, 385), active));
     }
 
     /// OPEN DEVIATION: Messenger sheets have no qualified exe mount

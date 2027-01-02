@@ -1114,8 +1114,14 @@ mod tests {
             return;
         };
         let mut game = open_key_sheet(&art);
+        assert!(game.options().three_key(), "Key sheet opens in 3K");
+        assert!(
+            !game.options().key_test(),
+            "Key sheet opens with key test off"
+        );
         let pre_click = paint_pointer_at(&mut game, (10, 10));
         let seven_key_at = staged_point(&art, OPTION_KEY_7KEY_MODE, false);
+        let keytest_at = staged_point(&art, OPTION_KEY_TEST, false);
         click_staged(&mut game, seven_key_at);
         assert!(!game.options().three_key(), "7KEY switches the mode");
         let rest = paint_pointer_at(&mut game, (10, 10));
@@ -1145,18 +1151,53 @@ mod tests {
             0,
             "the latched 7KEY radio keeps its active record on hover"
         );
-        // Close/reopen clears the latch (fresh controls): with the same
-        // 7K sheet mounted, the cleared rest and hover record 0 must
-        // differ from the latched active record 1. This fails if the
-        // post-click face is rest or hover record 0 instead of active.
+        // Close/reopen constructs fresh Key-sheet state: ctor
+        // `FUN_00437e80` zeroes key test, and `FUN_00438080` dispatches
+        // 3KEY, so the reopened face is the 3K sheet with key test off
+        // and 3KEY latched -- not the old 7K sheet.
         game.menu_key(MenuKey::Back, true);
         game.click_planet(729, 580);
         assert_eq!(game.planet_modal(), Some(PlanetModal::Options));
-        let cleared_rest = paint_pointer_at(&mut game, (10, 10));
+        assert!(game.options().three_key(), "reopen reinitializes Key to 3K");
+        assert!(!game.options().key_test(), "reopen resets key test off");
+        let reopened_rest = paint_pointer_at(&mut game, (10, 10));
+        assert_eq!(
+            frame_changes(&pre_click, &reopened_rest),
+            0,
+            "reopen restores the 3K sheet face"
+        );
+        // Exe-reachable path to a cleared 7K latch: select 7K, turn key
+        // test on (KEYTEST + 7KEY two latches), click 7KEY while key test
+        // is on (refused; 7KEY's own latch clears, 7K mode stays), then
+        // turn key test off. The cleared 7K rest and hover record 0 must
+        // differ from the latched active record 1.
+        click_staged(&mut game, seven_key_at);
+        assert!(!game.options().three_key(), "7KEY switches to 7K again");
+        let latched_again = paint_pointer_at(&mut game, (10, 10));
+        assert_eq!(
+            frame_changes(&rest, &latched_again),
+            0,
+            "the second 7K selection paints the same active face"
+        );
+        click_staged(&mut game, keytest_at);
+        assert!(game.options().key_test(), "KEYTEST turns on in 7K");
+        click_staged(&mut game, seven_key_at);
+        assert!(
+            !game.options().three_key(),
+            "refused 7KEY keeps the mounted 7K sheet"
+        );
+        assert!(game.options().key_test(), "refused 7KEY keeps key test on");
+        click_staged(&mut game, keytest_at);
+        assert!(!game.options().key_test(), "KEYTEST toggles back off");
+        let cleared_7k = paint_pointer_at(&mut game, (10, 10));
+        assert!(
+            frame_changes(&rest, &cleared_7k) > 0,
+            "the cleared 7K rest differs from the latched active record 1"
+        );
         let record0_hover = paint_pointer_at(&mut game, seven_key_at);
         assert!(
-            frame_changes(&rest, &cleared_rest) > 0,
-            "the latched 7KEY paints active record 1, not the cleared rest"
+            frame_changes(&cleared_7k, &record0_hover) > 0,
+            "hovering the cleared 7KEY paints record 0"
         );
         assert!(
             frame_changes(&rest, &record0_hover) > 0,

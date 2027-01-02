@@ -48,9 +48,9 @@ Verdicts (same vocabulary in every ledger):
 | `audit-residual-shell-a.md` | residual shell screens/paint | 121 | 1 | 15 | 59 |
 | `audit-residual-shell-b.md` | residual shell core/game/avatar/staging/window | 336 | 4 | 2 | 35 |
 | `audit-residual-recomp-a.md` | residual `session.rs`/connect/loading/main | 298 | 3 | 9 | 32 |
-| `audit-residual-recomp-b.md` | residual shots, live legs, harness | 139 | 8 | 26 | 193 |
+| `audit-residual-recomp-b.md` | residual shots, live legs, harness | 140 | 8 | 26 | 192 |
 | `audit-residual-other.md` | residual di-interposer, o2jam-text, dump, harness | 18 | 2 | 1 | 57 |
-| **total (24 slices)** | | **3,322** | **74** | **280** | **1,123** |
+| **total (24 slices)** | | **3,323** | **74** | **280** | **1,122** |
 
 Playing OPEN burndown: `docs/parity/playing-open-burndown.md` settled 18
 further Playing rows from fresh statics (JAM fill width, ring mapping).
