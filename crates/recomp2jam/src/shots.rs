@@ -315,15 +315,25 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
     // BEFORE any strike, with the REAL o2ma757 Hard chart loaded so
     // passed notes rate Miss and drain the life bar exactly like the
     // exe's all-miss capture. The scripted fixture reloads after.
-    if let Some((onsets, tempo)) = real_757_chart() {
+    let staged_real_chart = real_757_chart().map(|(onsets, tempo)| {
         game.load_chart(onsets);
         game.set_chart_tempo(tempo);
-    }
+    });
+    // Without the real chart (CI hidden arm) the matched frame rides
+    // the seeded fixture, whose loader list closes at 6000 ms
+    // (`scripted_chart_tempo`), so the 8000 ms matched instant would
+    // already sit on Result. Paint the fixture inside its own window
+    // instead; the archive-present arm keeps the 8000 ms capture pin.
+    let matched_paint_ms = if staged_real_chart.is_some() {
+        PLAYING_MATCHED_PAINT_MS
+    } else {
+        PLAYING_MATCHED_PAINT_MS.min(SCRIPTED_FIXTURE_CLOSING_MS - 1)
+    };
     shots.push(shoot_checked_native(
         &mut game,
         "playing-matched-native",
         Screen::Playing,
-        PLAYING_MATCHED_PAINT_MS,
+        matched_paint_ms,
     )?);
     seed_chart(&mut game);
     game.strike_at(2, 5_000);
@@ -1106,6 +1116,10 @@ fn real_757_chart() -> Option<Real757Chart> {
 /// `FUN_00571d60` pushes measure starts 0, 1, 2 and the closing measure
 /// 3 at ms 6000, tick 576. 6000 ms lands after the 5100 ms Playing
 /// shots and the 5400 ms release and before the 7000 ms Result paints.
+/// Closing-measure ms of `scripted_chart_tempo()`: the seeded fixture's
+/// loader list ends the song here (`FUN_00577630` drain rule).
+const SCRIPTED_FIXTURE_CLOSING_MS: u64 = 6_000;
+
 fn scripted_chart_tempo() -> o2jam_game::TempoMap {
     let events = [o2jam_file::OjnEvent {
         measure: 2,
@@ -6143,7 +6157,7 @@ mod tests {
             tempo.measure_ticks.last().copied(),
             Some(o2jam_game::MeasureTick {
                 measure: 3,
-                ms: 6_000,
+                ms: SCRIPTED_FIXTURE_CLOSING_MS,
                 tick: 576,
             })
         );
