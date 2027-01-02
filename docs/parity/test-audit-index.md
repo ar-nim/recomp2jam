@@ -37,7 +37,7 @@ Verdicts (same vocabulary in every ledger):
 | `audit-waiting-extra.md` | remaining Waiting paint/side/lobby tests | 90 | 0 | 7 | 60 |
 | `audit-options-shell.md` | Options | 70 | 6 | 6 | 3 |
 | `audit-room-shell.md` | Room + create-room (#1331) | 89 | 5 | 2 | 47 |
-| `audit-result.md` | Result state | 67 | 1 | 1 | 48 |
+| `audit-result.md` | Result state | 67 | 1 | 17 | 34 |
 | `audit-planet-channel-loading.md` | Planet, Channel, Loading | 241 | 0 | 9 | 94 |
 | `audit-side-shop.md` | Shop, MusicShop, payment | 293 | 0 | 32 | 65 |
 | `audit-side-social.md` | MyRoom, Lanking, Messenger | 175 | 12 | 12 | 71 |
@@ -48,9 +48,9 @@ Verdicts (same vocabulary in every ledger):
 | `audit-residual-shell-a.md` | residual shell screens/paint | 121 | 1 | 15 | 59 |
 | `audit-residual-shell-b.md` | residual shell core/game/avatar/staging/window | 336 | 4 | 2 | 35 |
 | `audit-residual-recomp-a.md` | residual `session.rs`/connect/loading/main | 298 | 3 | 9 | 32 |
-| `audit-residual-recomp-b.md` | residual shots, live legs, harness | 138 | 8 | 26 | 194 |
+| `audit-residual-recomp-b.md` | residual shots, live legs, harness | 138 | 8 | 27 | 193 |
 | `audit-residual-other.md` | residual di-interposer, o2jam-text, dump, harness | 18 | 2 | 1 | 57 |
-| **total (24 slices)** | | **3,312** | **74** | **270** | **1,142** |
+| **total (24 slices)** | | **3,312** | **74** | **287** | **1,127** |
 
 Playing OPEN burndown: `docs/parity/playing-open-burndown.md` settled 18
 further Playing rows from fresh statics (JAM fill width, ring mapping).

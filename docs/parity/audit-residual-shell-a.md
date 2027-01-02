@@ -104,8 +104,8 @@ Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
 | `room_details_stay_empty_without_a_room` | empty-list negative; no static arm | OPEN DEVIATION | Next step pin exe empty-list paint. |
 | `result_scene_keeps_small_frames_number_free` | `FUN_004c38a0`/`FUN_004c3b40` native canvas (EV_RESULT) | CONFIRMED | Doc pins native-800 anchors. |
 | `result_loader_names_top_bottom_and_winlose` | `FUN_004c2390` load order (EV_RESULT) | CONFIRMED | Doc pins sprite order. |
-| `battle_verdict_goes_to_rank_one_by_score` | exe `FUN_004c3120` reads `+0x21d2`; writer OPEN | OPEN DEVIATION | Shell team totals; next step #378 capture/stopped read. |
-| `battle_verdict_ranks_three_teams_to_other` | same shell-only verdict map | OPEN DEVIATION | Next step #378 capture/stopped read. |
+| `battle_verdict_goes_to_rank_one_by_score` | exe `FUN_004c3120` reads state `+0x21d2` = record `+0x2166`, writer `FUN_005411a0` `0x54126f`/`0x541279`, commit `FUN_0055fbe0`; `ev_10a268ee…`, `ev_c21d101e…` | OPEN DEVIATION | Test guards the shell team-standing helper only; the helper no longer feeds the Result banner (verdict now reads the 4018 result byte). Next step: retire the helper or name a real UI consumer. |
+| `battle_verdict_ranks_three_teams_to_other` | shell team-standing helper only; exe banner writer pinned `FUN_005411a0` (state `+0x21d2` = record `+0x2166`) | OPEN DEVIATION | Helper no longer feeds the banner. Next step: retire the helper or name a real UI consumer. |
 | `battle_verdict_stays_empty_without_winner_or_self` | exe has no unresolved verdict state | OPEN DEVIATION | Negative shell guard; next step #378 capture. |
 | `cool_field_paints_at_its_pinned_anchor` | `FUN_004c38a0` x=151,y=125 (EV_RESULT) | CONFIRMED | Live-chain doc added. |
 | `good_field_paints_at_its_pinned_anchor` | `FUN_004c38a0` x=240,y=125 (EV_RESULT) | CONFIRMED | Live-chain doc added. |
@@ -142,7 +142,7 @@ Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
 | `battle_win_paints_the_first_banner_image` | frame 1 -> image 0 (EV_RECT) | CONFIRMED | Doc added. |
 | `battle_lose_paints_the_second_banner_image` | frame 2 -> image 1 (EV_RECT) | CONFIRMED | Doc added. |
 | `battle_other_paints_the_third_banner_image` | frame 3 -> image 2 (EV_RECT) | CONFIRMED | Doc added. |
-| `unresolved_battle_paints_no_banner` | shell-only unresolved state; exe 0 falls frame 3 | OPEN DEVIATION | Next step pin `+0x21d2` writer. |
+| `unresolved_battle_paints_no_banner` | shell-only unresolved state; exe 0 falls frame 3; writer pinned `FUN_005411a0` (state `+0x21d2` = record `+0x2166`) | OPEN DEVIATION | Writer pinned; shell-only `Battle(None)` arm stays a seam negative. Next step: retire or pin against the 4018 result byte. |
 | `grade_thresholds_climb_the_pinned_table` | `FUN_004c4dd0` thresholds, score 100 over max (EV_GRADE) | CONFIRMED | Doc added; fresh chooser read. |
 | `grade_promotes_combo_top_and_max_score` | `FUN_004c4dd0` promotion/life frame 1 (EV_GRADE) | CONFIRMED | Doc added; assertions match fresh read. |
 | `live_plate_climbs_one_frame_per_band` | `FUN_004c56a0` frame from `FUN_004c4dd0` (EV_GRADE) | CONFIRMED | Doc added; clamp 8 pinned. |
@@ -376,7 +376,7 @@ Oracle: `OTwo.exe` 7.55, 5,029,888 B, sha256
 | lobby title overlay (`lobby_titles_stay_readable_over_art`) | shell scrim/title colours | pin empty-list exe board art or remove overlay |
 | Room row clone/layout (`room_rows_anchor_*`, `room_rows_split_*`, `room_number_clones_*`, `room_scene_paints_number_*`) | template clone offset/capture-pinned fields | memory read of row template clone per `docs/parity/room.md` |
 | Room fallback/label helpers (`room_*_label`, `room_details_fall_back_*`, `room_details_stay_empty_*`, `room_scene_layers_rows_over_art`) | shell fallback presentation/order | pin exe empty-list/fallback paint or retire fallback |
-| Verdict/`+0x21d2` group (`battle_verdict_*`, `unresolved_battle_*`) | exe winner byte writer OPEN | paired #378 capture plus stopped-state read of `+0x21d2` |
+| Verdict/`+0x21d2` group (`battle_verdict_*`, `unresolved_battle_*`) | writer pinned: state `+0x21d2` = record `+0x2166` (`FUN_005411a0`, `FUN_0055fbe0`); helpers no longer feed the banner | retire the shell team-standing helper or name a real UI consumer; paired #378 frame still capture-pinned |
 | Result digits/records (`result_digit_fields_stay_unpainted_*`, `peer_rows_*`, `seat_byte_above_eight_*`, `portrait_chip_*`, `result_scene_paints_staged_art_*`) | staged-value/record-less/excess-seat/draw-path states | pin live globals/4018 record/vtable draw; next capture only if observed |
 | Room character states (`room_user_panel_without_a_character_*`, `room_user_panel_leaves_desc_*`, `room_user_panel_paints_default_body_*`) | no-character/null-web/default-body arms | pin live 2001 character source, null description, default-body selection |
 | Window cursor (`window_cursor_*`) | shell stage/stand-in cursor contract | read exe cursor stage/draw source |

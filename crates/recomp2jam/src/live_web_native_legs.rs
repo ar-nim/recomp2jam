@@ -846,6 +846,7 @@ mod live_web_native_leg_tests {
         let mut session = walk_to_live_result(&gateway);
         let at_result = staged_rect_pixels(&mut session, NATIVE_EVENT_NOTICE_RECT);
         let page = session.game_mut().native_event_page();
+        settle_result_panel(&mut session);
 
         session.ingest_snapshot(&InputSnapshot::click_at(
             RESULT_BACK_CLICK.0,

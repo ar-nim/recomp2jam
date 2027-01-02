@@ -647,7 +647,7 @@ missed the `+0x864` indirection (arming file `0x176e60`, strike files
 "Long-note hold machine — VERIFIED" below; `claims.md` B12 needs a
 second CORRECTED verdict (this doc keeps the evidence).
 
-## Win rule — VERIFIED frames, OPEN byte writer
+## Win rule — VERIFIED frames and byte writer
 
 Grade plate — PINNED (chooser `FUN_004c4dd0`, file `0xc4dd0`;
 decompile
@@ -673,9 +673,9 @@ zero pointer refs in `.text` to any grade-string VA (file
 `0x24745e`/`0x24762b`/`0x2476b3`) — plates are `.ojs`-driven.
 Ported as `o2jam-game::grade_frame`/`Score::grade_frame`.
 
-Verdict (win/lose) — byte rule VERIFIED, writer OPEN. The
-verdict fill `FUN_004c3120` (file `0xc3120`, decompile
-`ev_531d1dedc876922b6d86bcb6cb798fac950bcc0f81e1314c3917e10e292131b1`)
+Verdict (win/lose) — byte rule and writer VERIFIED. The
+verdict fill `FUN_004c3120` (file `0xc3120`, fresh batch
+`ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`)
 never compares scores in-exe: in normal mode (`0x7789e6` == 0)
 a player count (`0x778a50`) under 2 selects the solo frame 4,
 otherwise the local member win-flag byte at
@@ -683,13 +683,14 @@ otherwise the local member win-flag byte at
 frame 2 (value 2), or frame 3 (anything else); in live mode
 (`0x7789e6` == 1) role word `0x77ee86` ∈ {1, 2} takes the same
 byte arms and role 3 draws frame 0. No in-exe site sums team
-totals or picks a winner — the byte's writer is indirect and
-unresolved (next step: stopped-state read of `+0x21d2` per seat
-at Result on a two-client leg, per
-`docs/parity/playing-battle-result-statics.md`). The shell's
-rank-by-total verdict (`RoomTeams::winner`, tie-break claim
-D26) is the documented local stand-in feeding the same frame
-table (`winlose_frame`); it is not exe behavior.
+totals or picks a winner. The writer is pinned: state `+0x21d2` is
+member record `+0x2166` under the state `+0x6c` copy of `0x77ee90`;
+the 4018 row reader `FUN_005411a0` stores the wire result byte at
+`0x54126a`-`0x541279` (`ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`)
+and `FUN_0055fbe0` commits it (`0x55fddf`/`0x55fe66`,
+`ev_c21d101e1196c040c36def9286875a04aee1aa0d40fed17ba51d8013f57c79d6`).
+`ScreenGame::result_verdict` reads the local admitted 4018 `result` byte;
+the team-standing helper `RoomTeams::winner` is not the banner source.
 `Winner_image`/`Result_WinLose` each occur once in-shipped-bytes
 (UI names only).
 

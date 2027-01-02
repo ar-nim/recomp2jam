@@ -147,7 +147,10 @@ pub struct ResultMemberRecord {
     pub score: u32,
     /// Reward — record `+0x2164`.
     pub reward: u16,
-    /// Draw/win/lose byte — record `+0x2166`.
+    /// Wire result byte — record `+0x2166`, the exe verdict win-flag
+    /// (state `+0x21d2`; `FUN_004c3120` maps 1 -> frame 1, 2 -> frame 2,
+    /// else -> frame 3; writer `FUN_005411a0` store at `0x54126f`/`0x541279`,
+    /// `ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`).
     pub result: MatchResult,
     /// Scroll speed — record `+0x2168`.
     pub speed: u8,

@@ -10,6 +10,7 @@
   - `CONFIRMED` — the assertion matches the exe statics (or explicitly named pure-math/seam contract).
   - `WRONG CODE` — the test asserted the exe rule and production deviated. **Every one of the 26 `WRONG CODE` production bugs is fixed in this branch and all 26 formerly red tests now pass.**
   - `WRONG TEST` — the test itself asserted a non-exe or harness-false rule. All 8 are rewritten and green.
+  - `FIXED CODE` — the test was rewritten or extended to the exe static and carries a red proof against the previous shell behavior.
   - `OPEN DEVIATION` — the guard pins a shell stand-in, capture-pinned literal, harness policy, or unproven adapter where exe statics do not confirm live parity; left green with an explicit next evidence step (or a documented seam contract that is ours-by-design).
 
 ## Scope and enumeration reconciliation
@@ -24,52 +25,52 @@ Cross-checks run on the finished state:
 
 ### Verdict totals
 
-| slice | files covered | CONFIRMED | WRONG CODE (all fixed, green) | WRONG TEST (all fixed, green) | OPEN DEVIATION | total |
-|---|---|---:|---:|---:|---:|---:|
-| lead (input/options-key, trace/ledger/replay/walk/e2e/bench/guards/provenance) | 10 | 35 | 0 | 1 | 86 | 122 |
-| S1 (shots + popup detection) | 2 | 16 | 0 | 0 | 49 | 65 |
-| S2 (waiting wire/seat/input/music-select/stats/tail) | 6 | 30 | 8 | 4 | 13 | 55 |
-| S3 (room wire/chat/shell/seat/input, dual-client, replay, window) | 8 | 20 | 16 | 2 | 14 | 52 |
-| S4 (art, boot gate, web native, payment, formats, relay gate) | 6 | 37 | 2 | 1 | 32 | 72 |
-| **Total** | **32** | **138** | **26** | **8** | **194** | **366** |
+| slice | files covered | CONFIRMED | WRONG CODE (all fixed, green) | WRONG TEST (all fixed, green) | FIXED CODE | OPEN DEVIATION | total |
+|---|---|---:|---:|---:|---:|---:|---:|
+| lead (input/options-key, trace/ledger/replay/walk/e2e/bench/guards/provenance) | 10 | 35 | 0 | 1 | 1 | 85 | 122 |
+| S1 (shots + popup detection) | 2 | 16 | 0 | 0 | 0 | 49 | 65 |
+| S2 (waiting wire/seat/input/music-select/stats/tail) | 6 | 30 | 8 | 4 | 0 | 13 | 55 |
+| S3 (room wire/chat/shell/seat/input, dual-client, replay, window) | 8 | 20 | 16 | 2 | 0 | 14 | 52 |
+| S4 (art, boot gate, web native, payment, formats, relay gate) | 6 | 37 | 2 | 1 | 0 | 32 | 72 |
+| **Total** | **32** | **138** | **26** | **8** | **1** | **193** | **366** |
 
 ### Per-file rollup
 
-| file | CONFIRMED | WRONG CODE | WRONG TEST | OPEN DEVIATION | assigned |
-|---|---:|---:|---:|---:|---:|
-| `crates/recomp2jam/src/data_dir_guard.rs` | 0 | 0 | 0 | 2 | 2 |
-| `crates/recomp2jam/src/e2e.rs` | 1 | 0 | 0 | 9 | 10 |
-| `crates/recomp2jam/src/ledger_check.rs` | 0 | 0 | 0 | 11 | 11 |
-| `crates/recomp2jam/src/live_art.rs` | 22 | 0 | 0 | 11 | 33 |
-| `crates/recomp2jam/src/live_boot_gate.rs` | 7 | 0 | 1 | 10 | 18 |
-| `crates/recomp2jam/src/live_dual_client_legs.rs` | 0 | 0 | 0 | 4 | 4 |
-| `crates/recomp2jam/src/live_formats_legs.rs` | 1 | 0 | 0 | 0 | 1 |
-| `crates/recomp2jam/src/live_input_legs.rs` | 22 | 0 | 1 | 17 | 40 |
-| `crates/recomp2jam/src/live_music_select_input_legs.rs` | 2 | 1 | 0 | 1 | 4 |
-| `crates/recomp2jam/src/live_options_key_legs.rs` | 5 | 0 | 0 | 0 | 5 |
-| `crates/recomp2jam/src/live_payment_legs.rs` | 2 | 0 | 0 | 1 | 3 |
-| `crates/recomp2jam/src/live_room_chat_legs.rs` | 1 | 3 | 1 | 2 | 7 |
-| `crates/recomp2jam/src/live_room_input_legs.rs` | 14 | 3 | 0 | 0 | 17 |
-| `crates/recomp2jam/src/live_room_seat_legs.rs` | 2 | 0 | 0 | 2 | 4 |
-| `crates/recomp2jam/src/live_room_shell_legs.rs` | 2 | 2 | 0 | 6 | 10 |
-| `crates/recomp2jam/src/live_room_wire_legs.rs` | 0 | 4 | 0 | 0 | 4 |
-| `crates/recomp2jam/src/live_session_replay_legs.rs` | 1 | 0 | 1 | 0 | 2 |
-| `crates/recomp2jam/src/live_session_tail_legs.rs` | 3 | 0 | 0 | 0 | 3 |
-| `crates/recomp2jam/src/live_stats.rs` | 4 | 1 | 0 | 2 | 7 |
-| `crates/recomp2jam/src/live_waiting_input_legs.rs` | 11 | 0 | 4 | 7 | 22 |
-| `crates/recomp2jam/src/live_waiting_seat_legs.rs` | 5 | 1 | 0 | 3 | 9 |
-| `crates/recomp2jam/src/live_waiting_wire_legs.rs` | 5 | 5 | 0 | 0 | 10 |
-| `crates/recomp2jam/src/live_web_native_legs.rs` | 5 | 2 | 0 | 8 | 15 |
-| `crates/recomp2jam/src/live_window_legs.rs` | 0 | 4 | 0 | 0 | 4 |
-| `crates/recomp2jam/src/menu_trace_replay.rs` | 0 | 0 | 0 | 11 | 11 |
-| `crates/recomp2jam/src/relay_gate.rs` | 0 | 0 | 0 | 2 | 2 |
-| `crates/recomp2jam/src/session_walk.rs` | 7 | 0 | 0 | 6 | 13 |
-| `crates/recomp2jam/src/shop_open_bench.rs` | 0 | 0 | 0 | 3 | 3 |
-| `crates/recomp2jam/src/shots.rs` | 16 | 0 | 0 | 47 | 63 |
-| `crates/recomp2jam/src/trace.rs` | 0 | 0 | 0 | 16 | 16 |
-| `crates/recomp2jam/tests/channel_popup_detection.rs` | 0 | 0 | 0 | 2 | 2 |
-| `crates/recomp2jam/tests/rig_provenance_manifest.rs` | 0 | 0 | 0 | 11 | 11 |
-| **Total** | **138** | **26** | **8** | **194** | **366** |
+| file | CONFIRMED | WRONG CODE | WRONG TEST | FIXED CODE | OPEN DEVIATION | assigned |
+|---|---:|---:|---:|---:|---:|---:|
+| `crates/recomp2jam/src/data_dir_guard.rs` | 0 | 0 | 0 | 0 | 2 | 2 |
+| `crates/recomp2jam/src/e2e.rs` | 1 | 0 | 0 | 0 | 9 | 10 |
+| `crates/recomp2jam/src/ledger_check.rs` | 0 | 0 | 0 | 0 | 11 | 11 |
+| `crates/recomp2jam/src/live_art.rs` | 22 | 0 | 0 | 0 | 11 | 33 |
+| `crates/recomp2jam/src/live_boot_gate.rs` | 7 | 0 | 1 | 0 | 10 | 18 |
+| `crates/recomp2jam/src/live_dual_client_legs.rs` | 0 | 0 | 0 | 0 | 4 | 4 |
+| `crates/recomp2jam/src/live_formats_legs.rs` | 1 | 0 | 0 | 0 | 0 | 1 |
+| `crates/recomp2jam/src/live_input_legs.rs` | 22 | 0 | 1 | 1 | 16 | 40 |
+| `crates/recomp2jam/src/live_music_select_input_legs.rs` | 2 | 1 | 0 | 0 | 1 | 4 |
+| `crates/recomp2jam/src/live_options_key_legs.rs` | 5 | 0 | 0 | 0 | 0 | 5 |
+| `crates/recomp2jam/src/live_payment_legs.rs` | 2 | 0 | 0 | 0 | 1 | 3 |
+| `crates/recomp2jam/src/live_room_chat_legs.rs` | 1 | 3 | 1 | 0 | 2 | 7 |
+| `crates/recomp2jam/src/live_room_input_legs.rs` | 14 | 3 | 0 | 0 | 0 | 17 |
+| `crates/recomp2jam/src/live_room_seat_legs.rs` | 2 | 0 | 0 | 0 | 2 | 4 |
+| `crates/recomp2jam/src/live_room_shell_legs.rs` | 2 | 2 | 0 | 0 | 6 | 10 |
+| `crates/recomp2jam/src/live_room_wire_legs.rs` | 0 | 4 | 0 | 0 | 0 | 4 |
+| `crates/recomp2jam/src/live_session_replay_legs.rs` | 1 | 0 | 1 | 0 | 0 | 2 |
+| `crates/recomp2jam/src/live_session_tail_legs.rs` | 3 | 0 | 0 | 0 | 0 | 3 |
+| `crates/recomp2jam/src/live_stats.rs` | 4 | 1 | 0 | 0 | 2 | 7 |
+| `crates/recomp2jam/src/live_waiting_input_legs.rs` | 11 | 0 | 4 | 0 | 7 | 22 |
+| `crates/recomp2jam/src/live_waiting_seat_legs.rs` | 5 | 1 | 0 | 0 | 3 | 9 |
+| `crates/recomp2jam/src/live_waiting_wire_legs.rs` | 5 | 5 | 0 | 0 | 0 | 10 |
+| `crates/recomp2jam/src/live_web_native_legs.rs` | 5 | 2 | 0 | 0 | 8 | 15 |
+| `crates/recomp2jam/src/live_window_legs.rs` | 0 | 4 | 0 | 0 | 0 | 4 |
+| `crates/recomp2jam/src/menu_trace_replay.rs` | 0 | 0 | 0 | 0 | 11 | 11 |
+| `crates/recomp2jam/src/relay_gate.rs` | 0 | 0 | 0 | 0 | 2 | 2 |
+| `crates/recomp2jam/src/session_walk.rs` | 7 | 0 | 0 | 0 | 6 | 13 |
+| `crates/recomp2jam/src/shop_open_bench.rs` | 0 | 0 | 0 | 0 | 3 | 3 |
+| `crates/recomp2jam/src/shots.rs` | 16 | 0 | 0 | 0 | 47 | 63 |
+| `crates/recomp2jam/src/trace.rs` | 0 | 0 | 0 | 0 | 16 | 16 |
+| `crates/recomp2jam/tests/channel_popup_detection.rs` | 0 | 0 | 0 | 0 | 2 | 2 |
+| `crates/recomp2jam/tests/rig_provenance_manifest.rs` | 0 | 0 | 0 | 0 | 11 | 11 |
+| **Total** | **138** | **26** | **8** | **1** | **193** | **366** |
 
 ## Tests and guards run (QA pass 2 state; real install data via slot 6)
 
@@ -476,7 +477,7 @@ Tags are used in ledger rows alongside VA/file offsets. Each tag maps to one pri
 
 | test | exe site + evidence | verdict | change note |
 |---|---|---|---|
-| `live_result_back_settles_in_waiting_without_an_answer_from_boot` | `FUN_004c2cf0` VA `0x4c2cf0`/file `0xc2cf0`, `FUN_00560160` VA `0x560160`/file `0x160160`; `EV_L_1` | OPEN DEVIATION | Marked shell-side no-4022 settle rule (`settle_unanswered_result_back` from #1185 tap) vs exe 4022 state-5 arm; next step pin tap timeout. |
+| `live_result_back_settles_in_waiting_without_an_answer_from_boot` | `FUN_004c2cf0` VA `0x4c2cf0`/file `0xc2cf0`, `FUN_00560160` VA `0x560160`/file `0x160160`, timer `FUN_004c28e0`/`FUN_00411ea0`; `EV_L_1`, `ev_226fbcfd…`, `ev_1e9db86d…`, `ev_b5b2bf4b…` | FIXED CODE | Legacy name (inverted): removed shell no-4022 settle; test holds Result across paints without 4022 and asserts the painted Result frame is unchanged. Exe 4022 `FUN_00560160` installs state 5; count-up + 10,000 ms update timer only re-dispatches BACK 0x17200005. Red: old settle went Waiting. |
 | `live_click_result_back_sends_4021_and_installs_waiting_from_boot` | `FUN_004c2cf0` `(0xfb5,0)` 4021 on `+0x434a`, `FUN_00560160` `member<8` self `FUN_00478c50(5)`; `EV_L_1`, `EV_L_2` | CONFIRMED | Verified empty 4021 body and Waiting only after 4022; comment above `#[test]` cites fresh batch. |
 | `live_room_messenger_press_mounts_the_one_ok_liveness_sheet_from_boot` | `FUN_0048fd20` case `0x13200048` VA `0x48fd20`/file `0x8fd20`; `EV_L_3` | OPEN DEVIATION | Copy is capture-pinned (`w2-messenger-exe`); exe branches on `[0x7684d8+4/+8]` to other notices; wire-quiet confirmed. |
 | `tier3_live_qa_sheet_opens_with_the_exe_x_and_width_deltas_from_boot` | `FUN_0045f190` VA `0x45f190`/file `0x5f190`, `FUN_0057dac0`; `EV_L_4`, `EV_L_5`, `EV_L_6` | CONFIRMED | Assembly confirms `+0x32` on dword 0 and dword 2 for state 2 (`50,50`); comment notes right-edge vs width label and native stand-in tag. |
@@ -976,7 +977,7 @@ Every one of the 26 `WRONG CODE` tests was observed RED on unpatched production 
 | `live_memoryer_session_frames_decode_with_the_shipped_codecs` | `crates/recomp2jam/src/live_session_replay_legs.rs` | Fixed `score_completed_probe_body` probe bug (zero `value` rows were 5-byte bare heads leaving 40 trailing bytes; now `value=1` gives 45-byte rows of exact body length) and added decoded `scores.len()` check. Also removed vestigial install-root skip (fixture `docs/captures/session-replay-1187.json` is committed, not machine-local). Now green. |
 | `live_boot_myroom_data_path_paints_on_channel_login` | `crates/recomp2jam/src/live_boot_gate.rs` | Test asserted OK clears `equipment[0]` locally (`Some(0)`) while production correctly queues 5002 and waits for 5003 (non-assigned `myroom_vacate_ok_queues_5002_with_selected_slot_and_item` already pins that). Rewrote tail to assert no send before OK, confirm closed after OK, worn set unchanged (slot 0 still item 1), exactly one 5002 send with `SellItem { selection: 0, entry: 1 }`. Now passes. |
 
-## OPEN section — all 194 `OPEN DEVIATION` guards and next evidence steps
+## OPEN section — all 193 `OPEN DEVIATION` guards and next evidence steps
 
 ### S1 OPEN items (shots/popup)
 
@@ -1132,11 +1133,10 @@ Every `OPEN DEVIATION` test (32 total) with its concrete next evidence step. Eac
    - `live_print_screen_writer_writes_a_numbered_jpeg_from_boot` — Rust `image` JPEG on synthetic frame and rollback-on-failure counter vs exe backbuffer capture (`EV_S4_5`, `EV_S4_1`). Next evidence step: run a Tier-4 Wine PrintScreen leg to compare exe `ScreenShot000.jpg` pixels/encoding and decide whether `ScreenShotCounter::capture` rollback should be aligned with exe unconditional `+0x98`/`+0x9c` update under #916 (#1101).
    - `relay_up_when_a_pinned_style_endpoint_answers`, `relay_down_when_every_pinned_style_endpoint_refuses` — local TCP loopback listener + 120 ms `connect_timeout` adapter contract and TCP-to-`RELAY_UDP_PORTS` probing (`EV_S4_1`, `EV_S4_55`). Next evidence step: decompile `0x5afaf0` caller callees `0x5921a0`/`0x5920e0`/`0x5afb20` and socket constructor for `[0x768358]` to pin transport protocol (UDP vs TCP) and connect timeout on relay ports `0x998f`/`0x9990`, fix `RELAY_HOSTS` order (`.183, .182, .184`) if order matters, and re-scope the bounded probe under #916 (#244).
 
-### Lead slice OPEN DEVIATION next evidence steps (86 tests)
+### Lead slice OPEN DEVIATION next evidence steps (85 tests)
 
 | test | file | OPEN reason and next evidence step |
 |---|---|---|
-| `live_result_back_settles_in_waiting_without_an_answer_from_boot` | `crates/recomp2jam/src/live_input_legs.rs` | Marked shell-side no-4022 settle rule (`settle_unanswered_result_back` from #1185 tap) vs exe 4022 state-5 arm; next step pin tap timeout. |
 | `live_room_messenger_press_mounts_the_one_ok_liveness_sheet_from_boot` | `crates/recomp2jam/src/live_input_legs.rs` | Copy is capture-pinned (`w2-messenger-exe`); exe branches on `[0x7684d8+4/+8]` to other notices; wire-quiet confirmed. Next step: decompile or disassemble the exe site named in the ledger row with REA (and run a Memoryer tap where wire bytes are involved) to pin exact behavior, then re-pin this assertion. |
 | `live_click_waiting_back_sends_the_room_leave_from_boot` | `crates/recomp2jam/src/live_input_legs.rs` | 3005 send confirmed; immediate Room on click before 3006 flagged vs exe 3006 result-0 switch. Next step: decompile or disassemble the exe site named in the ledger row with REA (and run a Memoryer tap where wire bytes are involved) to pin exact behavior, then re-pin this assertion. |
 | `live_click_rejoin_after_back_sends_a_second_join_from_boot` | `crates/recomp2jam/src/live_input_legs.rs` | Rejoin 3002 after leave fine; Room before 3006 response flagged OPEN. Next step: decompile or disassemble the exe site named in the ledger row with REA (and run a Memoryer tap where wire bytes are involved) to pin exact behavior, then re-pin this assertion. |
@@ -1240,7 +1240,7 @@ Every `OPEN DEVIATION` test (32 total) with its concrete next evidence step. Eac
 11. ~~`exe_new_arrivals_goods` filter divergence past card 6~~ — **RESOLVED in QA pass** (see row for `live_boot_default_stages_exe_new_arrivals_avatar_catalog` and FIXED CODE section): production now implements exact `0x49e2d0(1)` category-28, sub-bucket `1..=11`, id-descending and `gender || 2` filter and re-stages on `enter_side`/gender press, and the test asserts the full list against the literal formula.
 12. **2025 / 2011 DESC native sheet and 3003 tail layout**: `0x55cad0` 2025/2011 native DESC user-sheet mappings and 3003 tail `JoinedRoom.champion`/`champion_streak` codec layout remain `OPEN DEVIATION` stand-ins. Also `2023` member-word map keyed by `room.number` still stores per-room word rather than direct `0x76fd24 + slot*0xb4` byte-array table layout (painter lookup by room number).
 13. **S1 unverified specifics**: exact pre-dispatch disabled/hit gate on Planet FREE/DRUM emblems `0x19201005`/`0x19201006` (`FUN_0048e280` accepts all five codes uniformly; `+0x24` press-skip not claimed verified); exact exe chat-list reset on room re-entry; initial `+0x164` frame words of `0x27200053`/`0x27200055` and filter/OK buttons at open; `OJNList.dat` 300-byte file record reader internals inside `FUN_00479f90` (`0x47a03a` xref, not decompiled line-by-line); tutorial state `0xb` lane key-down static handler for receptor frame swaps; Options modal first-open Sound tab mount path (`0x2660000e` KEYSET switch pinned, type-5 open init not decompiled).
-14. **Pixel probes, capture-pinned literals, and stand-in adapters**: across all 194 `OPEN DEVIATION` rows, specific RGB tuples/rects/tolerances, click aims, native non-IE stand-in surfaces (`WebSheetHost`, `COUPON_FORM_RECT`, Jamcard/Q&A bands, HotTime enum/notice band), capture-pinned notice/shop/mascot art policy, and dev-tool/harness policies (JSON trace validator schema, markdown ledger linter, provenance manifest script fields, `state_hash` repeat equality, gitignore hygiene, env-gated walk notes) are harness or ours-by-design contracts with no single exe static pin; per-row next steps are in the ledger tables and OPEN sections above. Wall-clock shop benchmarks (`shop_open_bench` `#[ignore]`) and `O2JAM_LIVE_GATEWAY`-gated live server tests were not executed in this audit.
+14. **Pixel probes, capture-pinned literals, and stand-in adapters**: across all 193 `OPEN DEVIATION` rows, specific RGB tuples/rects/tolerances, click aims, native non-IE stand-in surfaces (`WebSheetHost`, `COUPON_FORM_RECT`, Jamcard/Q&A bands, HotTime enum/notice band), capture-pinned notice/shop/mascot art policy, and dev-tool/harness policies (JSON trace validator schema, markdown ledger linter, provenance manifest script fields, `state_hash` repeat equality, gitignore hygiene, env-gated walk notes) are harness or ours-by-design contracts with no single exe static pin; per-row next steps are in the ledger tables and OPEN sections above. Wall-clock shop benchmarks (`shop_open_bench` `#[ignore]`) and `O2JAM_LIVE_GATEWAY`-gated live server tests were not executed in this audit.
 15. **Oracle statics vs rendered oracle**: per `docs/parity-method.md` and owner static-first ruling, this audit pins statics and runs harness tests; no Wine rendered-comparison run (`scripts/check-rendered-compare.py`) was performed by this lane for these guards.
 
 ## QA pass 2 addendum (9 QA findings + 4 remaining pre-existing failures)
@@ -1258,7 +1258,7 @@ Summary of all 9 QA findings (exe statics win; code and tests fixed):
 8. 5012 gate and `+0x12c`/`+0x15c` side effects ported (item 1 of FIXED CODE above).
 9. `chat_row_ink_for` doc fixed to describe `ink_override` system/cyan inks instead of zero-ink refusal.
 
-Four remaining pre-existing failures (all non-assigned, all settled by fresh REA as **WRONG TEST** and fixed here; none are in the 366 ledger rows, so 366 verdict counts stay **138 / 26 / 8 / 194 = 366**):
+Four remaining pre-existing failures (all non-assigned, all settled by fresh REA as **WRONG TEST** and fixed here; none are in the 366 ledger rows; the 366 verdict counts are **138 / 26 / 8 / 1 / 193 = 366** including the new FIXED CODE column):
 - `tier3_live_musicshop_select_all_marks_then_clears_owned_rows_from_boot`: expected all 7 staged rows marked; exe `0x4c7f70` `0x1a200084` -> `FUN_004cd310(1)` caps at five (`4 < +0x450` stop; `ev_94b8396…`, `ev_277cc59b…`). Test now asserts exactly 5 marked + 2 unmarked.
 - `live_gift_pager_wraps_clamps_and_clears_the_picked_row_from_boot`: expected LEFT wrap on page 0; exe `0x4a3ee0` `0x15200048` moves page only while page != 0 and `0x15200049` only while `page+1 < count` (`ev_b4b393ec…`). Test now pins hold-at-0 on LEFT, RIGHT advance to 1, clamp at last, LEFT back to 0, cursor clear and wire-quiet.
 - `live_select_music_row_filter_narrows_the_dialog_from_boot`: expected dialog mount on latch-0 MUSELECT click without 2031 reply; exe latch 0 posts requests without restage and dialog mounts once `0x7ef` sets latch (`ev_24f35536…`, `ev_11e21380…`). Test now asserts no local mount at latch 0, injects scripted wire 2031 through a new gateway writer channel (`spawn_live_leg_gateway_with_wire_inject`), and runs original filter narrowing checks.

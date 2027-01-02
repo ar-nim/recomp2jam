@@ -35,6 +35,16 @@ a nickname. The nickname and seat byte arrive from the separate 4043
 `MemberInfo` table (`docs/relay.md` §10), which the shell does not
 stage; that source stays OPEN.
 
+Fresh read (`ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`,
+`ev_c21d101e1196c040c36def9286875a04aee1aa0d40fed17ba51d8013f57c79d6`):
+that `u8` result byte at record `+0x2166` is the Result verdict
+win-flag. The builder copies the `0x77ee90` table to state `+0x6c`, so
+state `+0x21d2` (`FUN_004c3120` reads at `0x4c31c7`/`0x4c3209`/`0x4c32fd`/
+`0x4c3340`) is exactly record `+0x2166`; `FUN_0055fbe0` commits the
+local row through the `0x77cd00` scratch copy (`0x55fddf`) and other
+rows directly (`0x55fe66`). Value 1 selects frame 1, 2 selects frame 2,
+anything else frame 3; no team-total comparison exists.
+
 ## Team-rank pass (`FUN_004c49a0`)
 
 The pass keeps eight 32-byte buckets beginning at state `+0x10d34`.
@@ -102,8 +112,11 @@ gate and is ported here.
   populated battle-row capture above is the next step that can settle it.
 - `ScreenGame::result_rank_rows` uses the computed rank only when
   every displayed seat has a distinct member id and a staged 4018
-  record. Otherwise it keeps the earlier 4015 rank mirror, so
-  offline and scripted walks do not invent a standing.
+  record. The former 4015 rank mirror fallback is removed: exe
+  `+0x10d2c` is written only by `FUN_004c49a0` and 4015 place bytes land
+  at record `+0x217d` (`FUN_0055fa20`, `0x5414a0`,
+  `ev_dc377f8105f822dc3cb9992d569014a0c7016d436c96a260ea2584eba67dca6f`),
+  so without record-backed seats no rank digit is invented.
 - `result_member_ranks_put_the_higher_team_first_and_skip_tied_places`,
   `result_member_ranks_add_the_long_note_word_to_the_score`,
   `result_member_ranks_share_one_team_rank_across_its_members` and
