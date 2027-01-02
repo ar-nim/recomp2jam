@@ -336,6 +336,7 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
         5_100,
     )?);
     game.release_at(0, SCRIPTED_HOLD_RELEASE_MS);
+    stage_scripted_result_records(&mut game);
     shots.push(shoot_result_named(&mut game, "result", 7_000)?);
     shots.push(shoot_result_native_named(
         &mut game,
@@ -1965,6 +1966,69 @@ fn result_battle_teams() -> RoomTeams {
     teams.submit(0, RESULT_SELF_TOTAL);
     teams.submit(1, RESULT_PEER_TOTAL);
     teams
+}
+
+/// The scripted duo walk's admitted local 4018 row: the exe verdict reads
+/// the wire result byte 2 (Lose) at state `+0x21d2` = record `+0x2166`
+/// (`FUN_004c3120` reads, `ev_98165f9a6d91ad5df674fafbef9b8d85c8b45584c40a72bffb835189f6b0a00a`;
+/// writer `FUN_005411a0` at `0x54126f`/`0x541279`,
+/// `ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`),
+/// while the row words hold the walked all-Cool scripted tally (3/0/0/0,
+/// score 600 + 40 long-note, reward 40, speed 1).
+fn staged_result_record() -> o2jam_shell::screens::game::ResultMemberRecord {
+    o2jam_shell::screens::game::ResultMemberRecord {
+        cool: 3,
+        good: 0,
+        bad: 0,
+        miss: 0,
+        max_combo: 2,
+        jam_combo: 0,
+        long_note_score: 40,
+        score: 600,
+        reward: 40,
+        result: o2jam_net::play::MatchResult::Lose,
+        speed: 1,
+        level: 0,
+        experience: 0,
+        gem: 600,
+        cash_point: 0,
+        room_master: false,
+    }
+}
+
+/// Stage the admitted 4018 rows of the scripted two-seat Result instant:
+/// the local row carries result byte 2 (Lose) so `FUN_004c3120` selects
+/// WinLose frame 2, and both records carry the team totals the
+/// `FUN_004c49a0` rank pass orders (local 640 > peer 100) and the row
+/// numbers the painter prints.
+fn stage_scripted_result_records(game: &mut ScreenGame) {
+    game.stage_result_member_record(0, staged_result_record());
+    game.stage_result_member_record(1, staged_peer_result_record());
+}
+
+/// The scripted duo walk's admitted peer 4018 row (member seat 1): a
+/// lower team total than the local seat so the exe `FUN_004c49a0`
+/// team-rank pass writes local rank 1 and peer rank 2 into `+0x10d2c`,
+/// and every row column prints from the admitted record.
+fn staged_peer_result_record() -> o2jam_shell::screens::game::ResultMemberRecord {
+    o2jam_shell::screens::game::ResultMemberRecord {
+        cool: 5,
+        good: 4,
+        bad: 3,
+        miss: 2,
+        max_combo: 1,
+        jam_combo: 0,
+        long_note_score: 0,
+        score: 100,
+        reward: 7,
+        result: o2jam_net::play::MatchResult::Win,
+        speed: 1,
+        level: 0,
+        experience: 0,
+        gem: 0,
+        cash_point: 0,
+        room_master: false,
+    }
 }
 
 /// Waiting room for the result walk: a Live duo so Result takes
@@ -5385,15 +5449,14 @@ mod tests {
     const RANK_ROW_SPEED_LOCAL: (i32, i32, &str) = (685, 317, "X 1");
     const RANK_ROW_SPEED_PEER: (i32, i32, &str) = (685, 339, "X 1");
 
-    /// OPEN DEVIATION: the row painter columns and formats are exe-pinned
-    /// (`FUN_004c3b40`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0),
-    /// but the rank 1/2 fixture rides the capture-pinned 4015 PeerBars
-    /// remap, not the exe `+0x10d2c` rank pass (`FUN_004c49a0`, same batch;
-    /// readers ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5).
-    /// Next evidence step: stage two 4018 records and read the painted
-    /// rank digits in a two-client Result capture.
-    /// Live chain: main.rs::run_play -> shots walk -> paint_result ->
-    /// result_rank_rows -> paint_result_rank_rows.
+    /// Exe row painter columns and formats (`FUN_004c3b40`, fresh batch
+    /// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`)
+    /// with the rank 1/2 digits from the `FUN_004c49a0` team-rank pass over
+    /// the two staged 4018 records (readers
+    /// `ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5`);
+    /// the 4015 PeerBars fixture does not feed the rank column. Live chain:
+    /// main.rs::run_play -> shots walk -> paint_result -> result_rank_rows ->
+    /// paint_result_rank_rows.
     #[test]
     fn result_shot_paints_the_rank_table_rows() {
         // The rank table (`FUN_004c3b40`) paints row 0 from the local
@@ -5416,6 +5479,7 @@ mod tests {
         let _ = paint_native_frame(&mut game, 5_100);
         let _ = paint_native_frame(&mut game, 5_100);
         game.release_at(0, SCRIPTED_HOLD_RELEASE_MS);
+        stage_scripted_result_records(&mut game);
         let mut actual = native_probe();
         paint_probe(&mut actual, |frame| game.paint_at(frame, 7_000));
         assert_eq!(game.screen(), Screen::Result);
@@ -5439,21 +5503,17 @@ mod tests {
         assert_pixels_came_from_font(&actual, &expected, "rank rows");
     }
 
-    /// OPEN DEVIATION: peer name and row composition ride the joined room,
-    /// and ranks ride the capture-pinned scripted broadcast fixture rather
-    /// than the exe rank pass on 4018 records (`FUN_004c3b40`/
-    /// `FUN_004c49a0`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0;
-    /// rank readers ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5).
-    /// Next evidence step: two-client Result capture with both 4018 rows.
-    /// Live chain: main.rs::run_play -> shots walk -> paint_result ->
-    /// result_rank_rows.
+    /// Exe row painter prints every column from each admitted 4018
+    /// member record (`FUN_004c3b40`, VA `0x4c3b40` / file `0xc3b40`, fresh
+    /// batch `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`;
+    /// rank column from the `FUN_004c49a0` pass, readers
+    /// `ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5`).
+    /// The scripted duo stages both admitted records so row 1 prints its
+    /// record numbers (never hidden) and the rank pass writes local 1 /
+    /// peer 2. Live chain: main.rs::run_play -> shots walk -> paint_result
+    /// -> result_rank_rows.
     #[test]
     fn result_walk_names_the_duo_and_paints_scripted_ranks() {
-        // The Live duo builds two rank rows: local numbers on row 0
-        // (`YOU`), the peer name on row 1. The scripted rank fixture
-        // delivers rank 1 to the local seat and rank 2 to the peer —
-        // the reference photo's row values — while peer numbers stay
-        // unpainted (per-member tallies stay server-side).
         let mut game = seeded_game();
         walk_to_playing(&mut game);
         game.strike_at(2, 5_000);
@@ -5461,6 +5521,7 @@ mod tests {
         let _ = paint_native_frame(&mut game, 5_100);
         let _ = paint_native_frame(&mut game, 5_100);
         game.release_at(0, SCRIPTED_HOLD_RELEASE_MS);
+        stage_scripted_result_records(&mut game);
         let rows = game.result_rank_rows();
         assert_eq!(rows.len(), 2, "the duo must build two rows");
         assert_eq!(rows[0].name.as_deref(), Some("YOU"));
@@ -5471,10 +5532,10 @@ mod tests {
         assert_eq!(rows[0].speed, Some(1));
         assert_eq!(rows[1].name.as_deref(), Some(RESULT_PEER_NAME));
         assert_eq!(rows[1].rank, Some(2));
-        assert_eq!(rows[1].judgements, None);
-        assert_eq!(rows[1].combos, None);
-        assert_eq!(rows[1].score, None);
-        assert_eq!(rows[1].bonus, None);
+        assert_eq!(rows[1].judgements, Some([5, 4, 3, 2]));
+        assert_eq!(rows[1].combos, Some((1, 0)));
+        assert_eq!(rows[1].score, Some(140));
+        assert_eq!(rows[1].bonus, Some(7));
         assert_eq!(rows[1].speed, Some(1));
     }
 
@@ -5519,13 +5580,11 @@ mod tests {
         assert_eq!(peers.rank_row(7), Some(0));
     }
 
-    /// OPEN DEVIATION: the hidden rank cells test the shell PeerBars
-    /// zero convention; the exe rank column reads `+0x10d2c` computed from
-    /// 4018 records (`FUN_004c49a0`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0;
-    /// readers ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5).
-    /// Next evidence step: two-seat Result capture without 4018 rows to pin
-    /// the exe zero-row behaviour. Seam: pure row model fixture.
-    /// Live chain: main.rs::run_play -> shots walk -> result_rank_rows.
+    /// Exe rank column `+0x10d2c` comes only from the `FUN_004c49a0`
+    /// team-rank pass over 4018 records (`ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5`);
+    /// without record-backed seats no rank digit is written or invented.
+    /// Seam: pure row model fixture. Live chain: main.rs::run_play ->
+    /// shots walk -> result_rank_rows.
     #[test]
     fn result_walk_without_staged_ranks_hides_rank_cells() {
         // Zero convention unchanged outside the fixture: an unstaged
@@ -5923,23 +5982,24 @@ mod tests {
         assert_eq!(peers.rank_row(7), Some(17));
     }
 
-    /// Exe verdict byte table: `+0x21d2` 2 -> frame 2 -> image 1
-    /// (`FUN_004c3120`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780;
-    /// banner body archive data). OPEN DEVIATION: the shell derives the
-    /// win-flag from team totals; exe `+0x21d2` writer is OPEN. Next
-    /// evidence step: paired #378 capture and `+0x21d2` stopped-state read.
-    /// Live chain: main.rs::run_play -> shots walk -> paint_result ->
-    /// paint_result_scene.
+    /// Exe verdict fill reads the local member's 4018 result byte: state
+    /// `+0x21d2` = record `+0x2166`, four reads in `FUN_004c3120` at
+    /// `0x4c31c7`/`0x4c3209`/`0x4c32fd`/`0x4c3340`
+    /// (`ev_98165f9a6d91ad5df674fafbef9b8d85c8b45584c40a72bffb835189f6b0a00a`),
+    /// written by the 4018 row reader `FUN_005411a0` at `0x54126f`/`0x541279`
+    /// (`ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`),
+    /// committed by `FUN_0055fbe0` and copied into the state `+0x6c` table
+    /// by `FUN_004c2390`. Value 2 selects frame 2 -> image 1 (the LOSE!
+    /// banner); banner body archive data. Live chain: main.rs::run_play ->
+    /// shots walk -> paint_result -> paint_result_scene.
     #[test]
     fn result_shot_paints_the_battle_lose_frame() {
         let Some(archive) = read_install_archives(&install_root()).interface else {
             println!("SKIP result_shot_paints_the_battle_lose_frame: missing {INTERFACE_ARCHIVE}");
             return;
         };
-        // Rank 2 sits on the local team, so the battle verdict
-        // resolves to Lose: WinLose frame 2, clamped onto image 1 —
-        // the LOSE! banner in the verdict band, like the reference
-        // battle photo.
+        // The local 4018 row carries result byte 2; the team mirror is set
+        // the other way so only the exe result-byte source passes.
         let banner = load_archive_sprite(&archive, RESULT_WINLOSE_SPRITE)
             .expect("the builder's banner body decodes");
         assert_eq!(banner.len(), 4, "four stored frames");
@@ -5950,7 +6010,7 @@ mod tests {
                 )),
             ),
             Some(2),
-            "rank 2 on the local team must select the LOSE frame",
+            "result byte 2 must select the LOSE frame",
         );
         let mut expected = native_probe();
         paint_probe(&mut expected, |frame| {
@@ -5959,16 +6019,24 @@ mod tests {
             o2jam_render::blit_rgb555(frame, &layer.image.view(), x, y, Some(layer.colorkey));
         });
         let mut game = seeded_game();
+        let mut teams = RoomTeams::new();
+        teams.set_team(0, 0);
+        teams.set_team(1, 1);
+        teams.submit(0, 300_000);
+        teams.submit(1, 100);
+        game.set_battle_teams(teams);
+        game.set_battle_self_team(Some(0));
         walk_to_playing(&mut game);
         game.strike_at(2, 5_000);
         game.strike_at(0, SCRIPTED_HOLD_STRIKE_MS);
         game.release_at(0, SCRIPTED_HOLD_RELEASE_MS);
+        game.stage_result_member_record(0, staged_result_record());
         assert_eq!(
             game.result_verdict(),
             o2jam_shell::screens::paint::ResultVerdict::Battle(Some(
                 o2jam_shell::screens::paint::BattleVerdict::Lose,
             )),
-            "the walked scoreboard must keep rank 2",
+            "the admitted local result byte 2 owns the banner",
         );
         let mut actual = native_probe();
         paint_probe(&mut actual, |frame| game.paint_at(frame, 7_000));

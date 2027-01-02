@@ -199,7 +199,7 @@ use o2jam_file::{
     AvatarItemTable, ChartMask, InstalledMusic, OjnListEntry, OjnMidGroupEntry, OjnMidParamEntry,
     OjnMidTagEntry, OJN_LEVEL_COUNT,
 };
-use o2jam_game::{PeerBars, QueueEvent, RankDelivery, RoomTeams, TempoMap, PEER_SLOT_COUNT};
+use o2jam_game::{QueueEvent, RankDelivery, RoomTeams, TempoMap, PEER_SLOT_COUNT};
 use o2jam_net::gift::{ClaimGift, GiftMessage};
 use o2jam_net::message::RoomUserListEntry;
 use o2jam_net::play::{MusicListAnswer, MusicState, SetRoomArena, SetRoomMusic};
@@ -1526,10 +1526,17 @@ pub struct ScreenGame {
     /// `ResultMemberRecord`). `None` while no admitted row named the
     /// seat; the row painter falls back to local score only there.
     result_member_records: [Option<ResultMemberRecord>; 8],
-    /// Result settle flag (exe `+0x434a`): the first Result paint says
-    /// the panel has settled. The keyboard BACK mirror waits for it;
+    /// Result settle flag (exe state `+0x10d28`): the first Result paint
+    /// says the panel has settled. The keyboard BACK mirror waits for it;
     /// the mouse button arm keeps its own path.
     result_settled: bool,
+    /// Paint clock stamp of the settle (exe state `+0x10d24`): the update
+    /// compares `now - stamp > 10_000 ms` and re-dispatches BACK
+    /// (`FUN_004c28e0`, file `0xc28e0`, fresh batch
+    /// `ev_1e9db86dc4c832071b12a201b6a03dd6fd84b4d533774c8a3698405012318a7d`;
+    /// helper `FUN_00411ea0`, batch
+    /// `ev_b5b2bf4b96130a0c5c54d6d016224bd6de6353cbb38290959677c3d833a41de4`).
+    result_settled_at_ms: Option<u64>,
     select_music_art: Option<SceneArt>,
     /// Local seat role mirrored from the exe's word at VA `0x77ee86`
     /// (#343). A normal base-ready room reads 3 (Spectator); no relay
@@ -2421,6 +2428,7 @@ impl ScreenGame {
             waiting_skill_word: 0,
             result_member_records: [None; 8],
             result_settled: false,
+            result_settled_at_ms: None,
             select_music_art: None,
             waiting_member_role: MemberRole::Spectator,
             waiting_effect: WaitingEffect::default(),
@@ -3290,6 +3298,7 @@ impl ScreenGame {
             // their frames per scene).
             self.waiting_start_armed = false;
             self.result_settled = false;
+            self.result_settled_at_ms = None;
             if previous == Screen::Result {
                 // The Result entry's hidden event page ends with the
                 // Result scene (#1282).
@@ -10184,8 +10193,8 @@ impl ScreenGame {
     }
 
     /// Result verdict for the banner, through the exe verdict-fill
-    /// table (`FUN_004c3120`, VA `0x4c3120` / file `0xc3120`, REA
-    /// `ev_7cc11cab3d51d841647c3bd32afd055715ae424dd1f7f4654ff112d0911e8b38`):
+    /// table (`FUN_004c3120`, VA `0x4c3120` / file `0xc3120`, fresh
+    /// batch `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`):
     /// mode byte `0x7789e6` is the joined room's game mode (Live = 1,
     /// see [`Self::room_team_play`]); the player count `0x778a50` is the
     /// exe active/finish member count: the local member when its
@@ -10198,24 +10207,37 @@ impl ScreenGame {
     /// ev_90a42dce629f72e0569e0b17cc763a25adeeaf893d92e897d12a30893eb3b994,
     /// ev_7b9e464d755c1ee5c604d2ee93fd729a6ab4751423c67501d11f75667b4f69e0,
     /// ev_f7d299d7ae384b74ce779b8d6438c95203f1958faa6cabefc40631a47f56c688,
-    /// ev_7bcb43bb38dba619b1a5a09dd4b93ab9eb204029ff9b0c922b86deb52b3ffc42);
-    /// the role word `0x77ee86` is `waiting_member_role`, which no relay
-    /// packet feeds on the shell boot path yet (it rests at Spectator),
-    /// so a Spectator with a resolved battle standing takes the battle
-    /// arm as the documented stand-in until that feed lands. The
-    /// win-flag byte `+0x21d2` has no pinned writer either; the
-    /// derived rank standing stands in for it (rank 1 → 1, rank 2 →
-    /// 2, unresolved or worse → the else arm 3).
+    /// ev_7bcb43bb38dba619b1a5a09dd4b93ab9eb204029ff9b0c922b86deb52b3ffc42).
+    ///
+    /// The win-flag byte the fill reads at state `+0x21d2` (four loads at
+    /// `0x4c31c7`/`0x4c3209`/`0x4c32fd`/`0x4c3340`,
+    /// `ev_98165f9a6d91ad5df674fafbef9b8d85c8b45584c40a72bffb835189f6b0a00a`)
+    /// is the member record's `+0x2166` byte: the state copies the 8-record
+    /// `0x77ee90` table at `+0x6c` (`FUN_004c2390`), and the 4018 row
+    /// reader `FUN_005411a0` stores the wire result byte into record
+    /// `+0x2166` (`0x54126a`–`0x541279`, assembly
+    /// `ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`),
+    /// committed by `FUN_0055fbe0` (`0x55fddf` local copy / `0x55fe66`
+    /// direct, assembly
+    /// `ev_c21d101e1196c040c36def9286875a04aee1aa0d40fed17ba51d8013f57c79d6`).
+    /// So the local admitted 4018 row's `result` byte is the whole source:
+    /// 1 -> frame 1, 2 -> frame 2, anything else -> frame 3. There is no
+    /// client-side team-total sort.
+    ///
+    /// The role word `0x77ee86` is `waiting_member_role`, which no relay
+    /// packet feeds on the shell boot path yet (it rests at Spectator); an
+    /// admitted local 4018 row marks a seated player, so the shell stands
+    /// in with Challenger (2) for that case until the role feed lands.
     #[must_use]
     pub fn result_verdict(&self) -> ResultVerdict {
-        let standing = self.battle_verdict();
-        let winflag = match standing {
-            Some(BattleVerdict::Win) => 1,
-            Some(BattleVerdict::Lose) => 2,
-            _ => 3,
-        };
+        let local_record = self
+            .waiting
+            .as_ref()
+            .and_then(|room| self.result_member_records.get(usize::from(room.member_id)))
+            .and_then(|slot| slot.as_ref());
+        let winflag = local_record.map_or(0, |record| record.result.as_u8());
         let role = self.waiting_member_role as u8;
-        let role = if role == MemberRole::Spectator as u8 && standing.is_some() {
+        let role = if role == MemberRole::Spectator as u8 && local_record.is_some() {
             MemberRole::Challenger as u8
         } else {
             role
@@ -10248,7 +10270,7 @@ impl ScreenGame {
             Some(1) => ResultVerdict::Battle(Some(BattleVerdict::Win)),
             Some(2) => ResultVerdict::Battle(Some(BattleVerdict::Lose)),
             Some(_) => ResultVerdict::Battle(Some(BattleVerdict::Other)),
-            None => ResultVerdict::Battle(standing),
+            None => ResultVerdict::Battle(None),
         }
     }
 
@@ -10271,24 +10293,12 @@ impl ScreenGame {
         row_score.wrapping_add(local_long_note)
     }
 
-    /// Rank number for display row `position`: the `PeerBars` byte
-    /// there, hidden solo (the exe draws `%d` at x=91 only with 2+
-    /// players) and skipped while zero (empty seats ride zero bytes
-    /// — the `live_rank_rows` convention in `side.rs`). Zero means
-    /// no broadcast delivered a rank there yet: the song path never
-    /// seeds stored ranks, so only a real 4015 broadcast with
-    /// matching members fills this in.
-    fn result_row_rank(peers: &PeerBars, position: usize, row_count: usize) -> Option<u8> {
-        if row_count < 2 {
-            return None;
-        }
-        let rank = peers.rank_row(position)?;
-        (rank != 0).then_some(rank)
-    }
-
-    /// The exe's rank pass needs one team bucket and one 4018 record
-    /// per displayed member. Without them the old rank mirror stays
-    /// the only source; no rank is invented from partial data.
+    /// The exe's rank column (`+0x10d2c`) is written only by the team-rank
+    /// pass `FUN_004c49a0` from the 4043 seat bytes and the 4018 record
+    /// totals (`ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5`);
+    /// the 4015 place bytes land at record `+0x217d`, not here. The pass
+    /// needs one team bucket and one 4018 record per displayed member;
+    /// without them no rank is invented from partial data.
     fn exe_result_ranks(&self, sources: &[ResultRankSource]) -> [Option<u8>; 8] {
         if sources.len() < 2 {
             return [None; 8];
@@ -10330,16 +10340,16 @@ impl ScreenGame {
     /// where no record names that seat: offline play stages no 4018,
     /// and the exe's local +0x31 writer stays unpinned. With a full
     /// set of 4018 rows the rank digit comes from the exe's team-rank
-    /// pass (`FUN_004c49a0`); otherwise the 4015 mirror stays as the
-    /// fallback. Speed comes from the record's `+0x2168`, else the
-    /// shared room code, else the staged song pick's speed code; the
-    /// exe row painter always prints the speed byte. Every score cell
-    /// adds the local long-note word, as the exe's row painter does.
+    /// pass (`FUN_004c49a0`); a 4015 rank broadcast never feeds the
+    /// rank column (`+0x10d2c`). Speed comes from the record's
+    /// `+0x2168`, else the shared room code, else the staged song
+    /// pick's speed code; the exe row painter always prints the speed
+    /// byte. Every score cell adds the local long-note word, as the
+    /// exe's row painter does.
     #[must_use]
     pub fn result_rank_rows(&self) -> Vec<ResultRankRow> {
         let score = self.playing.score();
         let bonus_points = self.playing.bonus().points();
-        let peers = self.playing.peers();
         let room = self.waiting.as_ref();
         let speed = room
             .map(|joined| joined.speed)
@@ -10383,7 +10393,6 @@ impl ScreenGame {
                 }
             }
         }
-        let row_count = sources.len().min(8);
         let exe_ranks = self.exe_result_ranks(&sources);
         sources
             .into_iter()
@@ -10398,8 +10407,7 @@ impl ScreenGame {
                     .flatten();
                 ResultRankRow {
                     rank: member_id
-                        .and_then(|id| exe_ranks.get(usize::from(id)).copied().flatten())
-                        .or_else(|| Self::result_row_rank(peers, position, row_count)),
+                        .and_then(|id| exe_ranks.get(usize::from(id)).copied().flatten()),
                     name: Some(source.name),
                     judgements: record
                         .map(|row| {
@@ -14327,7 +14335,7 @@ impl ScreenGame {
         // repaint above would cover its selected face. Selection is the
         // last layer: it must win over the pointer/press stand-in.
         if self.flow.current() == Screen::Result {
-            self.result_settled = true;
+            self.tick_result_settled(now_ms);
         }
         self.paint_create_room_toggle_selection(frame);
         // A refused press on the create sheet paints its caption on the
@@ -14341,6 +14349,29 @@ impl ScreenGame {
             paint_information_message(frame, self.relay_down_art.as_ref(), hint.message());
         }
         self.paint_gift_view(frame);
+    }
+
+    /// Result settle flag and 10,000 ms auto-BACK timer (`FUN_004c28e0`,
+    /// VA `0x4c28e0` / file `0xc28e0`, fresh batch
+    /// `ev_1e9db86dc4c832071b12a201b6a03dd6fd84b4d533774c8a3698405012318a7d`;
+    /// elapsed helper `FUN_00411ea0`, batch
+    /// `ev_b5b2bf4b96130a0c5c54d6d016224bd6de6353cbb38290959677c3d833a41de4`).
+    /// The first Result paint settles the panel and stamps the clock; once
+    /// `now - stamp > 10_000` (strict; helper reads `param_2 < now - stamp`)
+    /// the update resets the stamp and dispatches BACK `0x17200005` through
+    /// the vtable `+0x28` button handler `FUN_004c2cf0`. That only queues
+    /// the empty 4021 again: the state stays Result until the 4022 answer.
+    fn tick_result_settled(&mut self, now_ms: u64) {
+        const RESULT_SETTLED_AUTO_BACK_MS: u64 = 10_000;
+        self.result_settled = true;
+        match self.result_settled_at_ms {
+            None => self.result_settled_at_ms = Some(now_ms),
+            Some(stamp) if now_ms.saturating_sub(stamp) > RESULT_SETTLED_AUTO_BACK_MS => {
+                self.result_settled_at_ms = Some(now_ms);
+                self.press_result_back_arm();
+            }
+            Some(_) => {}
+        }
     }
 
     /// Bound key faces for one Key-sheet repaint, read from the dialog.
@@ -23484,14 +23515,67 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Waiting);
     }
 
+    /// Exe Result update timer (`FUN_004c28e0`, VA `0x4c28e0` / file
+    /// `0xc28e0`, fresh batch
+    /// `ev_1e9db86dc4c832071b12a201b6a03dd6fd84b4d533774c8a3698405012318a7d`;
+    /// elapsed-check helper `FUN_00411ea0`, batch
+    /// `ev_b5b2bf4b96130a0c5c54d6d016224bd6de6353cbb38290959677c3d833a41de4`):
+    /// once the settled flag `state+0x10d28` is set, each update compares
+    /// the state clock `+0x3c` minus the settle timestamp `state+0x10d24`
+    /// against 10,000 ms (`10000 < now - timestamp`). Past that bound it
+    /// resets the timestamp and dispatches the BACK control `0x17200005`
+    /// through the vtable slot `0x28` button handler `FUN_004c2cf0`, which
+    /// queues the empty 4021. This is a re-dispatch timer, not a local
+    /// screen change: the state stays Result until the 4022 answer.
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at ->
+    /// press_result_back_arm -> take_result_back -> flush_result_wire.
+    #[test]
+    fn result_settled_panel_auto_presses_back_after_10_seconds() {
+        let mut game = result_game();
+        let mut buf = vec![0u32; 70 * 70];
+        let mut paint = |game: &mut ScreenGame, now_ms: u64| {
+            game.paint_at(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 70,
+                    h: 70,
+                },
+                now_ms,
+            );
+        };
+        // First Result paint settles the panel at 7,000 ms.
+        paint(&mut game, 7_000);
+        assert_eq!(game.screen(), Screen::Result);
+        assert!(game.take_result_back().is_none());
+        // Exactly 10,000 ms later the exe helper's strict `>` bound does
+        // not fire.
+        paint(&mut game, 17_000);
+        assert!(
+            game.take_result_back().is_none(),
+            "elapsed equal to 10,000 ms must not dispatch BACK"
+        );
+        paint(&mut game, 17_001);
+        assert!(
+            game.take_result_back().is_some(),
+            "past 10,000 ms of settled Result the update presses BACK 0x17200005"
+        );
+        // The timestamp resets on the dispatch, so the next press needs
+        // another strict 10,000 ms.
+        paint(&mut game, 27_001);
+        assert!(game.take_result_back().is_none());
+        paint(&mut game, 27_002);
+        assert!(game.take_result_back().is_some());
+    }
+
     /// Exe BACK button `0x17200005` sends empty `0xfb5` (4021) and the
     /// state stays Result until the `0x1bbd` 4022 answer
-    /// (`FUN_004c2cf0`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780;
-    /// `FUN_004c36e0`, ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01).
-    /// OPEN: the 13-byte 4022 installs Waiting through the session bridge;
-    /// the shell's no-answer settle timeout is a shell rule (test
-    /// `result_back_settles_in_waiting_without_a_second_4022`), next
-    /// evidence step a qualified BACK frame pair.
+    /// (`FUN_004c2cf0`, fresh batch
+    /// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`;
+    /// `FUN_004c36e0`, fresh batch
+    /// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`).
+    /// The 4022 answer (`FUN_00560160`) installs Waiting; no local
+    /// no-answer settle exists, and the 10,000 ms update timer only
+    /// re-dispatches the same BACK code.
     /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
     /// ScreenGame::click_result_button -> press_result_back_arm.
     #[test]
@@ -28864,9 +28948,11 @@ mod game_tests {
         // Synthetic state/paint generation guard only: this hash is
         // not an exe match. The #797 notice and #807 gift-tab state
         // are asserted directly below; exe size pins live in
-        // `text_fit_tests`.
+        // `text_fit_tests`. The notice fallback now paints into the exe
+        // fixed rect `(21,55)-(156,123)` (`FUN_0050ce50`,
+        // `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`).
         assert_eq!(
-            hash, 14_226_472_330_632_853_436,
+            hash, 9_112_253_020_349_605_628,
             "MyRoom synthetic cluster generation drifted"
         );
         assert_eq!(game.myroom().lower_tab(), MyRoomLowerTab::Gifts);
@@ -46835,6 +46921,26 @@ mod game_tests {
         }
     }
 
+    fn result_record_with_result(result: o2jam_net::play::MatchResult) -> ResultMemberRecord {
+        ResultMemberRecord {
+            result,
+            ..result_record_with_words(0, 0)
+        }
+    }
+
+    /// A two-seat Normal room carrying one admitted local 4018 row with
+    /// `result` as its wire result byte (`record +0x2166` = state `+0x21d2`).
+    fn two_member_result_game(result: o2jam_net::play::MatchResult) -> ScreenGame {
+        let mut game = ScreenGame::new();
+        let mut room = waiting_room();
+        let mut second = room.slots[0].clone();
+        second.index = 1;
+        room.slots.push(second);
+        game.set_joined_room(room);
+        game.stage_result_member_record(0, result_record_with_result(result));
+        game
+    }
+
     /// Pixels of the `(605,533)` total field, the only panel digits
     /// that differ between the two qualified frames.
     fn total_field_hash(game: &mut ScreenGame) -> u64 {
@@ -46925,52 +47031,55 @@ mod game_tests {
         assert!(!buf.contains(&pack_xrgb(0x90, 0x90, 0x90)));
     }
 
-    /// Exe verdict table (`FUN_004c3120`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780):
+    /// Exe verdict fill (`FUN_004c3120`, VA `0x4c3120` / file `0xc3120`,
+    /// fresh batch `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`):
     /// mode 0 with <2 players frame 4; mode 1 role 3 frame 0; mode 1 role
-    /// 1/2 win-flag frames. OPEN DEVIATION: the win-flag byte `+0x21d2`
-    /// writer and role feed are OPEN, so the shell feeds team-total
-    /// standings and a default Spectator role. Next evidence step: paired
-    /// #378 Result frames plus stopped-state reads of `0x77ee86`/`+0x21d2`.
+    /// 1/2 and mode 0 with 2+ players map the local member's result byte to
+    /// frames 1/2/3. The four result-byte reads are the state-relative
+    /// `+0x21d2` loads at `0x4c31c7`/`0x4c3209`/`0x4c32fd`/`0x4c3340`
+    /// (`ev_98165f9a6d91ad5df674fafbef9b8d85c8b45584c40a72bffb835189f6b0a00a`).
     /// Live chain: main.rs::run_play -> OnlineSession::paint ->
     /// ScreenGame::result_verdict.
     #[test]
     fn result_verdict_is_battle_only_in_team_play() {
-        // No room: solo banner. A joined Live room carries the
-        // rank-1 verdict once teams and the claim resolve.
+        // No room: solo banner. A joined Live room with no admitted local
+        // record leaves the role word unfed at Spectator (3), so the exe
+        // Live role-3 arm sets frame 0. An admitted local 4018 row carries
+        // the result byte the exe reads; the shell role feed remains OPEN
+        // and stands in as Challenger for a seated player with a record.
         let mut game = ScreenGame::new();
         assert_eq!(game.result_verdict(), ResultVerdict::Solo);
         let mut live = waiting_room();
         live.game_mode = o2jam_net::GameMode::Live as u8;
         game.set_joined_room(live);
-        // No standing yet and the shell role word rests at Spectator
-        // (unfed): the exe Live role-3 arm sets frame 0.
         assert_eq!(game.result_verdict(), ResultVerdict::Observer);
-        game.set_battle_teams(battle_teams_self_wins());
-        game.set_battle_self_team(Some(1));
+        let record = result_record_with_result(o2jam_net::play::MatchResult::Win);
+        game.stage_result_member_record(0, record);
         assert_eq!(
             game.result_verdict(),
             ResultVerdict::Battle(Some(BattleVerdict::Win))
         );
-        game.set_battle_self_team(Some(0));
+        let record = result_record_with_result(o2jam_net::play::MatchResult::Lose);
+        game.stage_result_member_record(0, record);
         assert_eq!(
             game.result_verdict(),
             ResultVerdict::Battle(Some(BattleVerdict::Lose))
         );
     }
 
-    /// Exe verdict-fill mode-0 arm (`FUN_004c3120`,
-    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780):
+    /// Exe verdict-fill mode-0 arm (`FUN_004c3120`, VA `0x4c3120` / file
+    /// `0xc3120`, `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`):
     /// mode byte zero with active/finish member count `0x778a50 < 2`
-    /// takes the solo frame 4; at 2+ players it reads local member
-    /// `+0x21d2` (`FUN_004c3120`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780;
-    /// count writer `FUN_0055f630`/`FUN_0055d820`,
-    /// ev_90a42dce629f72e0569e0b17cc763a25adeeaf893d92e897d12a30893eb3b994,
-    /// ev_f7d299d7ae384b74ce779b8d6438c95203f1958faa6cabefc40631a47f56c688,
-    /// ev_7bcb43bb38dba619b1a5a09dd4b93ab9eb204029ff9b0c922b86deb52b3ffc42).
-    /// OPEN DEVIATION: the shell supplies a team-total stand-in for
-    /// `+0x21d2`; next evidence step: paired #378 capture and `+0x21d2`
-    /// writer read. Live chain: main.rs::run_play -> OnlineSession::paint
-    /// -> ScreenGame::paint_result -> ScreenGame::result_verdict ->
+    /// takes the solo frame 4; at 2+ players it reads the local member's
+    /// result byte (state `+0x21d2` = record `+0x2166`, written by the 4018
+    /// row reader `FUN_005411a0` at `0x54126f`/`0x541279`, assembly
+    /// `ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`):
+    /// 1 -> frame 1, 2 -> frame 2, anything else -> frame 3. Count writer
+    /// `FUN_0055f630`/`FUN_0055d820`, `ev_90a42dce629f72e0569e0b17cc763a25adeeaf893d92e897d12a30893eb3b994`,
+    /// `ev_f7d299d7ae384b74ce779b8d6438c95203f1958faa6cabefc40631a47f56c688`,
+    /// `ev_7bcb43bb38dba619b1a5a09dd4b93ab9eb204029ff9b0c922b86deb52b3ffc42`.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::paint_result -> ScreenGame::result_verdict ->
     /// paint_result_scene.
     #[test]
     fn result_verdict_normal_mode_takes_battle_frames_from_two_seats() {
@@ -46986,12 +47095,26 @@ mod game_tests {
         second.index = 1;
         room.slots.push(second);
         game.set_joined_room(room.clone());
-        game.set_battle_teams(battle_teams_self_wins());
-        game.set_battle_self_team(Some(1));
+        let record = result_record_with_result(o2jam_net::play::MatchResult::Win);
+        game.stage_result_member_record(0, record);
         assert_eq!(
             game.result_verdict(),
             ResultVerdict::Battle(Some(BattleVerdict::Win)),
-            "local plus one active peer reaches two members"
+            "local plus one active peer reads the 4018 result byte 1 as frame 1"
+        );
+        let record = result_record_with_result(o2jam_net::play::MatchResult::Lose);
+        game.stage_result_member_record(0, record);
+        assert_eq!(
+            game.result_verdict(),
+            ResultVerdict::Battle(Some(BattleVerdict::Lose)),
+            "result byte 2 selects frame 2 without any team-total sort"
+        );
+        let record = result_record_with_result(o2jam_net::play::MatchResult::Draw);
+        game.stage_result_member_record(0, record);
+        assert_eq!(
+            game.result_verdict(),
+            ResultVerdict::Battle(Some(BattleVerdict::Other)),
+            "result byte 0 falls to the frame 3 else arm"
         );
         room.slots[1].member.as_mut().expect("peer").playing_state = 1;
         game.set_joined_room(room.clone());
@@ -47136,44 +47259,26 @@ mod game_tests {
         assert_eq!(rows[1].bonus, None);
     }
 
-    /// OPEN DEVIATION: the exe rank column reads the team-rank byte at
-    /// `this+0x10d2c+member` computed by `FUN_004c49a0` from 4018 member
-    /// records; only `FUN_004c49a0` writes it and only `FUN_004c3b40`
-    /// reads it (ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5).
-    /// The shell's PeerBars rank-row fallback from 4015 place bytes is a
-    /// fixture/fallback, not the exe rank source; next evidence step:
-    /// 4018-only rank rows in a two-seat capture.
-    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
-    /// ScreenGame::result_rank_rows.
+    /// Exe rank column source: `FUN_004c49a0` writes the per-member
+    /// rank byte at state `+0x10d2c + member` from the 4043 seat byte and
+    /// the 4018 record totals (long-note `+0x2158` + score `+0x2160`,
+    /// fresh batch
+    /// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`;
+    /// only `FUN_004c49a0` writes and only `FUN_004c3b40` reads it,
+    /// `ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5`).
+    /// The 4015 place bytes land at record `+0x217d` via `0x5414a0`
+    /// (`FUN_0055fa20`, fresh batch
+    /// `ev_dc377f8105f822dc3cb9992d569014a0c7016d436c96a260ea2584eba67dca6f`)
+    /// and never reach the rank column. Live chain: main.rs::run_play ->
+    /// OnlineSession::paint -> ScreenGame::result_rank_rows.
     #[test]
     fn result_rows_hide_ranks_until_a_broadcast_lands() {
-        // The song path never seeds stored ranks, so the mirror
-        // holds zeros and both rows stay rank-less (the zero-byte
-        // convention) — never a fabricated standing.
         let mut game = ScreenGame::new();
-        game.set_joined_room(waiting_room());
-        let rows = game.result_rank_rows();
-        assert_eq!(rows[0].rank, None);
-        assert_eq!(rows[1].rank, None);
-    }
-
-    /// OPEN DEVIATION: this stages the capture-pinned scripted rank
-    /// fixture through the peer mirror (4015 broadcast remap), not the
-    /// exe rank column source (`+0x10d2c`, computed from 4018 records by
-    /// `FUN_004c49a0`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0;
-    /// reads ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5).
-    /// Next evidence step: stage both 4018 records and read the painted
-    /// rank digits in a two-client Result capture.
-    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
-    /// ScreenGame::result_rank_rows.
-    #[test]
-    fn result_rows_show_scripted_ranks_after_a_staged_broadcast() {
-        // Scripted walk fixture: the local seat holds rank 1, the
-        // wire peer rank 2 — the broadcast delivers each byte to its
-        // holder through the rank-remap rule, and only those rows
-        // paint (trailing zeros stay hidden).
-        let mut game = ScreenGame::new();
-        game.set_joined_room(waiting_room());
+        let mut room = waiting_room();
+        room.slots[0].index = 1;
+        game.set_joined_room(room);
+        // A 4015 rank broadcast lands in PeerBars (+0x217d side), but the
+        // exe rank column has no 4018 record yet: it must stay unpainted.
         let deliveries = game.stage_scripted_ranks(
             0xFF,
             [1, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
@@ -47181,8 +47286,44 @@ mod game_tests {
         );
         assert_eq!(deliveries.len(), 2);
         let rows = game.result_rank_rows();
-        assert_eq!(rows[0].rank, Some(1));
-        assert_eq!(rows[1].rank, Some(2));
+        assert_eq!(rows[0].rank, None, "4015 place bytes are not +0x10d2c");
+        assert_eq!(rows[1].rank, None);
+        // With both 4018 records staged the exe team-rank pass writes the
+        // column without any broadcast: local team 1 total 50 loses to
+        // peer team 0 total 500.
+        game.stage_result_member_record(0, result_record_with_words(50, 0));
+        game.stage_result_member_record(1, result_record_with_words(500, 0));
+        let rows = game.result_rank_rows();
+        assert_eq!(rows[0].rank, Some(2));
+        assert_eq!(rows[1].rank, Some(1));
+    }
+
+    /// Exe rank column uses only `FUN_004c49a0`'s team-rank pass over the
+    /// 4018 records (`+0x10d2c`; fresh batch
+    /// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`,
+    /// readers `ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5`);
+    /// a conflicting 4015 broadcast does not change the digits. Live
+    /// chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::result_rank_rows.
+    #[test]
+    fn result_rows_show_scripted_ranks_after_a_staged_broadcast() {
+        let mut game = ScreenGame::new();
+        let mut room = waiting_room();
+        room.slots[0].index = 1;
+        game.set_joined_room(room);
+        let deliveries = game.stage_scripted_ranks(
+            0xFF,
+            [1, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
+            [1, 2, 0, 0, 0, 0, 0, 0],
+        );
+        assert_eq!(deliveries.len(), 2);
+        // The broadcast claims local 1 / peer 2; the 4018 totals put the
+        // peer team ahead (500 vs 50), so the exe rank pass wins.
+        game.stage_result_member_record(0, result_record_with_words(50, 0));
+        game.stage_result_member_record(1, result_record_with_words(500, 0));
+        let rows = game.result_rank_rows();
+        assert_eq!(rows[0].rank, Some(2));
+        assert_eq!(rows[1].rank, Some(1));
     }
 
     /// Exe member table has eight seats (`FUN_004c49a0` loops member
@@ -47290,15 +47431,28 @@ mod game_tests {
         assert_eq!(game.grade(), None);
     }
 
+    /// Exe verdict fill (`FUN_004c3120`, VA `0x4c3120` / file `0xc3120`,
+    /// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`):
+    /// in mode 0 with 2+ active members the local member's 4018 result byte
+    /// (state `+0x21d2` = record `+0x2166`, writer `FUN_005411a0` at
+    /// `0x54126f`/`0x541279`, assembly `ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`)
+    /// selects frame 1 (byte 1), frame 2 (byte 2) or frame 3 (else); no
+    /// client-side team-total sort exists. The retired amber caption ink
+    /// stays gone (`FUN_004c3120` paints only the staged frame and the
+    /// top-panel/row painters). Live chain: main.rs::run_play ->
+    /// ScreenGame::paint_at -> paint_result -> paint_result_scene.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn result_win_paints_no_invented_verdict_for_rank_one() {
-        let mut game = ScreenGame::new();
-        game.set_battle_teams(battle_teams_self_wins());
-        game.set_battle_self_team(Some(1));
-        assert_eq!(game.battle_verdict(), Some(BattleVerdict::Win));
+        let mut game = two_member_result_game(o2jam_net::play::MatchResult::Win);
         finish_song(&mut game);
+        assert_eq!(
+            game.result_verdict(),
+            ResultVerdict::Battle(Some(BattleVerdict::Win))
+        );
+        assert_eq!(
+            crate::screens::paint::winlose_frame(game.result_verdict()),
+            Some(1)
+        );
         let buf = paint_result_frame(&mut game);
         // The retired text verdict never comes back; the banner is a
         // sprite frame of the staged art (none in this flat frame).
@@ -47306,15 +47460,25 @@ mod game_tests {
         assert!(!buf.contains(&pack_xrgb(0xFF, 0xD0, 0x20)));
     }
 
+    /// Exe verdict fill (`FUN_004c3120`, VA `0x4c3120` / file `0xc3120`,
+    /// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`):
+    /// result byte 2 selects frame 2 (the LOSE! banner image); the byte comes
+    /// from the 4018 row reader `FUN_005411a0` store to record `+0x2166` at
+    /// `0x54126a`-`0x541279` (`ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`).
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_result ->
+    /// paint_result_scene.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn result_lose_paints_no_invented_verdict_off_rank_one() {
-        let mut game = ScreenGame::new();
-        game.set_battle_teams(battle_teams_self_wins());
-        game.set_battle_self_team(Some(0));
-        assert_eq!(game.battle_verdict(), Some(BattleVerdict::Lose));
+        let mut game = two_member_result_game(o2jam_net::play::MatchResult::Lose);
         finish_song(&mut game);
+        assert_eq!(
+            game.result_verdict(),
+            ResultVerdict::Battle(Some(BattleVerdict::Lose))
+        );
+        assert_eq!(
+            crate::screens::paint::winlose_frame(game.result_verdict()),
+            Some(2)
+        );
         let buf = paint_result_frame(&mut game);
         assert_ne!(buf[48 * 70 + 16], pack_xrgb(0x90, 0x90, 0x90));
         assert!(!buf.contains(&pack_xrgb(0x90, 0x90, 0x90)));

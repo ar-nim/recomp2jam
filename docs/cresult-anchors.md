@@ -376,9 +376,11 @@ VA `0x64a3a0`) while siblings are ready. The relay wraps
    CMP bytes `ev_678b3cad…`), rank `%d` at x=91 only with 2+ players — so the
    columns are closed while the record layout stays OPEN. Shell
    consequence: the row model is `ResultRankRow` (local `Score` on
-   row 0, `PeerBars` rank bytes per position, joined-room names in
-   seat order; per-member 4014/4016 tallies stay server-side, so
-   peer rows paint no numbers — `result_rows_leave_peer_numbers_unpainted`).
+   row 0 when no 4018 record stands, rank bytes only from the
+   `FUN_004c49a0` pass over 4018 records, joined-room names in seat
+   order, and every column from the admitted 4018 record when one
+   stands; the record-less peer path stays OPEN —
+   `result_rows_leave_peer_numbers_unpainted`).
 5. Text helper `FUN_0042c730` alignment (left vs right anchor of the x
    argument) not pinned: every call in the top painter (file
    `0xc38a0`), the row painter (file `0xc3b40`), and the width
@@ -472,12 +474,19 @@ local member and once for each present non-local seat whose
 `0x4c492d` (ev_90a42dce629f72e0569e0b17cc763a25adeeaf893d92e897d12a30893eb3b994,
 ev_f7d299d7ae384b74ce779b8d6438c95203f1958faa6cabefc40631a47f56c688,
 ev_7bcb43bb38dba619b1a5a09dd4b93ab9eb204029ff9b0c922b86deb52b3ffc42).
-Our `ScreenGame::result_verdict` feeds `winlose_frame_for` the joined-room
-game mode, the local member when its `playing_state` is zero plus
-present non-local seats with `playing_state == 0`, the unfed role word
-and a derived standing. Still
-OPEN: the mode byte mapping (Live -> 1), the role feed `0x77ee86` and
-the win-flag byte `+0x21d2` writer; the win-flag is still the team-total
-stand-in. Next evidence step: paired #378 Result frames plus a
-stopped-state read of `0x7789e6`, `0x77ee86` and each seat's member
-byte `+0x21d2` at Result.
+The win-flag writer is PINNED (fresh REA): state `+0x21d2` is the
+member record's `+0x2166` byte because `FUN_004c2390` copies the
+`0x77ee90` table to state `+0x6c`; the 4018 row reader `FUN_005411a0`
+stores the wire result byte at record `+0x2166` (`0x54126a`–`0x541279`,
+`ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`),
+and `FUN_0055fbe0` commits it (`0x55fddf` local copy / `0x55fe66`
+direct, `ev_c21d101e1196c040c36def9286875a04aee1aa0d40fed17ba51d8013f57c79d6`).
+The four `+0x21d2` loads `0x4c31c7`/`0x4c3209`/`0x4c32fd`/`0x4c3340`
+map 1→frame 1, 2→frame 2, else→frame 3; there is no team-total sort.
+Our `ScreenGame::result_verdict` reads the local admitted 4018 `result`
+byte and feeds `winlose_frame_for` the game mode, active-member count
+and role word. Still OPEN: the mode byte mapping (Live -> 1) and the
+role word `0x77ee86` feed (whole-image scan finds only reads; the shell
+stands in Challenger for an admitted local row). Next evidence step:
+paired #378 Result frames plus a stopped-state read of `0x7789e6` and
+`0x77ee86` at Result.

@@ -4651,10 +4651,24 @@ pub fn paint_premium_time_rows(
     }
 }
 
+/// Fixed notice caption rect of the exe notice text control
+/// (`FUN_0050ce50`, VA `0x50ce50` / file `0x10ce50`, fresh batch
+/// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`;
+/// sole caller `FUN_0055c0a0` 2016 handler,
+/// `ev_082b7e539624af553adf242b8c0281fadce40984a270576a7fdf9d69eee07284`):
+/// the draw gate skips a zero-length string and otherwise paints into
+/// `SetRect(0x15,0x37,0x9c,0x7b)` = `(21,55)-(156,123)` (135x68).
+pub(crate) const INFORMATION_MESSAGE_FIXED_RECT: Rect = Rect {
+    x: 21,
+    y: 55,
+    w: 135,
+    h: 68,
+};
+
 /// One-OK sheet painter shared by the relay notice, the Room fuse, and
 /// the refused channel enter (#717). The caller owns the exact CP949
 /// bytes; geometry comes only from the staged `.bnd` rects or the
-/// archive-less fallback rect.
+/// archive-less fallback rect (the exe notice fixed rect).
 pub fn paint_information_message(frame: &mut Frame<'_>, art: Option<&SceneArt>, message: &[u8]) {
     if let Some(art) = art.filter(|art| art.has_figures()) {
         paint_dialog_scene(frame, art);
@@ -4685,8 +4699,7 @@ pub fn paint_information_message(frame: &mut Frame<'_>, art: Option<&SceneArt>, 
         },
         scrim_color(),
     );
-    let (text, _, _) = quit_fallback_rects();
-    paint_cp949_into_rect(frame, text, message);
+    paint_cp949_into_rect(frame, INFORMATION_MESSAGE_FIXED_RECT, message);
     let scaled = scale_rect_to_frame(&information_ok_fallback_rect(), frame.w, frame.h);
     fill_rect(frame, &scaled, CHANNEL_ENTER_TONE);
     draw_text(frame, scaled.x + 8, scaled.y + 8, "OK", art_title_ink());
@@ -20343,7 +20356,7 @@ mod dialog_paint_tests {
             None,
             RELAY_DOWN_MESSAGE_CP949,
         );
-        let (message, _, _) = quit_fallback_rects();
+        let message = super::INFORMATION_MESSAGE_FIXED_RECT;
         let paints_white_row = |row: i32| -> bool {
             let row = usize::try_from(row).unwrap();
             (message.x..message.x + i32::try_from(message.w).unwrap()).any(|col| {

@@ -49,7 +49,8 @@ Verdict counts (assigned tests only):
 | CONFIRMED | 67 |
 | WRONG TEST | 1 |
 | WRONG CODE | 1 |
-| OPEN DEVIATION | 48 |
+| FIXED CODE | 14 |
+| OPEN DEVIATION | 34 |
 | **total** | **117** |
 
 ## crates/o2jam-shell/src/screens/game/mod.rs (53)
@@ -72,22 +73,22 @@ Verdict counts (assigned tests only):
 | `finished_song_enters_result_and_cues_silence_until_its_bank_is_found` | `FUN_004c1b90` cues `0x13` once via `0x551820`; `ev_82c48cce…` | CONFIRMED | Existing ev/chain; bank fallback is capture-pinned shell data (noted). |
 | `scene_art_backs_result_without_small_frame_digits` | `FUN_004c3120` staged background; small-frame GDI guard ADR-0003; `ev_82c48cce…` | CONFIRMED | Existing ev/chain; presentational small-frame guard noted. |
 | `result_without_battle_claim_paints_no_verdict` | `FUN_004c3120` solo frame 4; retired caption negative is shell-side; `ev_82c48cce…` | OPEN DEVIATION | Existing OPEN negative assertion; next step #916 unchanged. |
-| `result_verdict_is_battle_only_in_team_play` | `FUN_004c3120` mode/role/player table; win-flag `+0x21d2` writer OPEN; `ev_82c48cce…`, `ev_fb9d4fda…` | OPEN DEVIATION | Doc comment added above #[test]; notes role/winflag stand-ins and next capture. |
-| `result_verdict_normal_mode_takes_battle_frames_from_two_seats` | `FUN_004c3120` mode0 `0x778a50 < 2` frame4, else `+0x21d2`; count writers `0x55f630`/`0x55d820`; `ev_82c48cce…`, `ev_fb9d4fda…`, `ev_90a42dce…`, `ev_7b9e464d…`, `ev_f7d299d7…`, `ev_7bcb43bb…` | OPEN DEVIATION | Code/test now use pinned count (local member only when its `playing_state == 0`, plus present peers with `playing_state == 0`); added local/peer `playing_state = 1` exclusion; win-flag/role stand-in still OPEN. |
+| `result_verdict_is_battle_only_in_team_play` | `FUN_004c3120` mode/role/player table; state `+0x21d2` = record `+0x2166` 4018 result byte (writer `FUN_005411a0` `0x54126f`/`0x541279`); `ev_226fbcfd…`, `ev_10a268ee…` | FIXED CODE | Test stages local 4018 result byte 1/2 and asserts Battle Win/Lose; no-record Live Spectator still Observer. Role word `0x77ee86` writer stays OPEN (shell stands in Challenger for an admitted local row). |
+| `result_verdict_normal_mode_takes_battle_frames_from_two_seats` | `FUN_004c3120` mode0 `0x778a50 < 2` frame4, else state `+0x21d2` = record `+0x2166` (1→1, 2→2, else→3); writer `FUN_005411a0` `0x54126a`-`0x541279`, 4018 head `0x55fbe0`; `ev_226fbcfd…`, `ev_10a268ee…`, `ev_c21d101e…`, `ev_98165f9a…` | FIXED CODE | `result_verdict` reads the local admitted 4018 `result` byte instead of team totals; test stages Win/Lose/Draw and confirms frames 1/2/3 plus the playing_state count exclusions. Red: old team-total path gave Other vs Win; green passes. |
 | `result_rows_carry_local_score_solo_without_rank_with_local_speed` | `FUN_004c3b40` rank gate/modifiers/speed label; `FUN_00570510` combo-1; `ev_56852ee4…`, `ev_8ec14800…`, `ev_c96b45fc…` | CONFIRMED | Existing doc has ev + chain; local row is shell fallback (noted). |
 | `result_score_cells_add_the_local_long_note_to_every_seat` | `FUN_004c3b40` add record `+0x2160` + `0x77ee58`, reward `+0x2164`; `ev_56852ee4…`, `ev_8ec14800…` | CONFIRMED | Doc comment above #[test] added with fresh ev + chain. |
 | `result_rows_name_peers_and_share_the_room_speed` | `FUN_004c3b40` reads name record `+5`, speed `+0x2168`; `ev_56852ee4…` | OPEN DEVIATION | Comment added; shell room-name/shared-speed sourcing labelled OPEN with next step. |
 | `result_rows_leave_peer_numbers_unpainted` | `FUN_004c3b40` prints all numbers from admitted record; `ev_56852ee4…` | OPEN DEVIATION | Comment added; record-less peer fallback labelled OPEN with next step. |
-| `result_rows_hide_ranks_until_a_broadcast_lands` | rank column `+0x10d2c` read only by row painter; `ev_fa1e525b…` | OPEN DEVIATION | Comment added: PeerBars fallback is not exe rank source; next 4018-only capture. |
-| `result_rows_show_scripted_ranks_after_a_staged_broadcast` | same; 4015 remap `FUN_0055fa20`, `ev_b86e5b9c…`, `ev_fa1e525b…` | OPEN DEVIATION | Comment added: capture-pinned fixture; next two-client capture. |
+| `result_rows_hide_ranks_until_a_broadcast_lands` | rank column `+0x10d2c` written only by `FUN_004c49a0` from 4043 seat bytes + 4018 totals; 4015 place bytes store record `+0x217d`; `ev_226fbcfd…`, `ev_dc377f81…`, `ev_fa1e525b…` | FIXED CODE | Removed PeerBars rank fallback from `result_rank_rows`; test stages a 4015 broadcast (old code gave Some(1)) and asserts None, then stages both 4018 records and reads the `FUN_004c49a0` ranks Some(2)/Some(1). Red: old Some(1) vs None. |
+| `result_rows_show_scripted_ranks_after_a_staged_broadcast` | `FUN_004c49a0` rank pass over 4018 records; conflicting 4015 remap ignored; `ev_226fbcfd…`, `ev_fa1e525b…` | FIXED CODE | Test stages a broadcast claiming local 1/peer 2 plus 4018 totals the other way; asserts the exe rank pass gives Some(2)/Some(1). |
 | `result_rows_skip_vacant_seats_and_cap_at_eight` | `FUN_004c49a0` eight member slots; `ev_56852ee4…` | CONFIRMED | Comment added with ev + seam note (row list staging noted). |
 | `score_panel_paints_the_15527_gem_band_at_the_pinned_anchor` | `FUN_004c38a0` `%8d` of `DAT_0077cd2c` at (605,533); 4018 gem `+0x2c`; `ev_56852ee4…`, `ev_c96b45fc…` | CONFIRMED | Doc comment above #[test] added with fresh ev + chain. |
 | `score_panel_paints_the_626_gem_band_at_the_pinned_anchor` | same | CONFIRMED | Doc comment added with fresh ev + chain. |
 | `grade_runs_the_pinned_table_on_the_chart` | `FUN_004c22c0` unsigned wrap/reference; `FUN_004c4dd0` chooser; `ev_c96b45fc…`, `ev_48eb56fb…` | CONFIRMED | Existing doc has ev + chain; assertions match fresh read. |
 | `grade_stays_below_the_lowest_threshold_on_a_miss` | `FUN_00570510` miss floor; `FUN_004c4dd0` frame 2; `ev_c96b45fc…`, `ev_48eb56fb…` | CONFIRMED | Existing doc has ev + chain; assertions match. |
 | `grade_needs_a_chart` | `FUN_004c4dd0` only runs on Result with `0x778a00`; `FUN_004c22c0`; `ev_c96b45fc…`, `ev_48eb56fb…` | CONFIRMED | Doc comment added with ev + seam note. |
-| `result_win_paints_no_invented_verdict_for_rank_one` | retired caption negative; win-flag source OPEN; `ev_82c48cce…` | OPEN DEVIATION | Existing OPEN comment; next step #916 unchanged. |
-| `result_lose_paints_no_invented_verdict_off_rank_one` | same | OPEN DEVIATION | Existing OPEN comment; next step #916 unchanged. |
+| `result_win_paints_no_invented_verdict_for_rank_one` | `FUN_004c3120` result byte 1 → frame 1; writer `FUN_005411a0` `0x54126a`-`0x541279`; `ev_226fbcfd…`, `ev_10a268ee…` | FIXED CODE | Two-seat Normal room with local 4018 result Win; asserts `result_verdict` Battle(Win), `winlose_frame` Some(1), retired amber caption absent. Red: old team-total path gave Battle(Other). |
+| `result_lose_paints_no_invented_verdict_off_rank_one` | `FUN_004c3120` result byte 2 → frame 2; writer `FUN_005411a0` `0x54126a`-`0x541279`; `ev_226fbcfd…`, `ev_10a268ee…` | FIXED CODE | Two-seat Normal room with local 4018 result Lose; asserts Battle(Lose), frame 2, retired gray caption absent. Red: old path gave Battle(Other). |
 | `result_scene_art_paints_without_the_invented_verdict` | `FUN_004c3120` staged art/selected frame; retired caption shell-side; `ev_82c48cce…` | OPEN DEVIATION | Comment added; negative retired-caption check labelled shell design + ADR small-frame. |
 | `result_retry_resets_every_play_stat_not_just_the_life_bar` | `FUN_004c2cf0` RETRY reset `FUN_0053fd30(1)`/`FUN_00540110(0)` life 1000; `ev_82c48cce…`, `ev_a687d4d0…` | CONFIRMED | Existing doc has ev + chain; fresh reset read confirms. |
 | `staged_retry_click_returns_to_waiting` | `FUN_004c2cf0` RETRY, `FUN_004dd460` empty 4010; `ev_82c48cce…`, `ev_c96b45fc…` | CONFIRMED | Doc comment added with fresh ev + chain. |
@@ -125,13 +126,13 @@ Verdict counts (assigned tests only):
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `decoded_4040_places_never_change_the_result_banner_frame` | 4040 store `+0x217d` `ev_763692f4…`; verdict reads `+0x21d2` `ev_fb9d4fda…`; rank reads `+0x10d2c` `ev_fa1e525b…` | OPEN DEVIATION | Header moved above #[test], fresh evs added; win-flag source stand-in remains OPEN. |
+| `decoded_4040_places_never_change_the_result_banner_frame` | 4040 store `+0x217d`; verdict reads state `+0x21d2` = record `+0x2166` (writer 4018 row reader `0x54126f`/`0x541279`); `ev_226fbcfd…`, `ev_98165f9a…`, `ev_10a268ee…` | FIXED CODE | Rewrote to stage local 4018 result Win/Lose and assert the banner frame (1/2) and pixels; decoded 4040 places leave it unchanged. Red: old team-total path gave Battle(Other). |
 | `grade_table_stages_six_byte_band_records` | grade vector `0x4c5810`/`0x4c5940`, chooser store `0x4c4dd0`; `ev_7f1b8518…`, `ev_48eb56fb…` | WRONG TEST | Rewrote to exercise production `SelectMusicSong::rank_record`/`set_rank` for the 6-byte key + `2 + difficulty` layout and write-if-higher rule; removed test-local closures; kept production band assertions. |
 | `winflag_byte_selects_the_pinned_verdict_frame` | `FUN_004c3120` byte table 1/2/else3; `ev_82c48cce…` | CONFIRMED | Doc comment added with ev; writer open noted. |
 | `result_body_frame_clips_to_the_active_native_page` | `FUN_0042afd0` page rect clamp; `ev_534eb4bc…` | CONFIRMED | Doc comment swept above #[test] with fresh ev. |
 | `result_backdrop_drops_art_authored_outside_the_page` | `FUN_0042afd0` clamp; `ev_534eb4bc…` | CONFIRMED | Doc comment swept above #[test] with fresh ev. |
 | `result_caller_supplied_rect_skips_the_page_clamp` | `FUN_0042afd0`; retired chart-cover path has no live Result caller | OPEN DEVIATION | Doc comment rewritten to OPEN deviation/seam with ev; next live caller or retire. |
-| `result_notice_gate_keeps_empty_text_off_the_fixed_rect` | `FUN_0050ce50` skips empty, draws into `(21,55)-(156,123)`; `ev_534eb4bc…` | OPEN DEVIATION | Doc comment swept above #[test]; shell fallback rect differs, OPEN note kept, next real-rect pin. |
+| `result_notice_gate_keeps_empty_text_off_the_fixed_rect` | `FUN_0050ce50` skips strlen 0, draws into `(0x15,0x37)-(0x9c,0x7b)` = `(21,55)-(156,123)`; caller `FUN_0055c0a0`; `ev_226fbcfd…`, `ev_082b7e53…` | FIXED CODE | `paint_information_message` fallback now uses `INFORMATION_MESSAGE_FIXED_RECT`; test asserts empty paints no ink and "NOTICE" inks bbox `[21,55,50,61]`. Red: old fallback at (200,200) had no ink in the exe window. |
 | `result_rank_row_inks_the_member_speed_at_the_pinned_column` | `FUN_004c3b40` x=685 y=317+22row speed table; `ev_56852ee4…`, `ev_8ec14800…` | CONFIRMED | Doc comment updated above #[test] with fresh ev + chain. |
 | `result_speed_labels_match_the_exe_table` | `FUN_004c3b40` 12-entry `X 0.5`..`X R` chain; `ev_56852ee4…` | CONFIRMED | Existing ev/chain; fresh table read confirms including unknown->empty. |
 | `result_rank_row_inks_the_computed_digit_at_the_pinned_column` | `FUN_004c3b40` `%d` at x=91 y=317+22row; `ev_8ec14800…` | CONFIRMED | Doc comment updated above #[test] with fresh ev. |
@@ -161,11 +162,11 @@ Verdict counts (assigned tests only):
 | `live_finished_song_then_waiting_then_tutorial_mount_does_not_panic` | entry/fill `0x4c1b90`/`0x4c3120`; life-fail arm capture-pinned; `ev_82c48cce…` | OPEN DEVIATION | Doc comment updated with ev + OPEN life-fail arm; next stopped-state watch. |
 | `scripted_hold_keyup_spends_the_chart_into_result` | row score add `+0x2158`, bonus `+0x2164`; `ev_56852ee4…`, `ev_8ec14800…` | CONFIRMED | Doc comment expanded with fresh ev + live chain. |
 | `result_shot_paints_the_pinned_digits` | top painter anchors/formats; `ev_56852ee4…` | CONFIRMED | Doc comment added above #[test] with fresh ev + chain. |
-| `result_shot_paints_the_rank_table_rows` | row painter columns confirmed; scripted rank fixture capture-pinned; `ev_56852ee4…`, `ev_fa1e525b…` | OPEN DEVIATION | Doc comment added; scripted rank source labelled OPEN, next 4018 two-client capture. |
-| `result_walk_names_the_duo_and_paints_scripted_ranks` | row painter; peer names/ranks staged shell fixture; `ev_56852ee4…`, `ev_fa1e525b…` | OPEN DEVIATION | Doc comment added; peer row/rank source OPEN with next step. |
+| `result_shot_paints_the_rank_table_rows` | `FUN_004c3b40` columns + `FUN_004c49a0` rank pass over staged 4018 records; `ev_226fbcfd…`, `ev_fa1e525b…` | FIXED CODE | Shot fixture now stages both 4018 records (`stage_scripted_result_records`) so rank 1/2 come from the exe rank pass and peer numbers print from its record. |
+| `result_walk_names_the_duo_and_paints_scripted_ranks` | `FUN_004c3b40` prints record columns; `FUN_004c49a0` rank pass; `ev_226fbcfd…`, `ev_fa1e525b…` | FIXED CODE | Stages both 4018 records; asserts peer numbers from record ([5,4,3,2], (1,0), score 140, bonus 7) and exe-pass ranks 1/2. |
 | `scripted_rank_fixture_maps_local_one_peer_two` | 4015 handler `FUN_0055fa20` loops 8 bytes × member table and stores place via `0x5414a0`; `ev_b86e5b9c…`, `ev_763692f4…` | OPEN DEVIATION | Doc comment added above #[test] with fresh evs + OPEN mismatch; next live 4015/4040 packet capture. |
-| `result_walk_without_staged_ranks_hides_rank_cells` | rank column `+0x10d2c` from 4018 pass; `ev_fa1e525b…` | OPEN DEVIATION | Doc comment added; shell zero convention labelled OPEN, next two-seat capture. |
-| `result_shot_paints_the_battle_lose_frame` | banner byte table 2→frame2→image1; win-flag source OPEN; `ev_82c48cce…` | OPEN DEVIATION | Doc comment added; team-total stand-in OPEN, next #378 + `+0x21d2` read. |
+| `result_walk_without_staged_ranks_hides_rank_cells` | rank column `+0x10d2c` from 4018 pass; `ev_fa1e525b…` | OPEN DEVIATION | Rank fallback removed; without 4018 records the exe pass has no records and the seam stays None. Next step: two-seat Result capture with only 4043 records to pin the zero-row path. |
+| `result_shot_paints_the_battle_lose_frame` | `FUN_004c3120` state `+0x21d2` = record `+0x2166` result byte 2 → frame 2 → image 1; `ev_226fbcfd…`, `ev_98165f9a…`, `ev_10a268ee…` | FIXED CODE | Test stages the admitted local 4018 Lose row while the team mirror favours local; asserts Battle(Lose) and the LOSE banner pixels. Red: old team-total path gave Win. |
 | `result_shot_paints_the_perfect_grade_plate` | `FUN_004c22c0` wrap + `FUN_004c4dd0` frame2; `ev_c96b45fc…`, `ev_48eb56fb…` | CONFIRMED | Doc comment added with fresh evs. |
 | `solo_walk_builds_one_rank_free_row` | row painter rank gate/columns/add; `ev_56852ee4…`, `ev_8ec14800…` | CONFIRMED | Doc comment added with fresh evs. |
 | `solo_shot_paints_the_solo_banner_frame` | solo frame4→image3; count writer `0x55f630`/`0x55d820`; `ev_82c48cce…`, `ev_90a42dce…`, `ev_f7d299d7…`, `ev_7bcb43bb…` | CONFIRMED | Doc comment updated: `0x778a50` is pinned active/finish member count, no longer OPEN; shell feeds that count. |
@@ -189,15 +190,15 @@ Verdict counts (assigned tests only):
 | `score_submission_traces_a_valid_submitter_and_drops_slot_eight_or_more` | `FUN_0055fba0` member `<8` guard; `ev_a687d4d0…` | CONFIRMED | Doc comment added above #[test] with fresh ev + chain. |
 | `rank_update_traces_the_eight_place_bytes_from_the_gateway` | 4040 `FUN_00559a60` -> `0x5414a0` stores `+0x217d`; `ev_a687d4d0…`, `ev_763692f4…` | CONFIRMED | Doc comment added with fresh evs + chain. |
 | `result_rank_column_ignores_the_4040_place_bytes` | 4040 writes `+0x217d`; rank column `+0x10d2c` from 4018 team pass; `ev_763692f4…`, `ev_fa1e525b…` | CONFIRMED | Doc comment moved above #[test] with fresh evs; exe two-member replay stays OPEN note. |
-| `result_drain_folds_server_totals_into_battle_verdict` | verdict `+0x21d2` writer OPEN; shell team-total stand-in; `ev_82c48cce…`, `ev_fb9d4fda…` | OPEN DEVIATION | Doc comment added; next #378 paired frame + stopped-state `+0x21d2` read. |
+| `result_drain_folds_server_totals_into_battle_verdict` | 4018 result byte store record `+0x2166` (state `+0x21d2`) via `FUN_005411a0` `0x54126a`-`0x541279`, read by `FUN_004c3120`; `ev_dc377f81…`, `ev_10a268ee…`, `ev_226fbcfd…`, `ev_c21d101e…` | FIXED CODE | 4018 rows now stage local total 50000 ahead of peer 100 but local result byte Lose; asserts Battle(Lose)/frame 2. Red: old team-total path gave Battle(Win); green passes. |
 | `result_drain_stages_4018_rows_into_exe_record_fields` | 4018 head `0x55fbe0`, row reader `0x5411a0`, `+0x30` setter `0x5400b0`; `ev_c96b45fc…`, `ev_a687d4d0…` | CONFIRMED | Doc comment updated with fresh evs. |
 | `result_rows_read_the_two_staged_4018_member_records` | row painter columns/add; 4018 reader; `ev_56852ee4…`, `ev_c96b45fc…` | CONFIRMED | Doc comment updated with fresh evs. |
 | `result_wire_replay_names_the_retry_back_and_battle_entry_shapes` | RETRY/BACK/battle entry empty 4010/4021/4042 bodies `FUN_004c2cf0`/`FUN_004c2f00`; `ev_82c48cce…`, `ev_c96b45fc…` | CONFIRMED | Doc comment updated with fresh ev + chain. |
 | `result_back_press_sends_the_pinned_exit_playing_body` | BACK 0xfb5 + entry drain 4021 empty; `ev_82c48cce…` | CONFIRMED | Doc comment added above #[test] with fresh ev + chain. |
-| `result_back_settles_in_waiting_without_a_second_4022` | BACK 0xfb5 static; no-answer settle timeout shell-side; `ev_82c48cce…` | OPEN DEVIATION | Doc comment expanded; no-answer timeout labelled shell-side OPEN, next qualified BACK pair. |
+| `result_back_settles_in_waiting_without_a_second_4022` | BACK `0x17200005` → `0xfb5`; 4022 `FUN_00560160` installs state 5; 10,000 ms timer `FUN_004c28e0` re-dispatches BACK only; `ev_226fbcfd…`, `ev_1e9db86d…`, `ev_b5b2bf4b…` | FIXED CODE | Removed invented no-answer Waiting settle; test holds Result across 4 paints without 4022. Added `result_settled_panel_auto_presses_back_after_10_seconds` (strict >10,000 ms, stamped reset). Red: old settle went Waiting; old timer queued nothing. |
 | `owner_flow_fail_then_waiting_then_tutorial_does_not_crash` | entry/fill static; life-fail trigger capture-pinned; `ev_82c48cce…` | OPEN DEVIATION | Doc comment expanded with ev; life-fail arm OPEN with next stopped-state watch. |
 | `settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022` | BACK 0xfb5 / `0x1bbd` answer; state-5 install prior pin (`ev_e13ae152…`), test doc has evs | CONFIRMED | No change; existing live chain + evs retained (4022 state-5 pin not re-read this pass). |
-| `guest_tally_stages_winning_teams_and_leaves_to_room` | verdict `+0x21d2` writer OPEN; shell team-total stand-in; `ev_82c48cce…` | OPEN DEVIATION | Existing OPEN comment; next #378 paired capture and `+0x21d2` read. |
+| `guest_tally_stages_winning_teams_and_leaves_to_room` | `FUN_004c3120` reads local 4018 result byte (state `+0x21d2` = record `+0x2166`); writer `FUN_005411a0`; `ev_226fbcfd…`, `ev_10a268ee…` | FIXED CODE | Guest seat 1 stages a 4018 Lose row and asserts Battle(Lose)/frame 2 despite the local total leading. Red: old team-total path gave Battle(Win). |
 
 ## Code changes outside the row set
 
@@ -226,17 +227,20 @@ Verdict counts (assigned tests only):
 ## OPEN section and next evidence steps
 
 1. **Verdict source (win-flag byte `+0x21d2`, role word `0x77ee86`,
-   mode `0x7789e6`).** Fresh REA confirms `FUN_004c3120` reads `+0x21d2`
-   four times (all reads; no direct store, `ev_fb9d4fda…`), takes frame 4
-   for mode 0 with the active/finish member count `0x778a50 < 2`, mode 1
-   role 1/2 win-flag frames, role 3 frame 0. The count writer is pinned:
-   `FUN_0055f630` increments the local member when its `playing_state`
-   is zero plus present non-local seats with `playing_state == 0`,
-   `FUN_0055d820` decrements on leave, zeroed at
-   `0x4b60ae`/`0x4c48c6`/`0x4c492d` (`ev_90a42dce…`, `ev_7b9e464d…`,
-   `ev_f7d299d7…`, `ev_7bcb43bb…`). Shell tests that drive battle verdicts from team totals
-   remain OPEN deviations. Next step: paired #378 Result frames plus one
-   stopped-state read of each seat's `+0x21d2`, `0x7789e6`, `0x77ee86` at Result.
+   mode `0x7789e6`).** Fresh REA pins the writer: `FUN_004c3120` reads
+   state `+0x21d2` (four loads `0x4c31c7`/`0x4c3209`/`0x4c32fd`/`0x4c3340`,
+   `ev_98165f9a…`), which is member record `+0x2166` under the state
+   `+0x6c` table base (`FUN_004c2390` copies `0x77ee90` there). The 4018
+   row reader `FUN_005411a0` stores the wire result byte at record
+   `+0x2166` (`0x54126a`–`0x541279`, `ev_10a268ee…`); the 4018 head
+   `FUN_0055fbe0` commits it (`0x55fddf` local copy / `0x55fe66` direct,
+   `ev_c21d101e…`). Value 1→frame 1, 2→frame 2, else→frame 3; no
+   client-side team-total sort exists. `result_verdict` now reads the
+   local admitted 4018 `result` byte. Remaining OPEN: the role word
+   `0x77ee86` writer (whole-image scan finds only reads; shell stands in
+   Challenger for an admitted local row), mode byte `0x7789e6` mapping,
+   and a paired #378 Result frame. Next step: stopped-state read of
+   `0x77ee86`/`0x7789e6` at Result and one paired frame.
 2. **Battle rank zero visibility and row gate.** `FUN_004c49a0` writes
    1/2/0 for battle buckets; `FUN_004c3b40` prints the rank byte with `%d`
    at 2+ players with no zero test (`ev_8ec14800…`). Whether a zero row is
@@ -245,11 +249,13 @@ Verdict counts (assigned tests only):
    stopped-state read of member fill ids `+0x4350` and `+0x10d2c`.
 3. **Peer row composition and rank column fallback.** Exe rank column is
    computed at `+0x10d2c` by `FUN_004c49a0` from 4018 records
-   (`ev_fa1e525b…`); record nickname is at `+5` and seat byte at `+0x31`
-   from the 4043 table (not written by `FUN_005411a0`). Shell peer rows use
-   joined-room names/team bytes and a PeerBars fallback from 4015/4040.
-   Next step: two 4018 rows + 4043 table capture; record the painted rank
-   digits and peer names in one two-client Result frame.
+   (`ev_fa1e525b…`); the shell PeerBars fallback is removed, and 4015
+   place bytes (`+0x217d`, `ev_dc377f81…`) never reach the column.
+   Record nickname is at `+5` and seat byte at `+0x31` from the 4043 table
+   (not written by `FUN_005411a0`). Shell peer rows still use joined-room
+   names/team bytes; the record-less number path stays OPEN. Next step:
+   two 4018 rows + 4043 table capture; record painted rank digits and peer
+   names in one two-client Result frame.
 4. **4015 rank fixture semantics.** Fresh `FUN_0055fa20` (`ev_b86e5b9c…`)
    loops eight packet bytes × eight member slots and stores the outer place
    index via `0x5414a0` at `+0x217d`; the shell scripted fixture matches

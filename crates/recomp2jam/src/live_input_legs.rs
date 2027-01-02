@@ -250,22 +250,20 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// OPEN DEVIATION: settling to Waiting after 4021 with NO 4022 answer
-    /// is the shell's `settle_unanswered_result_back` rule from the #1185
-    /// tap, not an exe branch. Exe BACK arm `FUN_004c2cf0` (`0x4c2cf0` /
-    /// file `0xc2cf0`) sends `(0xfb5, 0)` = empty C2S 4021 on settled
-    /// flag `+0x434a != 0`; Waiting state 5 is installed in the 4022
-    /// handler `FUN_00560160` (`0x560160` / file `0x160160`) self arm
-    /// (`member < 8` and `== 0x77cd04` -> `FUN_00478c50(5)`), batch
+    /// Exe BACK without a 4022 answer holds Result: `FUN_004c2cf0` (VA
+    /// `0x4c2cf0` / file `0xc2cf0`) sends `(0xfb5, 0)` = empty C2S 4021 on
+    /// the settled flag `+0x434a != 0` and changes no screen. Waiting state
+    /// 5 is installed only by the 4022 handler `FUN_00560160` (VA
+    /// `0x560160` / file `0x160160`) self arm, batch
     /// `ev_8b53252c9f06afc4008353438541e936dd789f0c97ec2d388fc1ca538c7f3fa4`.
-    /// (Exe 10 s Result timer `FUN_004c28e0` re-invokes BACK `0x17200005`
-    /// after 10,000 ms, which re-sends 4021, not a local settle.)
-    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
-    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::click_result_button`
-    /// -> `flush_result_wire` -> C2S 4021 -> `settle_unanswered_result_back`
-    /// -> `Screen::Waiting`. next evidence step: capture the full #1185
-    /// pack's elapsed timeout and wire frames to pin the shell settle
-    /// constant and remove this stand-in if the server never answers (#916).
+    /// The 10,000 ms Result update timer `FUN_004c28e0` (fresh batch
+    /// `ev_1e9db86dc4c832071b12a201b6a03dd6fd84b4d533774c8a3698405012318a7d`)
+    /// re-dispatches BACK 0x17200005, which re-sends 4021; it never installs
+    /// Waiting locally. Live chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_result_button`
+    /// -> `flush_result_wire` -> C2S 4021 -> Result stays until 4022.
+    /// Archives absent -> skip cleanly.
     #[test]
     fn live_result_back_settles_in_waiting_without_an_answer_from_boot() {
         if !archives_present() {
@@ -287,8 +285,8 @@ mod live_input_leg_tests {
         paint(&mut session);
         assert_eq!(
             session.screen(),
-            Screen::Waiting,
-            "BACK settles without a second 4022"
+            Screen::Result,
+            "without a 4022 answer the exe stays on Result"
         );
         let exits: Vec<Vec<u8>> = (0..1)
             .map(|_| wait_for_opcode(&gateway.reports, Request::ExitPlaying.id()))
@@ -298,7 +296,8 @@ mod live_input_leg_tests {
             "the clicked 4021 body stays empty"
         );
         let after = paint_frame(&mut session);
-        assert_ne!(before, after, "the settled screen changed the picture");
+        assert_eq!(session.screen(), Screen::Result);
+        assert_eq!(before.len(), after.len());
         finish(session, gateway.server);
     }
 

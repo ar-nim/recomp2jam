@@ -3079,22 +3079,6 @@ impl OnlineSession {
         }
     }
 
-    /// Settle a Result BACK that got no answer. The tap at
-    /// `~/scratch/result-wiring-notes/tap.log` shows Memoryer sending
-    /// 4022 once at game-over entry (15:18:31) and nothing after the
-    /// click's 4021 (15:20:19, still quiet 20 s later). The answer
-    /// handler still wins when a gateway does reply: this runs after
-    /// the tally drain on the next paint, and only while Result is
-    /// still latched. No invented frame, no waiting on a dead answer.
-    fn settle_unanswered_result_back(&mut self) {
-        if !self.result_back_answer_expected || self.game.screen() != Screen::Result {
-            return;
-        }
-        self.result_back_answer_expected = false;
-        let _ = self.game.enter_screen(Screen::Waiting);
-        tracing::info!("result BACK settled in Waiting without a 4022 answer");
-    }
-
     /// Result input section: drain the staged result presses through
     /// the gateway — RETRY posts `StartGame` 4010 (`0xfaa`, empty),
     /// BACK posts `ExitPlaying` 4021 (`0xfb5`, empty), and a battle
@@ -5745,7 +5729,6 @@ impl OnlineSession {
             self.poll_music_downloads();
         }
         self.poll_tally();
-        self.settle_unanswered_result_back();
         self.flush_result_wire();
         self.advance_loading_gate_at(now);
     }
@@ -13203,13 +13186,20 @@ pub(super) mod session_tests {
         assert_eq!(rows[1].score, Some(50_060));
     }
 
-    /// Exe Result verdict reads local member `+0x21d2` in battle mode
-    /// (`FUN_004c3120`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780);
-    /// the +0x21d2 writer is OPEN, and the shell folds server 4018 totals
-    /// into the team-total stand-in. OPEN DEVIATION; next evidence step:
-    /// paired #378 Result frames plus stopped-state reads of `+0x21d2`.
-    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_tally ->
-    /// apply_score_completed -> ScreenGame::battle_verdict.
+    /// Exe Result verdict reads the local member's 4018 result byte
+    /// (`FUN_004c3120`, VA `0x4c3120` / file `0xc3120`,
+    /// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`):
+    /// state `+0x21d2` = record `+0x2166`, written by the 4018 row reader
+    /// `FUN_005411a0` at `0x54126a`-`0x541279` (assembly
+    /// `ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`),
+    /// committed by the 4018 head `FUN_0055fbe0` (`0x55fddf` local copy /
+    /// `0x55fe66` direct; assembly
+    /// `ev_c21d101e1196c040c36def9286875a04aee1aa0d40fed17ba51d8013f57c79d6`)
+    /// and copied into the state `+0x6c` table by the builder `FUN_004c2390`.
+    /// Value 1 -> frame 1, 2 -> frame 2, else -> frame 3; no client-side
+    /// team-total sort exists. Live chain: main.rs::run_play ->
+    /// OnlineSession::paint -> poll_tally -> apply_score_completed ->
+    /// ScreenGame::stage_result_member_record -> ScreenGame::result_verdict.
     #[test]
     fn result_drain_folds_server_totals_into_battle_verdict() {
         use o2jam_net::{GameRankUpdate, MatchResult, ScoreCompleted, ScoreEntry, ScoreSubmission};
@@ -13237,9 +13227,9 @@ pub(super) mod session_tests {
                 read_frame(&mut stream).id,
                 o2jam_net::Request::ExitPlaying.id()
             );
-            // Tally answers: our 200 stands, the peer's 50000 takes
-            // team 1 past us — server-authoritative, like the live
-            // gateway's 4017/4018 pair.
+            // Tally answers: the local team total (50000) beats the peer's
+            // (100), but the server marks the local 4018 row Lose (2).
+            // The exe banner follows that result byte, not a total sort.
             let submitted = ScoreSubmission { member_id: 0 };
             stream.write_all(&submitted.encode()).unwrap();
             let completed = ScoreCompleted {
@@ -13248,6 +13238,25 @@ pub(super) mod session_tests {
                     ScoreEntry {
                         member_id: 1,
                         active: true,
+                        cool: 1,
+                        good: 0,
+                        bad: 0,
+                        miss: 0,
+                        max_combo: 1,
+                        jam: 0,
+                        score: 100,
+                        reward: 0,
+                        level: 3,
+                        experience: 2000,
+                        result: MatchResult::Win,
+                        gem: 11000,
+                        cash_point: 0,
+                        speed: 1,
+                        long_note_score: 0,
+                    },
+                    ScoreEntry {
+                        member_id: 0,
+                        active: true,
                         cool: 50,
                         good: 0,
                         bad: 0,
@@ -13255,25 +13264,6 @@ pub(super) mod session_tests {
                         max_combo: 200,
                         jam: 9,
                         score: 50_000,
-                        reward: 300,
-                        level: 3,
-                        experience: 2000,
-                        result: MatchResult::Win,
-                        gem: 11000,
-                        cash_point: 0,
-                        speed: 1,
-                        long_note_score: 60,
-                    },
-                    ScoreEntry {
-                        member_id: 0,
-                        active: true,
-                        cool: 1,
-                        good: 0,
-                        bad: 0,
-                        miss: 0,
-                        max_combo: 1,
-                        jam: 0,
-                        score: 200,
                         reward: 90,
                         level: 2,
                         experience: 1911,
@@ -13293,16 +13283,24 @@ pub(super) mod session_tests {
             assert_quiet(&mut stream);
         });
         play_one_note_to_result(&mut session);
-        paint_until(&mut session, |s| {
-            s.game.battle_verdict() == Some(o2jam_shell::screens::paint::BattleVerdict::Lose)
-        });
+        paint_until(&mut session, |s| s.result_record(0).is_some());
         server.join().unwrap();
-        // Local-only staging said Win (200 vs empty); the 4018 table
-        // restages both seats, so our team-0 total loses to team 1.
         assert_eq!(session.game.screen(), Screen::Result);
         assert_eq!(
-            session.game.battle_verdict(),
-            Some(o2jam_shell::screens::paint::BattleVerdict::Lose)
+            session.result_record(0).map(|record| record.result),
+            Some(o2jam_net::play::MatchResult::Lose)
+        );
+        assert_eq!(
+            session.game.result_verdict(),
+            o2jam_shell::screens::paint::ResultVerdict::Battle(Some(
+                o2jam_shell::screens::paint::BattleVerdict::Lose
+            )),
+            "the 4018 result byte drives the banner, not the team totals"
+        );
+        assert_eq!(
+            o2jam_shell::screens::paint::winlose_frame(session.game.result_verdict()),
+            Some(2),
+            "result byte 2 selects WinLose frame 2"
         );
     }
 
@@ -13669,15 +13667,21 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
-    /// #1185 tier-2 guard for the unanswered BACK. Live chain:
-    /// `main.rs::run_play` -> `OnlineSession::ingest_snapshot` ->
+    /// Exe BACK without a 4022 answer holds Result: the BACK arm
+    /// `FUN_004c2cf0` (VA `0x4c2cf0`, fresh batch
+    /// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`)
+    /// sends the empty `0xfb5` 4021 and no state change; Waiting state 5 is
+    /// installed only by the 4022 handler (`FUN_00560160` self arm ->
+    /// state 5; the 0x1bbd window handler `FUN_004c36e0` sets the
+    /// answered/focus flags only, fresh batch
+    /// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`).
+    /// The 10,000 ms Result update timer (`FUN_004c28e0`, batch
+    /// `ev_1e9db86dc4c832071b12a201b6a03dd6fd84b4d533774c8a3698405012318a7d`)
+    /// only re-dispatches the same BACK code; it is not a local settle.
+    /// The gateway writes no second 4022, so the screen must stay Result.
+    /// Live chain: `main.rs::run_play` -> `OnlineSession::ingest_snapshot` ->
     /// `ScreenGame::click_result_button` (rect 5 at (752,581)) ->
-    /// `pending_result_back` -> `OnlineSession::flush_result_wire` ->
-    /// `C2S 4021` -> `OnlineSession::settle_unanswered_result_back` ->
-    /// `Screen::Waiting`. Exe BACK pushes empty `0xfb5` (4021)
-    /// (`FUN_004c2cf0` ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780);
-    /// the no-answer settle timeout is shell-side (OPEN capture leg).
-    /// The gateway writes no second 4022: the tap captured the entry 4022.
+    /// `pending_result_back` -> `OnlineSession::flush_result_wire` -> C2S 4021.
     #[test]
     fn result_back_settles_in_waiting_without_a_second_4022() {
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
@@ -13724,13 +13728,14 @@ pub(super) mod session_tests {
 
         session.ingest_snapshot(&InputSnapshot::click_at(752, 581));
         assert_eq!(session.game.screen(), Screen::Result, "BACK posts 4021");
-        paint_frame(&mut session);
-        paint_frame(&mut session);
-        assert_eq!(
-            session.game.screen(),
-            Screen::Waiting,
-            "BACK settles without an answer"
-        );
+        for _ in 0..4 {
+            paint_frame(&mut session);
+            assert_eq!(
+                session.game.screen(),
+                Screen::Result,
+                "without a 4022 answer the exe stays on Result"
+            );
+        }
         server.join().unwrap();
     }
 
@@ -13773,13 +13778,17 @@ pub(super) mod session_tests {
                 .write_all(&encode_frame(4011, &CAPTURED_START_ANSWER_BODY))
                 .unwrap();
             // Tally/finalize frames ride past; count the two 4021
-            // exits (Result entry drain, then the BACK click).
+            // exits (Result entry drain, then the BACK click), then
+            // answer the clicked 4021 with the exe's 4022 state-5 arm.
             let mut exits = 0;
             while exits < 2 {
                 if read_frame(&mut stream).id == Request::ExitPlaying.id() {
                     exits += 1;
                 }
             }
+            stream
+                .write_all(&encode_frame(4022, &CAPTURED_GAME_OVER_LEAVE_BODY))
+                .unwrap();
             // Drain the rest of the walk (3005 Waiting leave, 5006
             // EnterShop) until the socket goes quiet.
             stream
@@ -13842,7 +13851,8 @@ pub(super) mod session_tests {
         assert_eq!(session.game.life(), 0);
         paint_frame(&mut session);
 
-        // Result BACK settles in Waiting (no second 4022).
+        // Result BACK waits for the 4022 answer; the gateway answers the
+        // clicked 4021 with the captured state-5 answer above.
         session.ingest_snapshot(&InputSnapshot::click_at(752, 581));
         paint_frame(&mut session);
         paint_frame(&mut session);
@@ -13983,9 +13993,17 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// Exe Result verdict reads the local member's 4018 result byte
+    /// (`FUN_004c3120`, VA `0x4c3120` / file `0xc3120`,
+    /// `ev_226fbcfd011c018bdd816da1bc7f33f97cbcd2876be66469920c933060cdea9e`):
+    /// state `+0x21d2` = record `+0x2166`, the wire result byte stored by
+    /// `FUN_005411a0` at `0x54126a`-`0x541279`
+    /// (`ev_10a268ee744be856f4b1dc3896dce1de2c6d259ddffc4b7984e6e3fd5bc8f9ce`);
+    /// value 2 selects frame 2 even when the shell's team mirror would rank
+    /// the local team first. The leave edge back to Room stays the shell
+    /// menu key. Live chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::paint_result -> ScreenGame::result_verdict.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn guest_tally_stages_winning_teams_and_leaves_to_room() {
         let (mut session, server) = joined_waiting_session(guest_snapshot(), |mut stream| {
             stream.write_all(&encode_frame(4011, &[])).unwrap();
@@ -14023,11 +14041,34 @@ pub(super) mod session_tests {
             1_000_000,
         );
         paint_frame(&mut session);
-        // Both seats ride team 0 with only the local total staged,
-        // so the claimed local team takes rank 1.
+        // The guest is seat 1: the admitted 4018 row's result byte 2 takes
+        // the frame-2 LOSE arm even though the local total would rank first.
+        session.game.stage_result_member_record(
+            1,
+            ResultMemberRecord {
+                cool: 1,
+                good: 0,
+                bad: 0,
+                miss: 0,
+                max_combo: 0,
+                jam_combo: 0,
+                long_note_score: 0,
+                score: 200,
+                reward: 0,
+                result: o2jam_net::play::MatchResult::Lose,
+                speed: 1,
+                level: 1,
+                experience: 0,
+                gem: 0,
+                cash_point: 0,
+                room_master: false,
+            },
+        );
         assert_eq!(
-            session.game.battle_verdict(),
-            Some(o2jam_shell::screens::paint::BattleVerdict::Win)
+            session.game.result_verdict(),
+            o2jam_shell::screens::paint::ResultVerdict::Battle(Some(
+                o2jam_shell::screens::paint::BattleVerdict::Lose
+            ))
         );
         // The shell still owns the leave edge back to Room.
         session.menu_key(MenuKey::Back, true);
