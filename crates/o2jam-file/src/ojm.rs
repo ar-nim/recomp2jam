@@ -313,6 +313,11 @@ pub fn parse_new_variant_entries(bytes: &[u8]) -> Result<OjmTables, FileError> {
 /// See `docs/file-formats/ojm.md`.
 pub const NEW_VARIANT_HIGH_BANK: u32 = 0x3E8;
 
+/// Play-cache slot bound: the strike reader (`FUN_00551b20`, fresh
+/// batch `ev_ee55b87364b5b18d6f0d4805e7eb855ef2ac30bd54adecb87612bcf2a5af9025`)
+/// returns no sample for a slot above `1999` (`1999 < slot`).
+pub const STRIKE_SLOT_LIMIT: u32 = 2000;
+
 impl OjmEntry {
     /// Byte range of this entry's (possibly still encrypted) sample
     /// body within the file it was parsed from.
@@ -338,41 +343,29 @@ impl OjmEntry {
 }
 
 impl OjmTables {
-    /// Flat fetch order: mode-2 entries first, then mode-3.
-    fn flat_index(&self, order: usize) -> Option<&OjmEntry> {
-        self.mode2
-            .get(order)
-            .or_else(|| self.mode3.get(order.wrapping_sub(self.mode2.len())))
-    }
-
-    /// Order-based strike-slot resolution for banks whose entries carry
-    /// no sample id (old-variant OMC names/sizes only; new-variant
-    /// mode-2/mode-3 entries): slot N names the Nth fetched entry,
-    /// mode-2 table first, then mode-3. Slots in the high bank
-    /// ([`NEW_VARIANT_HIGH_BANK`] + N, from bit26-flagged strikes)
-    /// resolve to the same Nth entry.
-    ///
-    /// This is our documented reconstruction fallback, NOT exe behavior
-    /// (claims C28/C29, sibling S4): the exe keys every bank by
-    /// explicit id. Strike time derives the slot from the chart
-    /// payload alone (`& 0xFFF` − 1, +`0x3E8` on bit26; ops pinned in
-    /// [`NEW_VARIANT_HIGH_BANK`]). Load time registers each fetched
-    /// entry at its own id word `[entry+0x2C]` (bit31 of
-    /// `[entry+0x28]` adds the same `0x3E8`, usage-gated; loader reads
-    /// `0x173625`/`0x17364a`, gate `0x173628`), but the fetcher copies
-    /// only the 32 name bytes for new variants (`strncpy` call sites
-    /// `0x14ee4a`/`0x14ef21`), so id-less entries all collapse onto
-    /// slot 0 (last wins) and only `sample_id` 0 can sound. No order-
-    /// or name-based lookup exists on the load/play paths. Returns
-    /// `None` past the last entry.
-    /// Verified against Tutorial.ojn/ojm: lane ids 0-29 name the 30
-    /// mode-2 key sounds, plain kind-9 id 30 names `bgsplit-01`, and the
-    /// 12 bit26 intro notes name mode-2 entries 0-11 again.
+    /// Resolve one strike slot to its entry using the exe's new-variant
+    /// table map (fresh batch `ev_ee55b87364b5b18d6f0d4805e7eb855ef2ac30bd54adecb87612bcf2a5af9025`):
+    /// the entry fetcher (`FUN_0054eca0`) writes the fetch ordinal into
+    /// entry `+0x2c` for both tables; the song-bank loader
+    /// (`FUN_005734e0`) registers mode-2 entries (bit31 clear) at that
+    /// ordinal and mode-3 entries (bit31 set) at ordinal `+ 0x3e8`;
+    /// play-time strikes (`FUN_005703f0`) compute `(payload & 0xfff) − 1`
+    /// and add `0x3e8` on bit26; the cache bound is `0..2000`
+    /// (`FUN_00551b20`). Low slots therefore name mode-2 ordinals and
+    /// the high bank names mode-3 ordinals; the two tables never
+    /// flatten or alias each other.
     #[must_use]
-    pub fn resolve_order_slot(&self, slot: u32) -> Option<&OjmEntry> {
-        let order = slot.checked_sub(NEW_VARIANT_HIGH_BANK).unwrap_or(slot);
-        let order = usize::try_from(order).ok()?;
-        self.flat_index(order)
+    pub fn resolve_strike_slot(&self, slot: u32) -> Option<&OjmEntry> {
+        if slot >= STRIKE_SLOT_LIMIT {
+            return None;
+        }
+        let index = usize::try_from(slot).ok()?;
+        let high_bank = usize::try_from(NEW_VARIANT_HIGH_BANK).ok()?;
+        if index >= high_bank {
+            self.mode3.get(index - high_bank)
+        } else {
+            self.mode2.get(index)
+        }
     }
 }
 
@@ -395,21 +388,40 @@ mod tests {
     }
 
     #[test]
-    fn order_slot_fallback_keeps_distinct_slots_exe_collapses_to_zero() {
-        // Scenario: exe semantics register every id-less new-variant
-        // entry at slot 0 (name-only fetch leaves the id word zero;
-        // last wins). Our order-keyed fallback deliberately diverges
-        // by naming the Nth fetched entry; this pins the divergence so
-        // the fallback cannot be mistaken for exe behavior (C29).
+    fn mode2_ordinals_and_mode3_high_bank_are_distinct_strike_slots() {
+        // Exe strike-slot map: the fetcher writes each entry's fetch
+        // ordinal into entry+0x2c (FUN_0054eca0, ev_ee55b87364b5b18d6f0d4805e7eb855ef2ac30bd54adecb87612bcf2a5af9025).
+        // The song-bank loader registers mode-2 entries at that
+        // ordinal (bit31 clear), and mode-3 entries at ordinal +
+        // 0x3e8 (bit31 set) (FUN_005734e0, same batch). Play-time
+        // strike indexing computes (payload & 0xfff) - 1, adding
+        // 0x3e8 on bit26 (FUN_005703f0, same batch), and the cache
+        // bound is 0..2000 (FUN_00551b20, same batch). There is no
+        // flat fetch-order lookup: mode-3 entries never occupy the
+        // low bank.
         let tables = OjmTables {
             mode2: vec![entry("apiano1"), entry("apiano2")],
-            mode3: vec![],
+            mode3: vec![entry("bgsplit-01")],
         };
-        assert_ne!(tables.resolve_order_slot(0), tables.resolve_order_slot(1));
-        // Plain slots below the high bank never alias down into it.
+        assert_eq!(tables.resolve_strike_slot(0).unwrap().name, "apiano1");
+        assert_eq!(tables.resolve_strike_slot(1).unwrap().name, "apiano2");
+        // The first mode-3 entry lives at the high bank, not slot 2.
+        assert!(tables.resolve_strike_slot(2).is_none());
         assert!(tables
-            .resolve_order_slot(NEW_VARIANT_HIGH_BANK - 1)
+            .resolve_strike_slot(NEW_VARIANT_HIGH_BANK - 1)
             .is_none());
+        assert_eq!(
+            tables
+                .resolve_strike_slot(NEW_VARIANT_HIGH_BANK)
+                .unwrap()
+                .name,
+            "bgsplit-01"
+        );
+        assert!(tables
+            .resolve_strike_slot(NEW_VARIANT_HIGH_BANK + 1)
+            .is_none());
+        // The play cache stops at slot 1999.
+        assert!(tables.resolve_strike_slot(2000).is_none());
     }
 }
 

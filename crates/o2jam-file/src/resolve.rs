@@ -28,15 +28,6 @@ static ZERO_RECT: BndRect = BndRect {
     y2: 0,
 };
 
-/// Lowest room stage: the waiting-room picker returns 1..=36 and
-/// room entry replaces a zero value with a real stage
-/// (`docs/stage-bga.md`, store `0x4aace5`).
-const STAGE_MIN: u16 = 1;
-
-/// Highest room stage: 36 numbered variants per stem
-/// (`Playing_BG1..36.ojs`, Playing1.opi slots 55–90).
-const STAGE_MAX: u16 = 36;
-
 /// Length of the 4-char sprite extension the `_` runtime rule
 /// drops together with the `_` (strip length strlen − 5,
 /// `0x4e80ef`).
@@ -190,52 +181,70 @@ pub fn classify_sprite(entry: &ControlEntry) -> SpriteResolution<'_> {
     SpriteResolution::Missing { wanted }
 }
 
-/// Build the stage-numbered archive name for one `_` runtime
-/// sprite reference (applier `0x4e7850`, `docs/stage-bga.md`):
-/// drop the `_` and the 4-char extension (`_Playing_BG.ojs` →
-/// `Playing_BG`; `strncpy` length strlen − 5, `0x4e80ef`), clamp
-/// the room stage into 1..=36, and rebuild with the original
-/// extension → `Playing_BG7.ojs`. A reference without the full
-/// `_` + stem + 4-char-extension shape comes back unchanged: the
-/// exe names no numbered sibling for it either.
+/// Build the archive name for one `_` runtime sprite reference in
+/// the in-song (archive-open) branch of applier `FUN_004e7850`
+/// (fresh read `ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d`):
+/// the stem is `name[1..len-4]` (`strncpy` count `strlen-5`), the
+/// extension is the text after the last dot (`FUN_0040b4d0`, fresh
+/// batch `ev_7a686bdeb57cbe4f7eb5239afa21e117a15381af621dfb634c0721be3fe1e6a2`),
+/// and the classify compares are case-insensitive:
+/// - `Note_Click` → `%s%d_%d.ojt` (stage, click variant);
+/// - `Note_LongCombo` / `Note_LongComboNum` → `%s.ojt` (bare);
+/// - extension equal to `ojs` → `%s%d.ojs` (literal lower-case);
+/// - anything else → `%s%d.%s` with the extension as written.
+///
+/// The stage is formatted verbatim: the applier has no clamp (the
+/// upstream picker returns 1..=36 and setter `0x4ad350` rejects low
+/// words above `0x24`). A reference shorter than `_` + stem + 4
+/// chars returns unchanged: the exe's unsigned `strlen-5` underflows,
+/// so this seam keeps a safe deferral.
 #[must_use]
-pub fn resolve_stage_sprite(arena_stage: u16, stem: &str) -> String {
-    let Some((core, extension)) = runtime_stem(stem) else {
+pub fn resolve_stage_sprite(arena_stage: u16, variant: u32, stem: &str) -> String {
+    let Some((core, extension)) = runtime_parts(stem) else {
         return stem.to_string();
     };
-    let stage = arena_stage.clamp(STAGE_MIN, STAGE_MAX);
-    format!("{core}{stage}{extension}")
+    if core.eq_ignore_ascii_case("Note_Click") {
+        return format!("{core}{arena_stage}_{variant}.ojt");
+    }
+    if core.eq_ignore_ascii_case("Note_LongCombo") || core.eq_ignore_ascii_case("Note_LongComboNum")
+    {
+        return format!("{core}.ojt");
+    }
+    if extension.eq_ignore_ascii_case("ojs") {
+        format!("{core}{arena_stage}.ojs")
+    } else {
+        format!("{core}{arena_stage}.{extension}")
+    }
 }
 
 /// The exe's post-strip parts of one `_` runtime reference: the
-/// stem between the `_` and the trailing 4-char extension
-/// (`_Playing_BG.ojs` → `("Playing_BG", ".ojs")`; strip length
-/// strlen − 5 at `0x4e80ef`). `None` without the full shape — `_`
-/// plus at least one stem character — or when a cut would split a
-/// multi-byte character (exe names are ASCII; a split names no
-/// archive file).
-fn runtime_stem(wanted: &str) -> Option<(&str, &str)> {
-    // `_` plus a bare 4-char extension (5 bytes) strips to an
-    // empty stem: the exe's `strlen − 5` then names nothing.
+/// stem between the `_` and the last 4 characters (`strncpy` count
+/// `strlen-5`), plus the extension after the last dot (`FUN_0040b4d0`
+/// scans for `.` from the end and copies the tail without the dot;
+/// empty when absent). `None` for names shorter than the 5-byte
+/// `_` + 4-char shape or cuts inside a multi-byte character.
+fn runtime_parts(wanted: &str) -> Option<(&str, &str)> {
     let stem_end = wanted.len().checked_sub(EXTENSION_LEN)?;
     if stem_end < 2 {
         return None;
     }
-    // `get` rejects cuts inside a multi-byte character.
-    Some((wanted.get(1..stem_end)?, wanted.get(stem_end..)?))
+    let core = wanted.get(1..stem_end)?;
+    let extension = wanted.rsplit_once('.').map_or("", |(_before, after)| after);
+    Some((core, extension))
 }
 
-/// True when this runtime stem's in-song arm appends the stage
-/// number. The exe classifies stems by exact case-insensitive
-/// equality (`_stricmp` wrapper `0x5f34ff`); two arms take more
-/// than the stage and stay deferred here (`docs/stage-bga.md`
-/// table): `Note_Click` builds `%s%d_%d.ojt` from a random
-/// variant, `Note_LongCombo`/`Note_LongComboNum` stay bare
-/// (`%s.ojt`).
-fn is_stage_numbered_stem(stem: &str) -> bool {
-    !(stem.eq_ignore_ascii_case("Note_Click")
-        || stem.eq_ignore_ascii_case("Note_LongCombo")
-        || stem.eq_ignore_ascii_case("Note_LongComboNum"))
+/// Click-effect variant for the in-song `Note_Click` arm
+/// (`FUN_004e7850` head, `ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d`):
+/// a nonzero high half of `DAT_007789dc` takes `rand() % 2 + 1` (the
+/// signed modulo reduces to the low bit); a clear high half takes
+/// `DAT_007789e0 + 1` (waiting-screen effect toggle 0/1).
+#[must_use]
+pub fn note_click_variant(stage_word_has_high_half: bool, effect_toggle: u32, random: u32) -> u32 {
+    if stage_word_has_high_half {
+        (random & 1) + 1
+    } else {
+        effect_toggle.wrapping_add(1)
+    }
 }
 
 /// Resolve one entry's sprite against the same archive (steps 6 +
@@ -243,10 +252,10 @@ fn is_stage_numbered_stem(stem: &str) -> bool {
 /// Entries without a sprite draw no art; they are never missing.
 /// A `_` runtime reference resolves through the room arena stage
 /// when the caller passes one (applier `0x4e7850`,
-/// [`resolve_stage_sprite`]): the numbered name is looked up like
+/// [`resolve_stage_sprite`]): the formatted name is looked up like
 /// any other and a miss reports the written reference. Without a
 /// stage — UI-preview contexts, the exe's bare-name arm — or for
-/// stems whose arm needs more than the stage, the entry stays
+/// `Note_Click` when the click variant is unknown, the entry stays
 /// [`SpriteResolution::RuntimeDeferred`].
 #[must_use]
 pub fn resolve_sprite_entry<'a>(
@@ -254,9 +263,22 @@ pub fn resolve_sprite_entry<'a>(
     directory: &'a [OpiEntry],
     arena_stage: Option<u16>,
 ) -> SpriteResolution<'a> {
+    resolve_sprite_entry_with_variant(entry, directory, arena_stage, None)
+}
+
+/// [`resolve_sprite_entry`] with the in-song click variant already
+/// chosen ([`note_click_variant`]); `None` keeps a `Note_Click`
+/// reference deferred when the variant source is not staged.
+#[must_use]
+pub fn resolve_sprite_entry_with_variant<'a>(
+    entry: &'a ControlEntry,
+    directory: &'a [OpiEntry],
+    arena_stage: Option<u16>,
+    click_variant: Option<u32>,
+) -> SpriteResolution<'a> {
     match classify_sprite(entry) {
         SpriteResolution::RuntimeDeferred { wanted } => {
-            resolve_runtime_entry(wanted, arena_stage, directory)
+            resolve_runtime_entry(wanted, arena_stage, click_variant, directory)
         }
         SpriteResolution::Missing { wanted } => match find_opi_entry(directory, wanted) {
             Some(found) => SpriteResolution::Found(found),
@@ -266,23 +288,24 @@ pub fn resolve_sprite_entry<'a>(
     }
 }
 
-/// The `_` runtime arm of [`resolve_sprite_entry`] (applier
-/// `0x4e7850`): build the stage-numbered sibling and look it up.
+/// The `_` runtime arm of [`resolve_sprite_entry_with_variant`]
+/// (applier `0x4e7850`): build the in-song archive name and look it up.
 fn resolve_runtime_entry<'a>(
     wanted: &'a str,
     arena_stage: Option<u16>,
+    click_variant: Option<u32>,
     directory: &'a [OpiEntry],
 ) -> SpriteResolution<'a> {
     let Some(stage) = arena_stage else {
         return SpriteResolution::RuntimeDeferred { wanted };
     };
-    let Some((stem, _extension)) = runtime_stem(wanted) else {
+    let Some((core, _extension)) = runtime_parts(wanted) else {
         return SpriteResolution::RuntimeDeferred { wanted };
     };
-    if !is_stage_numbered_stem(stem) {
+    if core.eq_ignore_ascii_case("Note_Click") && click_variant.is_none() {
         return SpriteResolution::RuntimeDeferred { wanted };
     }
-    let numbered = resolve_stage_sprite(stage, wanted);
+    let numbered = resolve_stage_sprite(stage, click_variant.unwrap_or(1), wanted);
     match find_opi_entry(directory, &numbered) {
         Some(found) => SpriteResolution::Found(found),
         None => SpriteResolution::Missing { wanted },
@@ -538,7 +561,7 @@ STATE_ROOM 0x02\n\
     #[test]
     fn stage_sprite_names_the_first_backdrop_for_stage_one() {
         assert_eq!(
-            resolve_stage_sprite(1, "_Playing_BG.ojs"),
+            resolve_stage_sprite(1, 2, "_Playing_BG.ojs"),
             "Playing_BG1.ojs"
         );
     }
@@ -546,31 +569,46 @@ STATE_ROOM 0x02\n\
     #[test]
     fn stage_sprite_names_the_last_backdrop_for_stage_thirty_six() {
         assert_eq!(
-            resolve_stage_sprite(36, "_Playing_BG.ojs"),
+            resolve_stage_sprite(36, 2, "_Playing_BG.ojs"),
             "Playing_BG36.ojs"
         );
     }
 
-    // OPEN: the exe applier FUN_004e7850 (ev_7589dcf9…) formats the
-    // stage word it receives without clamping; upstream pickers
-    // range-check 1..36. This clamp is our defensive shell guard.
-    // next evidence step: capture room-stage 0/37 or prove the store at
-    // 0x4aace5 never lets one out (#916).
     #[test]
-    fn stage_sprite_clamps_out_of_range_stages_into_the_exe_range() {
+    fn stage_sprite_formats_out_of_range_stages_without_clamping() {
+        // Fresh read of FUN_004e7850 (ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d):
+        // the applier strips the high word of DAT_007789dc into the
+        // stage local and formats it verbatim; it has no range clamp
+        // (upstream picker returns 1..=36 and setter 0x4ad350 rejects
+        // low words above 0x24). The resolver mirrors the applier.
         assert_eq!(
-            resolve_stage_sprite(0, "_Playing_BG.ojs"),
-            "Playing_BG1.ojs"
+            resolve_stage_sprite(0, 2, "_Playing_BG.ojs"),
+            "Playing_BG0.ojs"
         );
         assert_eq!(
-            resolve_stage_sprite(37, "_Playing_BG.ojs"),
-            "Playing_BG36.ojs"
+            resolve_stage_sprite(37, 2, "_Playing_BG.ojs"),
+            "Playing_BG37.ojs"
         );
     }
 
     #[test]
     fn stage_sprite_keeps_non_ojs_extensions() {
-        assert_eq!(resolve_stage_sprite(2, "_Note_Miss.ojt"), "Note_Miss2.ojt");
+        assert_eq!(
+            resolve_stage_sprite(2, 2, "_Note_Miss.ojt"),
+            "Note_Miss2.ojt"
+        );
+        // FUN_004e7850 compares the extracted extension (no dot,
+        // FUN_0040b4d0) against "ojs" case-insensitively and formats
+        // the literal "%s%d.ojs"; other extensions are copied verbatim
+        // into "%s%d.%s".
+        assert_eq!(
+            resolve_stage_sprite(2, 2, "_Playing_BG.OJS"),
+            "Playing_BG2.ojs"
+        );
+        assert_eq!(
+            resolve_stage_sprite(2, 2, "_Note_Miss.OJT"),
+            "Note_Miss2.OJT"
+        );
     }
 
     #[test]
@@ -604,29 +642,73 @@ STATE_ROOM 0x02\n\
         );
     }
 
-    // OPEN: FUN_004e7850 (ev_7589dcf9…) formats Note_Click as
-    // %s%d_%d.ojt with a random variant, and the two LongCombo stems
-    // bare .ojt; this resolver cannot pick the variant and defers.
-    // next evidence step: wire the variant source into the resolver (#916).
     #[test]
-    fn stage_arm_stems_needing_more_than_the_stage_stay_deferred() {
-        let entry = ControlEntry {
+    fn stage_arm_stems_format_the_exe_variant_and_bare_names() {
+        // Fresh read of FUN_004e7850 (ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d)
+        // archive-open branch: Note_Click builds `%s%d_%d.ojt` from
+        // the stem, stage and click variant; Note_LongCombo and
+        // Note_LongComboNum build bare `%s.ojt`. The resolver formats
+        // them in-song and looks up the resulting archive name.
+        let combo = ControlEntry {
+            id: "IDC_COMBO".to_string(),
+            code: 3,
+            sprite: Some("_Note_LongCombo.ojs".to_string()),
+        };
+        let directory = for_entry(["Note_LongCombo.ojt", "Note_LongComboNum.ojt"]);
+        assert!(matches!(
+            resolve_sprite_entry(&combo, &directory, Some(7)),
+            SpriteResolution::Found(entry) if entry.name == "Note_LongCombo.ojt"
+        ));
+        let num = ControlEntry {
+            id: "IDC_COMBO_NUM".to_string(),
+            code: 3,
+            sprite: Some("_Note_LongComboNum.ojs".to_string()),
+        };
+        assert!(matches!(
+            resolve_sprite_entry(&num, &directory, Some(7)),
+            SpriteResolution::Found(entry) if entry.name == "Note_LongComboNum.ojt"
+        ));
+        let click = ControlEntry {
             id: "IDC_CLICK".to_string(),
             code: 3,
             sprite: Some("_Note_Click.ojs".to_string()),
         };
+        let click_directory = for_entry(["Note_Click7_2.ojt", "Note_Click7_1.ojt"]);
+        assert!(matches!(
+            resolve_sprite_entry_with_variant(&click, &click_directory, Some(7), Some(2)),
+            SpriteResolution::Found(entry) if entry.name == "Note_Click7_2.ojt"
+        ));
+        assert!(matches!(
+            resolve_sprite_entry_with_variant(&click, &click_directory, Some(7), Some(1)),
+            SpriteResolution::Found(entry) if entry.name == "Note_Click7_1.ojt"
+        ));
+        // Without a variant the entry stays deferred for the caller's
+        // bare-name fallback. Variant source: FUN_004e7850 head
+        // (ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d)
+        // uses rand()%2 + 1 when DAT_007789dc has a high half (the
+        // signed modulo reduces to the low bit), else DAT_007789e0 + 1.
         assert_eq!(
-            resolve_sprite_entry(&entry, &[], Some(7)),
+            resolve_sprite_entry_with_variant(&click, &click_directory, Some(7), None),
             SpriteResolution::RuntimeDeferred {
                 wanted: "_Note_Click.ojs"
             }
         );
+        assert_eq!(note_click_variant(true, 1, 0), 1);
+        assert_eq!(note_click_variant(true, 1, 1), 2);
+        assert_eq!(note_click_variant(true, 0, 2), 1);
+        assert_eq!(note_click_variant(false, 0, 1), 1);
+        assert_eq!(note_click_variant(false, 1, 0), 2);
     }
 
-    // OPEN: a `_` name shorter than `_` + stem + 4-char extension has no
-    // exe formatter arm (FUN_004e7850 copies strlen-5 bytes); our seam
-    // defers it rather than imitating the underflow.
-    // next evidence step: probe the exe with a short `_` name (#916).
+    // OPEN DEVIATION (safe defer for a malformed `_` reference; no exe format arm).
+    // Fresh read of FUN_004e7850 (ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d):
+    // it computes strlen(name) - 5 as an unsigned count and passes it to strncpy;
+    // for `_Ab` (length 3) that count underflows to 0xFFFFFFFE, so the exe has
+    // no defined formatted name (it starts a huge copy). This seam defers rather
+    // than imitating the underflow.
+    // Policy note: malformed references are outside shipped data; keep the safe
+    // deferral unless an owner ADR says otherwise. No static outcome exists.
+    // next evidence step: guard short `_` references upstream when staging (#916).
     #[test]
     fn unshaped_underscore_reference_stays_deferred_even_with_a_stage() {
         let entry = ControlEntry {

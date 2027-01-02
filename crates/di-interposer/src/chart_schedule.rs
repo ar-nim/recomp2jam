@@ -442,15 +442,16 @@ mod tests {
     }
 
     /// OPEN DEVIATION (`<ms>:<hex dik>@<ms>` text grammar is our rig tool format, not exe syntax).
-    /// Underlying hold span (`1200` ms) and lane DIK `0x26` (`KEY_7` default) trace to the exe
-    /// (head mask `0x3000000==0x2000000` at file `0x1760ff`; key table `FUN_00543290` at file
-    /// `0x143290`, ev_4f694453e94287bfe1df9d5b2073edda5c46f74c6947940b94b3bcebf5b57771,
-    /// ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30); the `@` text
-    /// syntax is our serializer's contract.
+    /// Underlying hold span (`1200` ms) and lane DIK `0x26` (`KEY_7` default) trace to the exe:
+    /// fresh FUN_00543290 (ev_1757a30bef10ce803ea425f663d5510f8180acf6e7691aa77de0d80c83e1b975)
+    /// fixes KEY_7 default 0x26, and FUN_00575fa0 (ev_ed97717dfef6bb4c2e8dca16f56b5020ce75d7916d702776f64798f0bf83ba75)
+    /// tests `(payload & 0x3000000) == 0x2000000` for the hold-head arm. The `@`
+    /// text syntax is our serializer's contract.
     /// Live chain: `di-chart-schedule` `main` (`--holds`) -> `schedule_text_with_holds_from_chart`
     /// -> schedule text -> `di-interposer` `main` -> `parse_schedule`; seam: text codec round-trip.
-    /// next evidence step: pipe `di-chart-schedule --holds` output into `di-interposer` and the
-    /// C interposer DLL on a long-note rig pack and verify hold release stamps reach `GetDeviceData`
+    /// Policy note: tool grammar only; next evidence step remains piping
+    /// `di-chart-schedule --holds` into `di-interposer` and the C interposer DLL on
+    /// a long-note rig pack, checking hold release stamps reach `GetDeviceData`
     /// with tail judgements (registration leg OPEN in `docs/di-interposer.md`, #699, #916).
     #[test]
     fn hold_schedule_text_carries_the_span_and_round_trips() {
@@ -467,14 +468,14 @@ mod tests {
     }
 
     /// OPEN DEVIATION (`<ms>:<hex>,<hex>` schedule text syntax is our rig tool grammar).
-    /// DIKs `0x1f`/`0x25`/`0x26` are `FUN_00543290` defaults and `0`/`2400`/`3000` ms match
-    /// `FUN_00571d60` tempo math (file `0x143290`/`0x171d60`,
-    /// ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30,
-    /// ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97); the text layout is ours.
+    /// Fresh FUN_00543290 (ev_1757a30bef10ce803ea425f663d5510f8180acf6e7691aa77de0d80c83e1b975)
+    /// fixes the DIK defaults 0x1f/0x25/0x26 and FUN_00571d60 tempo math matches
+    /// 0/2400/3000 ms; the text layout is ours.
     /// Live chain: `di-chart-schedule` `main` (default no-`--holds` arm) -> `schedule_text_from_chart`
     /// -> schedule text -> `di-interposer` `main` -> `parse_schedule`; seam: text codec round-trip.
-    /// next evidence step: run `di-chart-schedule` output through the `di-interposer` binary and
-    /// check the C DLL `feed loaded count=` log equals `2 * total DIKs` on a Wine pack (#699, #916).
+    /// Policy note: tool grammar only; next evidence step remains running
+    /// `di-chart-schedule` output through the `di-interposer` binary and checking the
+    /// C DLL `feed loaded count=` log equals `2 * total DIKs` on a Wine pack (#699, #916).
     #[test]
     fn schedule_text_round_trips_through_parse_schedule() {
         let chart = synthetic_147_like_chart();

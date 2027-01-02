@@ -147,59 +147,37 @@ the UI bank loader reads as an id (correction below).
   own slot (drums `0–12`, music `980–991`; Tutorial-style +1000
   slots stay empty on M30 banks because no shipped M30-paired
   chart sets bit 26).
-- New-variant entries carry no id in the archive: the fetcher copies
-  only the 32 name bytes into the entry buffer (`strncpy`
-  `0x5f2ad0`), so buffer+`0x28` reads as zeroed for every mode-2/3
-  entry. **Correction (#718, wired in #721):** the older note here
-  said buffer+`0x2c`/obj+`0x150` is "written but never read" and
-  that every new-variant entry registers at slot 0. That is wrong
-  for the UI bank path. The entry fetcher (`0x54eca0`, pseudo
-  `ev_1730117d…`) writes the **fetch ordinal** into that field for
-  mode-2 entries, and the UI bank loader (`0x550db0`, pseudo
-  `ev_75ba7fe1…`) reads it as the entry id: the cache slot is bank
-  base + ordinal, with slots `>= 0x34` rejected. The boot bank table
-  at file `0x27f728` has stride `0x48` and row `+0` bases
-  `[0, 0x28, 0x2f, 0x2f, 0x2f, 3, 3]` (evidence
-  `ev_a9fb8aef…`), so `bgEffect.ojm` (bank 0, base 0) registers its
-  mode-2 fetch ordinals directly: entry 2 → UI slot 1 (`01`),
-  entry 3 → slot 2 (`02`), entry 10 → slot 9 (`10`), entry 36 →
-  slot `0x23` (`36`). The emitter at `0x551870` indexes that slot
-  (`mgr + 0x34150 + 4*id`, dossier `ev_de048ee2…`); names are
-  copied but never compared at play time. Banks 2..6 are
-  bit31-flagged mode-3/BGM entries and ride the song-cache path
-  (bound `0x17`) instead. The old slot-0 conclusion applies at most
-  to the chart-strike selection path; whether it also holds for the
-  song-cache loader after this correction is OPEN —
-  next step: re-read the `0x173625`/`0x17364a` loader with the
-  fetcher's ordinal write in hand.
-- C28/C29 verdict (re-confirmed by byte-pattern survey on the pinned
-  build, SHA-256 `83a04541…72c823b`, 5,029,888 B; python3 3.14 byte
-  scan, hand-decoded, no dossier): selection is id-keyed end to end.
-  Strike fn at file `0x1703f0` derives the slot from the payload
-  alone: mask `&0xFFF` at `0x170418`, `−1` at `0x17041e`, bit26 test
-  at `0x170427`, `+0x3E8` add at `0x170431`. The loader registers at
-  the entry id `[entry+0x2C]` (reads `0x173625`/`0x17364a`, usage
-  gate `byte[table+id]` `0x173628`, bit31 test `0x17361a`,
-  `id+0x3E8` add `0x17364f`). The fetcher's name-only strncpy (call
-  sites `0x14ee4a`/`0x14ef21`) is what zeroes id-less entries onto
-  slot 0 — no order lookup exists. The order-keyed
-  `resolve_order_slot` stays our invented fallback; exe selection is
-  id-keyed end to end (C29, EXE — strike chain `0x1703f0` → `0x170431`,
-  loader `0x173625`/`0x17364a`, fetch `0x14ee4a`/`0x14ef21`).
+- New-variant entry ids (fresh REA batch
+  `ev_ee55b87364b5b18d6f0d4805e7eb855ef2ac30bd54adecb87612bcf2a5af9025`):
+  the entry fetcher `FUN_0054eca0` writes the **fetch ordinal** into
+  entry `+0x2c` for BOTH tables; mode-2 sets `+0x28 = 1` (bit31 clear)
+  and copies the 32 name bytes, mode-3 sets `+0x28 = 0x80000000`
+  (bit31 set). The song-bank loader `FUN_005734e0` (called from chart
+  parser `FUN_00571d60`) registers mode-2 entries at that ordinal and
+  bit31-flagged mode-3 entries at `ordinal + 0x3e8`, gated for mode-3
+  on the chart's bit26 usage byte table (`param_2[ordinal] != 0`).
+  Play-time strike `FUN_005703f0` computes `slot = (payload & 0xFFF) − 1`
+  and adds `0x3e8` when bit26 is set; the play cache `FUN_00551b20`
+  bounds slot `< 2000`. So low slots `0..999` name mode-2 ordinals
+  and the high bank `1000..1999` names mode-3 ordinals; there is no
+  flat fetch-order lookup. `OjmTables::resolve_strike_slot` mirrors
+  this map and `crates/recomp2jam/src/loading.rs` keys the decoded
+  bank the same way.
+- UI bank path (`FUN_00550db0`): same fetcher ordinals, with per-bank
+  base slots from the boot table at file `0x27f728` (stride `0x48`,
+  mode-2 base at `+0`, mode-3 base at `+4`; rows
+  `[0,0], [0x28,1], [0x2f,1], [0x2f,0xb], [0x2f,0xc], [0x33,0xd], [0x33,0x17]`;
+  bytes `ev_d158b4875d29c7da6acba4ef4bfbf5a193f211ea1d6c30c8c371910dda3acd40`).
+  Mode-2 slots are `base + ordinal` and rejected at `>= 0x34`; mode-3
+  slots are `base + ordinal` and rejected at `>= 0x17`. The emitter
+  `FUN_00551870` indexes that 0x34-slot array.
+- M30 keeps its own explicit `ref` id at entry+44 (`+0x2c` in the
+  full entry); drums `0–12`, music `980–991`.
 - Corroboration: the open2jam OJM documentation
   (`https://open2jam.wordpress.com/the-ojm-documentation/`)
   independently documents the same header, `OMC_WAV_header`
   (56 B) / `OMC_OGG_header` (36 B) split, WAV→key / OGG→BGM
   section roles, and the M30 `ref` word — matching this map.
-
-Reconstruction fallback (ours, not exe behavior): id-less banks
-key by fetch order — `OjmTables::resolve_order_slot`: slot N names
-the Nth entry (mode-2 then mode-3), with the `0x3E8` high bank
-stripped to the same order. On Tutorial.ojn/ojm this sounds every
-strike: lanes `0–29` → 30 key sounds, plain kind-9 id 30 →
-`bgsplit-01`, bit26 ids `0–11` → key sounds `0–11` again.
-Autoplay: o2ma757 L0 618/619 sounded (M30, unchanged), Tutorial
-L0 51/51 (was 1/51 before the fallback).
 
 OPEN: DialogBGM's single 13 MB sample decodes with even plain
 stripes clean and odd stripes pairwise byte-swapped (17/17 stripes

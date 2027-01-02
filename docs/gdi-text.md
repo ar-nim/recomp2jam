@@ -92,6 +92,14 @@ and texture sync open).
   width/height at `+0x124`/`+0x128`. That creation DC is never
   released (import counts: GetDC ×2, ReleaseDC ×1) — exe behavior,
   replicated or not at our discretion.
+- **Fresh 2026-01-02 read** (`ev_67fd0c9a2ad94715a28190aa557116856ba77c0fd9d4de7c8759910d9d7ad555`):
+  `FUN_0041c620` returns 1 after both `CreateFontA` calls fail (it
+  retries once with Gulimche `0x64407c`); `FUN_0041c860` ignores that
+  return and still hands back the descriptor. `FUN_0042c360`
+  (`ev_47e3cda706ae2a298c7ef4f0a4433f82d1acc88cb6384bf984d9da67ec776ae3`)
+  measures the whole string once with `GetTextExtentPoint32A` and
+  picks `FUN_0042c650` (`DrawTextA`) with flag `0x10` (`DT_WORDBREAK`)
+  when wider than the rect, else the plain `TextOutA` painter.
 
 ### Pinned font tables (name, width × height, weight)
 

@@ -29,13 +29,17 @@ fn parse_schedule_reads_synthetic_chart_groups() {
 }
 
 /// OPEN DEVIATION (our schedule parser rule, not exe behavior).
-/// Exe `FUN_00543290` (file `0x143290`) fills `KEY_1..KEY_7` from `Option.ini` without
-/// rejecting duplicate DIKs, and `FUN_00544b50` scans `+0x344` linearly for first match
-/// (ev_a575184682b58c046d5e4b4cffe6ea59b0ef06d8906b0e5d594d9b404fd7ce30,
-/// ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99).
+/// Fresh batch ev_1757a30bef10ce803ea425f663d5510f8180acf6e7691aa77de0d80c83e1b975:
+/// FUN_00543290 fills KEY_1..KEY_7 from Option.ini without rejecting duplicate
+/// values (it maps each DIK byte to the lowest matching slot 1..7), and
+/// FUN_00544b50 scans the 37-byte `+0x344` table linearly and stops at the first
+/// match. Rejecting a duplicate DIK inside one schedule group is our tool
+/// grammar rule (the exe never parses schedule text).
 /// Live chain: `di-interposer` CLI `main` -> `parse_schedule` -> `parse_group` (tool seam).
-/// next evidence step: check the Option.ini key-bind UI (`KEY_n` writer) for duplicate-key
-/// rejection in 7.55 and decide whether the feed parser must allow duplicate DIKs (#699).
+/// Policy note: keep duplicate rejection until an owner ruling decides whether
+/// the rig tool should mirror Option.ini duplicates (first-slot wins) or keep
+/// the stricter schedule grammar. Next evidence step: scan the Option.ini
+/// key-bind UI writer for duplicate binding handling (#699).
 #[test]
 fn parse_schedule_rejects_duplicate_dik_in_one_group() {
     let error = parse_schedule("2400:1f,1f\n").expect_err("duplicate DIK must fail");
@@ -47,13 +51,15 @@ fn parse_schedule_rejects_duplicate_dik_in_one_group() {
 }
 
 /// OPEN DEVIATION (80 ms tap fallback + feed expansion policy, not exe constants).
-/// Exe input thread `FUN_00544ca0` (VA `0x544ca0`, file `0x144ca0`) only consumes DirectInput
-/// records whose data word has bit `0x80` set for press and clear for release
-/// (ev_49beb0b012b0bbc26a5f0a536536350caabd12d26086989cf9d48cac4513ce99); the 80 ms hold
-/// is our `build_feed` fallback (`src/main.rs` `--hold-ms` default 80).
+/// Fresh read of FUN_00544ca0 (ev_1757a30bef10ce803ea425f663d5510f8180acf6e7691aa77de0d80c83e1b975):
+/// the input thread drains 0x10-byte DirectInput records and takes the press
+/// branch when the second dword has bit 0x80 set, the release branch when clear;
+/// it has no timer or tap length. The 80 ms hold is our `build_feed` fallback
+/// (`src/main.rs` `--hold-ms` default 80).
 /// Live chain: `di-interposer` CLI `main` -> `build_feed` -> `encode_feed` -> C DLL.
-/// next evidence step: pin tap release duration against the exe's tap judgement/release
-/// handling on a DIK-sweep rig run with life/Bonus registration witnesses (#699, #916).
+/// Policy note: the 80 ms tap duration is a tool constant, never exe parity;
+/// next evidence step is a DIK-sweep rig run with life/Bonus registration
+/// witnesses to choose a tool default (#699, #916).
 #[test]
 fn build_feed_emits_press_before_release_for_each_dik() {
     let feed = fixture_feed();
@@ -85,13 +91,14 @@ fn build_feed_emits_press_before_release_for_each_dik() {
 }
 
 /// OPEN DEVIATION (mixes exe tail-release rule with our 80 ms tap fallback policy).
-/// Exe mode-0 judge `FUN_00576540` (VA `0x576540`, keyup arm at file `0x176c3b` region)
-/// judges bit-24 (`0x1000000`) tail records on key release within 7/0x13/0x1a ms bounds
-/// (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97), so releasing a
-/// hold at its tail onset matches the exe; the 80 ms tap release is tool policy.
+/// Fresh read of FUN_00576540 (ev_1757a30bef10ce803ea425f663d5510f8180acf6e7691aa77de0d80c83e1b975):
+/// the keyup arm judges bit-24 (`0x1000000`) tail records on release with
+/// tiers <7 / <0x13 / <0x1a ms, so releasing a held stroke at its explicit
+/// tail onset matches the judge; the 80 ms tap release is our build_feed policy.
 /// Live chain: `di-interposer` CLI `main` -> `parse_schedule` -> `build_feed`.
-/// next evidence step: rig run on a shipped long-note chart verifying key-down persists
-/// to tail onset and tail judgements fire on key-up once DIK registration is solved (#699, #916).
+/// Policy note: the 80 ms tap duration is tool-only; next evidence step is a
+/// rig run on a shipped long-note chart verifying key-down persists to tail
+/// onset and tail judgements fire on key-up once DIK registration is solved (#699, #916).
 #[test]
 fn build_feed_releases_a_held_stroke_after_its_explicit_span() {
     let schedule = parse_schedule("3462:26@5769\n5538:39\n").expect("hold schedule must parse");

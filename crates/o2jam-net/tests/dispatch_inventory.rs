@@ -368,12 +368,15 @@ fn every_inventory_row_names_a_codec_or_an_open_status() {
 /// OPEN DEVIATION (non-empty cell check only — does not verify any evidence content).
 /// Passes for arbitrary non-`-` strings (even `"TBD"` or `"x"`); the only rule is
 /// `!evidence.trim().is_empty() && evidence != "-"`. That is a documentation lint,
-/// not an exe rule. Exe's dispatch handlers are pinned by decompilation of
-/// `FUN_00558080` (VA `0x558080`, file `0x158080`, case -> `FUN_...` target mapping)
-/// (ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97).
+/// not an exe rule. Fresh read of exe dispatcher `FUN_00558080`
+/// (ev_ed97717dfef6bb4c2e8dca16f56b5020ce75d7916d702776f64798f0bf83ba75) maps opcode
+/// words through `uVar1` compares and switch tables to concrete handler functions
+/// (e.g. 0x3e9, 0x7d1..0x7f3, 0xbb9..0xbc6, 0xfa1..0x13af, 0x1770), not doc strings.
 /// seam: `docs/dispatch-inventory.md` schema lint.
-/// next evidence step: tighten to require an `ev_[0-9a-f]{16,}` ID or `file 0x…`/`FUN_`
-/// site per row and cross-check the cited handler VA against `FUN_00558080`'s case target (#916).
+/// Policy note: keep as doc lint until the exe switch tables are machine-extracted;
+/// next evidence step: build the required opcode set from `FUN_00558080` and the C2S/
+/// relay switches, then require each inventory evidence cell to cite an `ev_`/`FUN_`
+/// site that resolves to the matching handler target (#916).
 #[test]
 fn every_inventory_row_cites_evidence() {
     let uncited: Vec<u16> = inventory_rows()

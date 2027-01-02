@@ -155,6 +155,15 @@ including `tables/`) and `crates/input-drive/src` (`backend.rs`, `lib.rs`,
   (music scan strip-4 + `_atol`),
   `ev_869d40c04cd8efa9717b776d55a94d9617fe280129edd8a6947acc636cbe74c5`
   (OPI first name match must have kind 1).
+- `E34` P1 format/text closure pass (fresh batch reads on the pinned
+  exe): `ev_ee55b87364b5b18d6f0d4805e7eb855ef2ac30bd54adecb87612bcf2a5af9025`
+  (`FUN_0054eca0` fetcher / `FUN_0054ebe0` / `FUN_005734e0` song loader /
+  `FUN_00550db0` UI loader / `FUN_005703f0` strike / `FUN_0054e930` / `FUN_00551870` /
+  `FUN_00551b20` play cache bound); `ev_d158b4875d29c7da6acba4ef4bfbf5a193f211ea1d6c30c8c371910dda3acd40`
+  (boot bank table bytes at `0x67f728`); `ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d`
+  (`FUN_004e7850` stage applier); `ev_7a686bdeb57cbe4f7eb5239afa21e117a15381af621dfb634c0721be3fe1e6a2`
+  (`FUN_0040b380` / `FUN_0040b4d0` extension extract / `FUN_00415d40` archive flag /
+  `FUN_0040a9c0` table lookup).
 
 ## Counts
 
@@ -163,7 +172,8 @@ including `tables/`) and `crates/input-drive/src` (`backend.rs`, `lib.rs`,
 | CONFIRMED | 90 |
 | WRONG TEST | 5 |
 | WRONG CODE | 31 |
-| OPEN DEVIATION | 122 |
+| FIXED CODE | 4 |
+| OPEN DEVIATION | 118 |
 | **total** | **248** |
 
 ## `crates/input-drive/src` (26 tests — all harness/OS adapter)
@@ -273,7 +283,7 @@ compare of album-art/cover decode against the exe panel.
 | `new_variant_entries_walk_chained_layout` | E2/E3 (`0x38`/`0x24`, counts/offsets) | CONFIRMED | No change. |
 | `new_variant_entries_parse_stereo_wav_params` | E3 WAV offsets +32..46 | CONFIRMED | No change. |
 | `new_variant_entries_reject_bad_input` | E2/E3 header/truncation | CONFIRMED | Strict parser errors consistent with short stream. |
-| `order_slot_maps_mode2_then_mode3_with_high_bank_alias` | fallback, not exe (id-keyed E11) | OPEN DEVIATION | Next: drive from real id map. |
+| `strike_slot_map_uses_mode2_ordinals_and_mode3_high_bank` (was `order_slot_maps_mode2_then_mode3_with_high_bank_alias`) | E34 `ev_ee55b873…`: `FUN_0054eca0` writes fetch ordinal to entry `+0x2c`; `FUN_005734e0` registers mode-2 at ordinal and bit31 mode-3 at ordinal `+0x3e8`; `FUN_005703f0` strike adds `0x3e8` on bit26; `FUN_00551b20` bounds cache `<2000` | FIXED CODE | Root fix: removed flat-order/high-bank alias map; low slots name mode-2 ordinals, high bank names mode-3 ordinals, bound `0..2000`. Test rewritten and red-proved (`slot 2` no longer names `bgsplit-01`). |
 | `entry_sample_bytes_bounds_checks` | E3 chunk size; slice helper | CONFIRMED | No change. |
 | `recover_new_variant_sample_round_trips_both_lane_counts` | E4-E7 primitives; helper guesses lanes | OPEN DEVIATION | Next: drive lane choice from chart descriptor. |
 | `descriptor_selects_lanes_and_not_from_version` | E1/E2 thresholds `0x20005/6/8` | CONFIRMED | No change. |
@@ -375,7 +385,7 @@ compare of album-art/cover decode against the exe panel.
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `order_slot_fallback_keeps_distinct_slots_exe_collapses_to_zero` | E11 id-keyed; fallback is ours | OPEN DEVIATION | Existing divergence pin; next replace when map known. |
+| `mode2_ordinals_and_mode3_high_bank_are_distinct_strike_slots` (was `order_slot_fallback_keeps_distinct_slots_exe_collapses_to_zero`) | E34 `ev_ee55b873…`: MODE2 fetch ordinal at low slots; bit31 MODE3 at ordinal `+0x3e8`; play cache bound `2000` | FIXED CODE | Root fix: `OjmTables::resolve_strike_slot` replaces `resolve_order_slot`; red-proved on old map (`slot 2` resolved `bgsplit-01`, `slot 1000` resolved nothing). |
 
 ## `crates/o2jam-file/src/pe_resource.rs` (2 tests)
 
@@ -400,14 +410,14 @@ compare of album-art/cover decode against the exe panel.
 | `entry_without_sprite_draws_no_art` | no fresh static arm | OPEN DEVIATION | Existing OPEN note. |
 | `scrollbar_params_never_hit_the_archive` | scrollbar name rule not static here | OPEN DEVIATION | Next: locate scrollbar-name consumer. |
 | `underscore_prefix_defers_before_missing` | E13 `_` arm needs stage | OPEN DEVIATION | Next: wire stage/variant caller. |
-| `stage_sprite_names_the_first_backdrop_for_stage_one` | E13 `%s%d.ojs` stage 1 | CONFIRMED | No change. |
-| `stage_sprite_names_the_last_backdrop_for_stage_thirty_six` | E13 stage 36 | CONFIRMED | No change. |
-| `stage_sprite_clamps_out_of_range_stages_into_the_exe_range` | E13 no clamp in applier | OPEN DEVIATION | Comment added; clamp is shell guard. |
-| `stage_sprite_keeps_non_ojs_extensions` | E13 `%s%d.%s` | CONFIRMED | No change. |
+| `stage_sprite_names_the_first_backdrop_for_stage_one` | E13/E34 `%s%d.ojs` stage 1 (`FUN_004e7850`, `ev_6b78c673…`) | CONFIRMED | Call updated to the variant-aware signature; assertion unchanged. |
+| `stage_sprite_names_the_last_backdrop_for_stage_thirty_six` | E13/E34 stage 36 (`ev_6b78c673…`) | CONFIRMED | Call updated to the variant-aware signature; assertion unchanged. |
+| `stage_sprite_formats_out_of_range_stages_without_clamping` (was `stage_sprite_clamps_out_of_range_stages_into_the_exe_range`) | E34 `FUN_004e7850` (`ev_6b78c673…`) formats the stage local verbatim; upstream picker 1..=36 / setter `0x4ad350` rejects low word `>0x24` | FIXED CODE | Root fix: removed resolver clamp; test now expects `Playing_BG0.ojs` / `Playing_BG37.ojs`; red-proved (old returned `Playing_BG1.ojs`). |
+| `stage_sprite_keeps_non_ojs_extensions` | E13/E34 `%s%d.%s` + extension extraction `FUN_0040b4d0` (`ev_7a686bde…`); ojs arm is literal lower-case and case-insensitive | CONFIRMED | Call updated; added `_Playing_BG.OJS` → `Playing_BG2.ojs` and `_Note_Miss.OJT` → `Note_Miss2.OJT` asserts. |
 | `stage_prefix_resolves_through_the_stage_number_instead_of_deferring` | E13/E14 numbered lookup | CONFIRMED | No change. |
 | `stage_resolved_sprite_missing_reports_the_written_reference` | our error classification | OPEN DEVIATION | Next: shell error seam / live probe. |
-| `stage_arm_stems_needing_more_than_the_stage_stay_deferred` | E13 random variant for Note_Click | OPEN DEVIATION | Comment added; next wire variant. |
-| `unshaped_underscore_reference_stays_deferred_even_with_a_stage` | E13 strlen-5 underflow | OPEN DEVIATION | Comment added; next exe probe. |
+| `stage_arm_stems_format_the_exe_variant_and_bare_names` (was `stage_arm_stems_needing_more_than_the_stage_stay_deferred`) | E34 `FUN_004e7850` (`ev_6b78c673…`): in-song `Note_Click` → `%s%d_%d.ojt` (variant = `rand()%2+1` with high half, else `DAT_007789e0+1`); `Note_LongCombo`/`Note_LongComboNum` → bare `%s.ojt`; extension `ojs` → `%s%d.ojs`, else `%s%d.%s` | FIXED CODE | Root fix: added variant-aware `resolve_stage_sprite`/`resolve_sprite_entry_with_variant`/`note_click_variant` and loader variant path; test asserts Note_Click variants, deferred unknown variant, LongCombo bare `.ojt`, variant-source branch; red-proved on old deferral. |
+| `unshaped_underscore_reference_stays_deferred_even_with_a_stage` | E34 `FUN_004e7850` (`ev_6b78c673…`): `strlen(name)-5` underflows for `_Ab` (length 3) to a huge `strncpy` count; no defined exe format | OPEN DEVIATION | Safe deferral policy; no static outcome exists. Next: guard short `_` references upstream or ADR. |
 | `named_sprite_resolves_case_insensitively` | E14 | CONFIRMED | No change. |
 | `named_sprite_missing_reports_wanted_name` | our error classification | OPEN DEVIATION | Next: shell seam. |
 | `body_slices_size_not_reserved_size` | body reader size use not freshly located | OPEN DEVIATION | Next: decompile archive body reader. |
@@ -552,10 +562,10 @@ and all 10 tests were rewritten to the exe layout.
    7/8 meanings): exe parser reads event counts and ignores slice ends;
    extra fields remain stored/unconsumed. Next: malformed-chart probe and
    per-field consumer search.
-8. **OJM fallback/recovery**: `resolve_order_slot` and
-   `recover_new_variant_sample` are reconstruction helpers, not exe
-   paths (exe is id-keyed and uses the chart version descriptor). Next:
-   drive lane/id selection from the chart and bank metadata.
+8. **OJM recovery**: `resolve_strike_slot` now mirrors the exe
+   low-bank mode-2 / high-bank mode-3 map (E34); `recover_new_variant_sample`
+   remains a reconstruction helper for body decode (chart version
+   descriptor still the next lane step).
 9. **SetInfo table / Shop class byte / Scrollbar names / Jam thresholds /
    post-decode channel gate**: no fresh exe consumer arm located. Next:
    locate each reader (`SetInfodata`, catalog `+0xd` branch, scrollbar
@@ -588,6 +598,12 @@ and all 10 tests were rewritten to the exe layout.
 - State slot tests pin literal offsets 0x134/0x11c/0x148 and dword vs
   word width (`E30`).
 - `parse_bnd`: trailing bytes ignored like `FUN_00548450` (`E20`).
+- P1 format/text pass: `OjmTables::resolve_order_slot` replaced by
+  `resolve_strike_slot` and `recomp2jam::loading::load_sound_bank` keys
+  mode-2/mode-3 per the exe map (`E34`); `resolve_stage_sprite` no longer
+  clamps the stage and formats the exe in-song `Note_Click` variant /
+  bare LongCombo names; `resolve_sprite_entry_with_variant` and the
+  archive loader variant path were added.
 - `parse_ojn_mid_region`/tables: count-prefixed exe layout, no fake
   footer/head (`E19`); table 4/5 framing corrected.
 - `tables/patch.rs`: rewritten to exe tables 8/9 (`E19`, `E32`).

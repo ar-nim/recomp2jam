@@ -754,31 +754,31 @@ mod tests {
     }
 
     #[test]
-    fn order_slot_maps_mode2_then_mode3_with_high_bank_alias() {
+    fn strike_slot_map_uses_mode2_ordinals_and_mode3_high_bank() {
+        // Exe strike map (fresh batch ev_ee55b87364b5b18d6f0d4805e7eb855ef2ac30bd54adecb87612bcf2a5af9025):
+        // FUN_0054eca0 writes the fetch ordinal into entry+0x2c for
+        // both new-variant tables; FUN_005734e0 registers mode-2
+        // entries at that ordinal and bit31-flagged mode-3 entries at
+        // ordinal + 0x3e8; FUN_005703f0 maps (payload & 0xfff) - 1
+        // plus 0x3e8 on bit26; FUN_00551b20 bounds the play cache at
+        // 0..2000. High-bank slots therefore name mode-3 entries, not
+        // mode-2 aliases.
         let tables = order_tables();
-        assert_eq!(tables.resolve_order_slot(0).unwrap().name, "apiano1");
-        assert_eq!(tables.resolve_order_slot(1).unwrap().name, "apiano2");
-        assert_eq!(tables.resolve_order_slot(2).unwrap().name, "bgsplit-01");
-        assert!(tables.resolve_order_slot(3).is_none());
-        // Bit26-flagged strikes land in the high bank but name the
-        // same fetch-order entries (Tutorial.ojn intro: slots 1000+N).
+        assert_eq!(tables.resolve_strike_slot(0).unwrap().name, "apiano1");
+        assert_eq!(tables.resolve_strike_slot(1).unwrap().name, "apiano2");
+        assert!(tables.resolve_strike_slot(2).is_none());
+        assert!(tables.resolve_strike_slot(999).is_none());
         assert_eq!(
             tables
-                .resolve_order_slot(NEW_VARIANT_HIGH_BANK)
-                .unwrap()
-                .name,
-            "apiano1"
-        );
-        assert_eq!(
-            tables
-                .resolve_order_slot(NEW_VARIANT_HIGH_BANK + 2)
+                .resolve_strike_slot(NEW_VARIANT_HIGH_BANK)
                 .unwrap()
                 .name,
             "bgsplit-01"
         );
         assert!(tables
-            .resolve_order_slot(NEW_VARIANT_HIGH_BANK + 3)
+            .resolve_strike_slot(NEW_VARIANT_HIGH_BANK + 1)
             .is_none());
+        assert!(tables.resolve_strike_slot(2000).is_none());
     }
 
     #[test]

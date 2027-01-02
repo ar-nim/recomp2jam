@@ -15,10 +15,10 @@
 use std::collections::HashMap;
 
 use o2jam_file::{
-    classify_sprite, find_opi_entry, opi_entry_body, pair_entries_with_rects, resolve_sprite_entry,
-    AvatarItemTable, Bnd, BndRect, ControlBlock, ControlEntry, ControlList, Oja55, Oja55Frame,
-    Oja55TrailingFrame, OpiEntry, PlacedControl, Sprite55, Sprite55Prefixed, Sprite55RowSpan,
-    Sprite55Strided, SpriteResolution,
+    classify_sprite, find_opi_entry, opi_entry_body, pair_entries_with_rects,
+    resolve_sprite_entry_with_variant, AvatarItemTable, Bnd, BndRect, ControlBlock, ControlEntry,
+    ControlList, Oja55, Oja55Frame, Oja55TrailingFrame, OpiEntry, PlacedControl, Sprite55,
+    Sprite55Prefixed, Sprite55RowSpan, Sprite55Strided, SpriteResolution,
 };
 use o2jam_net::CharacterInfo;
 use o2jam_render::{
@@ -1039,21 +1039,34 @@ pub fn load_archive_sprite(archive: &[u8], entry_name: &str) -> Option<AvatarFig
 }
 
 /// [`load_archive_sprite`] through the room arena stage: a `_`
-/// runtime ref resolves through [`resolve_sprite_entry`] with the
+/// runtime ref resolves through [`resolve_sprite_entry_with_variant`] with the
 /// stage (applier `0x4e7850`) — the numbered sibling when the
 /// archive names it (`_Playing_BG.ojs` + stage 7 → `Playing_BG7.ojs`),
 /// an empty slot on a miss (the exe's slot loader leaves the slot
-/// empty), and the bare stem for arms the stage cannot settle
-/// (`Note_Click` variant kits, the `Note_LongCombo` bare pair) and
-/// for stage-less callers.
+/// empty), and the bare `%s.ojt` / `%s.ojs` names for arms whose
+/// stage-less preview fallback applies. `Note_Click` needs the click
+/// variant; use [`load_archive_sprite_for_stage_with_variant`] when
+/// it is staged.
 #[must_use]
 pub fn load_archive_sprite_for_stage(
     archive: &[u8],
     entry_name: &str,
     arena_stage: Option<u16>,
 ) -> Option<AvatarFigure> {
+    load_archive_sprite_for_stage_with_variant(archive, entry_name, arena_stage, None)
+}
+
+/// [`load_archive_sprite_for_stage`] with the in-song click variant
+/// (`note_click_variant`): selects `Note_Click<stage>_<variant>.ojt`.
+#[must_use]
+pub fn load_archive_sprite_for_stage_with_variant(
+    archive: &[u8],
+    entry_name: &str,
+    arena_stage: Option<u16>,
+    click_variant: Option<u32>,
+) -> Option<AvatarFigure> {
     let entries = o2jam_file::parse_opi(archive).ok()?;
-    let entry = resolved_archive_entry(&entries, entry_name, arena_stage)?;
+    let entry = resolved_archive_entry(&entries, entry_name, arena_stage, click_variant)?;
     let body = opi_entry_body(archive, &entry).ok()?;
     let figure = sprite55_figure(body)?;
     if figure.is_empty() {
@@ -1084,12 +1097,14 @@ pub fn load_staged_figure(
 /// The archive entry one sprite reference loads through: exact
 /// match first, then one ASCII-case pass (recipe step 6); a `_`
 /// runtime ref settles through the exe applier rule
-/// ([`resolve_sprite_entry`]) with the caller's stage. Owned so the
-/// synthetic reference can drop before the body loads.
+/// ([`resolve_sprite_entry_with_variant`]) with the caller's stage
+/// and optional click variant. Owned so the synthetic reference can
+/// drop before the body loads.
 fn resolved_archive_entry(
     entries: &[OpiEntry],
     entry_name: &str,
     arena_stage: Option<u16>,
+    click_variant: Option<u32>,
 ) -> Option<OpiEntry> {
     if let Some(entry) = find_opi_entry(entries, entry_name) {
         return Some(entry.clone());
@@ -1100,7 +1115,7 @@ fn resolved_archive_entry(
         code: 0,
         sprite: Some(entry_name.to_owned()),
     };
-    match resolve_sprite_entry(&reference, entries, arena_stage) {
+    match resolve_sprite_entry_with_variant(&reference, entries, arena_stage, click_variant) {
         SpriteResolution::Found(entry) => Some(entry.clone()),
         // A missed numbered name leaves the slot empty (exe slot
         // loader; no default-stage fallback image exists).
@@ -5162,16 +5177,37 @@ mod avatar_figure_tests {
         assert!(load_archive_sprite_for_stage(&archive, "_Playing_BG.ojs", Some(1)).is_some());
     }
 
-    /// CONFIRMED: _Note_Click and _Note_LongCombo take the bare stem even with a stage. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure archive loader.
+    /// FIXED CODE (fresh FUN_004e7850 read ev_6b78c673b98a921aa59ad51054015ebfab84e371017103aa1293446d9e853d4d):
+    /// the in-song `_` formatter names `Note_Click<stage>_<variant>.ojt`,
+    /// keeps `Note_LongCombo` bare as `%s.ojt`, and formats the other
+    /// extensions (`%s%d.%s`). The stage-less preview arm (archive flag
+    /// clear) is the only one that names `.ojs`. Seam: pure archive loader.
     #[test]
-    fn stage_unsettled_kit_arms_take_the_bare_stem() {
-        // `Note_Click` builds a variant kit the stage alone cannot
-        // name (`%s%d_%d.ojt`), and `Note_LongCombo` stays bare: both
-        // keep the bare-stem arm even with a stage.
+    fn stage_kit_arms_follow_the_variant_and_bare_ojt_formats() {
         let red = sprite55_blob(1, 0x0000, 1, 1, &[0x00, 0x7C]);
-        let archive = opa_blob(&[("Note_Click.ojs", &red), ("Note_LongCombo.ojs", &red)]);
-        assert!(load_archive_sprite_for_stage(&archive, "_Note_Click.ojs", Some(7)).is_some());
+        let archive = opa_blob(&[
+            ("Note_Click7_2.ojt", &red),
+            ("Note_LongCombo.ojt", &red),
+            ("Note_LongCombo.ojs", &red),
+        ]);
+        assert!(load_archive_sprite_for_stage_with_variant(
+            &archive,
+            "_Note_Click.ojs",
+            Some(7),
+            Some(2)
+        )
+        .is_some());
+        assert!(load_archive_sprite_for_stage_with_variant(
+            &archive,
+            "_Note_Click.ojs",
+            Some(7),
+            Some(1)
+        )
+        .is_none());
         assert!(load_archive_sprite_for_stage(&archive, "_Note_LongCombo.ojs", Some(7)).is_some());
+        // The old `.ojs` body is not the in-song LongCombo name.
+        let only_ojs = opa_blob(&[("Note_LongCombo.ojs", &red)]);
+        assert!(load_archive_sprite_for_stage(&only_ojs, "_Note_LongCombo.ojs", Some(7)).is_none());
     }
 
     // Evidence: the `_`-name applier rule (`FUN_004ee600`/`FUN_004e7850`)
