@@ -20,7 +20,7 @@ mod live_music_select_input_tests {
         AuthResponse, ChannelList, ChannelLoginResponse, JoinRoomResponse, MusicScoreListAnswer,
         Request, RoomList, WireMessage,
     };
-    use o2jam_render::{Rect, NATIVE_WIDTH};
+    use o2jam_render::{near_xrgb, pack_xrgb, Rect, NATIVE_WIDTH};
     use o2jam_shell::screens::side::{select_music_rows, SelectLevelBand, SelectMusicMode};
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
 
@@ -211,6 +211,14 @@ mod live_music_select_input_tests {
         (index, row.song.song_id, row.slot)
     }
 
+    /// Pixels in one staged rect that sit within `NEAR_INK_TOLERANCE` of `ink`.
+    fn ink_pixels_near(frame: &[u32], rect: Rect, ink: u32) -> usize {
+        staged_rect_pixels_from(frame, rect)
+            .into_iter()
+            .filter(|pixel| near_xrgb(*pixel, ink))
+            .count()
+    }
+
     /// Paint atoms a staged control rewrote between two frames.
     fn changed_pixels(before: &[u32], after: &[u32], rect: Rect) -> usize {
         let width = usize::try_from(NATIVE_WIDTH).expect("native width fits usize");
@@ -238,11 +246,19 @@ mod live_music_select_input_tests {
     /// `ev_8c1fbf14f1f08ec1e51d8645cdb5bae5458806675057a73ec44ac508f5fe68f3`
     /// (`0x43e9b0` row + OK arms) and `ev_588bea9493a064cd6278ec636787489c7bb467e7fbb703db71c07fb8fecde055`
     /// (`FUN_004492d0` check toggle). Row id/slot derivation from ordinal
-    /// `code - 0x27017004` and row band re-ink match the statics.
+    /// `code - 0x27017004` matches the statics. Row title ink follows the
+    /// static pin: `FUN_0044e1a0` writes no row color and `FUN_00527610`
+    /// paints every title with the dialog color `+0x74`, so the picked row
+    /// keeps its normal white title ink and paints no orange highlight
+    /// (`ev_1452ab67f6e0a1d85d2ac643e15f709654ee076a1ea9f68f7620ae4f51e0a712`).
+    /// The leg keeps the early `selected_music` mirror and missing
+    /// checked-row/band checkbox redraw as OPEN.
     /// next evidence step: trace the parent handler of OK close event
     /// `(0xf, this, 1, 0)` and exe `DAT_007789d8` write timing on a live
     /// row click vs OK capture, then decide whether `selected_music`
-    /// should mirror only checked rows before OK (#916).
+    /// should mirror only checked rows before OK; also pin the
+    /// `FUN_004492d0` checked-row checkbox/band redraw and capture it
+    /// before adding the redraw (#916).
     /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
     /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
     /// -> `ScreenGame::apply_pointer_down` -> `ScreenGame::click_dispatch`
@@ -259,13 +275,37 @@ mod live_music_select_input_tests {
 
         let (row_index, expected_id, expected_difficulty) = first_playable_row(&mut session);
         let row_code = FIRST_ROW_CODE + u32::try_from(row_index).expect("row index fits a code");
-        let row_rect = session
-            .game_mut()
-            .select_music_placements()
-            .and_then(|placements| placements.iter().find(|placed| placed.code == row_code))
-            .expect("the staged dialog has the picked row band")
-            .rect;
+        let (row_rect, title_rect) = {
+            let placements = session
+                .game_mut()
+                .select_music_placements()
+                .expect("the staged dialog owns its placements");
+            let row_rect = placements
+                .iter()
+                .find(|placed| placed.code == row_code)
+                .expect("the staged dialog has the picked row band")
+                .rect;
+            let title_template = placements
+                .iter()
+                .find(|placed| placed.id == "IDC_TEXT_DSMUSIC_TITLE")
+                .expect("the staged dialog has the row title template")
+                .rect;
+            (
+                row_rect,
+                Rect {
+                    x: row_rect.x.saturating_add(title_template.x),
+                    y: row_rect.y.saturating_add(title_template.y),
+                    w: title_template.w,
+                    h: title_template.h,
+                },
+            )
+        };
         let before = paint_frame(&mut session);
+        let white_before = ink_pixels_near(&before, title_rect, pack_xrgb(0xFF, 0xFF, 0xFF));
+        assert!(
+            white_before > 0,
+            "the staged row title starts with normal white ink"
+        );
         let (x, y) = staged_music_code_centre(&mut session, row_code);
         session.ingest_snapshot(&InputSnapshot::click_at(x, y));
 
@@ -295,9 +335,20 @@ mod live_music_select_input_tests {
             "no wire 4000 leaves before the song dialog closes"
         );
         let after = paint_frame(&mut session);
-        assert!(
-            changed_pixels(&before, &after, row_rect) > 0,
-            "the committed row must re-ink its staged band"
+        assert_eq!(
+            ink_pixels_near(&after, title_rect, pack_xrgb(0xFF, 0xFF, 0xFF)),
+            white_before,
+            "the picked row keeps its normal white title ink (FUN_00527610 uses dialog color +0x74)"
+        );
+        assert_eq!(
+            ink_pixels_near(&after, title_rect, pack_xrgb(0xFF, 0xA0, 0x20)),
+            0,
+            "the picked row must not paint an orange highlight (FUN_0044e1a0 writes no row color)"
+        );
+        assert_eq!(
+            changed_pixels(&before, &after, row_rect),
+            0,
+            "the picked row band must not re-ink from a color change"
         );
         finish(session, gateway.server);
     }
