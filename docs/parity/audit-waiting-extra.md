@@ -151,7 +151,7 @@ Verdicts:
 | `lit_team_button_paints_record_1_and_unlit_tiles_stay_bare` | entry frame reset + `FUN_0048c890`/`42f7c0` record 1 (EV_W_ROLE, EV_W_FRAME3) | CONFIRMED | Added live chain/ev IDs. |
 | `wins_box_shows_the_champion_streak` | WINNERSCORE 0x1640006d writers (EV_W_LIVE); streak source untraced | OPEN DEVIATION | Next step trace streak writer. |
 | `wins_box_stays_empty_without_a_champion` | negative WINNERSCORE ink | OPEN DEVIATION | Next step trace 0x1640006d empty branch. |
-| `speed_suffix_inks_the_bound_chip_without_a_shell_plate` | SPEED_NUM image frame `FUN_004bcaa0` (EV_W_HEADER); text fallback capture | OPEN DEVIATION | Next step pin image record render. |
+| `speed_suffix_paints_no_text_without_a_staged_speed_image` | `FUN_004bcaa0` sets control `0x16500066` via `FUN_0042f870(_DAT_00779808+1,0)`; `FUN_0042f870` paints record `frame-1 = speed`; no GDI text call; `ev_68bbf1397ca2a6850d26814e3596ffa69b6671a572e305096a226f047af154e4`, `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5` | FIXED CODE | Removed SPEED_NUM `X3` text fallback; red: no-image speed rect still inked text. |
 | `waiting_speed_and_random_cards_paint_one_record_each` | speed frame static; RANDMAP rest record capture (EV_W_HEADER) | OPEN DEVIATION | Next step pin 0x1650004f frame choice. |
 | `waiting_speed_arrows_keep_the_bright_rest_record` | quiesced capture pin | OPEN DEVIATION | Next step read 0x16200064/65 frame state. |
 | `waiting_map_cell_keeps_the_baked_random_label` | capture pin; `FUN_004b3a70` has %3 map branch (EV_W_MAP) | OPEN DEVIATION | Next step qualified arena-0 capture/static trace. |
@@ -196,7 +196,7 @@ Verdicts:
 | `cycled_skill_slot_repaints_its_selected_id_and_count` | ring handlers static (EV_W_LIVE); id text stand-in | OPEN DEVIATION | Next step paint catalog ring body. |
 | `waiting_skillcounts_paint_at_their_staged_rects` | formatting static (EV_W_SKILL999); scrim presentation shell | OPEN DEVIATION | Next step pin caption draw origin/background. |
 | `waiting_leaves_instname_and_notice_rects_unpainted` | negative INSTNAME/NOTICE (OPEN 1/2) | OPEN DEVIATION | Next step scan 0x16400019 + trace notice fill. |
-| `waiting_scene_generation_pins_captions_faces_and_painted_pixels` | seam observability hash; exe fixes recut | CONFIRMED | Updated golden hash after three exe-static fixes. |
+| `waiting_scene_generation_pins_captions_faces_and_painted_pixels` | seam observability hash; exe fixes recut (`FUN_004bcaa0` no text fallback) | CONFIRMED | Re-cut hash `0xF699_4240_C6C2_F6DD` after removing the SPEED_NUM fallback text. |
 | `acquire_music_4035_paints_only_its_own_bnd_badge_and_bar` | `FUN_004ab330` 4035 arm (EV_W_LIVE); badge ink capture | OPEN DEVIATION | Next step pin seat badge/bar frame. |
 | `seat_two_team_plate_paints_at_the_exe_band_anchor` | 22 px correction capture-pinned | OPEN DEVIATION | Next step read seat-clone write-back offset. |
 | `gender_control_id_pair_selects_the_seat_figure` | `FUN_00540c90` -> `FUN_0053fe50` 0x24/0x23 (EV_W_MAP, EV_SEL_BTN) | CONFIRMED | Added seam/ev IDs. |
@@ -338,15 +338,15 @@ Verdicts:
 
 ## Counts
 
-| scope | assigned | CONFIRMED | WRONG TEST | WRONG CODE | OPEN DEVIATION |
-|---|---:|---:|---:|---:|---:|
-| `src/screens/paint.rs` | 86 | 33 | 0 | 3 | 50 |
-| `src/screens/side.rs` | 33 | 26 | 0 | 4 | 3 |
-| `src/screens/lobby_controls.rs` | 18 | 18 | 0 | 0 | 0 |
-| `src/staging/tests.rs` | 13 | 9 | 0 | 0 | 4 |
-| `src/screen.rs` | 6 | 3 | 0 | 0 | 3 |
-| `src/window.rs` | 1 | 1 | 0 | 0 | 0 |
-| **total** | **157** | **90** | **0** | **7** | **60** |
+| scope | assigned | CONFIRMED | WRONG TEST | WRONG CODE | FIXED CODE | OPEN DEVIATION |
+|---|---:|---:|---:|---:|---:|---:|
+| `src/screens/paint.rs` | 86 | 33 | 0 | 3 | 1 | 49 |
+| `src/screens/side.rs` | 33 | 26 | 0 | 4 | 0 | 3 |
+| `src/screens/lobby_controls.rs` | 18 | 18 | 0 | 0 | 0 | 0 |
+| `src/staging/tests.rs` | 13 | 9 | 0 | 0 | 0 | 4 |
+| `src/screen.rs` | 6 | 3 | 0 | 0 | 0 | 3 |
+| `src/window.rs` | 1 | 1 | 0 | 0 | 0 | 0 |
+| **total** | **157** | **90** | **0** | **7** | **1** | **59** |
 
 ## Root-cause code fixes (exe statics won over captures)
 

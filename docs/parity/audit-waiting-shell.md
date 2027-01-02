@@ -149,10 +149,10 @@ Verdicts:
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `rest_control_repaints_no_record` | labeled stand-in (`docs/dialog-frame-states.md`), no exe statics | OPEN DEVIATION | Marked OPEN with next step dialog frames. |
-| `hovered_control_repaints_the_first_record` | labeled stand-in, no exe statics | OPEN DEVIATION | Marked OPEN with next step. |
-| `held_press_arms_the_active_record_over_hover` | labeled stand-in, no exe statics | OPEN DEVIATION | Marked OPEN with next step. |
-| `release_returns_the_control_to_hover` | labeled stand-in, no exe statics | OPEN DEVIATION | Marked OPEN with next step. |
+| `rest_control_repaints_no_record` | `FUN_004f60c0` maps kind 0 to style 6 (`FUN_0042f5a0(6)`: rest base `+0x168=0`, `+0x164=0`), so rest paints no record; `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`, `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5` | CONFIRMED | Real `QUIT_OK_CODE` kind 0; fresh statics pin style-6 rest hidden. |
+| `hovered_control_repaints_the_first_record` | `FUN_004f6fd0` -> `FUN_0042f850` sets `+0x164=+0x168+1=1`; `FUN_0042f870` paints record `frame-1=0`; `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`, `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5` | CONFIRMED | Real `QUIT_OK_CODE` kind 0; hover record 0 pinned. |
+| `held_press_arms_the_active_record_over_hover` | `FUN_004f6a30(0)` sets `+0x60=1` and calls `FUN_0042f7c0`; style 6 decrements `+0x148` to 1, so `+0x164=+0x148+1=2` paints record 1; `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`, `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5` | CONFIRMED | Real `QUIT_OK_CODE`; held record 1 pinned. |
+| `release_returns_the_control_to_hover` | kind 0 release `FUN_004f6e20` calls `FUN_0042f850` (hover record 0); kind `0x1000` has no release reset and latches the held record until `FUN_00433af0`/`FUN_004f72b0(0)` clears the sibling; `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`, `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5` | FIXED CODE | `DialogFrameState` now tracks latched kind `0x1000`/`0xa000` state; red: kind `0x1000` release returned Rest vs Active. |
 | `press_on_another_host_does_not_light_the_open_sheet` | pump `FUN_00476330` (VA `0x476330`, file `0x76330`, fresh REA `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`) keeps one active dialog object pointer `local_12c` and constructs a class only while it is null (no destruction on a message-type change); it destroys the object and clears the pointer on close type 100 and when the show call (`+0x58`) returns 0, and each dialog object owns its controls' press state | CONFIRMED | Reconciled with `audit-room-shell.md` (same test): host key mirrors the one live dialog object and its controls' own press state; pump description corrected. |
 
 ## `tests/real_art.rs` (4)
@@ -189,9 +189,9 @@ Verdicts:
 | `waiting_mu_select_cues_the_pinned_music_select_open_slot` | `0x22` cue gated by latch `DAT_00779964` (`FUN_004b2540` `EV_QA_MUSELECT`; set by `FUN_004b6620` `0x7ef` `EV_QA_SCORE`) | WRONG CODE | Ported latch gate is `if self.waiting_music_score_latch` in `click_waiting_button`; the helper does the cue and restage trio. Test covers zero (no cue) and set (cue 0x22). |
 | `non_master_mu_select_cues_no_effect` | non-master arm posts `0xfd3` only, no `0x22` (`FUN_004b2540`, `EV_W_DISP`) | CONFIRMED | No cue; matches exe. |
 | `waiting_select_music_filter_click_narrows_the_search_table` | dispatcher filter arms (`FUN_0043e9b0`, `EV_SEL_CORE`); filter storage/pure rows | CONFIRMED | Filter state/row narrowing matches exe columns. |
-| `waiting_picker_shows_only_the_union_of_seated_members_owned_songs` | owned-music wire reader `0x540db0`; non-empty row narrowing ASSUMED (docs comment) | OPEN DEVIATION | Narrowing arm OPEN (assumed wire behaviour); next step tap 5027. |
-| `waiting_picker_drops_a_song_owned_by_no_seated_member` | same assumed narrowing arm | OPEN DEVIATION | Same OPEN assumption. |
-| `waiting_picker_keeps_the_catalog_when_no_member_owns_a_song` | catalog row source `FUN_004441f0`; empty union keeps catalog | OPEN DEVIATION | Owned-id picker mechanism assumption; next step tap 5027. |
+| `waiting_picker_does_not_filter_catalog_rows_by_member_owned_songs` | `FUN_0043dac0` -> `FUN_00441d10` walks local OJNList `DAT_0077952c..30`, filters key-mode lanes 3/5/7 (`DAT_007789e4`) and availability, builds rows via `FUN_00441ac0` -> `FUN_0044441f0`; never reads seated member `0x540db0` ids; 5027 `FUN_00563880` posts UI `0x13a3`, unhandled by `FUN_004b6620`; `ev_726ff478eeb354c6c6c23016dbb02073a996935ee3eb19316d68c316eeb072ab`, `ev_75ab0ae8182f2b7c4b3c4d8463ce83acd60d5a9a406f8d159b65616272c13a84`, `ev_c998eacf3b475969b1492e05c6c2cfdf2403ac26d70504259b75ca6754e7e141`, `ev_2e9b01038a09af16f9cdfe9d4e0842cb9fc2c3413f972c3d8717d9ae07b71139`, `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86` | FIXED CODE | Removed shell ownership union from `select_rows`; red: ids `[101,101,101,103,103,103]` vs full catalog `101,102,103` x3. |
+| `waiting_picker_keeps_an_unowned_catalog_song_visible` | same row-build chain (`FUN_0043dac0` -> `FUN_00441d10` -> `FUN_00441ac0` -> `FUN_0044441f0`): catalog-only rows, no owned-id predicate; `ev_726ff478eeb354c6c6c23016dbb02073a996935ee3eb19316d68c316eeb072ab`, `ev_75ab0ae8182f2b7c4b3c4d8463ce83acd60d5a9a406f8d159b65616272c13a84`, `ev_2e9b01038a09af16f9cdfe9d4e0842cb9fc2c3413f972c3d8717d9ae07b71139` | FIXED CODE | Removed ownership filter; red: unowned song vanished (`[101,101,101]`). |
+| `waiting_picker_keeps_the_catalog_when_no_member_owns_a_song` | same catalog-only row source; 5027 handler posts unhandled `0x13a3`; `ev_726ff478eeb354c6c6c23016dbb02073a996935ee3eb19316d68c316eeb072ab`, `ev_2e9b01038a09af16f9cdfe9d4e0842cb9fc2c3413f972c3d8717d9ae07b71139`, `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86` | CONFIRMED | Empty member union keeps all 9 catalog rows; fresh statics pin no ownership filter. |
 | `waiting_mu_select_reopens_after_ok_close` | master `0x16200003` restages only with latch `DAT_00779964` set (`FUN_004b2540`, `EV_QA_MUSELECT`; set by `FUN_004b6620` `0x7ef` `EV_QA_SCORE`) | WRONG TEST | Rewritten to two cases: latch zero stays closed; latch-set MUSELECT reopens and stages fresh pick. |
 | `click_selects_room_row_and_enters_waiting` | Room row join->3003->Waiting (`docs/parity/waiting.md`); seam tier0 walk | CONFIRMED | Seam: staged row click and screen edge; live gateway path separate. |
 | `click_staged_ready_enters_loading` | offline walk seam, no joined room; master/guest confirm gate (`EV_W_ROLE`) | CONFIRMED | Seam: offline state-graph walk, not exe no-room path. |
@@ -218,8 +218,8 @@ Verdicts:
 | `tier1_map_arrows_step_the_room_word_only_for_the_master` | `FUN_004b81e0` master gate + cue 6 (`EV_W_DISP`); `FUN_004bb570` (`EV_W_MISC`) | CONFIRMED | Master steps/caption; guest no step but cue 6. |
 | `skill_selector_clicks_cycle_owned_items_with_the_exe_wrap` | `FUN_004bb760` +0x35c wrap count (`EV_W_MISC`) | CONFIRMED | Wrap rule matches exe; wire fill OPEN as comment says. |
 | `waiting_chrome_sweep_arms_no_hover_state` | negative hover not exe-pinned (existing OPEN) | OPEN DEVIATION | Kept OPEN; next step live hover sweep. |
-| `waiting_start_press_fires_on_down_and_holds_on_release` | down-dispatch is shell stand-in; planet press split only pinned | OPEN DEVIATION | No exe Waiting press-split static; next step capture. |
-| `waiting_back_commits_on_down_and_holds_on_release_outside` | down-dispatch stand-in | OPEN DEVIATION | No exe Waiting press-split static; next step capture. |
+| `waiting_start_press_fires_on_down_and_holds_on_release` | `FUN_0048c130` routes event 1/code 10 to owner primary vtable `+0x2c`; `CNormalWaiting` vtable `0x6499b4` has `+0x2c = FUN_004b22d0` (START `0x16202012`); `ev_74a4d29880ec0f396e361c28c75cb9788f476e16a37c33fbf2e65fa8bf061dd9`, `ev_366a159402331bfb5f194b4c85ac1cdad500c6f63ee5391d75f6f49356ed4e3f`, `ev_0d0b238131945d02b074d407f42d4288a200a6abc9e9f8267c22dfc4258e47bb`, `ev_19b808aba78bec9ee90aa2a7d86032108ecf8cfeda5dc87ebf29f249d407c26b` | CONFIRMED | START fires on pointer-down; release adds nothing. |
+| `waiting_back_commits_on_release_inside_and_cancels_on_release_outside` | `FUN_0048c130` routes event 2/code 10 to owner primary vtable `+0x28`; `CNormalWaiting` vtable `0x6499b4` has `+0x28 = FUN_004b2540` -> `FUN_004b81e0` BACK `0x16200002`; release outside cancels; `ev_74a4d29880ec0f396e361c28c75cb9788f476e16a37c33fbf2e65fa8bf061dd9`, `ev_366a159402331bfb5f194b4c85ac1cdad500c6f63ee5391d75f6f49356ed4e3f`, `ev_0d0b238131945d02b074d407f42d4288a200a6abc9e9f8267c22dfc4258e47bb`, `ev_19b808aba78bec9ee90aa2a7d86032108ecf8cfeda5dc87ebf29f249d407c26b` | FIXED CODE | Added Waiting release-inside press gate; red: press left Waiting immediately, expected Waiting. |
 | `waiting_ready_guest_press_arms_nothing_and_releases_clean` | READY arm `FUN_004b81e0` (`EV_W_DISP`), face `FUN_004b5850` (`EV_W_FACE`); session owns Ready | CONFIRMED | Comment refreshed with live chain and seam note. |
 | `waiting_team_sweep_queues_4004_per_button_and_the_pair_when_unready` | `FUN_004b22d0` team gate/cue/4004/4008 (`EV_W_CORE`) | CONFIRMED | Matches master/ready gate. |
 | `waiting_seat_clicks_name_occupied_rows_and_ignore_empty_ones` | `FUN_004b7c60`/`FUN_004b8b90` seat arms (`EV_W_CORE`) | WRONG TEST | Rewritten from false "land nowhere" claim: empty ignores, occupied names owner; renamed. |
@@ -302,7 +302,7 @@ Verdicts:
 | `a_playlist_tab_click_switches_the_row_source_and_resets_the_pager` | `FUN_0043e1f0` tab arms clear page/selected, rebuild (`EV_SEL_CORE`) | CONFIRMED | Tab switch/reset matches fresh. |
 | `a_pager_press_moves_the_result_page_and_inks_the_new_caption` | `FUN_0043e1f0` LEFT/RIGHT page clamp (`EV_SEL_CORE`) | CONFIRMED | Pager clamp matches fresh. |
 | `a_search_submit_narrows_the_table_by_title_or_artist` | `FUN_0043e9b0` search field/submit arms (`EV_SEL_CORE`); row filter shell | CONFIRMED | Search column/submit matches. |
-| `picked_select_row_highlights_its_title` | active-row orange highlight is shell stand-in (docs/parity/waiting.md OPEN) | OPEN DEVIATION | Exe highlight rendering unpinned. |
+| `picked_select_row_keeps_the_normal_title_ink` | `FUN_0044e1a0` sets picked flag `+0x630`, calls `FUN_004f87f0`, writes no row/text color; `FUN_00527610` title color `+0x74` applies to every row; `ev_1452ab67f6e0a1d85d2ac643e15f709654ee076a1ea9f68f7620ae4f51e0a712`, `ev_2e9b01038a09af16f9cdfe9d4e0842cb9fc2c3413f972c3d8717d9ae07b71139` | FIXED CODE | Removed orange picked-row title override; red: picked title had no white ink. |
 | `click_staged_select_row_commits_song_and_queues_4000` | row pick `FUN_0044e1a0` (`EV_SEL_COMP`); outbox 4000 seam | CONFIRMED | Dialog row click commits/queues; outbox seam. |
 | `uninstalled_song_row_shows_the_notice_and_refuses_the_pick` | §3 refusal arm/notice VA 0x645ae0 not fresh-read | OPEN DEVIATION | Next step fresh read refusal arm/notice bytes. |
 | `a_promoted_chart_makes_its_dialog_row_selectable_again` | shell download temp-promote path; no exe static read | OPEN DEVIATION | Next step trace exe download promote. |
@@ -327,7 +327,7 @@ Verdicts:
 | `waiting_paints_live_chat_rows_without_staged_art` | fallback chat row painting (no staged art) | OPEN DEVIATION | Fallback presentation. |
 | `waiting_without_packets_paints_no_chat_history` | negative no-packet history (existing OPEN) | OPEN DEVIATION | Kept OPEN. |
 | `typing_appends_to_the_draft_only_while_waiting` | seam: `ScreenGame::text_input` routes only Waiting; added doc comment | CONFIRMED | Seam input routing. |
-| `typing_ignores_control_characters` | shell text filter; exe edit input filter untraced | OPEN DEVIATION | Next step exe edit char filter read. |
+| `typing_ignores_control_characters` | `FUN_00518230` WM_CHAR -> `FUN_00519a00` appends only when `param_1 > 0x1f` (backspace `8` separate); `0x7f` passes; `ev_3d47ff8fdcef8cca9afe12884badbc181503b010b69e783d890091330dd19711` | FIXED CODE | Replaced `char::is_control` with `> 0x1f`; red: DEL `0x7f` dropped vs kept. |
 | `typing_stops_at_fifty_characters` | cap 50 not fresh-static | OPEN DEVIATION | Next step exe edit max read. |
 | `staging_an_overlong_line_truncates_to_fifty_characters` | cap 50 not fresh-static | OPEN DEVIATION | Next step exe edit max read. |
 | `backspace_erases_one_character_only_while_waiting` | Unicode char delete vs exe CP949 byte/char editing untraced | OPEN DEVIATION | Next step exe edit backspace semantics. |
@@ -389,13 +389,12 @@ Verdicts:
   `local_random_selection_lights...`, `waiting_back_button_ink...`,
   `a_master_sees_the_song_button...`, `a_promoted_master_inks_bright_random_arrows`,
   `waiting_staged_captions...`, `waiting_paints_live_chat_rows...`,
-  `select_text_layer...`, `picked_select_row_highlights...`,
-  `waiting_idle_pulse...`, `waiting_staged_seat_beats...`): next step is a
+  `select_text_layer...`, `waiting_idle_pulse...`, `waiting_staged_seat_beats...`): next step is a
   stopped-state exe read of the per-record frame setter or a qualified frame
   pair; no exe parity is claimed.
-- **Dialog frame stand-in** (`dialog_frame.rs` 4 tests, `tier0_ime...`):
-  labeled stand-in or cross-platform IME seam; next step qualified dialog
-  frames / IME host validation.
+- **Dialog frame stand-in** (`tier0_ime...` and rendered A/B crops):
+  static style-6 record mapping is pinned in `dialog_frame.rs`; rendered
+  hover/press crops and cross-platform IME host validation stay OPEN.
 - **Fallback presentation** (`waiting_paints_joined_members...`,
   `waiting_without_room...`, `scene_art_backs_waiting_seats`,
   `waiting_shows_ready_dot...`, `waiting_layers_seats_over_staged_art`,
@@ -410,20 +409,15 @@ Verdicts:
     next step resolve control `+0xa4` draw method or stopped-state watch;
     exe 4039 arm has no null guard for member 8.
   - 4035 local badge ink (`acquire_music_4035...`): next step control painter.
-  - Music-select picker owned-id narrowing (`waiting_picker_*` 3): next
-    step tap 5027 `SyncMemberMusicList` while opening the dialog.
   - `waiting_musicname_resolves...` bare-id/echo captions (`room_echo_keeps...`,
     `waiting_musicname_resolves...`): next step trace shared song word and
     no-catalog caption.
   - song refusal/promote notices (`uninstalled_song_row...`,
     `select_notice_caption...`, `a_promoted_chart...`): next step fresh read
     refusal arm/notice VA `0x645ae0` and promote path.
-  - chat input model (`typing_ignores_control_characters`,
-    `typing_stops_at_fifty...`, `staging_an_overlong...`,
+  - chat input model (`typing_stops_at_fifty...`, `staging_an_overlong...`,
     `backspace_erases...`, `waiting_draft_parses...`): next step exe edit
-    filter/max/backspace and slash literal table reads.
-  - Down-dispatch Waiting press tests (`waiting_start_press...`,
-    `waiting_back_commits...`): next step Waiting press-split capture.
+    max/backspace and slash literal table reads (`> 0x1f` filter is closed).
   - Exiting negative/route tests (`waiting_chrome_sweep...`,
     `waiting_dialog_up...`, `a_missing_room_song...`,
     `confirm_with_a_draft...`, `waiting_without_packets...`,
@@ -439,13 +433,13 @@ Verdicts:
 
 ## Counts
 
-| scope | assigned | CONFIRMED | WRONG TEST | WRONG CODE | OPEN DEVIATION |
-|---|---:|---:|---:|---:|---:|
-| `src/screens/select_paint.rs` | 6 | 2 | 0 | 0 | 4 |
-| `src/screens/paint/waiting.rs` | 1 | 1 | 0 | 0 | 0 |
-| `src/screens/game/chat.rs` | 4 | 3 | 0 | 0 | 1 |
-| `src/screens/game/dialog_frame.rs` | 5 | 1 | 0 | 0 | 4 |
-| `tests/real_art.rs` | 4 | 2 | 0 | 0 | 2 |
-| `tests/scenes.rs` | 5 | 0 | 0 | 0 | 5 |
-| `src/screens/game/mod.rs` | 204 | 150 | 4 | 3 | 47 |
-| **total** | **229** | **159** | **4** | **3** | **63** |
+| scope | assigned | CONFIRMED | WRONG TEST | WRONG CODE | FIXED CODE | OPEN DEVIATION |
+|---|---:|---:|---:|---:|---:|---:|
+| `src/screens/select_paint.rs` | 6 | 2 | 0 | 0 | 0 | 4 |
+| `src/screens/paint/waiting.rs` | 1 | 1 | 0 | 0 | 0 | 0 |
+| `src/screens/game/chat.rs` | 4 | 3 | 0 | 0 | 0 | 1 |
+| `src/screens/game/dialog_frame.rs` | 5 | 4 | 0 | 0 | 1 | 0 |
+| `tests/real_art.rs` | 4 | 2 | 0 | 0 | 0 | 2 |
+| `tests/scenes.rs` | 5 | 0 | 0 | 0 | 0 | 5 |
+| `src/screens/game/mod.rs` | 204 | 152 | 4 | 3 | 5 | 40 |
+| **total** | **229** | **164** | **4** | **3** | **6** | **52** |

@@ -90,6 +90,20 @@ no hover or press frame is claimed as exe-verified.
 
 ## Composition rules
 
+- **Static record machine (fresh 7.55 reads).** `FUN_004f60c0` maps
+  control kind 0, `0x1000`, and `0xa000` to style 6 (`FUN_0042f5a0(6)`),
+  whose rest base `+0x168` is 0: rest paints no record, hover
+  `FUN_004f6fd0` -> `FUN_0042f850` paints record 0, press
+  `FUN_004f6a30(0)` -> `FUN_0042f7c0` paints record 1 (two-record body),
+  and kind-0 release `FUN_004f6e20` -> `FUN_0042f850` returns to hover.
+  Kind `0xa000` (KEYTEST) toggles the latch on press and keeps record 1
+  across release/hover-leave until the second press clears it; kind
+  `0x1000` (3KEY/7KEY) latches record 1 until `FUN_00433af0` /
+  `FUN_004f72b0(0)` clears the unselected radio. Evidence
+  `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`,
+  `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5`,
+  `ev_82a4be5f7b4e00e107f266735aa634915b985cc2d3c21c0d17bcd0a0685e89b3`.
+  This settles the code records; rendered A/B captures remain OPEN.
 - **The stand-in applies to push-button bodies only** (#1326). A
   placement is hover/press-repaintable when its staged figure is a
   button body: exactly two records at one anchor (the rest body and the

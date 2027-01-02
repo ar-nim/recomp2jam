@@ -71,11 +71,34 @@ impl DialogControlFrame {
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct DialogFrameState {
     pressed: Option<(DialogHost, u32)>,
+    latched: Option<(DialogHost, u32)>,
 }
 
 impl DialogFrameState {
+    /// Kinds whose press arm changes the persistent `+0x60` control
+    /// state: `0xa000` toggles the latch on each press, `0x1000` latches
+    /// it once until the owner clears the radio group (`FUN_004f6a30`,
+    /// fresh evidence
+    /// `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`).
+    const fn toggles_on_press(code: u32) -> bool {
+        code & 0xf000 == 0xa000
+    }
+
+    const fn latches_on_press(code: u32) -> bool {
+        code & 0xf000 == 0x1000
+    }
+
     /// Arm one control on pointer-down.
     pub(super) fn arm_press(&mut self, host: DialogHost, code: u32) {
+        if Self::toggles_on_press(code) {
+            if self.latched == Some((host, code)) {
+                self.latched = None;
+            } else {
+                self.latched = Some((host, code));
+            }
+        } else if Self::latches_on_press(code) && self.latched != Some((host, code)) {
+            self.latched = Some((host, code));
+        }
         self.pressed = Some((host, code));
     }
 
@@ -100,9 +123,19 @@ impl DialogFrameState {
         hovered: Option<u32>,
         code: u32,
     ) -> DialogControlFrame {
+        if self.latched == Some((host, code)) {
+            return DialogControlFrame::Active;
+        }
         if self.pressed == Some((host, code)) {
-            DialogControlFrame::Active
-        } else if hovered == Some(code) {
+            // A kind-`0xa000` press that clears the latch paints rest
+            // (`FUN_0042f810`); a kind-`0x1000` radio does not clear by
+            // press. Both are handled by the latch check above.
+            if Self::toggles_on_press(code) {
+                return DialogControlFrame::Rest;
+            }
+            return DialogControlFrame::Active;
+        }
+        if hovered == Some(code) {
             DialogControlFrame::Hover
         } else {
             DialogControlFrame::Rest
@@ -114,58 +147,96 @@ impl DialogFrameState {
 mod tests {
     use super::*;
 
-    /// OPEN DEVIATION — dialog frame states are a labelled stand-in
-    /// (`docs/dialog-frame-states.md`); exe style records come from
-    /// `FUN_0042f5a0`/`FUN_0042f850`/`FUN_0042f7c0` (`ev_ab4dbb06…`).
-    /// Next evidence step: per-sheet A/B capture.
+    /// Exe QuitConfirm OK is code `0x22200002` (kind `0`). `FUN_004f60c0`
+    /// maps kind 0 to style 6 (`FUN_0042f5a0(6)`): base frame arg
+    /// `+0x168 = 0`, current `+0x164 = 0`, so the control paints no
+    /// record at rest (the staged rest face shows). The hover enter
+    /// `FUN_004f6fd0` calls `FUN_0042f850` (`+0x164 = +0x168 + 1 = 1`),
+    /// which `FUN_0042f870` paints as record 0. The separate press arm
+    /// `FUN_004f6a30(0)` sets `+0x60 = 1` and calls `FUN_0042f7c0`
+    /// (`+0x164 = +0x148 + 1`); style 6's `FUN_0042f5a0(6)` decremented
+    /// `+0x148` from the two-record body count to 1, so the held frame
+    /// arg is 2 and the painted record is 1 (`docs/create-room-click-
+    /// model.md` §1). Release `FUN_004f6e20` calls `FUN_0042f850` (hover
+    /// record 0) while `+0x60 == 0`; hover-leave `FUN_004f7130` calls
+    /// `FUN_0042f810` (rest base). Kind `0x1000` uses the same style 6
+    /// setup and press arm, but its release has no reset arm: it latches
+    /// the held record until the owner clears the radio group. Fresh
+    /// evidence:
+    /// `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`
+    /// (`FUN_004f60c0`, `FUN_004f6a30`, `FUN_004f6e20`, `FUN_004f6fd0`,
+    /// `FUN_004f7130`, `FUN_0042f810`),
+    /// `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5`
+    /// (`FUN_0042f850`, `FUN_0042f870`, `FUN_0042f7c0`, `FUN_0042f5a0`).
     #[test]
     fn rest_control_repaints_no_record() {
+        const QUIT_OK_CODE: u32 = 0x2220_0002;
         let state = DialogFrameState::default();
         assert_eq!(
-            state.frame_for(DialogHost::QuitConfirm, None, 0x1234),
+            state.frame_for(DialogHost::QuitConfirm, None, QUIT_OK_CODE),
             DialogControlFrame::Rest
         );
         assert_eq!(DialogControlFrame::Rest.record(), None);
     }
 
-    /// OPEN DEVIATION — generic dialog hover record 0 is a stand-in;
-    /// exe hover record is rest+1 (`FUN_0042f850`, `ev_ab4dbb06…`).
-    /// Next evidence step: per-sheet A/B capture.
+    /// Exe: hover enter `FUN_004f6fd0` -> `FUN_0042f850` sets frame arg
+    /// `+0x168 + 1`; for kind 0 style 6 (`FUN_0042f5a0(6)`) base is 0,
+    /// so `FUN_0042f870` paints record `frame - 1 = 0`. Fresh evidence:
+    /// `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`,
+    /// `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5`.
     #[test]
     fn hovered_control_repaints_the_first_record() {
+        const QUIT_OK_CODE: u32 = 0x2220_0002;
         let state = DialogFrameState::default();
         assert_eq!(
-            state.frame_for(DialogHost::QuitConfirm, Some(0x1234), 0x1234),
+            state.frame_for(DialogHost::QuitConfirm, Some(QUIT_OK_CODE), QUIT_OK_CODE),
             DialogControlFrame::Hover
         );
         assert_eq!(DialogControlFrame::Hover.record(), Some(0));
     }
 
-    /// OPEN DEVIATION — generic dialog active record 1 is a stand-in;
-    /// exe held face model `FUN_0042f7c0`/`FUN_00416250` (`ev_ab4dbb06…`).
-    /// Next evidence step: per-sheet A/B capture.
+    /// Exe: press `FUN_004f6a30(0)` for kind 0 sets `+0x60` and calls
+    /// `FUN_0042f7c0`; style 6's `+0x148` is 1 for a two-record body,
+    /// so frame arg `+0x164 = +0x148 + 1 = 2` paints record 1. Fresh
+    /// evidence:
+    /// `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`,
+    /// `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5`.
     #[test]
     fn held_press_arms_the_active_record_over_hover() {
+        const QUIT_OK_CODE: u32 = 0x2220_0002;
         let mut state = DialogFrameState::default();
-        state.arm_press(DialogHost::QuitConfirm, 0x1234);
+        state.arm_press(DialogHost::QuitConfirm, QUIT_OK_CODE);
         assert_eq!(
-            state.frame_for(DialogHost::QuitConfirm, Some(0x1234), 0x1234),
+            state.frame_for(DialogHost::QuitConfirm, Some(QUIT_OK_CODE), QUIT_OK_CODE),
             DialogControlFrame::Active
         );
         assert_eq!(DialogControlFrame::Active.record(), Some(1));
     }
 
-    /// OPEN DEVIATION — release returns to generic hover record 0; dialog
-    /// frame states stand-in (`docs/dialog-frame-states.md`). Next
-    /// evidence step: per-sheet A/B capture.
+    /// Exe: a kind-0 push button's release arm `FUN_004f6e20` calls
+    /// `FUN_0042f850` (hover record 0) while `+0x60 == 0`; a kind-0x1000
+    /// radio control has no release reset, so it keeps the latched held
+    /// record until its owner clears the group. Fresh evidence:
+    /// `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`,
+    /// `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5`.
     #[test]
     fn release_returns_the_control_to_hover() {
+        const QUIT_OK_CODE: u32 = 0x2220_0002;
         let mut state = DialogFrameState::default();
-        state.arm_press(DialogHost::QuitConfirm, 0x1234);
+        state.arm_press(DialogHost::QuitConfirm, QUIT_OK_CODE);
         state.release();
         assert_eq!(
-            state.frame_for(DialogHost::QuitConfirm, Some(0x1234), 0x1234),
+            state.frame_for(DialogHost::QuitConfirm, Some(QUIT_OK_CODE), QUIT_OK_CODE),
             DialogControlFrame::Hover
+        );
+
+        let mut radio = DialogFrameState::default();
+        radio.arm_press(DialogHost::QuitConfirm, 0x1234);
+        radio.release();
+        assert_eq!(
+            radio.frame_for(DialogHost::QuitConfirm, None, 0x1234),
+            DialogControlFrame::Active,
+            "kind 0x1000 latches the held record across release"
         );
     }
 

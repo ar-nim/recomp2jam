@@ -166,6 +166,15 @@ enum ImeCancelOutcome {
     Cancelled,
 }
 
+/// Exe single-line edit character gate: `FUN_00519a00`'s default arm
+/// appends only when the WM_CHAR word is above `0x1f`; backspace `8` and
+/// the ignored keys are handled in their own cases. This is a numeric
+/// threshold, not Unicode `is_control`, so `0x7f` passes. Fresh evidence
+/// `ev_3d47ff8fdcef8cca9afe12884badbc181503b010b69e783d890091330dd19711`.
+fn edit_accepts_char(typed: char) -> bool {
+    typed > '\u{1f}'
+}
+
 /// The caret/selection pair of one edit control. The exe stores these
 /// as two words and clamps both against a maximum (`FUN_00519640`,
 /// VA `0x519640` / file `0x119640`); typed text extends the end word
@@ -261,11 +270,12 @@ impl LobbyChatPanel {
         &self.history
     }
 
-    /// Type one character into the draft: control characters never
-    /// enter the line and the draft stops at [`MAX_CHAT_INPUT_CHARS`]
-    /// characters.
+    /// Type one character into the draft: words at or below `0x1f`
+    /// never enter the line and the draft stops at
+    /// [`MAX_CHAT_INPUT_CHARS`] characters (`FUN_00519a00`,
+    /// `ev_3d47ff8fdcef8cca9afe12884badbc181503b010b69e783d890091330dd19711`).
     fn type_char(&mut self, typed: char) {
-        if typed.is_control() || self.draft.chars().count() >= MAX_CHAT_INPUT_CHARS {
+        if !edit_accepts_char(typed) || self.draft.chars().count() >= MAX_CHAT_INPUT_CHARS {
             return;
         }
         self.edit.activate(true, self.draft.len(), self.draft.len());
@@ -883,7 +893,7 @@ impl ChatState {
         let Some(target) = self.whisper_prompt_target.as_mut() else {
             return;
         };
-        if !typed.is_control() && target.chars().count() < MAX_CHAT_INPUT_CHARS {
+        if edit_accepts_char(typed) && target.chars().count() < MAX_CHAT_INPUT_CHARS {
             target.push(typed);
         }
     }
@@ -1063,9 +1073,11 @@ impl ChatState {
         self.waiting_draft = line.chars().take(MAX_CHAT_INPUT_CHARS).collect();
     }
 
-    /// Type one waiting character (controls and overlong drafts drop).
+    /// Type one waiting character (words at or below `0x1f` and
+    /// overlong drafts drop; `FUN_00519a00`, fresh evidence
+    /// `ev_3d47ff8fdcef8cca9afe12884badbc181503b010b69e783d890091330dd19711`).
     pub(super) fn type_waiting_char(&mut self, typed: char) {
-        if typed.is_control() || self.waiting_draft.chars().count() >= MAX_CHAT_INPUT_CHARS {
+        if !edit_accepts_char(typed) || self.waiting_draft.chars().count() >= MAX_CHAT_INPUT_CHARS {
             return;
         }
         self.waiting_draft.push(typed);

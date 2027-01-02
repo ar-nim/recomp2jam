@@ -1125,11 +1125,19 @@ mod tests {
                 "hovering the 7K sheet at {at:?} must keep the rest frame"
             );
         }
-        // The 7KEY button keeps its hover body (the labelled stand-in).
+        // 7KEY `0x25201004` is kind 0x1000: `FUN_004f6a30` latches
+        // `+0x60=1` and `FUN_0042f7c0` paints active record 1 on down;
+        // release has no reset, and `FUN_00433af0` clears only the
+        // unselected sibling. Hovering the latched selected radio must
+        // keep that active record unchanged (not paint a hover face).
+        // Fresh evidence
+        // `ev_82a4be5f7b4e00e107f266735aa634915b985cc2d3c21c0d17bcd0a0685e89b3`,
+        // `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`.
         let hovered = paint_pointer_at(&mut game, staged_point(&art, OPTION_KEY_7KEY_MODE, false));
-        assert!(
-            frame_changes(&rest, &hovered) > 0,
-            "the 7KEY button keeps its hover body"
+        assert_eq!(
+            frame_changes(&rest, &hovered),
+            0,
+            "the latched 7KEY radio keeps its active record on hover"
         );
     }
 

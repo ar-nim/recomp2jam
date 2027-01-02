@@ -80,7 +80,7 @@ Fresh REA reads this pass:
 | `clicking_key_test_paints_the_staged_check_body` | `FUN_004383d0` case `0x2520a005` flips `+0x72`; `FUN_004392d0` shows panel (`EV_KEY_INIT`, `EV_KEY_PAINT`) | CONFIRMED | Comment adds EV id; live chain kept. |
 | `every_exe_key_table_dik_paints_its_lane_glyph` | `FUN_00438080` 37-byte table + `FUN_00439230` find, `FUN_00439780` origins (`EV_KEY_INIT`, `EV_KEY_PAINT`) | CONFIRMED | Comment cites EV/seam. |
 | `hovering_key_sheet_state_controls_leaves_the_three_key_frame_unchanged` | `0x439000`/`0x439780`/`0x439230` read no hover (`EV_KEY_PAINT`, pin P3) | CONFIRMED | Comment adds fresh EV and live paint chain (guarded name kept). |
-| `hovering_key_sheet_state_controls_leaves_the_seven_key_frame_unchanged` | same (`EV_KEY_PAINT`, pin P3) | CONFIRMED | Comment adds fresh EV and live paint chain. |
+| `hovering_key_sheet_state_controls_leaves_the_seven_key_frame_unchanged` | 7KEY `0x25201004` kind `0x1000`: `FUN_004f6a30` latches `+0x60=1` and `FUN_0042f7c0` paints record 1; `FUN_00433af0`/`FUN_004f72b0(0)` clears only the unselected sibling; `ev_82a4be5f7b4e00e107f266735aa634915b985cc2d3c21c0d17bcd0a0685e89b3`, `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4` | FIXED CODE | Selected 7KEY radio stays active record 1 on hover; test corrected from hover-body change to zero change. |
 | `hovering_an_unselected_game_check_keeps_the_rest_frame` | `FUN_0043a7c0` has no hover arm (`EV_GAME_CLICK`) | CONFIRMED | Comment cites EV/live paint chain. |
 | `hovering_a_clipped_sound_bar_keeps_the_clipped_width` | `FUN_0043b690` has no hover arm (`EV_KEY_PAINT`) | CONFIRMED | Comment cites EV/live paint chain; bar crop updated by the `knob_fill` fix. |
 
@@ -119,9 +119,9 @@ Fresh REA reads this pass:
 | `gear_release_inside_opens_the_options_dialog` | planet gear code `0x19200011`; live chain press/release | CONFIRMED | Comment cites live chain; gear handler not re-read. |
 | `promo_heartbeat_pulses_behind_a_planet_options_modal` | CStatePlanet update `0x48e3b0` (docs/wine-boot) behind modal | CONFIRMED | Comment cites live chain; exe update not re-read. |
 | `promo_clock_keeps_rotating_behind_an_options_modal` | same `0x48e3b0` | CONFIRMED | Comment cites live chain; exe update not re-read. |
-| `options_button_hold_repaints_the_active_record_until_release` | labelled two-record hover/press stand-in (`docs/dialog-frame-states.md`) | OPEN DEVIATION | Synthetic stand-in; next step qualified rest/press pack. |
-| `options_sheets_paint_rest_hover_and_active_frames` | labelled sheet frame-state stand-in (`docs/dialog-frame-states.md`) | OPEN DEVIATION | Synthetic stand-in; next step per-sheet rest/press pack. |
-| `options_tab_press_holds_its_active_frame_until_release` | labelled hold-before-release timing stand-in | OPEN DEVIATION | No exe A/B timing pack yet. |
+| `options_keytest_latches_its_active_record_across_release` | KEYTEST `0x2520a005` kind `0xa000`: style 6 (`FUN_0042f5a0(6)`); `FUN_004f6a30` toggles `+0x60`, `FUN_0042f7c0` record 1 or `FUN_0042f810` rest; `FUN_004f6e20` leaves selected record standing; `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`, `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5` | FIXED CODE | `DialogFrameState` models kind `0xa000` latch; red: release returned hover vs latched active. |
+| `options_sheets_paint_rest_hover_and_active_frames` | kind-0 buttons (`0x25100001`, `0x26100001`, `0x2f100001`) style 6: rest base 0, hover `FUN_0042f850` record 0, press `FUN_0042f7c0` record 1, release `FUN_004f6e20` record 0, leave `FUN_0042f810`; `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`, `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5` | CONFIRMED | Existing frame sequence matches fresh style-6 statics. |
+| `options_tab_press_holds_its_active_frame_until_release` | `CDOption` primary vtable `0x644fc4` `+0x24=0x4383c0` empty, `+0x28=0x4383d0`; `CDOptionSound` `0x6452bc` `+0x28=0x43b2b0`; `FUN_00433840` routes event 1/code10 down, event2/code10 release; `ev_68a20350e404b623df2de545e63406807f95632d276458753eefe5bd396261ed`, `ev_85854d42d55650b30b863aa8fa7828f76d18246909d4103264baaf0565284ce8`, `ev_107a9e9092155769be06d949d958abe481d755b620fbe72921e91f6a69b6152d`, `ev_912c7f8276393811b3881246ab11418db4328ac77faf7e2d6f39f17043633772`, `ev_695a5cb1eed026049c0e192ce896717186783ac2672438ce8aa31ee79df98e00` | CONFIRMED | Tab/flip stays release-inside; held face from down arm. |
 | `options_sheets_paint_one_body_on_hover_and_tab_switches` | seam paint invariant; modal paint path | CONFIRMED | Comment added (seam + live chain). |
 | `gear_disc_opens_options_and_escape_closes_it` | `CDOption` ctor state, Escape close (`EV_GAME`); gear `0x19200011` | CONFIRMED | Comment cites live chain and EV. |
 | `options_dialog_clicks_preserve_tab_rebind_and_settings_outputs` | `FUN_0043bf30`/`FUN_00439f40` click arms (`EV_SOUND`, `EV_GAME_CLICK`, `EV_GAME`, `ev_323ac08e…`, `ev_66c52150…`) | FIXED CODE | Golden hash rebased to `0x39003D02E762B462` after NoteType2->0, effect High=2, LongnoteMode 3->1 load, Option lane map, and separate 3K table. |
@@ -165,7 +165,7 @@ Fresh REA reads this pass:
 
 | test / code | OPEN behaviour | next evidence step |
 |---|---|---|
-| `options_button_hold_repaints_the_active_record_until_release`, `options_sheets_paint_rest_hover_and_active_frames`, `options_tab_press_holds_its_active_frame_until_release` | hover/press/held frame language is a labelled stand-in (`docs/dialog-frame-states.md`) | one qualified rest/press pack per option sheet (and tab press timing) |
+| Per-sheet rendered A/B packs (follow-up to closed static frames) | static style-6 record mapping is now pinned; the rendered hover/press crop pairs are still absent (`docs/dialog-frame-states.md`) | one qualified rest/press pack per option sheet (and tab press timing) if a pixel claim is required |
 | Sound bar art clip width | exe clip width source is the control rect from `FUN_0042fe40`/`FUN_0041e230`; port still uses `.bnd` track 229 vs 239 art | stopped-state read of the Sound bar control rect or a qualified rest capture to pin 229 vs 239 |
 | `sound_tab_entry_stops_the_lobby_track…`/`bgmusic_slider_re_cues…` | setter/selector static pinned; live song-audio application and rig SAVE-diff stay OPEN | rig move-one-slider SAVE-diff plus Playing capture |
 | Game registry writes (`FUN_00415eb0`/`FUN_00415d90`) | exe Game SAVE writes `3DEffectLevel` (<3) and `3D_Mode` to the registry; port has no registry and keeps effect words in memory | map registry values into the port profile or a registry shim when the Game SAVE / load path is wired |
@@ -186,10 +186,10 @@ Fresh REA reads this pass:
 
 | verdict | count |
 |---|---|
-| CONFIRMED | 70 |
+| CONFIRMED | 71 |
 | WRONG TEST | 6 |
-| FIXED CODE (WRONG CODE) | 6 |
-| OPEN DEVIATION | 3 |
+| FIXED CODE (WRONG CODE) | 8 |
+| OPEN DEVIATION | 0 |
 | **total assigned** | **85** |
 
 Notes: `options_key_mode.rs` (0 tests), `paint/options_game.rs` (0 tests).
