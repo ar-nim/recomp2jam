@@ -37,7 +37,7 @@ Verdicts (same vocabulary in every ledger):
 | `audit-waiting-extra.md` | remaining Waiting paint/side/lobby tests | 91 | 0 | 8 | 58 |
 | `audit-options-shell.md` | Options | 71 | 6 | 8 | 0 |
 | `audit-room-shell.md` | Room + create-room (#1331) | 89 | 5 | 2 | 47 |
-| `audit-result.md` | Result state | 67 | 1 | 18 | 32 |
+| `audit-result.md` | Result state | 67 | 1 | 19 | 32 |
 | `audit-planet-channel-loading.md` | Planet, Channel, Loading | 243 | 0 | 10 | 91 |
 | `audit-side-shop.md` | Shop, MusicShop, payment | 293 | 0 | 32 | 65 |
 | `audit-side-social.md` | MyRoom, Lanking, Messenger | 178 | 12 | 19 | 63 |
@@ -50,7 +50,7 @@ Verdicts (same vocabulary in every ledger):
 | `audit-residual-recomp-a.md` | residual `session.rs`/connect/loading/main | 297 | 3 | 9 | 33 |
 | `audit-residual-recomp-b.md` | residual shots, live legs, harness | 150 | 8 | 27 | 181 |
 | `audit-residual-other.md` | residual di-interposer, o2jam-text, dump, harness | 18 | 2 | 1 | 57 |
-| **total (24 slices)** | | **3,344** | **74** | **318** | **1,067** |
+| **total (24 slices)** | | **3,344** | **74** | **323** | **1,062** |
 
 Playing OPEN burndown: `docs/parity/playing-open-burndown.md` settled 18
 further Playing rows from fresh statics (JAM fill width, ring mapping).
@@ -95,10 +95,10 @@ further Playing rows from fresh statics (JAM fill width, ring mapping).
 
 ## Residual and blocked
 
-- 1,067 OPEN rows across the ledgers, each with a next evidence step
+- 1,062 OPEN rows across the ledgers, each with a next evidence step
   (capture pixels, stopped-state watchpoints, owned-sink runs, or ADR
   rulings). Regenerated buckets in `docs/parity/open-deviation-split.md`:
-  166 product gaps/stand-ins, 387 presentation/capture, 374 static proof,
+  163 product gaps/stand-ins, 387 presentation/capture, 372 static proof,
   97 harness/self-tooling, 43 platform/ADR/policy.
 - Recorded production follow-ups: `parse_omc` 20-byte header/count bound;
   gate-clear `Note_<tier>.ojs` judgement-word branch; relay/Room-entry
