@@ -9791,9 +9791,9 @@ mod paint_tests {
     /// (`FUN_00525240`, file `0x125240`): the row fill has NO text writer
     /// for game mode. Byte `+0x8e` drives child 9 (`IDC_IMAGE_SROOM_LEVEL`,
     /// `Room_LevelLimit.ojs`) frame 1 when it is 1 and frame 0 otherwise
-    /// (`FUN_0042f870`, file `0x125240`). The detail readout therefore
-    /// carries no game-mode label on `IDC_IMAGE_SROOM_MODE` (child 7, the
-    /// key-mode icon) or anywhere else.
+    /// (`FUN_0042f870` file `0x2f870`, call sites `0x526833`/`0x526841`).
+    /// The detail readout therefore carries no game-mode label on
+    /// `IDC_IMAGE_SROOM_MODE` (child 7, the key-mode icon) or anywhere else.
     #[test]
     fn room_game_mode_has_no_text_label() {
         for game_mode in [0u8, 1, 9, 255] {
@@ -9817,11 +9817,16 @@ mod paint_tests {
     /// Fresh read `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`
     /// (`FUN_00525240`, file `0x125240`) and string bytes
     /// `ev_81af92631dc5fbc79ba8ae58fbcbab1927c9574e95b8062c868336e0c1292bb5`:
-    /// the song well `IDC_TEXT_SROOM_MUSICTITLE` (child 2) shows the catalog
-    /// song title when the song catalog hits, `<< Random Room >>` (VA
-    /// `0x64c636`) while the room word's high nibble is set, and the
-    /// unregistered notice `[정보]등록하지 않은 곡입니다.` (VA `0x64c618`)
-    /// on a catalog miss. It never prints the bare song id (`M757`).
+    /// the song well `IDC_TEXT_SROOM_MUSICTITLE` (child 2) looks up the
+    /// catalog first (mask `0xfffffff` at `0x525859`, compare `0x525990`,
+    /// miss jump `0x525a7b` to `0x526657`): a catalog miss writes the
+    /// unregistered notice `[정보]등록하지 않은 곡입니다.` (VA `0x64c618` at
+    /// `0x52666a`) BEFORE any high-nibble test, so even a random-flag word
+    /// shows the miss notice. On a catalog hit, a high-nibble word writes
+    /// `<< Random Room >>` (VA `0x64c638`, push sites `0x525b0f`/`0x525e68`/
+    /// `0x526259`); a plain hit prints the record title byte `+0x6c`
+    /// (`0x52636c`/`0x52646f`), truncated on the common arm, and an empty
+    /// hit title stays empty. It never prints the bare song id (`M757`).
     #[test]
     fn room_music_title_never_shows_the_song_id() {
         let music = detail_text(&detailed_room(), ROOM_DETAIL_MUSIC_ID)
@@ -9833,6 +9838,17 @@ mod paint_tests {
             room_music_title(0xA000_0123, Some("O2Jam")),
             "<< Random Room >>"
         );
+        assert_eq!(
+            room_music_title(0xA000_0123, None),
+            "[정보]등록하지 않은 곡입니다.",
+            "catalog miss precedes the high-nibble test"
+        );
+        assert_eq!(
+            room_music_title(757, Some("")),
+            "",
+            "a catalog hit with an empty title prints empty"
+        );
+        assert_eq!(room_music_title(0xA000_0123, Some("")), "<< Random Room >>");
         let over = "가".repeat(12);
         assert_eq!(
             room_music_title(757, Some(&over)),
@@ -9842,6 +9858,80 @@ mod paint_tests {
             room_music_title(757, Some(&"가".repeat(11))),
             "가".repeat(11)
         );
+    }
+
+    /// Live readout seam (`FUN_00525240` fresh read
+    /// `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`,
+    /// string bytes `ev_81af92631dc5fbc79ba8ae58fbcbab1927c9574e95b8062c868336e0c1292bb5`):
+    /// `paint_room_detail_readout` uses the lookup result (`None` miss,
+    /// `Some` hit) before the high-nibble flag, so a catalog hit with a
+    /// title paints ink, an empty hit paints nothing, and a random-flag
+    /// miss still paints the miss notice.
+    #[test]
+    fn room_detail_readout_paints_the_catalog_hit_and_empty_hit() {
+        let room = RoomListEntry {
+            music_id: 757,
+            ..detailed_room()
+        };
+        let mut placements = vec![ScenePlacement {
+            role: PlacementRole::Single,
+            id: ROOM_PANEL_IDS[0].to_owned(),
+            code: 0x1301_201B,
+            sprite: None,
+            rect: Rect {
+                x: 0,
+                y: 0,
+                w: 288,
+                h: 91,
+            },
+        }];
+        for id in ROOM_DETAIL_READOUT_IDS {
+            placements.push(ScenePlacement {
+                role: PlacementRole::Single,
+                id: id.to_owned(),
+                code: 0,
+                sprite: None,
+                rect: Rect {
+                    x: 10,
+                    y: 10,
+                    w: 200,
+                    h: 20,
+                },
+            });
+        }
+        let paint = |word: u32, title: Option<&str>| {
+            let mut buf = vec![0u32; 800 * 600];
+            paint_room_detail_readout(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                &room,
+                0,
+                &placements,
+                word,
+                title,
+            );
+            buf
+        };
+        let hit = paint(757, Some("O2Jam"));
+        let miss = paint(757, None);
+        let empty_hit = paint(757, Some(""));
+        let random_miss = paint(0xA000_0123, None);
+        let random_hit = paint(0xA000_0123, Some("O2Jam"));
+        assert!(hit.iter().any(|pixel| *pixel != 0), "hit paints title ink");
+        assert_ne!(hit, miss, "hit differs from the miss notice");
+        assert!(
+            empty_hit.iter().all(|pixel| *pixel == 0),
+            "an empty hit title paints nothing"
+        );
+        assert_eq!(
+            random_miss, miss,
+            "a high-nibble miss still paints the miss notice"
+        );
+        assert_ne!(random_hit, hit);
+        assert!(random_hit.iter().any(|pixel| *pixel != 0));
     }
 
     /// Fresh read `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`
@@ -10015,9 +10105,9 @@ mod paint_tests {
         );
     }
 
-    /// Seam: pure shell detail-entry order and label map over the detail
-    /// control wells written by `FUN_00491af0` (VA `0x491af0`,
-    /// `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
+    /// Seam: detail-entry order and exe row-fill text wells from
+    /// `FUN_00525240` (VA `0x525240`, file `0x125240`,
+    /// `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`).
     #[test]
     fn room_detail_entries_cover_every_panel_line() {
         let entries = room_detail_entries(&detailed_room());
@@ -10157,9 +10247,10 @@ mod paint_tests {
         );
     }
 
-    /// OPEN DEVIATION: pure shell fallback layout arithmetic under the list
-    /// when no staged detail ids exist; the exe always mounts `.bnd` rects.
-    /// Next evidence step (#916): keep as a fallback-only seam guard.
+    /// FIXED CODE: fallback detail text under the list. `FUN_00525240`
+    /// (file `0x125240`, `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`)
+    /// writes child 11 as the `Room_Password.ojs` frame only, so the
+    /// fallback skips the empty icon wells and paints no red LOCK line.
     #[test]
     fn room_details_fall_back_under_list_without_staged_ids() {
         // Flat fallback stacks the first detail line under the one
@@ -19060,7 +19151,8 @@ mod paint_tests {
     /// Seam: synthetic generator pin; live chain `ScreenGame::paint_at` ->
     /// `paint_room_scene_with_hover` / `paint_room_user_panel`.
     /// Static pieces use `FUN_00491af0`/`FUN_00525240`/`FUN_0042f870`
-    /// (`ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
+    /// (`ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`,
+    /// fresh row fill `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`).
     #[test]
     fn room_screen_generation_pins_rows_details_icons_and_painted_pixels() {
         // Seam pin for the Room paint generator. The live chain is
@@ -19198,9 +19290,10 @@ mod paint_tests {
         // branch `12_212_255_953_336_304_086`. Catalog-miss Om level now
         // maps to frame 1 (`0x5266b9`), so the hash is updated again.
         // 2027-01-02: detail text follows fresh `FUN_00525240` (seat
-        // count `(%d/%d)`, catalog-miss notice, blank icon text wells).
+        // count `(%d/%d)`, catalog lookup before high-nibble title/miss,
+        // empty hit title, blank icon text wells).
         assert_eq!(
-            hash, 13_797_829_429_988_184_396,
+            hash, 16_847_862_615_119_509_792,
             "room synthetic generation drifted"
         );
     }

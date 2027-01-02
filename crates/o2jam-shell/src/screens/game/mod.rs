@@ -24181,6 +24181,25 @@ mod game_tests {
         game.menu_key(MenuKey::Back, true);
         game.click_planet(136, 88);
         game.menu_key(super::MenuKey::Confirm, true);
+        let detail_white_in = |buf: &[u32], top: usize, bottom: usize| -> bool {
+            (top..bottom).any(|y| {
+                (46..190).any(|x| near_xrgb(buf[y * 200 + x], pack_xrgb(0xFF, 0xFF, 0xFF)))
+            })
+        };
+        let assert_detail_ink = |buf: &[u32]| {
+            assert!(
+                detail_white_in(buf, 55, 64),
+                "title detail line inks under the list"
+            );
+            assert!(
+                detail_white_in(buf, 63, 72),
+                "seat-count detail line inks under the list"
+            );
+            assert!(
+                detail_white_in(buf, 71, 81),
+                "music miss notice inks under the list"
+            );
+        };
         let mut buf = vec![0u32; 200 * 150];
         game.paint_at(
             &mut Frame {
@@ -24190,6 +24209,7 @@ mod game_tests {
             },
             0,
         );
+        assert_detail_ink(&buf);
         assert!(!has_ink_near(&buf, pack_xrgb(0xFF, 0x50, 0x50)));
         game.menu_key(super::MenuKey::Down, true);
         let mut buf = vec![0u32; 200 * 150];
@@ -24201,6 +24221,7 @@ mod game_tests {
             },
             0,
         );
+        assert_detail_ink(&buf);
         assert!(!has_ink_near(&buf, pack_xrgb(0xFF, 0x50, 0x50)));
         // List plus cursor keep working under the panel.
         assert!(has_ink_near(&buf, pack_xrgb(0xFF, 0xFF, 0xFF)));

@@ -45,7 +45,7 @@ Verdicts (same vocabulary in every ledger):
 | `audit-file-input.md` | `o2jam-file` + `input-drive` | 90 | 5 | 34 | 119 |
 | `audit-net-core.md` | `o2jam-net` protocol core | 316 | 1 | 15 | 58 |
 | `audit-net-services.md` | `o2jam-net` services (+65 dead-copy rows) | 265 | 5 | 18 | 8 |
-| `audit-residual-shell-a.md` | residual shell screens/paint | 121 | 1 | 15 | 59 |
+| `audit-residual-shell-a.md` | residual shell screens/paint | 126 | 1 | 24 | 45 |
 | `audit-residual-shell-b.md` | residual shell core/game/avatar/staging/window | 336 | 4 | 2 | 35 |
 | `audit-residual-recomp-a.md` | residual `session.rs`/connect/loading/main | 298 | 3 | 9 | 32 |
 | `audit-residual-recomp-b.md` | residual shots, live legs, harness | 138 | 8 | 27 | 193 |

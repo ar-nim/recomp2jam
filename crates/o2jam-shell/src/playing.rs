@@ -6518,9 +6518,9 @@ fn seat_offset(offset: (i32, i32)) -> (i32, i32) {
     )
 }
 
-/// Scroll-speed label for one room speed code. Mirrors the waiting
-/// `room_speed_label` table in `screens::paint` (private there, and
-/// other files are out of touch): `X0.5`..`X6`, `XR`, raw fallback.
+/// Scroll-speed label for one room speed code: `X0.5`..`X6`, `XR`, raw
+/// fallback. Kept local because the room detail icon path carries no
+/// speed text label (`FUN_00525240` sets the `Room_Speed.ojs` frame only).
 fn speed_label_for(speed_code: u8) -> String {
     match GameSpeed::from_code(speed_code) {
         Some(GameSpeed::X05) => "X0.5".to_owned(),

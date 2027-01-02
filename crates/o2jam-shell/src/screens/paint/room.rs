@@ -513,8 +513,8 @@ pub(crate) const ROOM_DETAIL_USERS_ID: &str = "IDC_TEXT_SROOM_ROOM_USER";
 /// title, the random-room caption, or the unregistered notice here).
 pub(crate) const ROOM_DETAIL_MUSIC_ID: &str = "IDC_TEXT_SROOM_MUSICTITLE";
 /// Second music-title slot (child 3; cleared by every row fill on the
-/// common arm and used only when the song sits in the exe's new-list
-/// vector at `0x7795d0`).
+/// common arm and used only when `FUN_00526b10` finds the song in the
+/// id vector at `0x7795d0..0x7795d8`).
 pub(crate) const ROOM_DETAIL_DIFFICULTY_ID: &str = "IDC_TEXT_SROOM_MUSICTITLE2";
 /// Scroll-speed icon anchor (`Room_Speed.ojs`, child 6).
 pub(crate) const ROOM_DETAIL_SPEED_ID: &str = "IDC_IMAGE_SROOM_SPEED";
@@ -535,8 +535,9 @@ pub(crate) const ROOM_DETAIL_LINES: usize = 9;
 /// `ev_81af92631dc5fbc79ba8ae58fbcbab1927c9574e95b8062c868336e0c1292bb5`).
 const ROOM_MUSIC_MISSING: &str = "[정보]등록하지 않은 곡입니다.";
 
-/// Random-room caption written into `IDC_TEXT_SROOM_MUSICTITLE` while
-/// the song word's high nibble stands (VA `0x64c636`, same read).
+/// Random-room caption written into `IDC_TEXT_SROOM_MUSICTITLE` on a
+/// catalog hit while the song word's high nibble stands (VA `0x64c638`,
+/// push sites `0x525b0f`/`0x525e68`/`0x526259`, same read).
 const ROOM_RANDOM_TITLE: &str = "<< Random Room >>";
 
 /// CP949 byte length of `text`: ASCII is one byte, everything else in
@@ -577,19 +578,25 @@ pub(crate) fn room_music_label(music_id: u16) -> String {
 
 /// Song-title text for `IDC_TEXT_SROOM_MUSICTITLE` (child 2) from the
 /// exe row fill `FUN_00525240` (file `0x125240`, fresh read
-/// `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`):
-/// a high nibble on the song word shows `<< Random Room >>`; else a
-/// catalog hit shows the record title (truncated on the common arm), and
-/// a catalog miss shows the unregistered notice (bytes
+/// `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`).
+/// The catalog lookup runs first: `None` is a lookup miss and writes the
+/// unregistered notice (VA `0x64c618`, miss arm before any high-nibble
+/// test, even on a random-flag word). `Some(title)` is a lookup hit: a
+/// high nibble on the song word writes `<< Random Room >>` (VA `0x64c638`),
+/// else the record title byte `+0x6c` is truncated on the common arm; an
+/// empty hit title stays empty (bytes
 /// `ev_81af92631dc5fbc79ba8ae58fbcbab1927c9574e95b8062c868336e0c1292bb5`).
 #[must_use]
 pub(crate) fn room_music_title(song_word: u32, catalog_title: Option<&str>) -> String {
-    if song_word & !ROOM_SONG_WORD_MASK != 0 {
-        return ROOM_RANDOM_TITLE.to_owned();
-    }
     match catalog_title {
-        Some(title) if !title.is_empty() => truncate_music_title(title),
-        _ => ROOM_MUSIC_MISSING.to_owned(),
+        None => ROOM_MUSIC_MISSING.to_owned(),
+        Some(title) => {
+            if song_word & !ROOM_SONG_WORD_MASK != 0 {
+                ROOM_RANDOM_TITLE.to_owned()
+            } else {
+                truncate_music_title(title)
+            }
+        }
     }
 }
 
