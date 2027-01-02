@@ -52,6 +52,25 @@ Fresh evidence legend:
   `204..275`.
 - `E_0XE` = `ev_14ac3e61185fab21bd045d66dac4d7af0e3680d18c03e811311083b74c94f084`
   — sink case `0xe` zeroes only long-note counter `+0x3972`.
+- Fresh song-end closure pass:
+  `ev_d739eedf3a690f285440a91c44c1ab079f1bdd2f5998b5026a00e1cb55f1ac67`
+  (chart loader `FUN_00571d60`, song-end scan `FUN_00577630`, song clock
+  `FUN_00575d70`), `ev_c008f77ee08d23644ab39734925f0f0c8f6710717a96cffb048a723b3c3e9c13`
+  (`FUN_00571d60` assembly: per-measure tuple list `+0x4f0`, final push
+  `0x572b47`), `ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`
+  (`FUN_00577630` assembly: drain `entry.tick < max(0, now_tick - +0x884)`,
+  exhausted `+0x828 = 4` + sink event 10),
+  `ev_37e02d82a642f10890faa5536842b798c48f0c003a0657247b08b975ad1f0333`
+  (`FUN_0057a240` assembly: closing-node sentinel),
+  `ev_70fb2357952ce3dd3cc0dfe61e46a0d56ddc1833db3da904ef711ba11ea06e4a` (read
+  `0x64dcdc` = float `1.0e9`),
+  `ev_b175249e849db61c10504a3a519936d6eea8b18c297049cd7f8184751fd706ba`
+  (reset `0x5717c0`, setter `0x578020`, sink case 10 `+0x3c = 4`, Result
+  entry `0x4c1b90`), `ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89`
+  (`FUN_005702b0` assembly: `+0x884 = 0`), and
+  `ev_9adb723ea06452412b53adb7c4cf2f7e43ee8aed2ba4bfc2ef399d2d70483519`
+  (game tick `0x4ea8b0` -> `0x4eb0e0` 4016/phase 7 -> `0x477990`
+  CStateResult).
 
 ## Rows
 
@@ -93,8 +112,8 @@ Fresh evidence legend:
 | 34 | `jam_gauge_cool_and_good_fill_both_edge_bars` | +2/+1 jam feed pinned (`E_HELPERS`); exe width fill formula `ev_ab2b24a5…`, `ev_fff43e6f…`; fallback colours are ADR-0003 (bar anchors are the archive record rects) | OPEN DEVIATION | test pins the exe horizontal 16-column fill at progress 4; remains OPEN only for the fallback ink colours; next evidence step: stage the gauge shells and compare the fill ink against a matched frame. |
 | 35 | `jam_gauge_grant_advances_level_digits_and_empties_fill` | level/progress feed + strict-greater grant pinned (`E_HELP`); fill formula `ev_ab2b24a5…`; level digit anchor `FUN_004e21c0` -> `FUN_0050d6b0`: solo base `0x1e`, one digit +0x55 (115), two digits tens 106 / units 132, y 0x73 (115), digit 1 +3 px (`ev_4fc78cf79a01d5a63edea9ecd49099fb4449884953311a05d02484f4b7edeef6`, `ev_88f5195b9e4a3d0310b7dcc034a303aade3c49aafc8b31985117ab644b3a52dd`, scorer writer `+0xe98` `ev_9f09338bd9e6137e35dd73b4a79ea427028e0b234a558213e7ede95287921bb7`) | FIXED CODE | Replaced the shell top-centre digit anchor with the exe two-slot anchor and pinned the slot table in the test (110/118 etc); test asserts exact `JAM_LEVEL_NATIVE_Y = 0x73`; fallback digit ink colour stays ADR-0003. |
 | 36 | `jam_gauge_pill_saved_bad_feeds_progress_like_cool` | sink Bad pill arm scorer tier 4 jam +2 and combo +1 (`E_SINK`, `E_SCORER_ASM`) | FIXED TEST | combo expectation 15 -> 16; comment with fresh evidence. |
-| 37 | `finishes_after_tail_with_all_judged` | 1.5 s outro shell constant; fresh `FUN_00577630` (VA `0x577630`) scan drains the chart's measure-tick list at `+0x4f0` against `max(0, tick - +0x884)`, emits event 10 when the list is empty, and `FUN_0056e170` case 10 writes state `+0x3c = 4` (`ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88`) | OPEN DEVIATION | source comment updated with `FUN_00577630` (VA `0x577630`) list exhaustion, `FUN_0056e170` case 10 and `FUN_00571d60` map; next step: port the per-measure tick list into `LivePlay` and replace `last + 1500` with the list-exhaustion test. |
-| 38 | `empty_chart_never_finishes` | empty-chart rule is a shell model; fresh `FUN_00577630` (VA `0x577630`) emits event 10 as soon as the `+0x4f0` list is exhausted, so an empty list ends on the first active tick (`FUN_0056e170` case 10 sets `+0x3c = 4`; `ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88`) | OPEN DEVIATION | source comment updated with `FUN_00577630` (VA `0x577630`) empty-list exhaustion and `FUN_0056e170` case 10; next step: stage the chart measure-tick list on `LivePlay` and flip this guard to the exe list-exhaustion rule. |
+| 37 | `song_ends_when_the_measure_tick_list_drains` (was `finishes_after_tail_with_all_judged`) | `FUN_00571d60` per-measure list `+0x4f0` (`ev_c008f77e…`, `ev_d739eedf…`); song clock `FUN_00575d70` + `FUN_0057a240` closing-node `1.0e9` sentinel (`ev_37e02d82…`, `ev_70fb2357…`); `FUN_00577630` drains `entry.tick < max(0, now_tick - +0x884)` and sets `+0x828 = 4` + sink event 10 (`ev_f4eaae0f…`); `FUN_005702b0` writes `+0x884 = 0` (`ev_4b65c383…`); `FUN_0056e170` case 10 sets `+0x3c = 4` (`ev_b175249e…`). | FIXED CODE | Ported `MeasureTick`/`TempoMap.measure_ticks` in `o2jam_game` and staged song timing on `LivePlay`; rewrote test to stage a one-measure loader list (closing node ms 2000 / tick 192) and assert tick 192 not drained before 2000 ms, sentinel at closing-node ms 2000 ends the song even with the note unjudged (exe scan reads no pending state). Old `last + 1500` stayed false at 2000 ms (red), new passes. |
+| 38 | `empty_chart_ends_on_the_first_active_tick` (was `empty_chart_never_finishes`) | Loader final push inserts closing measure-0 tuple `(0, 0, 0)` for a zero-record slice (`FUN_00571d60` `0x572b47`, `ev_c008f77e…`, `ev_d739eedf…`); first song-clock update consumes the sole tempo node and returns the `1.0e9` sentinel (`FUN_0057a240`, `ev_37e02d82…`, `ev_70fb2357…`), so `FUN_00577630` drains the list and emits event 10 -> `FUN_0056e170` case 10 `+0x3c = 4` (`ev_f4eaae0f…`, `ev_b175249e…`). | FIXED CODE | Staged the empty-chart closing entry on `LivePlay::set_song_timing` and flipped the guard: the first song-clock update at elapsed 0 ends the chart (old shell model returned false forever, red). |
 | 39 | `release_strike_rates_the_armed_tail_exact_cool` | judge key-up tail + sink Cool (`E_JUDGE`, `E_SINK`, `E_HELP`); outro OPEN | OPEN DEVIATION | rating confirmed; 1.5 s finish window OPEN in comment. |
 | 40 | `tier0_battle_hold_uses_the_exe_bit_masks_for_every_seat` | judge head/tail mask tests `FUN_00576540`; `E_JUDGE`, `E_HELP` | CONFIRMED | comment with fresh evidence. |
 | 41 | `tail_judgement_is_one_shot_per_armed_cursor` | judge key-up cursor read/clear `+0x864`; `E_JUDGE` | CONFIRMED | comment with fresh evidence. |
@@ -162,15 +181,26 @@ Fresh evidence legend:
    never the literal `LongNote_Effect.oja`. Next step: trace the
    `FUN_004189b0` gate arm and stage-numbered `.ojt` frames, implement that
    arm in `PlaySkin`, and re-pin the hold-ring guard.
-5. **Chat/song end 1.5 s outro (tests 37–39, 45–46, 61)**: `is_finished`
-   uses a shell 1500 ms constant. Fresh read: `FUN_00577630` drains the
-   persistent iterator over the chart's per-measure tuple list at `+0x4f0`
-   (tuple value fields: measure, ms, tick) while `max(0, tick - +0x884)`
-   exceeds each entry's tick; when the list is exhausted it sets state
-   `+0x828 = 4` and calls sink event 10 (then `FUN_0056e170` case 10 writes
-   `+0x3c = 4`). An empty list exhausts on the first active tick. Next step:
-   port `FUN_00571d60`'s per-measure tick list into `LivePlay` and replace
-   `last + 1500` with this list-exhaustion arm.
+5. **Song end with staged chart timing (tests 37–38 closed; tests 39, 45,
+   46, 61 synthetic-only)**: The exe path is ported. `FUN_00571d60`
+   builds the per-measure tuple list at `+0x4f0` (measure, ms, tick; one
+   entry per measure 0..=last+1; skipped measures step `0xc0`; a zero-
+   record slice still pushes the closing `(0, 0, 0)` at `0x572b47`).
+   The song clock `FUN_00575d70` feeds the truncated `FUN_0057a240`
+   interpolation to `FUN_00577630`, which drains entries while
+   `max(0, now_tick - +0x884)` strictly exceeds the entry tick and sets
+   `+0x828 = 4` + sink event 10 when exhausted. `FUN_0057a240` returns
+   the `1.0e9` sentinel (`0x64dcdc`) once the closing node's ms is
+   reached; `+0x884` is written 0 by `FUN_005702b0`; `FUN_0056e170`
+   case 10 writes `+0x3c = 4`; `FUN_004ea8b0`/`FUN_004eb0e0`/`FUN_00477990`
+   lead to 4016 and CStateResult. Shell: `TempoMap.measure_ticks` is
+   built by `build_level_chart`, staged through `ScreenGame::set_chart_tempo`
+   -> `LivePlay::set_song_timing`, and `is_finished` scans the list with
+   the same closing-node sentinel; unstaged synthetic charts keep the
+   legacy `last + 1500` fallback. Tests 39, 45, 46, 61 still run on bare
+   synthetic `LivePlay` charts without staged timing (legacy outro note);
+   next step: re-pin them with loader-shaped timing if their ledger rows
+   are picked up.
 6. **Curtain bands ported; item link, reverse-dark and lane clip still OPEN (tests 66–67, 71–74)**:
    exe `FUN_0056f900` maps code bytes 5/6/7 -> modes 1/2/3 and `FUN_0056eca0`
    culls on the 480-row canvas (mode 1 `y <= 240`, mode 2 `y >= 240`, mode 3
@@ -199,7 +229,18 @@ Fresh evidence legend:
   tick. Updated ticks in tests 43, 52, 57, 58; counts/combo in 36, 48, 53.
 - Removed the plain-combo zero from the Bad hold-head path: exe sink case 0xe zeroes only long-note counter +0x3972; the 0x180 tail-kill Miss resets plain combo +0x396a. Updated test 48 and code comments.
 - Ported exe curtain bands (FUN_0056f900 code bytes 5/6/7 -> modes 1/2/3; FUN_0056eca0 y<=240 / y>=240 / 204..275) for Hidden/Sudden/Dark; renamed tests 64/66/67 and updated 65/71-74. ReverseDark stays OPEN (effect sub-object). The shell lane-column clip is marked a deviation in comments.
-- Updated out-of-slice pin highway_tests::ln_tick_cursor_gates_bonus_ticks_through_advance for the judge hold-head helper tick (1/1/2 -> 1/2/2/3).
+- Ported the exe song-end measure-tick list and transition:
+  `crates/o2jam-game/src/chart.rs` adds `MeasureTick`/
+  `TempoMap.measure_ticks` (loader `FUN_00571d60`: one `(measure, ms,
+  tick)` entry per measure through the closing entry one past the last
+  event record; empty slice -> `(0, 0, 0)`), and
+  `crates/o2jam-shell/src/playing.rs` adds `LivePlay::set_song_timing`
+  plus the exe `FUN_00577630`/`FUN_0057a240` list-drain predicate with
+  the closing-node `1.0e9` sentinel (`EXE_TEMPO_SENTINEL_TICK`);
+  `ScreenGame::set_chart_tempo` stages it and `restart_result_song`
+  re-stages it on retry. Unit test
+  `measure_tick_list_matches_the_loader_measure_tuples` pins the list.
+- Updated out-of-slice pin `highway_tests::ln_tick_cursor_gates_bonus_ticks_through_advance` for the judge hold-head helper tick (1/1/2 -> 1/2/2/3).
 - Renamed test 53 from `bad_tail_with_pill_spends_the_pill_but_breaks_combo`
   to `bad_tail_with_pill_spends_the_pill_and_scores_cool_path` (its old name
   asserted the refuted combo-break rule).

@@ -37,6 +37,21 @@ pub const HIGHWAY_LANES: u8 = 7;
 /// speed code and a tempo map staged, [`PlayingView`] rides the
 /// tick-space rule below instead.
 pub const DEFAULT_LOOKAHEAD_MS: u64 = 2000;
+/// Exe song-end behind-tick offset `state+0x884` in ticks. The
+/// song-start attach `FUN_005702b0` calls the setter `FUN_00578020`
+/// with second argument 0 (assembly
+/// `ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89`)
+/// and the reset `FUN_005717c0` zeroes it (`ev_b175249e...`), so the
+/// scan cursor `max(0, now_tick - +0x884)` is `now_tick` for every
+/// 7.55 song.
+pub const EXE_SONG_END_BEHIND_TICKS: u64 = 0;
+/// Tempo-map interpolation sentinel `FUN_0057a240` (assembly
+/// `ev_37e02d82a642f10890faa5536842b798c48f0c003a0657247b08b975ad1f0333`)
+/// returns when it consumes the closing node and has no successor:
+/// the float at VA `0x64dcdc` is bytes `28 6b 6e 4e` = `1.0e9` (fresh
+/// read `ev_70fb2357952ce3dd3cc0dfe61e46a0d56ddc1833db3da904ef711ba11ea06e4a`),
+/// truncated to `1_000_000_000` by the song clock `FUN_00575d70`.
+const EXE_TEMPO_SENTINEL_TICK: u64 = 1_000_000_000;
 /// Exe judgement row on its native 480-row canvas (`0x1e0`): every
 /// note arm of the draw dispatcher loads it before subtracting the
 /// scrolled distance (`FUN_0056e170` cases 5/6, file `0x16e170`,
@@ -4214,6 +4229,11 @@ pub struct LivePlay {
     /// expired note sounds its sample only under this flag (sink
     /// code-1 `0x80` arm, file `0x16e437` region).
     miss_sounds: bool,
+    /// Chart timing staged from the OJN loader (`FUN_00571d60`): the
+    /// song clock's tempo map plus the per-measure tick list at
+    /// `+0x4f0` that the song-end scan `FUN_00577630` drains. `None`
+    /// for synthetic shell-only charts that never staged chart timing.
+    song_timing: Option<TempoMap>,
 }
 
 impl Default for LivePlay {
@@ -4248,6 +4268,7 @@ impl Default for LivePlay {
             peer_seen: [false; PEER_SLOT_COUNT],
             tail_cursor: [None; HIGHWAY_LANES as usize],
             miss_sounds: false,
+            song_timing: None,
         }
     }
 }
@@ -4322,6 +4343,7 @@ impl LivePlay {
             peer_seen: [false; PEER_SLOT_COUNT],
             miss_sounds: false,
             tail_cursor: [None; HIGHWAY_LANES as usize],
+            song_timing: None,
         }
     }
 
@@ -4392,6 +4414,7 @@ impl LivePlay {
             peer_seen: [false; PEER_SLOT_COUNT],
             miss_sounds: false,
             tail_cursor: [None; HIGHWAY_LANES as usize],
+            song_timing: None,
         }
     }
 
@@ -4411,6 +4434,15 @@ impl LivePlay {
     /// the same rule through the view.
     pub fn set_scroll(&mut self, speed_code: u8, tempo: TempoMap) {
         self.view.set_scroll(speed_code, tempo);
+    }
+
+    /// Stage the chart's song clock timing from the OJN loader
+    /// (`FUN_00571d60`: tempo map at `+0x418` and the per-measure tick
+    /// list at `+0x4f0`). The song-end scan `FUN_00577630` reads this
+    /// list, so it is separate from `set_scroll` (the render y rule,
+    /// which only stages when a song pick supplies a speed code).
+    pub fn set_song_timing(&mut self, tempo: TempoMap) {
+        self.song_timing = Some(tempo);
     }
 
     /// Stage the chart-load mode-word band gate on the view
@@ -5156,10 +5188,69 @@ impl LivePlay {
         std::mem::take(&mut self.backing_sounds)
     }
 
-    /// Song over: every head and tail judged and the tail (1.5 s) played
-    /// out. Empty charts never finish on their own (nothing to play).
+    /// Song over, per the exe song-end scan `FUN_00577630` (VA
+    /// `0x577630`, assembly
+    /// `ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`,
+    /// batch `ev_d739eedf3a690f285440a91c44c1ab079f1bdd2f5998b5026a00e1cb55f1ac67`):
+    /// the song clock `FUN_00575d70` converts elapsed ms through the
+    /// tempo-map interpolation `FUN_0057a240` (assembly
+    /// `ev_37e02d82a642f10890faa5536842b798c48f0c003a0657247b08b975ad1f0333`)
+    /// and calls the scan with the truncated tick. The scan drains the
+    /// loader's per-measure tuple list (`+0x4f0`, `FUN_00571d60`) while
+    /// `max(0, now_tick - +0x884)` strictly exceeds an entry's tick,
+    /// then sets state `+0x828 = 4` and emits sink event 10 (case 10
+    /// writes `+0x3c = 4`). It never reads pending note or judgement
+    /// state. `+0x884` is 0 (`FUN_005702b0` -> `FUN_00578020`), so the
+    /// drain cursor is `now_tick`. `FUN_0057a240` returns the `1.0e9`
+    /// sentinel (`EXE_TEMPO_SENTINEL_TICK`) once `now_ms` reaches the
+    /// closing node's ms (the last list entry, start of the measure
+    /// after the last event record), which drains every entry including
+    /// the closing one; before that the interpolated tick stays below
+    /// the closing tick. A parsed empty chart carries the loader's
+    /// closing measure-0 entry `(0, 0, 0)`, so it ends on the first
+    /// song-clock update.
+    ///
+    /// OPEN (shell-only fallback): when `song_timing` is `None` or a
+    /// hand-built staged `TempoMap` has an empty `measure_ticks` vector,
+    /// this falls back to the shell-only `last + 1500` all-judged rule
+    /// below. The exe has no last-note outro constant: `FUN_00577630`
+    /// computes `max(0, now_tick - +0x884)` at `0x57765c`–`0x57767f` and
+    /// writes `+0x828 = 4` at `0x577788` purely from `+0x4f0` tuple tick
+    /// exhaustion (`ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`).
+    /// Real chart paths (`main.rs::setup_chart_audio` and
+    /// `session::stage_chart_bytes`) stage a non-empty loader
+    /// `measure_ticks` list, and `ScreenGame::replace_play_state`
+    /// re-applies it across `load_chart*` reloads. Next step: stage
+    /// loader `measure_ticks` on the remaining synthetic scroll-only
+    /// tests and retire this fallback.
     #[must_use]
     pub fn is_finished(&self, now_ms: u64) -> bool {
+        if let Some(tempo) = &self.song_timing {
+            if let Some(closing) = tempo.measure_ticks.last() {
+                let now_tick = if now_ms >= closing.ms {
+                    EXE_TEMPO_SENTINEL_TICK
+                } else {
+                    tempo.tick_at_ms(now_ms)
+                };
+                let drain_cursor = now_tick.saturating_sub(EXE_SONG_END_BEHIND_TICKS);
+                return tempo
+                    .measure_ticks
+                    .iter()
+                    .all(|entry| entry.tick < drain_cursor);
+            }
+        }
+        self.legacy_synthetic_song_end(now_ms)
+    }
+
+    /// OPEN (shell-only fallback): every head and tail judged after
+    /// the last onset plus the shell 1.5 s outro. Reached only when
+    /// `LivePlay` has no staged loader `measure_ticks` (unstaged
+    /// synthetic tests or hand-built `TempoMap` with empty
+    /// `measure_ticks`); exe `FUN_00577630` never reads note judgement
+    /// state (`ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`).
+    /// Next step: stage loader `measure_ticks` on those synthetic
+    /// charts and retire this shell rule.
+    fn legacy_synthetic_song_end(&self, now_ms: u64) -> bool {
         let Some(last) = self
             .pending
             .iter()
@@ -6878,7 +6969,7 @@ impl AvatarScene {
 mod live_play_tests {
     use super::*;
     use crate::avatar::{paint_foreground_placements, PlacementRole};
-    use o2jam_game::{Judgement, HOLD_TICK_BONUS_POINTS, STAT_JAM, STAT_LIFE};
+    use o2jam_game::{Judgement, MeasureTick, HOLD_TICK_BONUS_POINTS, STAT_JAM, STAT_LIFE};
     use o2jam_render::{has_ink_near, near_xrgb};
     use std::collections::HashMap;
 
@@ -8203,38 +8294,103 @@ mod live_play_tests {
         );
     }
 
-    /// OPEN DEVIATION: the 1.5 s outro window is a shell constant. Exe
-    /// song-end scan `FUN_00577630` (VA `0x577630`, called from song
-    /// clock `FUN_00575d70`) drains the chart per-measure tick list at
-    /// `+0x4f0` while `max(0, tick - +0x884)` exceeds each entry, then
-    /// sets `+0x828 = 4` and emits sink event 10; `FUN_0056e170` case 10
-    /// writes `+0x3c = 4` (fresh REA
-    /// ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88).
-    /// `FUN_00571d60` builds that measure-tick list (tick step 0xc0).
-    /// Next evidence step: port the `FUN_00571d60` per-measure tick list
-    /// into `LivePlay` and replace `last + 1500` with its exhaustion
-    /// test. Seam: judged gate.
+    /// FIXED CODE — live chain: `main.rs::run_play` -> `ScreenGame::paint_at`
+    /// -> `ScreenGame::should_leave_playing_for_result` ->
+    /// `LivePlay::is_finished`. Exe song clock `FUN_00575d70` (VA
+    /// `0x575d70`, assembly `ev_170cabe344ef5db1a9508993f5d8955e813274435f571231423de583254f536e`)
+    /// derives the whole-song tick from elapsed ms and calls the scan
+    /// `FUN_00577630` (VA `0x577630`, assembly
+    /// `ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`,
+    /// batch `ev_d739eedf3a690f285440a91c44c1ab079f1bdd2f5998b5026a00e1cb55f1ac67`).
+    /// The scan drains the loader's per-measure tuple list at `+0x4f0`
+    /// while `max(0, now_tick - +0x884)` is strictly greater than an
+    /// entry's tick field, then sets state `+0x828 = 4` and emits sink
+    /// event 10; `FUN_0056e170` case 10 writes state `+0x3c = 4`
+    /// (`ev_b175249e849db61c10504a3a519936d6eea8b18c297049cd7f8184751fd706ba`).
+    /// The song-start attach `FUN_005702b0` writes `(scan_window, 0)`
+    /// through `FUN_00578020`, so `+0x884` is 0 (assembly
+    /// `ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89`).
+    /// The song clock `FUN_0057a240` (assembly
+    /// `ev_37e02d82a642f10890faa5536842b798c48f0c003a0657247b08b975ad1f0333`)
+    /// returns the `1.0e9` sentinel
+    /// (`ev_70fb2357952ce3dd3cc0dfe61e46a0d56ddc1833db3da904ef711ba11ea06e4a`)
+    /// once the closing node's ms is reached, draining the closing
+    /// entry (the interpolated tick alone is only 192 there). The scan
+    /// reads no pending note or judgement state: an unjudged note cannot
+    /// hold the song open. Seam: pure `LivePlay` model with the
+    /// loader-staged tempo map.
     #[test]
-    fn finishes_after_tail_with_all_judged() {
+    fn song_ends_when_the_measure_tick_list_drains() {
+        assert_eq!(EXE_SONG_END_BEHIND_TICKS, 0);
+        assert_eq!(EXE_TEMPO_SENTINEL_TICK, 1_000_000_000);
+        let tempo = TempoMap {
+            base_bpm: 120.0,
+            changes: Vec::new(),
+            meters: Vec::new(),
+            measure_ticks: vec![
+                MeasureTick {
+                    measure: 0,
+                    ms: 0,
+                    tick: 0,
+                },
+                MeasureTick {
+                    measure: 1,
+                    ms: 2000,
+                    tick: 192,
+                },
+            ],
+        };
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
-        assert!(!live.is_finished(3000));
-        live.strike_lane(0, 1000);
-        assert!(!live.is_finished(2000));
-        assert!(live.is_finished(2500));
+        live.set_song_timing(tempo.clone());
+        let closing_ms = tempo.ms_at_tick(192);
+        assert_eq!(closing_ms, 2000);
+        assert_eq!(tempo.tick_at_ms(closing_ms), 192);
+        assert!(
+            !live.is_finished(closing_ms - 1),
+            "the closing entry is still active before the closing node ms"
+        );
+        assert!(
+            live.is_finished(closing_ms),
+            "the closing node ms returns the clock sentinel and ends the song even with the note unjudged"
+        );
     }
 
-    /// OPEN DEVIATION: the empty-chart finish rule is a shell model. Exe
-    /// `FUN_00577630` (VA `0x577630`) emits sink event 10 as soon as
-    /// the `+0x4f0` list is exhausted, so an empty list ends on the first
-    /// active tick (`FUN_0056e170` case 10 sets `+0x3c = 4`; fresh REA
-    /// ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88).
-    /// Next evidence step: stage the chart measure-tick list on
-    /// `LivePlay` and flip this guard to the exe list-exhaustion rule.
-    /// Seam: pure model.
+    /// FIXED CODE — live chain: `main.rs::run_play` -> `ScreenGame::paint_at`
+    /// -> `LivePlay::is_finished` -> `ScreenGame::enter_screen(Result)`.
+    /// The loader `FUN_00571d60` (VA `0x571d60`, assembly
+    /// `ev_c008f77ee08d23644ab39734925f0f0c8f6710717a96cffb048a723b3c3e9c13`,
+    /// batch `ev_d739eedf3a690f285440a91c44c1ab079f1bdd2f5998b5026a00e1cb55f1ac67`)
+    /// always pushes the closing measure-0 tuple `(0, 0, 0)` after
+    /// the record loop, even when the chart slice has zero event
+    /// records (final push `0x572b47`; the list is drained by
+    /// `FUN_00577630`, `ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`).
+    /// With the closing tempo node at ms 0 (`FUN_0057a240`,
+    /// `ev_37e02d82a642f10890faa5536842b798c48f0c003a0657247b08b975ad1f0333`),
+    /// the first song-clock update consumes it and returns the `1.0e9`
+    /// sentinel (`ev_70fb2357952ce3dd3cc0dfe61e46a0d56ddc1833db3da904ef711ba11ea06e4a`),
+    /// draining the closing entry; `+0x884` is 0
+    /// (`ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89`),
+    /// so the scan sets `+0x828 = 4` and emits sink event 10 (case 10
+    /// writes `+0x3c = 4`, `ev_b175249e849db61c10504a3a519936d6eea8b18c297049cd7f8184751fd706ba`).
+    /// Seam: pure `LivePlay` model with the loader-staged empty-chart timing.
     #[test]
-    fn empty_chart_never_finishes() {
-        let live = LivePlay::default();
-        assert!(!live.is_finished(u64::MAX));
+    fn empty_chart_ends_on_the_first_active_tick() {
+        let tempo = TempoMap {
+            base_bpm: 120.0,
+            changes: Vec::new(),
+            meters: Vec::new(),
+            measure_ticks: vec![MeasureTick {
+                measure: 0,
+                ms: 0,
+                tick: 0,
+            }],
+        };
+        let mut live = LivePlay::default();
+        live.set_song_timing(tempo);
+        assert!(
+            live.is_finished(0),
+            "the first song-clock update drains the closing measure-0 entry"
+        );
     }
 
     /// Live chain: main.rs::run_play -> ScreenGame::release -> LivePlay::release_lane -> judge key-up tail branch (ev_d70792d4...) -> sink Cool scorer (ev_1b3807e0..., ev_9b04a523...). The 1.5 s finish window is a shell constant (exe song-end scan ev_6c9ce5e1..., OPEN).
@@ -12532,6 +12688,7 @@ mod highway_tests {
             base_bpm: 120.0,
             changes: Vec::new(),
             meters: Vec::new(),
+            measure_ticks: Vec::new(),
         }
     }
 

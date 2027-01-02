@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 
+use o2jam_game::{MeasureTick, TempoMap};
 use o2jam_net::{ChannelState, JoinedRoom, RoomListEntry, RoomMember, RoomSlot};
 use o2jam_render::{
     has_ink_near, pack_xrgb, Frame, Rect, Rgb555Image, NATIVE_HEIGHT, NATIVE_WIDTH,
@@ -301,25 +302,86 @@ fn playing_places_struck_note_on_highway() {
     assert!(buf.contains(&o2jam_shell::playing::lane_note_ink(2).core));
 }
 
-// OPEN DEVIATION: fresh exe reads put the song-end marker on
-// `FUN_00577630`: it drains the chart's measure-tick list at `+0x4f0`
-// against `max(0, tick - +0x884)`, then emits sink event 10
-// (`ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88`),
-// which `FUN_0056e170` case 10 turns into state word `+0x3c = 4`.
-// Result entry `FUN_004c1b90` has no score-digit control writer
-// (`ev_786be8d84142b6d5fe2d2be8e3a5675b16e98faeaef2d37ba81a58c0df4ec5bc`).
-// The 7000 ms transition below still rides the shell `last + 1500`
-// timer; small frames paint no GDI digits (shell presentational guard,
-// ADR-0003). Next evidence step: port the `FUN_00571d60` measure-tick
-// list into `LivePlay` and re-pin this test on list exhaustion.
-// Seam: ScreenGame seam with a synthetic chart.
+/// FIXED CODE — live chain: `main.rs::run_play` -> `ScreenGame::paint_at`
+/// -> `ScreenGame::should_leave_playing_for_result` ->
+/// `LivePlay::is_finished` -> `ScreenGame::enter_screen(Result)` ->
+/// `paint_result`. Exe song clock `FUN_00575d70` (VA `0x575d70`) feeds
+/// the truncated song tick to the scan `FUN_00577630` (VA `0x577630`),
+/// which drains the loader's per-measure tuple list at `+0x4f0` while
+/// `max(0, now_tick - +0x884)` exceeds an entry's tick and then sets
+/// state `+0x828 = 4` and emits sink event 10; `FUN_0056e170` case 10
+/// writes state `+0x3c` word = 4 (fresh batch
+/// `ev_d739eedf3a690f285440a91c44c1ab079f1bdd2f5998b5026a00e1cb55f1ac67`,
+/// assembly `ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`,
+/// `ev_b175249e849db61c10504a3a519936d6eea8b18c297049cd7f8184751fd706ba`).
+/// The tempo interpolation `FUN_0057a240` (assembly
+/// `ev_37e02d82a642f10890faa5536842b798c48f0c003a0657247b08b975ad1f0333`)
+/// returns the `1.0e9` sentinel once the closing node's ms is reached
+/// (`ev_70fb2357952ce3dd3cc0dfe61e46a0d56ddc1833db3da904ef711ba11ea06e4a`),
+/// draining the closing entry. The game tick `FUN_004ea8b0` routes
+/// `+0x3c = 4` (read by `FUN_00570a50`) to `FUN_004eb0e0` (4016 `0xfb0`,
+/// phase 7 via `FUN_00540110(7)`), and the state manager `FUN_00477990`
+/// case 6 mounts `CStateResult` through `FUN_004c1730`
+/// (`ev_9adb723ea06452412b53adb7c4cf2f7e43ee8aed2ba4bfc2ef399d2d70483519`).
+/// Result entry `FUN_004c1b90` has no score-digit control writer (same
+/// `ev_b175249e...` batch). The loader list closes at measure 3,
+/// ms 6000, tick 576 for a three-measure chart at 120 BPM, and
+/// `FUN_005702b0` writes `+0x884 = 0`
+/// (`ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89`),
+/// so the guard paints the boundary: 5999 ms stays Playing and the
+/// closing-node ms 6000 lands on Result; small frames paint no GDI
+/// digits (shell presentational guard, ADR-0003). The ScreenGame
+/// integration seam drives the live `paint_at` transition path with a
+/// synthetic chart and loader-shaped measure list.
 #[test]
 fn finished_song_lands_on_result_without_invented_score_digits() {
+    let tempo = TempoMap {
+        base_bpm: 120.0,
+        changes: Vec::new(),
+        meters: Vec::new(),
+        measure_ticks: vec![
+            MeasureTick {
+                measure: 0,
+                ms: 0,
+                tick: 0,
+            },
+            MeasureTick {
+                measure: 1,
+                ms: 2000,
+                tick: 192,
+            },
+            MeasureTick {
+                measure: 2,
+                ms: 4000,
+                tick: 384,
+            },
+            MeasureTick {
+                measure: 3,
+                ms: 6000,
+                tick: 576,
+            },
+        ],
+    };
     let mut game = ScreenGame::new();
     game.load_chart(vec![(2, 5000, 7)]);
+    game.set_chart_tempo(tempo.clone());
     walk_to_playing(&mut game);
     game.strike_at(2, 5000);
-    let buf = painted_game(&mut game, 70, 60, 7000);
+    let mut still = vec![0u32; 70 * 60];
+    game.paint_at(
+        &mut Frame {
+            buf: &mut still,
+            w: 70,
+            h: 60,
+        },
+        5_999,
+    );
+    assert_eq!(
+        game.screen(),
+        Screen::Playing,
+        "the closing entry is still active before its 6000 ms node"
+    );
+    let buf = painted_game(&mut game, 70, 60, 6_000);
     assert_eq!(game.screen(), Screen::Result);
     assert_eq!(buf[0], result_background());
     // The invented (16,16) score anchor stays UNPAINTED (anchors
@@ -328,14 +390,22 @@ fn finished_song_lands_on_result_without_invented_score_digits() {
     assert!(!has_ink_near(&buf, pack_xrgb(0xFF, 0xFF, 0xFF)));
 }
 
-// OPEN DEVIATION: the end-of-song marker is static (`FUN_00577630`
-// list exhaustion -> sink event 10 -> `+0x3c=4`,
-// `ev_4ee30c827c397e5c33c270ed14b500aa3f809fdfb2b127365b8c0068c3b5ca88`;
-// Result entry `FUN_004c1b90`
-// `ev_786be8d84142b6d5fe2d2be8e3a5675b16e98faeaef2d37ba81a58c0df4ec5bc`),
-// while the shell transition still rides `last + 1500`. Next evidence
-// step: port the measure-tick list into `LivePlay`.
-// Seam: ScreenGame seam walk with a synthetic chart.
+/// OPEN DEVIATION (unstaged shell fallback): exe song end is the
+/// measure-tick list exhaustion scan `FUN_00577630` (`entry.tick` at `+8`
+/// drained against `max(0, now_tick - +0x884)` from the `+0x4f0` tuples,
+/// assembly `ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`)
+/// -> sink event 10 -> game word `+0x3c = 4` (`FUN_0056e170` case 10,
+/// `ev_b175249e849db61c10504a3a519936d6eea8b18c297049cd7f8184751fd706ba`);
+/// Result entry `FUN_004c1b90`
+/// (`ev_786be8d84142b6d5fe2d2be8e3a5675b16e98faeaef2d37ba81a58c0df4ec5bc`).
+/// The list rule is ported for staged charts, but this walk calls
+/// `load_chart` without `set_chart_tempo`, so its 7000 ms transition
+/// explicitly still rides the shell legacy `last + 1500` fallback
+/// (last note 5000 + 1500 = 6500 ms; OPEN shell-only fallback).
+/// Next evidence step: stage loader `measure_ticks` timing through
+/// `ScreenGame::set_chart_tempo` on this walk and re-pin the walk paint
+/// ms to the closing node ms (then trace the live menu walk).
+/// Seam: ScreenGame seam walk with a synthetic unstaged chart.
 #[test]
 fn menu_walks_full_session_to_results() {
     let mut game = ScreenGame::new();
