@@ -1050,7 +1050,9 @@ mod tests {
         assert_eq!(first.final_side.as_deref(), Some("myroom"));
         let (mut game, _) = replay_for_state(stage_giftbox_claim, &trace);
         assert_eq!(game.myroom().gift_cell(), Some(0), "gift cell 0 picks");
-        let claim = game.take_gift_claim().expect("MOVE queues the gift claim");
+        let claim = game
+            .take_gift_claim()
+            .expect("the gift cell press queues the claim");
         assert_eq!(claim.gift_type, GiftType::Item);
         assert_eq!((claim.gift_id, claim.resource_id), (7, 2));
     }

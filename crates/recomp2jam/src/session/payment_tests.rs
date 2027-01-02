@@ -369,12 +369,18 @@ fn start_payment_5016_empty_and_padded_bodies_raise_one_equal_notice() {
 
 #[test]
 fn gift_list_5018_zero_flag_rows_stage_the_present_box() {
-    // Live caller chain (story 979, pin ev_865e1b28…, VA 0x562eb0):
+    // Live caller chain (story 979):
     //   main.rs::run_play -> OnlineSession::paint -> poll_wire_at ->
     //   apply_waiting_frame -> apply_payment_frame ->
     //   ScreenGame::apply_gift_message_list -> MyRoom gift paint.
-    // The exe skips the row loop on a nonzero flag but still posts the
-    // list notice; the box must match the rows the exe reads.
+    // Fresh read of parser FUN_00562eb0 (VA 0x562eb0, file 0x162eb0,
+    // `ev_33f3411ffb418b641920afcea5dfa8405968f8cca16ca8b35271e34d657d2380`):
+    // it reads i32 validity; a nonzero word returns at once before
+    // FUN_00478d50 (no row loop, no list notice). On zero it reads a u16
+    // count and per-row i32 id + u8 type + four strings into the
+    // 0x168-stride run, appends each row in wire order through
+    // FUN_00564390 (`ev_d2a31ae883a7717d10fc3a0fe8373ab6bbd0586c4891f7f8fc9a408ff8543c01`),
+    // then posts (0x139a, 0, 0). The box must match those rows.
     let messages = vec![
         GiftMessage {
             message_id: 7,

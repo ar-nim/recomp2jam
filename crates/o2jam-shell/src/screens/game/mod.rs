@@ -28919,9 +28919,8 @@ mod game_tests {
     /// resolves the row through `FUN_0051f810`/`FUN_0051f180`, stores the
     /// index at state `+0xb4` and immediately calls the 5023 send builder
     /// `FUN_004a4df0(0x139f, ...)`. The MOVE control `0x15500053` has no
-    /// dispatcher case and stays a labeled shell fallback; it must not
-    /// double-queue a claim the cell press already queued. Seam: synthetic
-    /// gift row.
+    /// dispatcher case and stays a labeled shell fallback; while a claim is
+    /// pending it must not double-queue it. Seam: synthetic gift row.
     #[test]
     fn myroom_gift_claim_queues_5023_for_the_picked_cell() {
         use super::super::side::MYROOM_GIFT_FIRST_CODE;
@@ -28940,6 +28939,9 @@ mod game_tests {
         myroom_enable_gift_tab(&mut game);
         game.ingest_snapshot(&InputSnapshot::click_at(401, 11));
         assert_eq!(game.myroom().gift_cell(), Some(0));
+        // MOVE fallback press while the cell-press claim is pending: the
+        // outbox keeps one claim and does not double-queue it.
+        game.ingest_snapshot(&InputSnapshot::click_at(501, 11));
         let claim = game
             .take_gift_claim()
             .expect("the cell press queues the 5023 claim");
@@ -48910,8 +48912,9 @@ mod game_tests {
         stage_waiting_song(&mut game);
         game.ingest_snapshot(&InputSnapshot::click_at(400, 150 + 23 + 11));
 
-        // Avatar-room arms: entry queues no wire (#857), the bag
-        // APPLY queues 5004, the gift MOVE queues 5023.
+        // Avatar-room arms: entry queues no wire (#857), the bag cell
+        // pick queues 5004, the gift cell press queues 5023 (MOVE is a
+        // shell fallback), then the bag APPLY queues its own 5004.
         game.set_myroom_items(myroom_test_table());
         // Bag arms first with no gift pending (the entry hook defaults
         // the lower tab to the gift side only when a gift is pending):
@@ -48931,8 +48934,9 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(201, 11));
         game.ingest_snapshot(&InputSnapshot::click_at(451, 11));
         // Gift arms: stage the pending gift, press PRESENT BOX, pick
-        // gift cell 0, and queue MOVE 5023. Both tab directions are
-        // local; only this direction is needed for the send hash.
+        // gift cell 0 (queues 5023), and press the MOVE fallback which
+        // keeps the single pending claim. Both tab directions are local;
+        // only this direction is needed for the send hash.
         let mut character = myroom_test_character((1..=12).collect());
         character.item_gifts.push(o2jam_net::GiftItemInfo {
             gift_id: 7,

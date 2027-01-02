@@ -20,9 +20,10 @@ row sub-hit; no control code is hard-coded in the click router.
 
 No 7.55 mount frame pins these sheets (ADR-0012). The UI-event openers
 and the small state band the painter draws are ours-by-design, not exe
-claims. The only wire this path emits is the existing 2017 whisper body,
-queued on the shell's command/body outbox and flushed by the session.
-The note/friend/nickname parent events stay local; no opcode is invented.
+claims. This stand-in sheet path emits no wire frame: the whisper picker
+only selects the peer and switches Room to whisper mode (parent `0xf`),
+and the Room chat edit's Enter arm later builds the 2017 body. The
+note/friend/nickname parent events stay local; no opcode is invented.
 
 ## Evidence for the arms
 

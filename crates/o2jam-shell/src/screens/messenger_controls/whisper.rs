@@ -57,13 +57,12 @@ pub const OK_PARENT_SUBTYPE: u32 = 1;
 /// `FUN_00490870`, same batch.
 pub const CANCEL_PARENT_SUBTYPE: u32 = 0;
 
-/// Text the whisper sheet holds when a button is pressed.
+/// Recipient text the whisper sheet holds when a button is pressed.
+/// The sheet is a peer picker with one edit and no message body.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WhisperForm {
     /// Recipient nickname read by `FUN_00517fb0`.
     pub recipient: String,
-    /// Message body sent with the recipient.
-    pub content: String,
 }
 
 /// The sheet's one edit: the recipient nickname the player types.
@@ -112,7 +111,6 @@ impl WhisperRecipient {
     pub fn form(&self) -> WhisperForm {
         WhisperForm {
             recipient: self.recipient.clone(),
-            content: String::new(),
         }
     }
 }
@@ -195,10 +193,9 @@ mod tests {
     // to WHISPER mode 3 (`FUN_0048c2f0`/`FUN_00490870`, batch
     // `ev_9c0a5522d180e65263022eda151fac0676355d1fe24d72c4d083f18566108f73`).
     #[test]
-    fn whisper_ok_sends_a_one_to_twenty_byte_recipient_with_the_2017_codec() {
+    fn whisper_ok_selects_a_one_to_twenty_byte_recipient_peer_without_a_wire_frame() {
         let form = WhisperForm {
             recipient: "네임".to_owned(),
-            content: "안녕".to_owned(),
         };
         assert_eq!(
             action_for(OK_CODE, &form),
@@ -220,12 +217,10 @@ mod tests {
         assert_eq!(action_for(OK_CODE, &empty), None);
         let too_long = WhisperForm {
             recipient: "a".repeat(0x15),
-            ..WhisperForm::default()
         };
         assert_eq!(action_for(OK_CODE, &too_long), None);
         let last_valid = WhisperForm {
             recipient: "a".repeat(0x14),
-            ..WhisperForm::default()
         };
         assert!(matches!(
             action_for(OK_CODE, &last_valid),
@@ -264,7 +259,6 @@ mod tests {
             edit.form(),
             WhisperForm {
                 recipient: "abcdefghij\u{c544}\u{c544}".to_owned(),
-                content: String::new(),
             },
             "the sheet carries a nickname and no message body"
         );

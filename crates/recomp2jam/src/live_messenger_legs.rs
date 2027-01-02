@@ -780,9 +780,9 @@ mod live_messenger_leg_tests {
     /// (ADR-0012); the boot, pointer press and wire-quiet check are live.
     /// Archives absent -> skip cleanly.
     #[test]
-    fn live_messenger_control_whisper_send_on_loopback_from_boot() {
+    fn live_messenger_control_whisper_ok_stages_the_room_target_without_a_wire_frame_from_boot() {
         if !archives_present() {
-            println!("SKIP live_messenger_control_whisper_send_on_loopback_from_boot: missing install-root interface archive");
+            println!("SKIP live_messenger_control_whisper_ok_stages_the_room_target_without_a_wire_frame_from_boot: missing install-root interface archive");
             return;
         }
         let (mut session, gateway) = boot_messenger_control_leg();

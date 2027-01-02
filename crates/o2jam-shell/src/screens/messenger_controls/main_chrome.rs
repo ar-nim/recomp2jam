@@ -6,11 +6,16 @@
 //! (dword `+0x14f`). Evidence
 //! `ev_17ec889c1cc868834315c0aa956ff6cb352ae32df075297f6d8b10d97a497f32`,
 //! `ev_759285e67bdcf19805919d5d9855e1fc7e3c6775ecba75fc6e45562bea612160`.
-//! Its friend rows live in a vector with `0x6a88`-byte records; the close
-//! arm copies two words from `+0xb8`/`+0xbc` of the selected record
-//! through `FUN_00511c70()` into `+0x6a50`/`+0x6a54` of the active record
-//! before posting UI event 100. `FUN_00511c70()` returns the record at
-//! `begin(+0x19c) + index(+0x1ac) * 0x6a5c`.
+//! Its friend rows live in a vector with `0x6a88`-byte records. The
+//! close arm reads the pointer at object byte `+0x52c`, copies its
+//! dwords `+0xb8`/`+0xbc` through `FUN_00511c70()` into `+0x6a50`/`+0x6a54`
+//! of the active record before posting UI event 100. The assembly shows
+//! `FUN_00511c70` is called with `ECX = *(parent + 0x528)`; it returns
+//! that object's record at `begin(+0x19c) + index(+0x1ac) * 0x6a5c`.
+//! Evidence: batch
+//! `ev_aea8ab83b0b637315ff21c6db24eb9b153f8f8fe74c75f7ec92cd15bccaa68d1`,
+//! assembly
+//! `ev_e89a9df5ef486291d2b3d2cedca727d58d10577cce76c99b5cdcee868e9cdd96`.
 
 use super::SheetEvent;
 
@@ -48,12 +53,19 @@ pub const NOTE_SEND_EVENT: SheetEvent = SheetEvent::new(0x18, 4);
 pub const FRIEND_ADD_EVENT: SheetEvent = SheetEvent::new(0x16, 0);
 /// Chat strip shows four tabs. Exe file `0x61500`, ev `ev_77ce5ea5…`.
 pub const CHAT_TAB_COUNT: u32 = 4;
+/// Byte offset of the main object's pointer to the selected friend data;
+/// its dwords `+0xb8`/`+0xbc` are copied on close. Assembly
+/// `ev_e89a9df5ef486291d2b3d2cedca727d58d10577cce76c99b5cdcee868e9cdd96`.
+pub const FRIEND_SELECTED_POINTER_OFFSET: u32 = 0x52c;
+/// Byte offset of the main object's pointer passed as `ECX` to
+/// `FUN_00511c70`, whose record at `+0x6a50`/`+0x6a54` receives the copy.
+/// Assembly `ev_e89a9df5...`.
+pub const STATE_OBJECT_POINTER_OFFSET: u32 = 0x528;
 /// Source byte offsets of the two words copied from the selected friend
-/// record on close. `FUN_00461500`, batch
-/// `ev_aea8ab83b0b637315ff21c6db24eb9b153f8f8fe74c75f7ec92cd15bccaa68d1`.
+/// data on close. `FUN_00461500`, assembly `ev_e89a9df5...`.
 pub const FRIEND_COPY_SOURCE_OFFSETS: [u32; 2] = [0xb8, 0xbc];
 /// Target byte offsets in the active state record that receive those two
-/// words. `FUN_00461500`, same batch.
+/// words. `FUN_00461500`, assembly `ev_e89a9df5...`.
 pub const FRIEND_COPY_TARGET_OFFSETS: [u32; 2] = [0x6a50, 0x6a54];
 /// Stride of the state-record vector returned by `FUN_00511c70`.
 pub const STATE_RECORD_STRIDE: u32 = 0x6a5c;
@@ -76,10 +88,10 @@ pub struct ChromeState {
     pub note_pages: u32,
     /// Object dword at byte `+0x51c` (dword `+0x147`): active chat tab.
     pub chat_tab: u32,
-    /// Dword `+0x1ac`: index of the active state record in the vector at
-    /// `+0x19c`, `0x6a5c`-byte stride.
+    /// Dword `+0x1ac` of the object pointed by byte `+0x528`: index of
+    /// the active state record in the vector at `+0x19c`, `0x6a5c` stride.
     pub active_record_index: u32,
-    /// Two words read at `+0xb8`/`+0xbc` of the selected friend record.
+    /// Two dwords at `+0xb8`/`+0xbc` of the object pointed by byte `+0x52c`.
     pub selected_friend_words: Option<[u32; 2]>,
 }
 
@@ -87,9 +99,13 @@ pub struct ChromeState {
 /// active state record returned by `FUN_00511c70`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FriendWordCopy {
-    /// Index of the selected `0x6a88`-stride friend record.
+    /// Index of the selected `0x6a88`-stride friend row.
     pub source_index: u32,
-    /// Source byte offsets in the friend record; `[0xb8, 0xbc]`.
+    /// Main object byte offset of the source pointer; `+0x52c`.
+    pub source_pointer_offset: u32,
+    /// Main object byte offset of the target object pointer; `+0x528`.
+    pub state_object_pointer_offset: u32,
+    /// Source byte offsets in the pointed data; `[0xb8, 0xbc]`.
     pub source_offsets: [u32; 2],
     /// Two copied dwords in source offset order.
     pub words: [u32; 2],
@@ -146,6 +162,8 @@ pub fn action_for(code: u32, state: ChromeState) -> Option<MainChromeAction> {
             let copy = friend_index.and_then(|index| {
                 state.selected_friend_words.map(|words| FriendWordCopy {
                     source_index: index,
+                    source_pointer_offset: FRIEND_SELECTED_POINTER_OFFSET,
+                    state_object_pointer_offset: STATE_OBJECT_POINTER_OFFSET,
                     source_offsets: FRIEND_COPY_SOURCE_OFFSETS,
                     words,
                     target_record_index: state.active_record_index,
@@ -195,12 +213,14 @@ mod tests {
     // docs/dialog-frame-states.md). Fresh read of `FUN_00461500` (VA
     // `0x461500`, file `0x61500`) and `FUN_00511c70` (VA `0x511c70`,
     // file `0x111c70`), batch
-    // `ev_aea8ab83b0b637315ff21c6db24eb9b153f8f8fe74c75f7ec92cd15bccaa68d1`:
-    // when `chat_tab + friend_page` matches a `0x6a88`-stride friend
-    // record, close copies that record's `+0xb8` and `+0xbc` words
-    // through `FUN_00511c70` into offsets `+0x6a50` and `+0x6a54` of the
-    // active record. That helper returns `begin + index * 0x6a5c` from
-    // the vector at `+0x19c`, indexed by the dword at `+0x1ac`; the
+    // `ev_aea8ab83b0b637315ff21c6db24eb9b153f8f8fe74c75f7ec92cd15bccaa68d1`,
+    // assembly
+    // `ev_e89a9df5ef486291d2b3d2cedca727d58d10577cce76c99b5cdcee868e9cdd96`:
+    // when `chat_tab + friend_page` matches a `0x6a88`-stride row, close
+    // reads the pointer at main byte `+0x52c`, copies its dwords `+0xb8`
+    // and `+0xbc` through `FUN_00511c70`, and stores them at `+0x6a50`
+    // and `+0x6a54` of the record returned for `ECX = *(main + 0x528)`.
+    // That helper returns `begin(+0x19c) + index(+0x1ac) * 0x6a5c`; the
     // matched arm then posts UI event 100.
     #[test]
     fn main_close_copies_the_selected_friend_words_and_posts_event_100() {
@@ -218,6 +238,8 @@ mod tests {
                 friend_index: Some(3),
                 copy: Some(FriendWordCopy {
                     source_index: 3,
+                    source_pointer_offset: FRIEND_SELECTED_POINTER_OFFSET,
+                    state_object_pointer_offset: STATE_OBJECT_POINTER_OFFSET,
                     source_offsets: FRIEND_COPY_SOURCE_OFFSETS,
                     words: [0x1122_3344, 0x5566_7788],
                     target_record_index: 1,
@@ -229,6 +251,8 @@ mod tests {
                 event: SheetEvent::new(100, 0),
             })
         );
+        assert_eq!(FRIEND_SELECTED_POINTER_OFFSET, 0x52c);
+        assert_eq!(STATE_OBJECT_POINTER_OFFSET, 0x528);
         assert_eq!(FRIEND_COPY_SOURCE_OFFSETS, [0xb8, 0xbc]);
         assert_eq!(FRIEND_COPY_TARGET_OFFSETS, [0x6a50, 0x6a54]);
         assert_eq!(STATE_RECORD_STRIDE, 0x6a5c);

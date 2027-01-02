@@ -93,11 +93,11 @@ tests in the same files are owned by their lane and are not rowed.
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
 | `messenger_rest_leaves_the_staged_stack_alone` | no Messenger mount capture (`N-MOUNT`, ADR-0012); `messenger_frame_exe_pin` stays None | OPEN DEVIATION | Comment above test states OPEN; next step pin one mount pack per sheet. |
-| `messenger_hover_selects_the_first_record_when_the_sheet_carries_it` | kind-0 style-6 `FUN_0042f5a0(6)` rest base `+0x168=0`; hover `FUN_004f6fd0` -> `FUN_0042f850` sets `+0x164=+0x168+1=1`; paint `FUN_0042f870`/`FUN_0042fff0` uses frame-1 record 0; fresh `ev_c7f0d828bffe7d66e0caaafc9039e47425276a9116250e7fefbf0477d1a92e30`, `ev_72b4ff8c34a6f197ced663bed99a010b3e8dd2e456ae851a355a5bede9e6a7cd` | FIXED TEST | Re-pinned test to a real kind-0 Messenger push-button code (`0x86200002`; old fake `0x1234` selects kind `0x1000`). Per-sheet rendered hover pair stays OPEN in `docs/messenger-frame-states.md`. |
-| `messenger_held_press_selects_the_second_record_over_hover` | kind-0 press `FUN_004f6a30` sets `+0x60=1` and calls `FUN_0042f7c0`; style 6 decrements `+0x148` to 1 so `+0x164=2` paints record 1; fresh `ev_c7f0d8…`, `ev_72b4ff8c…` | FIXED TEST | Re-pinned to real kind-0 Messenger code; held record 1 wins over hover. Per-sheet rendered press pair stays OPEN. |
-| `messenger_release_returns_the_control_to_hover` | kind-0 release `FUN_004f6e20` clears `+0x60` and calls `FUN_0042f850` (record 0); leave `FUN_004f7130` -> `FUN_0042f810` base; fresh `ev_c7f0d828…` | FIXED TEST | Re-pinned to real kind-0 Messenger code; release returns hover. Per-sheet rendered pair stays OPEN. |
-| `messenger_press_on_another_sheet_does_not_light_the_open_sheet` | pump `FUN_00476330` keeps one active dialog and each dialog owns its controls' `+0x60` press state (`ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`); fresh frame batch `ev_c7f0d828…` | FIXED TEST | Re-pinned to real kind-0 Messenger code; sheet key mirrors one-host ownership. Per-sheet rendered pair stays OPEN. |
-| `messenger_single_record_control_has_no_active_frame` | style-6 press frame `+0x148+1` and paint frame-1 (`FUN_0042f7c0`/`FUN_0042f870`/`FUN_0042fff0`, fresh `ev_c7f0d828…`, `ev_72b4ff8c…`); one-record body has no record 1 | FIXED TEST | Re-pinned evidence; ADR-0003 keeps no invented record. Per-sheet rendered pair stays OPEN. |
+| `messenger_hover_selects_the_first_record_when_the_sheet_carries_it` | stand-in selector only; it does not read kind/style or `+0x148`. Exe kind-0 style-6 target: `FUN_0042f5a0(6)` rest base `+0x168=0`; hover `FUN_004f6fd0` -> `FUN_0042f850` sets `+0x164=+0x168+1=1`; paint `FUN_0042f870`/`FUN_0042fff0` uses frame-1 record 0 (`ev_c7f0d828…`, `ev_72b4ff8c…`) | OPEN DEVIATION | Reverted from FIXED TEST: Rust selector never reads `code & 0xf000`, style or `+0x148`, so old tests pass unchanged. Fixture uses real kind-0 code `0x86200002`. Next: model kind/style in selector or pin per-sheet mount pack. |
+| `messenger_held_press_selects_the_second_record_over_hover` | stand-in selector only; exe kind-0 press `FUN_004f6a30` sets `+0x60=1` and calls `FUN_0042f7c0` (`+0x164=+0x148+1`; style 6 decrements `+0x148` to 1 -> record 1; `ev_c7f0d828…`, `ev_72b4ff8c…`) | OPEN DEVIATION | Reverted from FIXED TEST: selector does not model kind/style/`+0x148`; held active is hard-coded record 1. Next: model kind/style or pin per-sheet mount pack. |
+| `messenger_release_returns_the_control_to_hover` | stand-in selector only; exe kind-0 release `FUN_004f6e20` clears `+0x60` and calls `FUN_0042f850` (record 0); leave `FUN_004f7130` -> `FUN_0042f810` base (`ev_c7f0d828…`) | OPEN DEVIATION | Reverted from FIXED TEST: release just clears the pressed key in shell state, no kind/style machine. Next: model kind/style or pin per-sheet mount pack. |
+| `messenger_press_on_another_sheet_does_not_light_the_open_sheet` | stand-in selector only; exe pump `FUN_00476330` keeps one active dialog and each dialog owns its controls' `+0x60` state (`ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`) | OPEN DEVIATION | Reverted from FIXED TEST: sheet key approximates one-host ownership but the selector has no kind/style model. Next: model kind/style or pin per-sheet mount pack. |
+| `messenger_single_record_control_has_no_active_frame` | stand-in selector only; exe style-6 press frame `+0x148+1` and paint frame-1 (`FUN_0042f7c0`/`FUN_0042f870`/`FUN_0042fff0`, `ev_c7f0d828…`, `ev_72b4ff8c…`) | OPEN DEVIATION | Reverted from FIXED TEST: selector hard-codes record 1 and does not compute style-6 `+0x148`; ADR-0003 keeps no invented record. Next: model kind/style or pin per-sheet mount pack. |
 
 ### `src/screens/messenger_controls/emotion.rs` (4)
 
@@ -124,7 +124,7 @@ tests in the same files are owned by their lane and are not rowed.
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `main_close_copies_the_selected_friend_words_and_posts_event_100` | `FUN_00461500`/`FUN_00511c70` fresh `ev_aea8ab83…`: selected `0x6a88`-stride friend record `+0xb8`/`+0xbc` copied into the active record returned by `FUN_00511c70` (`begin(+0x19c) + index(+0x1ac) * 0x6a5c`) at `+0x6a50`/`+0x6a54`; then UI event 100 | FIXED CODE | `MainChromeAction::Close` now carries `FriendWordCopy` with source/target offsets, stride and index; dispatch records it. Red: compile failed on missing copy; mutation proof after green. |
+| `main_close_copies_the_selected_friend_words_and_posts_event_100` | `FUN_00461500` assembly `ev_e89a9df5…` + batch `ev_aea8ab83…`: matched `chat_tab+friend_page` reads pointer at main byte `+0x52c`, copies its dwords `+0xb8`/`+0xbc` through `FUN_00511c70` (called with `ECX = *(main + 0x528)`) into `+0x6a50`/`+0x6a54` of `begin(+0x19c) + index(+0x1ac) * 0x6a5c`, then posts UI event 100 | FIXED CODE | `MainChromeAction::Close` carries `FriendWordCopy` (`+0x52c`/`+0x528` pointers, source/target offsets, stride, index); `MessengerControlInputs` wires words/index through `apply_inputs`; new dispatch test `main_close_copy_is_wired_through_dispatch_inputs` plus unit test. Red: compile failed on missing copy; dispatch mutation (drop input wiring) went RED. Writers of `+0x52c`/`+0x528` remain OPEN. |
 | `main_close_posts_event_100_without_a_friend_when_no_row_is_selected` | `FUN_00461500` no matched index -> posts 100; `EV_MC_A` | CONFIRMED | Fresh ev + seam note above test. |
 | `note_page_left_steps_back_but_stops_on_the_first_page` | `FUN_00461500` note page byte `+0x534` (dword `+0x14d`) >0 decrement; `EV_NOTE_OFF`, `EV_MC_A` | CONFIRMED | Comment corrected to byte offsets; fresh ev in comment. |
 | `note_page_right_steps_forward_but_stops_on_the_last_page` | `FUN_00461500` `page+1 < count` byte `+0x538` (dword `+0x14e`); `EV_NOTE_OFF`, `EV_MC_A` | CONFIRMED | Comment corrected to byte offsets; fresh ev in comment. |
@@ -168,7 +168,7 @@ tests in the same files are owned by their lane and are not rowed.
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `whisper_ok_sends_a_one_to_twenty_byte_recipient_with_the_2017_codec` | `FUN_00457970` gate `0<len<0x15`, close 100, 0x100-byte copy, `FUN_00457bc0` selects the peer in the `0x10c`-stride user-list vector (`+0x11064` index), parent `(0xf, 1)` -> `FUN_0048c2f0` task `0xf` -> `FUN_00490870(9, 0x11, 1)` lights WHISPER and writes mode 3; no 2017 frame; fresh `ev_223bf1…`, `ev_9c0a55…`, `ev_a2dd03…` | FIXED CODE | Test name kept; assertions corrected to `SelectPeer` (no 2017 opcode/content) with close 100 and parent `(0xf,1)`. 2017 is emitted later by Room chat Enter using staged peer `FUN_00457600`. |
+| `whisper_ok_selects_a_one_to_twenty_byte_recipient_peer_without_a_wire_frame` (legacy `whisper_ok_sends_a_one_to_twenty_byte_recipient_with_the_2017_codec`) | `FUN_00457970` gate `0<len<0x15`, close 100, 0x100-byte copy, `FUN_00457bc0` selects the peer in the `0x10c`-stride user-list vector (`+0x11064` index), parent `(0xf, 1)` -> `FUN_0048c2f0` task `0xf` -> `FUN_00490870(9, 0x11, 1)` lights WHISPER and writes mode 3; no 2017 frame; fresh `ev_223bf1…`, `ev_9c0a55…`, `ev_a2dd03…` | FIXED CODE | Renamed to match behavior; assertions corrected to `SelectPeer` (no 2017 opcode/content; dead content field removed) with close 100 and parent `(0xf,1)`. 2017 is emitted later by Room chat Enter using staged peer `FUN_00457600`. |
 | `whisper_ok_rejects_an_empty_or_twenty_one_byte_recipient` | `FUN_00457970` length gate; `EV_MC_A` | CONFIRMED | Fresh ev + seam note above test. |
 | `whisper_recipient_edit_stops_at_the_exe_byte_cap` | `FUN_004572c0` pushes cap `0x14`; `EV_MC_B` | CONFIRMED | Fresh batch; seam note above test. |
 | `whisper_cancel_closes_the_sheet_and_saves_the_control_word` | `FUN_00457970` close 100 + 16-bit `+0x18c` -> `0x7795f4`; `EV_MC_A` | CONFIRMED | Fresh ev + seam note above test. |
@@ -287,11 +287,12 @@ tests in the same files are owned by their lane and are not rowed.
 | `threshold_table_starts_with_the_pinned_first_three_values` | file `0x24776c` table first values; `EV_READ` | CONFIRMED | Fresh table read 884/1819/2839. |
 | `threshold_is_present_for_level_zero_but_absent_at_the_table_end` | table 99 entries, last 5 667 783; `EV_MY_D`, `EV_READ` | CONFIRMED | Fresh table: level 0 Some(884), 98 Some(5667783), 99 None. |
 
-## `src/screens/game/mod.rs` (74)
+## `src/screens/game/mod.rs` (75)
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
 | `room_messenger_hover_repaints_the_pinned_body_frame` | `FUN_004f6fd0` -> `FUN_0042f850` frame word rest+1, paints record 0; `EV_HOVER`, `EV_FRAME` | CONFIRMED | Fresh hover mechanism confirms frame-0 mount. |
+| `note_save_posts_event_57_and_closes_the_open_sheet` | `FUN_00471430` fresh `ev_aea8ab83…`: new-note SAVE posts `0x39` then `FUN_00478c90(100,0,0,0)` closing the sheet; dispatch records `last_close_event` and `press_messenger_control_code` clears the open sheet | FIXED CODE | New guard added with the note-save fix: first press returns `Some`, records `(0x39,0)` and close `(100,0)`, second press returns `None`; RED before fix (sheet stayed open), mutation RED (`close_event: None`), GREEN after. |
 | `messenger_lamp_alert_fades_and_the_messenger_button_resets_it` | `FUN_004c0690` stores arg, stops/starts lamps with 800 ms `FUN_0042f400`; `EV_MY_D`, `EV_FRAME` | CONFIRMED | Fresh batch confirms 800 ms and zero-arg stop. |
 | `myroom_entry_paints_inventory_panel_not_status_plate` | default face from capture pack; badge flag writer OPEN | OPEN DEVIATION | Next step watch control `+0x60` writer; comment already notes. |
 | `myroom_status_face_restores_the_plate_and_inventory_button` | panel seam / staged face filter | CONFIRMED | Seam: both staged faces through state seam. |
@@ -321,7 +322,7 @@ tests in the same files are owned by their lane and are not rowed.
 | `myroom_bagsort_press_queues_5038_and_5039_reply_repaints` | `FUN_004a4df0` 0x13ae empty + `FUN_004a54e0` 0x13af/notice; `EV_MY_A`, `EV_MY_D` | CONFIRMED | Fresh batch confirms; failure notice 0x248f40. |
 | `myroom_worn_well_press_requeues_5004_with_the_worn_bag_index` | `FUN_004a49f0` well branch cue 0x1f then 5004 slot+selector; `EV_MY_A` | CONFIRMED | Fresh branch branch confirmed for slot 0; well map gap fixed. |
 | `myroom_worn_well_press_without_an_owned_id_opens_the_notice` | `FUN_004a49f0` selector -1 -> notice 0x6491f4; `EV_MY_A` | CONFIRMED | Fresh notice literal/branch confirms. |
-| `myroom_gift_claim_queues_5023_for_the_picked_cell` | `FUN_004a3ee0` gift-cell branch `0x1501c04a..4e` (fresh `ev_98c80087…`): `FUN_00556680(0)==0`, `FUN_0051f810`/`FUN_0051f180` resolve row, stores index at `+0xb4`, calls `FUN_004a4df0(0x139f, ...)` immediately; MOVE `0x15500053` has no dispatcher case | FIXED TEST | Rewrote test to read the claim immediately after the cell press and drop the MOVE click; MOVE fallback stays labeled ours-by-design in code. |
+| `myroom_gift_claim_queues_5023_for_the_picked_cell` | `FUN_004a3ee0` gift-cell branch `0x1501c04a..4e` (fresh `ev_98c80087…`): `FUN_00556680(0)==0`, `FUN_0051f810`/`FUN_0051f180` resolve row, stores index at `+0xb4`, calls `FUN_004a4df0(0x139f, ...)` immediately; MOVE `0x15500053` has no dispatcher case | CONFIRMED | Production already queued 5023 on cell press; test restored MOVE click and asserts a single claim after MOVE (fallback no-double-queue guard). MOVE remains labeled ours-by-design in code. |
 | `myroom_entry_queues_no_wire_call` | `FUN_004a3730` no send + `FUN_004a4df0` no 5017/5018; `EV_MY_A` | CONFIRMED | Rewrote stale OPEN marker as static negative. |
 | `myroom_captions_paint_into_their_bnd_rects` | staged TEXT rect paint seam | CONFIRMED | Seam: synthetic rect paint, no exe value claim. |
 | `myroom_bag_source_lands_with_avatar_source` | shell staging path | CONFIRMED | Seam: production boot staging chain; synthetic table. |
@@ -349,7 +350,7 @@ tests in the same files are owned by their lane and are not rowed.
 | `myroom_messenger_press_opens_the_pinned_liveness_sheet_and_ok_clears_it` | `FUN_004a3ee0` 0x6d -> one type-2 box (0x647dc0) on default; `EV_MY_A`, `EV_MY_B` | CONFIRMED | Fresh branch + B8 pack; one-OK dismissal seam. |
 | `messenger_host_press_paths_name_the_pinned_arm_and_the_open_arms` | five host control codes from ControlList; B8/W2 packs; `EV_MESS` | CONFIRMED | Fresh host table; unpinned three stay N-HOST. |
 | `myroom_p0_controls_answer_nothing_and_queue_no_wire` | `FUN_004a3ee0` cases + no alarm/notice image cases; `EV_MY_A` | CONFIRMED | Updated stale OPEN marker; outbox emptiness seam. |
-| `myroom_hand_session_walks_slots_bag_and_gifts` | mixed shell session incl MOVE fallback/slot selection | OPEN DEVIATION | Next step rig hand session with exe captures; claim gesture OPEN. |
+| `myroom_hand_session_walks_slots_bag_and_gifts` | mixed shell session: slot selector `0x15200005..0F` has no `FUN_004a3ee0` case (cursor-only shell state) and MOVE `0x15500053` has no exe case; equip/gift sends ride the exe bag-cell/gift-cell branches (`FUN_004a3ee0`/`FUN_004a49f0`, `ev_98c80087…`) | OPEN DEVIATION | Next evidence step: rig hand session with exe captures; slot-selector/MOVE shell state stays unclaimed. |
 | `myroom_back_click_returns_to_the_lobby` | `FUN_004a3ee0` 0x15200002 -> state 2 + empty 0x138f; `EV_MY_A` | CONFIRMED | Fresh dispatch confirms empty 5007 and exit. |
 | `messenger_hover_repaints_the_parent_relative_staged_record` | no Messenger mount capture (`N-MOUNT`) | OPEN DEVIATION | Comment marks OPEN; next step mount pack. |
 | `messenger_sheet_keeps_the_host_bgm_while_it_blocks_host_clicks` | BGM coexistence resolved-call negative only (`N-AUDIO`) | OPEN DEVIATION | Comment marks OPEN; next step owned-sink capture. |
@@ -413,7 +414,7 @@ tests in the same files are owned by their lane and are not rowed.
 | `live_messenger_control_friend_row_select_from_boot` | `FUN_00460730`; `EV_MC_A` | CONFIRMED | Fresh handler; seam opener. |
 | `live_messenger_control_note_row_event_from_boot` | `FUN_00461500` event 0x35 argument `row+page*8`; `EV_MC_A` | WRONG CODE | Fixed dispatch/state argument and assertions (code 0x35, arg 2); fresh ev. |
 | `live_messenger_control_note_dialog_close_from_boot` | `FUN_00471430` close 100; `EV_MC_A` | CONFIRMED | Fresh handler. |
-| `live_messenger_control_whisper_send_on_loopback_from_boot` | `FUN_00457970` fresh `ev_223bf108…` closes 100, selects peer via `FUN_00457bc0`, posts parent `(0xf,1)`; forwarder/handler `FUN_0048c2f0`/`FUN_00490870` fresh `ev_9c0a5522…` lights WHISPER tab and sets mode 3; no 2017 frame (`FUN_00457600` peer getter + `FUN_00492960` mode getter fresh `ev_a2dd0382…`) | FIXED CODE | Removed direct 2017 queue from `press_messenger_control_code`; OK now stages `room_whisper_target`, sets `RoomChatTab::Whisper`, posts parent `(0xf,1)`, and closes the sheet. Red: old code had no target and left sheet open; green after. |
+| `live_messenger_control_whisper_ok_stages_the_room_target_without_a_wire_frame_from_boot` (legacy `live_messenger_control_whisper_send_on_loopback_from_boot`) | `FUN_00457970` fresh `ev_223bf108…` closes 100, selects peer via `FUN_00457bc0`, posts parent `(0xf,1)`; forwarder/handler `FUN_0048c2f0`/`FUN_00490870` fresh `ev_9c0a5522…` lights WHISPER tab and sets mode 3; no 2017 frame (`FUN_00457600` peer getter + `FUN_00492960` mode getter fresh `ev_a2dd0382…`) | FIXED CODE | Renamed to match behavior; removed direct 2017 queue from `press_messenger_control_code`; OK now stages `room_whisper_target`, sets `RoomChatTab::Whisper`, posts parent `(0xf,1)`, and closes the sheet. Red: old code had no target and left sheet open; green after; mutation RED (parent subtype 0). |
 | `live_messenger_control_emotion_page_wrap_from_boot` | `FUN_00459e60` modulo; `EV_MC_B` | CONFIRMED | Fresh handler. |
 | `live_messenger_control_nickname_post_from_boot` | `FUN_0045bd50` event 0x13a8; `EV_MC_B` | CONFIRMED | Fresh handler. |
 
@@ -443,7 +444,7 @@ tests in the same files are owned by their lane and are not rowed.
 | `incoming_whisper_drains_into_history` | inbound whisper row seam | CONFIRMED | Seam. |
 | `point_sync_5014_word_repaints_the_wallet_only_with_a_live_session_flag` | `FUN_00562e40` reads i32 + queue notice iff flag; `EV_MY_B` | CONFIRMED | Fresh handler confirms one word/flag gate. |
 | `point_sync_5014_word_is_consumed_without_a_live_session_flag` | `FUN_00562e40`; `EV_MY_B` | CONFIRMED | Fresh handler confirms no notice without flag. |
-| `gift_list_5018_zero_flag_rows_stage_the_present_box` | 5018 row parser existing doc pin; not re-read | OPEN DEVIATION | Next step fresh read of 5018 row parser. |
+| `gift_list_5018_zero_flag_rows_stage_the_present_box` | parser `FUN_00562eb0` (VA `0x562eb0`, file `0x162eb0`, fresh `ev_33f3411f…`): i32 validity nonzero returns before `FUN_00478d50` (no rows, no notice); zero reads u16 count + per-row i32 id, u8 type, four strings into `0x168` run through `FUN_00564390` (fresh `ev_d2a31ae8…`) then posts `(0x139a,0,0)` | CONFIRMED | Comment corrected: nonzero validity does not post the list notice; zero-flag rows stage in wire order. |
 | `zero_validity_5024_with_verdict_four_posts_the_gift_success_caption` | `FUN_004a54e0` 5024 success notice 0x649218/0x649240; `EV_MY_D` | CONFIRMED | Fresh batch notice arms; zero-invalid branch existing pin. |
 | `nonzero_validity_5024_with_verdict_four_posts_the_gift_failure_caption` | `FUN_004a54e0` 5024 failure notice; `EV_MY_D` | CONFIRMED | Fresh batch notice arms. |
 | `penalty_reset_5035_code_opens_the_pinned_one_ok_sheet` | `FUN_00563a20` queues 0x13ab; `FUN_004a54e0` case 0x13ab; `EV_MY_B`, `EV_MY_D` | CONFIRMED | Fresh handler/reply notice. |
@@ -498,18 +499,22 @@ tests in the same files are owned by their lane and are not rowed.
   refs and `FUN_004a9890`/no owner sets a frame; `exe_setup_frame` yields current frame
   0 (nothing painted) for its class/style. Next: live Lanking entry path capture (or
   prove none exists dynamically).
-- **Messenger sheets**: the parked frame selector is pinned to the static kind-0
-  style-6 record machine (`FUN_0042f5a0(6)`, `FUN_004f6fd0`, `FUN_004f6a30`,
-  `FUN_004f6e20`, `FUN_004f7130`, `FUN_0042f7c0`, `FUN_0042f870`, `FUN_0042fff0`; fresh
-  `ev_c7f0d8…`, `ev_72b4ff…`). The rendered per-sheet record pairs still have no
-  qualified Messenger mount capture (`docs/messenger-frame-states.md`). Next: one
-  mount pack per sheet.
+- **Messenger sheets**: the parked frame selector and its five P1 tests are a
+  labeled shell stand-in. The selector does not read control kind (`code & 0xf000`),
+  style 6 setup or `+0x148`; the exe statics (`FUN_0042f5a0(6)`, `FUN_004f6fd0`,
+  `FUN_004f6a30`, `FUN_004f6e20`, `FUN_004f7130`, `FUN_0042f7c0`, `FUN_0042f870`,
+  `FUN_0042fff0`; fresh `ev_c7f0d8…`, `ev_72b4ff…`) document the target kind-0 style-6
+  machine. Rendered per-sheet record pairs also have no qualified mount capture
+  (`docs/messenger-frame-states.md`). Next: model kind/style in the selector or pin
+  one mount pack per sheet.
 - **Messenger friend invite gate**: `+0x48`/`+0x4b` handler gate is now modeled and
   closed; the control data writer is still the real peer-data source (no live friend
   row staged). Next: pin one real friend row frame when the sheet mounts.
-- **Messenger main close word copy**: closed; `FUN_00511c70()` target pinned to the
-  active `0x6a5c`-stride state record at `begin(+0x19c)+index(+0x1ac)*0x6a5c`, fields
-  `+0x6a50`/`+0x6a54` from selected friend `+0xb8`/`+0xbc`.
+- **Messenger main close word copy**: closed; assembly
+  `ev_e89a9df5…` names pointer `+0x52c` (source dwords `+0xb8`/`+0xbc`) and target object
+  pointer `+0x528` passed to `FUN_00511c70` (`begin(+0x19c)+index(+0x1ac)*0x6a5c`),
+  writing `+0x6a50`/`+0x6a54`; the words and index are wired through
+  `MessengerControlInputs` and dispatch test `main_close_copy_is_wired_through_dispatch_inputs`.
 - **Messenger note dialog close side effect**: closed; new-note SAVE posts `0x39` then
   close 100, shell records `close_event` and closes the sheet. Note offsets (gate byte
   `+0x510`, page byte `+0x534`, count byte `+0x538`) stay abstract counters.
@@ -561,28 +566,35 @@ its own oracle.
 ## P1 follow-up closures (fresh 7.55 statics)
 
 - Fresh evidence: `ev_aea8ab83…` (`FUN_00460730`, `FUN_00461500`, `FUN_00471430`,
-  `FUN_00511c70`), `ev_223bf108…` (`FUN_00457970`, `FUN_00457bc0`),
+  `FUN_00511c70`), `ev_e89a9df5…` (`FUN_00461500` assembly: `+0x52c`/`+0x528`),
+  `ev_223bf108…` (`FUN_00457970`, `FUN_00457bc0`),
   `ev_9c0a5522…` (`FUN_0048c2f0`, `FUN_00490870`), `ev_a2dd0382…` (`FUN_00457600`,
-  `FUN_00492960`), `ev_c7f0d828…` and `ev_72b4ff8c…` (dialog frame machine/paint),
+  `FUN_00492960`), `ev_33f3411f…`/`ev_d2a31ae8…` (5018 parser `FUN_00562eb0` and append
+  `FUN_00564390`), `ev_c7f0d828…` and `ev_72b4ff8c…` (dialog frame machine/paint),
   `ev_8a6a8800…`/`ev_fefecb64…`/`ev_98c80087…`/`ev_003f31c0…`/`ev_bfa8ca83…`
-  (2001 gift table, 5018 parser, gift-cell press).
+  (2001 gift table, gift-cell press).
 - Closed rows: `face_hit_sends_invite_event_67_or_shows_the_refusal_notice` (FIXED CODE),
   `main_close_copies_the_selected_friend_words_and_posts_event_100` (FIXED CODE),
-  `note_save_posts_event_57_and_closes_a_new_note` (FIXED CODE),
-  `live_messenger_control_whisper_send_on_loopback_from_boot` (FIXED CODE),
-  `whisper_ok_sends_a_one_to_twenty_byte_recipient_with_the_2017_codec` (FIXED CODE,
-  name kept; now asserts peer selection/mode 3 with no 2017),
+  `note_save_posts_event_57_and_closes_a_new_note` (FIXED CODE; new sheet guard
+  `note_save_posts_event_57_and_closes_the_open_sheet`), `gift_list_5018_zero_flag_rows_stage_the_present_box`
+  (CONFIRMED), `whisper_ok_selects_a_one_to_twenty_byte_recipient_peer_without_a_wire_frame`
+  (legacy `whisper_ok_sends_a_one_to_twenty_byte_recipient_with_the_2017_codec`; FIXED CODE),
+  `live_messenger_control_whisper_ok_stages_the_room_target_without_a_wire_frame_from_boot`
+  (legacy `live_messenger_control_whisper_send_on_loopback_from_boot`; FIXED CODE),
   `myroom_gift_views_resolve_names_and_senders` (CONFIRMED),
-  `myroom_gift_claim_queues_5023_for_the_picked_cell` (FIXED TEST), and the five
-  `messenger_*` frame-selector rows (FIXED TEST).
+  `myroom_gift_claim_queues_5023_for_the_picked_cell` (CONFIRMED). The five
+  `messenger_*` frame rows remain OPEN as stand-ins.
 - Red proofs run: friend gate default returned `Invite` instead of `None`; note SAVE
   left the sheet open; whisper OK left target `None` (and old code left the sheet open);
-  main-close copy test failed to compile before the copy model. Green after fixes.
-- Remaining P1 rows stay OPEN with concrete next steps: MyRoom apply/equip controls
-  (`0x15203035` has no exe case, real bag-cell 5004 gesture already pinned), MOVE
-  fallback, slot-filter ours-by-design, capture-pinned slot/gift frames, shot pass-word
-  scenario, hand session, Lanking shell-only board, web stand-ins, and Shop capture/
-  stand-in chrome rows.
+  main-close copy test failed to compile before the copy model and dispatch mutation
+  (drop `apply_inputs` word wiring) failed; note SAVE and whisper mutations failed on
+  assertions. Green after fixes.
+- Remaining P1 rows stay OPEN with concrete next steps: five Messenger frame selectors
+  (stand-in lacks kind/style), MyRoom apply/equip controls (`0x15203035` has no exe
+  case, real bag-cell 5004 gesture already pinned), MOVE fallback, slot-filter
+  ours-by-design, capture-pinned slot/gift frames, shot pass-word scenario, hand
+  session, Lanking shell-only board, web stand-ins, and Shop capture/stand-in chrome
+  rows.
 
 ## Counts
 
@@ -590,13 +602,14 @@ its own oracle.
 
 | verdict | count |
 |---|---:|
-| CONFIRMED | 176 |
+| CONFIRMED | 178 |
 | WRONG TEST | 12 |
 | WRONG CODE | 12 |
-| FIXED CODE | 5 |
-| FIXED TEST | 6 |
-| OPEN DEVIATION | 59 |
-| **total** | **270** |
+| FIXED CODE | 6 |
+| FIXED TEST | 0 |
+| OPEN DEVIATION | 63 |
+| **total** | **271** |
 
-Assigned tests: 269. One new guard (`myroom_well_codes_skip_equipment_slot_eleven`)
-added while fixing the well-code slot-11 gap (270 rows total).
+Assigned tests: 269. Two added guards (`myroom_well_codes_skip_equipment_slot_eleven`
+and `note_save_posts_event_57_and_closes_the_open_sheet`) sit in the tables above
+(271 rows total).
