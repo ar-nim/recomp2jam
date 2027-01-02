@@ -87,8 +87,8 @@ use o2jam_file::ControlList;
 use o2jam_game::RoomTeams;
 use o2jam_net::relay::PremiumTimeRow;
 use o2jam_net::{
-    rooms::om_icon_frame, ChannelState, CharacterInfo, Difficulty, GameMode, GameSpeed, JoinedRoom,
-    KeyMode, MemberRole, RankEntry, RoomListEntry, RoomSlot, RoomSlotState,
+    rooms::om_icon_frame, ChannelState, CharacterInfo, JoinedRoom, KeyMode, MemberRole, RankEntry,
+    RoomListEntry, RoomSlot, RoomSlotState,
 };
 use o2jam_render::{
     blit_rgb555, blit_rgb555_scaled, draw_number, draw_text, fill_rect, number_width, pack_xrgb,
@@ -5775,19 +5775,21 @@ pub(crate) fn room_detail_readout_art(art: &SceneArt) -> SceneArt {
 }
 
 /// Paint the bound row's readout over the finished row ink. Only the
-/// staged text wells carry player-visible detail labels; icon wells
-/// stay owned by their figures.
+/// staged text wells carry player-visible detail text; icon wells stay
+/// owned by their figures, and icon-control text wells stay empty.
 pub(crate) fn paint_room_detail_readout(
     frame: &mut Frame<'_>,
     room: &RoomListEntry,
     highlight: usize,
     placements: &[ScenePlacement],
+    song_word: u32,
+    catalog_title: Option<&str>,
 ) {
     let Some((panel_x, panel_y)) = room_panel_origins(placements).get(highlight).copied() else {
         return;
     };
-    for (id, text) in room_detail_entries(room) {
-        if !ROOM_DETAIL_READOUT_IDS.contains(&id) {
+    for (id, text) in room_detail_entries_for(room, song_word, catalog_title) {
+        if !ROOM_DETAIL_READOUT_IDS.contains(&id) || text.is_empty() {
             continue;
         }
         let Some(placed) = placements.iter().find(|placed| placed.id == id) else {
@@ -8226,14 +8228,20 @@ mod paint_tests {
         assert_eq!(sorted, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     }
 
-    /// OPEN DEVIATION: pure staging helper; without a `.bnd` there is no
-    /// layout rect, so sprites stay at the native origin with an empty rect.
-    /// The exe stages from `.bnd` bindings; the empty-rect helper is a shell
-    /// adapter. Next evidence step (#916): pin exe behavior for unbound art.
+    /// CONFIRMED: an unbound placement keeps the exe's all-zero rect from
+    /// the pairing getter `FUN_00548640` (file `0x48640`;
+    /// `ev_92a2f75553732bcce6a4f6eec78059698e8293b30b6c975618817f5f180f905c`)
+    /// and `CCImageBox::Draw` stages it at origin `(0, 0)` on the origin arm
+    /// (`FUN_0050a890` file `0x10a890`,
+    /// `ev_07d29272ff8a0e315774366d7dde6fbe410f7396065a6e8660371562e9cbf371`).
+    /// The positioned draw `FUN_0041df80` adds the sprite record's signed
+    /// 16-bit anchor (`+0/+2`, stride `0x14`) to that origin, so unbound art
+    /// lands at its record anchor, never stretched to the canvas
+    /// (`ev_92a2f75553732bcce6a4f6eec78059698e8293b30b6c975618817f5f180f905c`).
     #[test]
     fn unbound_placements_pin_origin_without_size() {
-        // No `.bnd` means no layout: unbound sprites paint 1:1 at
-        // the native origin with an empty rect, never full-bleed.
+        // No `.bnd` means no layout: the placement carries the zero rect and
+        // the draw lands at the record anchor offset from (0, 0).
         let placed = unbound_scene_placements(&["A.ojs".to_owned(), "B.ojs".to_owned()]);
         assert_eq!(placed.len(), 2);
         for placement in &placed {
@@ -8248,6 +8256,32 @@ mod paint_tests {
             );
         }
         assert_eq!(placed[0].sprite.as_deref(), Some("A.ojs"));
+        let mut figure = AvatarFigure::default();
+        figure.push_layer(FigureLayer {
+            image: Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap(),
+            dx: 5,
+            dy: 3,
+            colorkey: 0xFFFF,
+            covered: Vec::new(),
+        });
+        let art = SceneArt {
+            placements: unbound_scene_placements(&["A.ojs".to_owned()]),
+            figures: HashMap::from([("A.ojs".to_owned(), figure)]),
+        };
+        let mut buf = vec![0u32; 800 * 600];
+        art.paint_backdrop(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            Screen::Channel,
+        );
+        assert_eq!(
+            buf[3 * 800 + 5],
+            pack_xrgb(255, 0, 0),
+            "the signed record anchor offsets the origin draw"
+        );
     }
 
     /// OPEN DEVIATION: shell empty-list title overlay over synthetic staged
@@ -9594,8 +9628,8 @@ mod paint_tests {
         let row_ink = text_ink::ink_block(&buf, w, [26, 82, 314, 173]);
         assert_eq!(
             row_ink.bbox,
-            [38, 92, 231, 100],
-            "first room inks its staged left-top panel"
+            [38, 92, 237, 100],
+            "first room inks its staged left-top panel (count reads `(2/8)`)"
         );
         assert_eq!(row_ink.h, 9);
         assert!(
@@ -9681,8 +9715,8 @@ mod paint_tests {
         let count_ink = text_ink::ink_block(&buf, w, [210, 88, 260, 110]);
         assert_eq!(
             count_ink.bbox,
-            [220, 92, 231, 99],
-            "seat count inks its pinned field (panel +194/+10)"
+            [220, 92, 237, 99],
+            "seat count inks its pinned field (panel +194/+10) with the exe `(%d/%d)` text"
         );
         assert_eq!(
             title_ink.bbox,
@@ -9744,91 +9778,277 @@ mod paint_tests {
         }
     }
 
-    /// OPEN DEVIATION: pure shell label map for the icon-fallback detail
-    /// row; the exe paints icon frames (`FUN_00525240`) and has no label
-    /// string counterpart. Next evidence step (#916): stage icon art for
-    /// every row and retire this fallback, or pin an exe text fallback.
-    #[test]
-    fn room_mode_names_each_game_mode() {
-        assert_eq!(room_mode_label(0), "NORMAL");
-        assert_eq!(room_mode_label(1), "LIVE");
-        assert_eq!(room_mode_label(9), "MODE 9");
+    /// Detail text one room entry carries (`None` when the control is not in
+    /// the row template's detail set).
+    fn detail_text(room: &RoomListEntry, want: &str) -> Option<String> {
+        room_detail_entries(room)
+            .into_iter()
+            .find(|(id, _)| *id == want)
+            .map(|(_, text)| text)
     }
 
-    /// OPEN DEVIATION: pure shell song-id label map; the song table is
-    /// server-side and the exe paints the music icon instead. Next evidence
-    /// step (#916): keep as presentation fallback only.
+    /// Fresh read `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`
+    /// (`FUN_00525240`, file `0x125240`): the row fill has NO text writer
+    /// for game mode. Byte `+0x8e` drives child 9 (`IDC_IMAGE_SROOM_LEVEL`,
+    /// `Room_LevelLimit.ojs`) frame 1 when it is 1 and frame 0 otherwise
+    /// (`FUN_0042f870` file `0x2f870`, call sites `0x526833`/`0x526841`).
+    /// The detail readout therefore carries no game-mode label on
+    /// `IDC_IMAGE_SROOM_MODE` (child 7, the key-mode icon) or anywhere else.
     #[test]
-    fn room_music_shows_song_id() {
-        assert_eq!(room_music_label(757), "M757");
-        assert_eq!(room_music_label(0), "M0");
-    }
-
-    /// OPEN DEVIATION: pure shell difficulty label map for the icon-fallback
-    /// row; the exe paints the difficulty icon. Next evidence step (#916):
-    /// keep as presentation fallback only.
-    #[test]
-    fn room_difficulty_names_each_band() {
-        assert_eq!(room_difficulty_label(0), "EX");
-        assert_eq!(room_difficulty_label(1), "NX");
-        assert_eq!(room_difficulty_label(2), "HX");
-        assert_eq!(room_difficulty_label(3), "RX");
-        assert_eq!(room_difficulty_label(9), "DIF 9");
-    }
-
-    /// OPEN DEVIATION: pure shell key-mode label map for the icon-fallback
-    /// row; the exe paints the key icon. Next evidence step (#916): keep as
-    /// presentation fallback only.
-    #[test]
-    fn room_key_names_each_key_mode() {
-        assert_eq!(room_key_label(0), "3KEY");
-        assert_eq!(room_key_label(1), "5KEY");
-        assert_eq!(room_key_label(2), "7KEY");
-        assert_eq!(room_key_label(7), "KEY 7");
-    }
-
-    /// OPEN DEVIATION: pure shell speed label map for the icon-fallback row;
-    /// the exe paints the speed icon. Next evidence step (#916): keep as
-    /// presentation fallback only.
-    #[test]
-    fn room_speed_names_each_step() {
-        let expected = [
-            "X0.5", "X1", "X1.5", "X2", "X2.5", "X3", "X3.5", "X4", "X4.5", "X5", "X6", "XR",
-        ];
-        for (code, label) in expected.iter().enumerate() {
-            assert_eq!(&room_speed_label(code as u8), label);
+    fn room_game_mode_has_no_text_label() {
+        for game_mode in [0u8, 1, 9, 255] {
+            let room = RoomListEntry {
+                game_mode,
+                ..detailed_room()
+            };
+            assert_eq!(
+                detail_text(&room, ROOM_DETAIL_MODE_ID).as_deref(),
+                Some(""),
+                "game mode {game_mode} must not paint a label over child 7"
+            );
+            assert_eq!(
+                detail_text(&room, ROOM_DETAIL_KEY_ID).as_deref(),
+                Some(""),
+                "game mode {game_mode} must not paint a label over child 8"
+            );
         }
-        assert_eq!(room_speed_label(12), "SPD 12");
     }
 
-    /// OPEN DEVIATION: pure shell seat-count label formatter; the exe row
-    /// paints the count from the `ROOM_USER` template cell. Next evidence
-    /// step (#916): keep the formatter as a presentation fallback only.
+    /// Fresh read `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`
+    /// (`FUN_00525240`, file `0x125240`) and string bytes
+    /// `ev_81af92631dc5fbc79ba8ae58fbcbab1927c9574e95b8062c868336e0c1292bb5`:
+    /// the song well `IDC_TEXT_SROOM_MUSICTITLE` (child 2) looks up the
+    /// catalog first (mask `0xfffffff` at `0x525859`, compare `0x525990`,
+    /// miss jump `0x525a7b` to `0x526657`): a catalog miss writes the
+    /// unregistered notice `[정보]등록하지 않은 곡입니다.` (VA `0x64c618` at
+    /// `0x52666a`) BEFORE any high-nibble test, so even a random-flag word
+    /// shows the miss notice. On a catalog hit, a high-nibble word writes
+    /// `<< Random Room >>` (VA `0x64c638`, push sites `0x525b0f`/`0x525e68`/
+    /// `0x526259`); a plain hit prints the record title byte `+0x6c`
+    /// (`0x52636c`/`0x52646f`), truncated on the common arm, and an empty
+    /// hit title stays empty. It never prints the bare song id (`M757`).
+    #[test]
+    fn room_music_title_never_shows_the_song_id() {
+        let music = detail_text(&detailed_room(), ROOM_DETAIL_MUSIC_ID)
+            .expect("music title well is a row-template detail");
+        assert_eq!(music, "[정보]등록하지 않은 곡입니다.");
+        assert_ne!(music, "M757");
+        assert_eq!(room_music_title(757, Some("O2Jam")), "O2Jam");
+        assert_eq!(
+            room_music_title(0xA000_0123, Some("O2Jam")),
+            "<< Random Room >>"
+        );
+        assert_eq!(
+            room_music_title(0xA000_0123, None),
+            "[정보]등록하지 않은 곡입니다.",
+            "catalog miss precedes the high-nibble test"
+        );
+        assert_eq!(
+            room_music_title(757, Some("")),
+            "",
+            "a catalog hit with an empty title prints empty"
+        );
+        assert_eq!(room_music_title(0xA000_0123, Some("")), "<< Random Room >>");
+        let over = "가".repeat(12);
+        assert_eq!(
+            room_music_title(757, Some(&over)),
+            format!("{}..", "가".repeat(10))
+        );
+        assert_eq!(
+            room_music_title(757, Some(&"가".repeat(11))),
+            "가".repeat(11)
+        );
+    }
+
+    /// Live readout seam (`FUN_00525240` fresh read
+    /// `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`,
+    /// string bytes `ev_81af92631dc5fbc79ba8ae58fbcbab1927c9574e95b8062c868336e0c1292bb5`):
+    /// `paint_room_detail_readout` uses the lookup result (`None` miss,
+    /// `Some` hit) before the high-nibble flag, so a catalog hit with a
+    /// title paints ink, an empty hit paints nothing, and a random-flag
+    /// miss still paints the miss notice.
+    #[test]
+    fn room_detail_readout_paints_the_catalog_hit_and_empty_hit() {
+        let room = RoomListEntry {
+            music_id: 757,
+            ..detailed_room()
+        };
+        let mut placements = vec![ScenePlacement {
+            role: PlacementRole::Single,
+            id: ROOM_PANEL_IDS[0].to_owned(),
+            code: 0x1301_201B,
+            sprite: None,
+            rect: Rect {
+                x: 0,
+                y: 0,
+                w: 288,
+                h: 91,
+            },
+        }];
+        for id in ROOM_DETAIL_READOUT_IDS {
+            placements.push(ScenePlacement {
+                role: PlacementRole::Single,
+                id: id.to_owned(),
+                code: 0,
+                sprite: None,
+                rect: Rect {
+                    x: 10,
+                    y: 10,
+                    w: 200,
+                    h: 20,
+                },
+            });
+        }
+        let paint = |word: u32, title: Option<&str>| {
+            let mut buf = vec![0u32; 800 * 600];
+            paint_room_detail_readout(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                &room,
+                0,
+                &placements,
+                word,
+                title,
+            );
+            buf
+        };
+        let hit = paint(757, Some("O2Jam"));
+        let miss = paint(757, None);
+        let empty_hit = paint(757, Some(""));
+        let random_miss = paint(0xA000_0123, None);
+        let random_hit = paint(0xA000_0123, Some("O2Jam"));
+        assert!(hit.iter().any(|pixel| *pixel != 0), "hit paints title ink");
+        assert_ne!(hit, miss, "hit differs from the miss notice");
+        assert!(
+            empty_hit.iter().all(|pixel| *pixel == 0),
+            "an empty hit title paints nothing"
+        );
+        assert_eq!(
+            random_miss, miss,
+            "a high-nibble miss still paints the miss notice"
+        );
+        assert_ne!(random_hit, hit);
+        assert!(random_hit.iter().any(|pixel| *pixel != 0));
+    }
+
+    /// Fresh read `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`
+    /// (`FUN_00525240`, file `0x125240`): the difficulty byte `+0x8c` has NO
+    /// text writer. It indexes the catalog music record's level word at
+    /// `+0x14 + difficulty*2`, and that level drives the child-8 `Room_Om.ojs`
+    /// icon through `FUN_00526cb0` (bands 0-4 / 5-8 / 9-12 / 13+ -> frames
+    /// 1-4, `ev_fc46fc6b5da1b7d57b584e369bcdac19fc9460b7a3b48d3584cb2044a39f893f`).
+    /// Child 3 (`IDC_TEXT_SROOM_MUSICTITLE2`) is cleared to the empty string
+    /// on every row fill. No EX/NX/HX/RX label is painted.
+    #[test]
+    fn room_difficulty_has_no_text_label() {
+        for difficulty in [0u8, 1, 2, 3, 9, 255] {
+            let room = RoomListEntry {
+                difficulty,
+                ..detailed_room()
+            };
+            assert_eq!(
+                detail_text(&room, ROOM_DETAIL_DIFFICULTY_ID).as_deref(),
+                Some(""),
+                "difficulty {difficulty} must not paint a label into child 3"
+            );
+        }
+        for (level, frame) in [(0u16, 1u8), (4, 1), (5, 2), (12, 3), (13, 4)] {
+            assert_eq!(om_icon_frame(level), frame);
+        }
+    }
+
+    /// Fresh read `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`
+    /// (`FUN_00525240`, file `0x125240`): child 7 `IDC_IMAGE_SROOM_MODE` is
+    /// the key-mode icon (`Room_Mode.ojs`): byte `+0x8d` 0 -> frame 1,
+    /// 2 -> frame 2, any other value left untouched. No key-mode text label
+    /// is written to either icon/text child.
+    #[test]
+    fn room_key_mode_has_no_text_label() {
+        for key_mode in [0u8, 1, 2, 7, 255] {
+            let room = RoomListEntry {
+                key_mode,
+                ..detailed_room()
+            };
+            assert_eq!(
+                detail_text(&room, ROOM_DETAIL_MODE_ID).as_deref(),
+                Some(""),
+                "key mode {key_mode} must not paint a label over child 7"
+            );
+            assert_eq!(
+                detail_text(&room, ROOM_DETAIL_KEY_ID).as_deref(),
+                Some(""),
+                "key mode {key_mode} must not paint a label over child 8"
+            );
+        }
+        assert_eq!(room_key_icon_frame(0), Some(1));
+        assert_eq!(room_key_icon_frame(2), Some(2));
+        assert_eq!(room_key_icon_frame(1), None);
+        assert_eq!(room_key_icon_frame(9), None);
+    }
+
+    /// Fresh read `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`
+    /// (`FUN_00525240`, file `0x125240`): speed byte `+0x8f` drives child 6
+    /// `IDC_IMAGE_SROOM_SPEED` (`Room_Speed.ojs`) through `FUN_0042f870`;
+    /// the row fill writes NO text into that icon control.
+    #[test]
+    fn room_speed_has_no_text_label() {
+        for speed in (0u8..=12).chain([255]) {
+            let room = RoomListEntry {
+                speed,
+                ..detailed_room()
+            };
+            assert_eq!(
+                detail_text(&room, ROOM_DETAIL_SPEED_ID).as_deref(),
+                Some(""),
+                "speed {speed} must not paint a text label into the icon rect"
+            );
+        }
+    }
+
+    /// Fresh read `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`
+    /// plus bytes `ev_81af92631dc5fbc79ba8ae58fbcbab1927c9574e95b8062c868336e0c1292bb5`
+    /// (`FUN_00525240`, file `0x125240`): child 1 formats the seat count as
+    /// `"(%d/%d)"` from the `+0x91` user byte and `+0x90` capacity byte
+    /// (format string VA `0x64c64c`, xref file `0x12552f`,
+    /// `ev_8025e3b3fe702aa6e27ce2c37ccac4bae63922badbb50d751f4efc0b2f764791`).
     #[test]
     fn room_capacity_shows_seats_over_capacity() {
-        assert_eq!(room_capacity_label(&detailed_room()), "5/8");
+        assert_eq!(room_capacity_label(&detailed_room()), "(5/8)");
     }
 
-    /// OPEN DEVIATION: pure shell level-gate label formatter; the exe paints
-    /// a level icon or panel value. Next evidence step (#916): keep as a
-    /// presentation fallback only.
+    /// Fresh read `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`
+    /// (`FUN_00525240`, file `0x125240`): child 10
+    /// `IDC_TEXT_SROOM_LEVEL_RANGE` has no writer in the row fill, so the
+    /// well stays empty; the row only carries the level-gate bytes for the
+    /// join filter (`+0x92`/`+0x93`). No `LV 10-99` text exists.
     #[test]
-    fn room_level_shows_min_to_max_gate() {
-        assert_eq!(room_level_label(&detailed_room()), "LV 10-99");
-    }
-
-    /// OPEN DEVIATION: pure shell password-state label map and shell ink
-    /// choice; the exe uses the padlock icon frame. Next evidence step
-    /// (#916): keep as presentation fallback only.
-    #[test]
-    fn room_lock_names_password_state() {
-        assert_eq!(room_lock_label(true), "LOCK");
-        assert_eq!(room_lock_label(false), "OPEN");
+    fn room_level_range_well_stays_blank() {
         assert_eq!(
-            room_lock_ink(true),
-            pack_xrgb(0xFF, 0x50, 0x50),
-            "locked line reads red"
+            detail_text(&detailed_room(), ROOM_DETAIL_LEVEL_ID).as_deref(),
+            Some("")
         );
+    }
+
+    /// Fresh read `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`
+    /// (`FUN_00525240`, file `0x125240`): child 11 `IDC_IMAGE_SROOM_PASSWORD`
+    /// sets the `Room_Password.ojs` frame from the `+0x85` password byte;
+    /// the row fill writes no LOCK/OPEN text and no red ink.
+    #[test]
+    fn room_lock_has_no_text_label() {
+        for has_password in [true, false] {
+            let room = RoomListEntry {
+                has_password,
+                ..detailed_room()
+            };
+            assert_eq!(
+                detail_text(&room, ROOM_DETAIL_LOCK_ID).as_deref(),
+                Some(""),
+                "password {has_password} must not paint a text label"
+            );
+        }
     }
 
     /// Live chain: `main.rs::run_play` -> `OnlineSession::ingest_snapshot` ->
@@ -9885,9 +10105,9 @@ mod paint_tests {
         );
     }
 
-    /// Seam: pure shell detail-entry order and label map over the detail
-    /// control wells written by `FUN_00491af0` (VA `0x491af0`,
-    /// `ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
+    /// Seam: detail-entry order and exe row-fill text wells from
+    /// `FUN_00525240` (VA `0x525240`, file `0x125240`,
+    /// `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`).
     #[test]
     fn room_detail_entries_cover_every_panel_line() {
         let entries = room_detail_entries(&detailed_room());
@@ -9905,14 +10125,14 @@ mod paint_tests {
                 .unwrap()
         };
         assert_eq!(by_id(ROOM_DETAIL_TITLE_ID), "Jam");
-        assert_eq!(by_id(ROOM_DETAIL_USERS_ID), "5/8");
-        assert_eq!(by_id(ROOM_DETAIL_MUSIC_ID), "M757");
-        assert_eq!(by_id(ROOM_DETAIL_DIFFICULTY_ID), "HX");
-        assert_eq!(by_id(ROOM_DETAIL_KEY_ID), "5KEY");
-        assert_eq!(by_id(ROOM_DETAIL_MODE_ID), "LIVE");
-        assert_eq!(by_id(ROOM_DETAIL_SPEED_ID), "X2");
-        assert_eq!(by_id(ROOM_DETAIL_LEVEL_ID), "LV 10-99");
-        assert_eq!(by_id(ROOM_DETAIL_LOCK_ID), "LOCK");
+        assert_eq!(by_id(ROOM_DETAIL_USERS_ID), "(5/8)");
+        assert_eq!(by_id(ROOM_DETAIL_MUSIC_ID), "[정보]등록하지 않은 곡입니다.");
+        assert_eq!(by_id(ROOM_DETAIL_DIFFICULTY_ID), "");
+        assert_eq!(by_id(ROOM_DETAIL_KEY_ID), "");
+        assert_eq!(by_id(ROOM_DETAIL_MODE_ID), "");
+        assert_eq!(by_id(ROOM_DETAIL_SPEED_ID), "");
+        assert_eq!(by_id(ROOM_DETAIL_LEVEL_ID), "");
+        assert_eq!(by_id(ROOM_DETAIL_LOCK_ID), "");
     }
 
     /// Placements pinning the title rect apart from the rest: the
@@ -10027,9 +10247,10 @@ mod paint_tests {
         );
     }
 
-    /// OPEN DEVIATION: pure shell fallback layout arithmetic under the list
-    /// when no staged detail ids exist; the exe always mounts `.bnd` rects.
-    /// Next evidence step (#916): keep as a fallback-only seam guard.
+    /// FIXED CODE: fallback detail text under the list. `FUN_00525240`
+    /// (file `0x125240`, `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`)
+    /// writes child 11 as the `Room_Password.ojs` frame only, so the
+    /// fallback skips the empty icon wells and paints no red LOCK line.
     #[test]
     fn room_details_fall_back_under_list_without_staged_ids() {
         // Flat fallback stacks the first detail line under the one
@@ -10050,8 +10271,9 @@ mod paint_tests {
         // List plus cursor keep working under the panel.
         assert!(has_ink_near(&buf, pack_xrgb(0xFF, 0xFF, 0xFF)));
         assert!(has_ink_near(&buf, pack_xrgb(0xFF, 0xD0, 0x20)));
-        // Locked room paints the red lock line.
-        assert!(has_ink_near(&buf, pack_xrgb(0xFF, 0x50, 0x50)));
+        // The exe row fill (`FUN_00525240`, child 11) uses the padlock
+        // icon frame only; no red LOCK line is painted in the fallback.
+        assert!(!has_ink_near(&buf, pack_xrgb(0xFF, 0x50, 0x50)));
     }
 
     /// OPEN DEVIATION: negative paint guard for an empty room list; the exe
@@ -10238,22 +10460,23 @@ mod paint_tests {
         assert_eq!(battle_verdict(&teams, Some(0)), Some(BattleVerdict::Lose));
     }
 
-    /// Shell team-standing helper only: rank 3+ maps to `Other` from team
-    /// totals, and this helper no longer feeds the Result banner. The exe
-    /// banner reads the local 4018 result byte (state `+0x21d2` = record
-    /// `+0x2166`; writer `FUN_005411a0`, `ev_10a268ee…`, `ev_c21d101e…`).
+    /// Fresh read of `FUN_004c3120` (file `0xc3120`,
+    /// `ev_1b404d58aaf6b81d43b1f0364b194ea1a1d1f4fcd5c03d1fa489d50b53c4a7fa`):
+    /// the battle verdict is read from the local member's 4018 result byte
+    /// (`+0x21d2`): 1 -> frame 1, 2 -> frame 2, every other byte -> frame 3.
+    /// There is no client-side team-total standing sort; a third team has no
+    /// ranking consumer in this fill, so the `Other` arm is the result-byte
+    /// fallback frame 3.
     #[test]
     fn battle_verdict_ranks_three_teams_to_other() {
-        let mut teams = RoomTeams::new();
-        teams.set_team(0, 0);
-        teams.set_team(1, 1);
-        teams.set_team(2, 2);
-        teams.submit(0, 300_000);
-        teams.submit(1, 200_000);
-        teams.submit(2, 100_000);
-        assert_eq!(battle_verdict(&teams, Some(0)), Some(BattleVerdict::Win));
-        assert_eq!(battle_verdict(&teams, Some(1)), Some(BattleVerdict::Lose));
-        assert_eq!(battle_verdict(&teams, Some(2)), Some(BattleVerdict::Other));
+        assert_eq!(battle_frame_for_winflag(0), 3);
+        assert_eq!(battle_frame_for_winflag(3), 3);
+        assert_eq!(battle_frame_for_winflag(255), 3);
+        assert_eq!(
+            winlose_frame(ResultVerdict::Battle(Some(BattleVerdict::Other))),
+            Some(3)
+        );
+        assert_eq!(winlose_frame_for(1, 1, 3, 0), Some(3));
     }
 
     /// Negative guard for the shell-only empty/unresolved team-standing
@@ -10860,8 +11083,9 @@ mod paint_tests {
     /// (`ev_b208ee25b5a92d1ed0342f64c1bf58c45a62776b243fb93875b4fb773046061f`).
     #[test]
     fn speed_column_paints_the_shared_speed_label() {
-        // Speed code 3 reads `X2` through the shared label chain.
-        assert_eq!(room_speed_label(3), "X2");
+        // Speed code 3 reads the exe table row `X 2` (string VA 0x64a468
+        // family, space after X; ev_24a2e51e509b9e995c3f4e2beb5f38d6420671fe4bfc36902a6618cf2d6c78df).
+        assert_eq!(result_speed_label(3), "X 2");
         let buf = flat_native_rows(&o2jam_game::Score::default(), &[live_row()]);
         assert!(row_white_near(
             &buf,
@@ -11231,14 +11455,17 @@ mod paint_tests {
         assert_ne!(at(126, 190), frame_ink(3));
     }
 
-    /// OPEN DEVIATION: `Battle(None)` is a shell-only unresolved state; the
-    /// exe always has a win-flag byte whose 0 falls to frame 3. The writer is
-    /// pinned (state `+0x21d2` = record `+0x2166`, `FUN_005411a0` store
-    /// `0x54126f`/`0x541279`, `ev_10a268ee…`), so this branch stays shell-only.
+    /// Fresh read of `FUN_004c3120` (file `0xc3120`,
+    /// `ev_1b404d58aaf6b81d43b1f0364b194ea1a1d1f4fcd5c03d1fa489d50b53c4a7fa`):
+    /// only mode 0 and mode-1 roles 1/2 set a win-flag frame; any other
+    /// mode/role leaves the WinLose frame unset, which paints no banner.
+    /// A present frame whose result byte is 0 (or any value but 1/2) still
+    /// draws frame 3, not the no-frame arm.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn unresolved_battle_paints_no_banner() {
+        assert_eq!(winlose_frame_for(1, 0, 2, 0), None);
+        assert_eq!(winlose_frame_for(2, 1, 2, 0), None);
+        assert_eq!(winlose_frame_for(0, 0, 2, 0), Some(3));
         let buf = painted_native_scene(&banner_art(), ResultVerdict::Battle(None), None);
         for ink in [frame_ink(0), frame_ink(1), frame_ink(2), frame_ink(3)] {
             assert!(!buf.contains(&ink));
@@ -11591,11 +11818,16 @@ mod paint_tests {
         assert_ne!(at(395, 531), frame_ink(7), "the stack's last layer");
     }
 
-    /// OPEN DEVIATION: retired amber caption negative is shell presentational;
-    /// the staged-art paint itself is synthetic. Next evidence step: rendered
-    /// compare against a staged Result frame.
+    /// CONFIRMED: fresh read of `FUN_004c3120` (file `0xc3120`,
+    /// `ev_1b404d58aaf6b81d43b1f0364b194ea1a1d1f4fcd5c03d1fa489d50b53c4a7fa`)
+    /// shows the verdict fill only selects the `Result_WinLose` frame
+    /// (1/2/3/4/0); no verdict caption painter exists. The retired amber
+    /// caption ink therefore has no exe counterpart; staged art paints and no
+    /// amber verdict ink returns. Live chain `main.rs::run_play` ->
+    /// `ScreenGame::paint_result` -> `paint_result_scene`.
     #[test]
     fn result_scene_paints_staged_art_without_the_invented_verdict() {
+        assert_eq!(winlose_frame_for(0, 0, 2, 1), Some(1));
         let art = corner_art();
         let mut buf = vec![0u32; 64 * 64];
         paint_result_scene(
@@ -12040,10 +12272,12 @@ mod paint_tests {
         );
     }
 
-    /// OPEN DEVIATION: synthetic unbound art; authored anchor (0,0) paints
-    /// 1:1 and never stretches over the canvas. The exe always binds art
-    /// rects through `.bnd`; unbound behavior is a shell adapter. Next
-    /// evidence step (#916): pin exe behavior for art without a bnd rect.
+    /// CONFIRMED: `FUN_0050a890` (file `0x10a890`,
+    /// `ev_07d29272ff8a0e315774366d7dde6fbe410f7396065a6e8660371562e9cbf371`)
+    /// stages an unbound image at view origin `(0, 0)`; `FUN_0041df80`
+    /// (`ev_92a2f75553732bcce6a4f6eec78059698e8293b30b6c975618817f5f180f905c`)
+    /// adds the record anchor and never reads a `.bnd` rect or stretches the
+    /// art, so entry-less mounted art paints 1:1 at its authored anchor.
     #[test]
     fn entry_less_mounted_art_paints_at_its_authored_anchor_not_the_canvas() {
         // Entry-less mounted art (`Dialog_ChannelSelectBar.ojs` anchors at
@@ -12266,10 +12500,15 @@ mod paint_tests {
         }
     }
 
-    /// OPEN DEVIATION: window-cursor staging contract; first pointer use
-    /// stages the decoded sprite, later paints use it instead of the amber
-    /// stand-in. The exe cursor sprite draw path is not statically pinned.
-    /// Next evidence step (#916): read the exe cursor stage/draw site.
+    /// OPEN DEVIATION (amber stand-in is shell presentation): first pointer
+    /// use stages the decoded sprite, later paints use it. Fresh read of
+    /// `FUN_00432090` (file `0x32090`,
+    /// `ev_07d29272ff8a0e315774366d7dde6fbe410f7396065a6e8660371562e9cbf371`)
+    /// pins the sprite source: it formats `Window_Cursor.ojs` (VA `0x6448e0`,
+    /// xref file `0x320d1`, `ev_b040e991ad35b066a04e10f3516ea72d5f68120838279743e4c84ada4f1295f5`),
+    /// loads it once into object `+0x20`, and builds the cursor surface; the
+    /// exe has no amber stand-in. Next evidence step (#916): retire the
+    /// stand-in behind an ADR or draw the OS pointer in windowed builds.
     #[test]
     fn window_cursor_uses_the_staged_sprite_after_first_use() {
         // Live chain (Tier 0 arm; Tier 3 twin in recomp2jam's
@@ -12302,10 +12541,15 @@ mod paint_tests {
         );
     }
 
-    /// OPEN DEVIATION: headless cursor contract; without a decoded sprite
-    /// the labelled amber stand-in remains. The exe has no headless cursor
-    /// path; stand-in presentation is shell-only. Next evidence step (#916):
-    /// pin the exe cursor sprite source.
+    /// OPEN DEVIATION (shell headless contract): without a decoded sprite
+    /// the labelled amber stand-in remains. The exe cursor sprite source is
+    /// pinned: `FUN_00432090` (file `0x32090`,
+    /// `ev_07d29272ff8a0e315774366d7dde6fbe410f7396065a6e8660371562e9cbf371`)
+    /// loads `Window_Cursor.ojs` once (`0x6448e0`, xref file `0x320d1`,
+    /// `ev_b040e991ad35b066a04e10f3516ea72d5f68120838279743e4c84ada4f1295f5`)
+    /// and stores the handle at `+0x20`; it has no amber stand-in. The
+    /// headless fallback is shell-only. Next evidence step (#916): ADR the
+    /// headless pointer presentation or draw the Windows pointer arm.
     #[test]
     fn window_cursor_without_a_decoded_sprite_keeps_the_stand_in() {
         // seam: the headless client has no OS cursor; the arm's only
@@ -18907,7 +19151,8 @@ mod paint_tests {
     /// Seam: synthetic generator pin; live chain `ScreenGame::paint_at` ->
     /// `paint_room_scene_with_hover` / `paint_room_user_panel`.
     /// Static pieces use `FUN_00491af0`/`FUN_00525240`/`FUN_0042f870`
-    /// (`ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`).
+    /// (`ev_ad4bf11eee9293e93e81bf0f9c98cbedb7b6b3b34ec9044406c897a7df1dbe19`,
+    /// fresh row fill `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`).
     #[test]
     fn room_screen_generation_pins_rows_details_icons_and_painted_pixels() {
         // Seam pin for the Room paint generator. The live chain is
@@ -18923,27 +19168,19 @@ mod paint_tests {
         for room in &rooms {
             fold_pin_text(&mut hash, &room_row_text(room));
         }
-        for game_mode in [0u8, 1, 9, 255] {
-            fold_pin_text(&mut hash, &room_mode_label(game_mode));
-        }
-        for music_id in [0u16, 100, 757] {
-            fold_pin_text(&mut hash, &room_music_label(music_id));
-        }
-        for difficulty in [0u8, 1, 2, 3, 255] {
-            fold_pin_text(&mut hash, &room_difficulty_label(difficulty));
-        }
-        for key_mode in [0u8, 1, 2, 7, 255] {
-            fold_pin_text(&mut hash, &room_key_label(key_mode));
-        }
-        for speed in [0u8, 1, 3, 11, 255] {
-            fold_pin_text(&mut hash, &room_speed_label(speed));
+        for (song_word, catalog_title) in [
+            (757u32, None),
+            (0xA000_0123, None),
+            (757, Some("O2Jam")),
+            (0, Some("")),
+        ] {
+            fold_pin_text(&mut hash, &room_music_title(song_word, catalog_title));
         }
         for room in &rooms {
             for (id, text) in room_detail_entries(room) {
                 fold_pin_text(&mut hash, id);
                 fold_pin_text(&mut hash, &text);
             }
-            fold_pin_word(&mut hash, u64::from(room_lock_ink(room.has_password)));
         }
         for state_code in [0u8, 1, 2, 7, 255] {
             fold_pin_word(&mut hash, u64::from(room_state_icon_frame(state_code)));
@@ -19052,8 +19289,11 @@ mod paint_tests {
         // printed by `scripts/t.sh`: base `3_889_324_520_374_835_157`,
         // branch `12_212_255_953_336_304_086`. Catalog-miss Om level now
         // maps to frame 1 (`0x5266b9`), so the hash is updated again.
+        // 2027-01-02: detail text follows fresh `FUN_00525240` (seat
+        // count `(%d/%d)`, catalog lookup before high-nibble title/miss,
+        // empty hit title, blank icon text wells).
         assert_eq!(
-            hash, 10_486_718_716_544_661_953,
+            hash, 16_847_862_615_119_509_792,
             "room synthetic generation drifted"
         );
     }

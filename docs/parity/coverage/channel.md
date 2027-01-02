@@ -95,6 +95,8 @@ not from this block.
 First unresolved id per block with OPEN ids:
 - `STATE_CHANNEL`: `IDC_BACK_SCHANNEL_1` — Z: declared with no geometry; the block stages a code and a zero rect
 
+- Unbound entry-less art: the pairing getter `FUN_00548640` stores an all-zero rect on a miss (`ev_92a2f75553732bcce6a4f6eec78059698e8293b30b6c975618817f5f180f905c`); `CCImageBox::Draw` `FUN_0050a890` stages the origin arm at `(0, 0)` and `FUN_0041df80` adds the signed record anchor (`+0/+2`, stride `0x14`) without reading the `.bnd` rect (`ev_07d29272ff8a0e315774366d7dde6fbe410f7396065a6e8660371562e9cbf371`, `ev_92a2f75553732bcce6a4f6eec78059698e8293b30b6c975618817f5f180f905c`). Guards `unbound_placements_pin_origin_without_size`, `entry_less_mounted_art_paints_at_its_authored_anchor_not_the_canvas`.
+
 ### Ink, not codes
 
 The `resolved` column now counts only placements with `rect.w > 0 &&

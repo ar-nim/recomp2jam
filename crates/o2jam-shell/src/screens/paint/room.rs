@@ -509,136 +509,142 @@ pub(crate) fn paint_room_fallback_rows(
 pub(crate) const ROOM_DETAIL_TITLE_ID: &str = "IDC_TEXT_SROOM_ROOMNAME";
 /// Seat-count anchor (`ROOM_USER`).
 pub(crate) const ROOM_DETAIL_USERS_ID: &str = "IDC_TEXT_SROOM_ROOM_USER";
-/// Selected-song anchor.
+/// Selected-song anchor (child 2; `FUN_00525240` writes the catalog
+/// title, the random-room caption, or the unregistered notice here).
 pub(crate) const ROOM_DETAIL_MUSIC_ID: &str = "IDC_TEXT_SROOM_MUSICTITLE";
-/// Difficulty anchor (second music-title slot).
+/// Second music-title slot (child 3; cleared by every row fill on the
+/// common arm and used only when `FUN_00526b10` finds the song in the
+/// id vector at `0x7795d0..0x7795d8`).
 pub(crate) const ROOM_DETAIL_DIFFICULTY_ID: &str = "IDC_TEXT_SROOM_MUSICTITLE2";
-/// Scroll-speed icon anchor; text stands in for the icon body.
+/// Scroll-speed icon anchor (`Room_Speed.ojs`, child 6).
 pub(crate) const ROOM_DETAIL_SPEED_ID: &str = "IDC_IMAGE_SROOM_SPEED";
-/// Game-mode icon anchor (`Room_Mode.ojs`); text stands in.
+/// Key-mode icon anchor (`Room_Mode.ojs`, child 7).
 pub(crate) const ROOM_DETAIL_MODE_ID: &str = "IDC_IMAGE_SROOM_MODE";
-/// Key-mode anchor (`Room_Om.ojs` option-mode icon).
+/// Song-level icon anchor (`Room_Om.ojs`, child 8).
 pub(crate) const ROOM_DETAIL_KEY_ID: &str = "IDC_IMAGE_SROOM_OM";
-/// Level-gate text anchor beside `Room_LevelLimit.ojs`.
+/// Level-gate text anchor (child 10; the row fill never writes it).
 pub(crate) const ROOM_DETAIL_LEVEL_ID: &str = "IDC_TEXT_SROOM_LEVEL_RANGE";
-/// Lock-icon anchor (`Room_Password.ojs`); text stands in.
+/// Lock-icon anchor (`Room_Password.ojs`, child 11).
 pub(crate) const ROOM_DETAIL_LOCK_ID: &str = "IDC_IMAGE_SROOM_PASSWORD";
 
 /// Detail lines per panel: title plus the eight entry fields.
 pub(crate) const ROOM_DETAIL_LINES: usize = 9;
 
-/// Game-mode label (`NORMAL`/`LIVE`; raw code while unknown).
-#[must_use]
-pub(crate) fn room_mode_label(game_mode: u8) -> String {
-    match GameMode::from_u8(game_mode) {
-        Ok(GameMode::Normal) => "NORMAL".to_owned(),
-        Ok(GameMode::Live) => "LIVE".to_owned(),
-        Err(_) => format!("MODE {game_mode}"),
-    }
+/// Unregistered-song notice written into `IDC_TEXT_SROOM_MUSICTITLE`
+/// on a catalog miss (CP949 bytes at VA `0x64c618`, fresh read
+/// `ev_81af92631dc5fbc79ba8ae58fbcbab1927c9574e95b8062c868336e0c1292bb5`).
+const ROOM_MUSIC_MISSING: &str = "[정보]등록하지 않은 곡입니다.";
+
+/// Random-room caption written into `IDC_TEXT_SROOM_MUSICTITLE` on a
+/// catalog hit while the song word's high nibble stands (VA `0x64c638`,
+/// push sites `0x525b0f`/`0x525e68`/`0x526259`, same read).
+const ROOM_RANDOM_TITLE: &str = "<< Random Room >>";
+
+/// CP949 byte length of `text`: ASCII is one byte, everything else in
+/// the shipped titles is a two-byte code.
+fn cp949_title_bytes(text: &str) -> usize {
+    text.chars()
+        .map(|character| usize::from(!character.is_ascii()) + 1)
+        .sum()
 }
 
-/// Selected-song label (the song table lives server-side, so the id).
+/// Truncate one music title the way the common row-fill arm does
+/// (`FUN_00525240` file `0x125240`: lengths below 24 bytes go whole,
+/// else the first 20 bytes plus `..`). The branch-B flag arm uses `...`
+/// (`0x52607a`, string VA `0x649d58`); the new-list gate is
+/// `FUN_00526b10` at `0x5262a1`.
+fn truncate_music_title(title: &str) -> String {
+    if cp949_title_bytes(title) < 0x18 {
+        return title.to_owned();
+    }
+    let mut kept = String::new();
+    let mut used = 0usize;
+    for character in title.chars() {
+        let width = usize::from(!character.is_ascii()) + 1;
+        if used + width > 0x14 {
+            break;
+        }
+        used += width;
+        kept.push(character);
+    }
+    kept.push_str("..");
+    kept
+}
+
+/// Catalog-miss caption used by the Waiting song label (the song table
+/// lives server-side outside the room row's catalog).
 #[must_use]
 pub(crate) fn room_music_label(music_id: u16) -> String {
     format!("M{music_id}")
 }
 
-/// Difficulty label (`EX`/`NX`/`HX`/`RX`; raw code while unknown).
+/// Song-title text for `IDC_TEXT_SROOM_MUSICTITLE` (child 2) from the
+/// exe row fill `FUN_00525240` (file `0x125240`, fresh read
+/// `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`).
+/// The catalog lookup runs first: `None` is a lookup miss and writes the
+/// unregistered notice (VA `0x64c618`, miss arm before any high-nibble
+/// test, even on a random-flag word). `Some(title)` is a lookup hit: a
+/// high nibble on the song word writes `<< Random Room >>` (VA `0x64c638`),
+/// else the record title byte `+0x6c` is truncated on the common arm; an
+/// empty hit title stays empty (bytes
+/// `ev_81af92631dc5fbc79ba8ae58fbcbab1927c9574e95b8062c868336e0c1292bb5`).
 #[must_use]
-pub(crate) fn room_difficulty_label(difficulty: u8) -> String {
-    match Difficulty::from_code(difficulty) {
-        Some(Difficulty::Ex) => "EX".to_owned(),
-        Some(Difficulty::Nx) => "NX".to_owned(),
-        Some(Difficulty::Hx) => "HX".to_owned(),
-        Some(Difficulty::Rx) => "RX".to_owned(),
-        None => format!("DIF {difficulty}"),
+pub(crate) fn room_music_title(song_word: u32, catalog_title: Option<&str>) -> String {
+    match catalog_title {
+        None => ROOM_MUSIC_MISSING.to_owned(),
+        Some(title) => {
+            if song_word & !ROOM_SONG_WORD_MASK != 0 {
+                ROOM_RANDOM_TITLE.to_owned()
+            } else {
+                truncate_music_title(title)
+            }
+        }
     }
 }
 
-/// Key-mode label (`3KEY`/`5KEY`/`7KEY`; raw code while unknown).
-#[must_use]
-pub(crate) fn room_key_label(key_mode: u8) -> String {
-    match KeyMode::from_u8(key_mode) {
-        Ok(KeyMode::ThreeKeys) => "3KEY".to_owned(),
-        Ok(KeyMode::FiveKeys) => "5KEY".to_owned(),
-        Ok(KeyMode::SevenKeys) => "7KEY".to_owned(),
-        Err(_) => format!("KEY {key_mode}"),
-    }
-}
-
-/// Scroll-speed label (`X0.5`..`X6`, `XR`; raw code while unknown).
-#[must_use]
-pub(crate) fn room_speed_label(speed: u8) -> String {
-    match GameSpeed::from_code(speed) {
-        Some(GameSpeed::X05) => "X0.5".to_owned(),
-        Some(GameSpeed::X10) => "X1".to_owned(),
-        Some(GameSpeed::X15) => "X1.5".to_owned(),
-        Some(GameSpeed::X20) => "X2".to_owned(),
-        Some(GameSpeed::X25) => "X2.5".to_owned(),
-        Some(GameSpeed::X30) => "X3".to_owned(),
-        Some(GameSpeed::X35) => "X3.5".to_owned(),
-        Some(GameSpeed::X40) => "X4".to_owned(),
-        Some(GameSpeed::X45) => "X4.5".to_owned(),
-        Some(GameSpeed::X50) => "X5".to_owned(),
-        Some(GameSpeed::X60) => "X6".to_owned(),
-        Some(GameSpeed::Xr) => "XR".to_owned(),
-        None => format!("SPD {speed}"),
-    }
-}
-
-/// Seat label (`seated/capacity`).
+/// Seat label `"(seated/capacity)"` from the row fill `FUN_00525240`
+/// (file `0x125240`): `sprintf("(%d/%d)", row[+0x91], row[+0x90])`,
+/// format string VA `0x64c64c` (xref `0x12552f`,
+/// `ev_8025e3b3fe702aa6e27ce2c37ccac4bae63922badbb50d751f4efc0b2f764791`;
+/// batch `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`).
 #[must_use]
 pub(crate) fn room_capacity_label(room: &RoomListEntry) -> String {
-    format!("{}/{}", room.user_count, room.capacity)
+    format!("({}/{})", room.user_count, room.capacity)
 }
 
-/// Level-gate label (`LV min-max`).
-#[must_use]
-pub(crate) fn room_level_label(room: &RoomListEntry) -> String {
-    format!("LV {}-{}", room.min_level, room.max_level)
-}
-
-/// Lock label (`LOCK` with a password, `OPEN` without).
-#[must_use]
-pub(crate) fn room_lock_label(has_password: bool) -> &'static str {
-    if has_password {
-        "LOCK"
-    } else {
-        "OPEN"
-    }
-}
-
-/// Lock-line ink: red while a password is set, dim otherwise.
-pub(crate) fn room_lock_ink(locked: bool) -> u32 {
-    if locked {
-        pack_xrgb(0xFF, 0x50, 0x50)
-    } else {
-        pack_xrgb(0x90, 0x90, 0x90)
-    }
-}
-
-/// Ordered detail entries for one room: (`State_Room.bnd`
-/// control id, text).
+/// Ordered detail entries for one room: (`State_Room.bnd` control id,
+/// text). Only child 0 (room name), child 1 (seat count), and child 2
+/// (song title) carry text; the icon children and the unused child 10
+/// level-range well stay empty (`FUN_00525240`, fresh
+/// `ev_762435ab91bf7e9d18a8e980231ba742af0ca0c3d8c9bd7c29aec2c0dd90d2b7`).
 #[must_use]
 pub(crate) fn room_detail_entries(
     room: &RoomListEntry,
 ) -> [(&'static str, String); ROOM_DETAIL_LINES] {
+    room_detail_entries_for(room, u32::from(room.music_id), None)
+}
+
+/// Detail entries for a bound room with the live song word (high nibble
+/// included) and the staged catalog title, when one names the song.
+#[must_use]
+pub(crate) fn room_detail_entries_for(
+    room: &RoomListEntry,
+    song_word: u32,
+    catalog_title: Option<&str>,
+) -> [(&'static str, String); ROOM_DETAIL_LINES] {
     [
         (ROOM_DETAIL_TITLE_ID, room.title.clone()),
         (ROOM_DETAIL_USERS_ID, room_capacity_label(room)),
-        (ROOM_DETAIL_MUSIC_ID, room_music_label(room.music_id)),
         (
-            ROOM_DETAIL_DIFFICULTY_ID,
-            room_difficulty_label(room.difficulty),
+            ROOM_DETAIL_MUSIC_ID,
+            room_music_title(song_word, catalog_title),
         ),
-        (ROOM_DETAIL_KEY_ID, room_key_label(room.key_mode)),
-        (ROOM_DETAIL_MODE_ID, room_mode_label(room.game_mode)),
-        (ROOM_DETAIL_SPEED_ID, room_speed_label(room.speed)),
-        (ROOM_DETAIL_LEVEL_ID, room_level_label(room)),
-        (
-            ROOM_DETAIL_LOCK_ID,
-            room_lock_label(room.has_password).to_owned(),
-        ),
+        (ROOM_DETAIL_DIFFICULTY_ID, String::new()),
+        (ROOM_DETAIL_KEY_ID, String::new()),
+        (ROOM_DETAIL_MODE_ID, String::new()),
+        (ROOM_DETAIL_SPEED_ID, String::new()),
+        (ROOM_DETAIL_LEVEL_ID, String::new()),
+        (ROOM_DETAIL_LOCK_ID, String::new()),
     ]
 }
 
@@ -850,14 +856,18 @@ pub(crate) fn paint_room_row_icons(frame: &mut Frame<'_>, art: &SceneArt, rooms:
     }
 }
 
-/// Icon body behind one icon-rect detail label (`None` for the
-/// text-only fields): the label stands in for the icon body, so a
-/// staged figure silences it and the icon pass owns the rect.
+/// Icon body behind one icon-rect detail control (`None` for the
+/// text-only fields). The row fill writes no text into these controls,
+/// so a staged figure owns the rect and an unstaged one stays bare.
 pub(crate) fn room_icon_sprite_for_detail(id: &str) -> Option<&'static str> {
-    if id == ROOM_DETAIL_MODE_ID {
+    if id == ROOM_DETAIL_SPEED_ID {
+        Some("Room_Speed.ojs")
+    } else if id == ROOM_DETAIL_MODE_ID {
         Some(ROOM_MODE_SPRITE)
     } else if id == ROOM_DETAIL_KEY_ID {
         Some(ROOM_OM_SPRITE)
+    } else if id == ROOM_DETAIL_LOCK_ID {
+        Some(ROOM_PASSWORD_SPRITE)
     } else {
         None
     }
@@ -885,14 +895,12 @@ pub(crate) fn paint_room_details(
         return;
     };
     let Some(art) = art else {
-        for (slot, (id, text)) in room_detail_entries(room).iter().enumerate() {
-            let ink = if *id == ROOM_DETAIL_LOCK_ID {
-                room_lock_ink(room.has_password)
-            } else {
-                art_title_ink()
-            };
+        for (slot, (_, text)) in room_detail_entries(room).iter().enumerate() {
+            if text.is_empty() {
+                continue;
+            }
             let (x, y) = room_detail_fallback_origin(slot, rooms.len(), frame);
-            paint_room_detail_line(frame, x, y, text, ink);
+            paint_room_detail_line(frame, x, y, text, art_title_ink());
         }
         return;
     };
@@ -904,21 +912,16 @@ pub(crate) fn paint_room_details(
         // Number, title, and seat count ride the pinned row fields
         // instead of the template rects (the count's `ROOM_USER` rect
         // paints background in the live capture).
-        if *id == ROOM_DETAIL_TITLE_ID || *id == ROOM_DETAIL_USERS_ID {
+        if text.is_empty() || *id == ROOM_DETAIL_TITLE_ID || *id == ROOM_DETAIL_USERS_ID {
             continue;
         }
-        // A staged icon figure owns its rect; the text label stands
-        // down (it is the figure-less stand-in).
+        // A staged icon figure owns its rect; no text label is painted
+        // over an icon-rect control (`FUN_00525240` writes frames only).
         if room_icon_sprite_for_detail(id).is_some_and(|sprite| art.figures.contains_key(sprite)) {
             continue;
         }
         let Some(placement) = placements.iter().find(|entry| entry.id == *id) else {
             continue;
-        };
-        let ink = if *id == ROOM_DETAIL_LOCK_ID {
-            room_lock_ink(room.has_password)
-        } else {
-            art_title_ink()
         };
         paint_room_text_into_rect(
             frame,
@@ -929,7 +932,7 @@ pub(crate) fn paint_room_details(
                 h: placement.rect.h,
             },
             text,
-            caption_ink(ink),
+            caption_ink(art_title_ink()),
         );
     }
 }
