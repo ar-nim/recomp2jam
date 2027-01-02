@@ -269,6 +269,37 @@ saturates every nonzero option at 120. Differences between 1/2/3 are
 then in the transient, not the settled frame. The capture must settle
 that, not this dossier.
 
+### Follow-up fresh REA (2027-01-02): which pixels the scalar clips
+
+The scalar is not consumed by `FUN_0056eea0` (the archive
+`Note_Image.ojs` body column) nor by `FUN_0056eca0` (heads). It clips
+a separate procedural long-note tail layer:
+
+- `FUN_0056bad0` allocates a 120x121 RGB buffer (`0xaa28` bytes = one
+  `120*121*3` image regenerated for three surfaces), builds the three
+  `CImageSurface` objects in CNewNote at `+0x90/+0x13c/+0x1e8`, and
+  sets seven lane pointers at CNewNote `+0x74..+0x8c` to those
+  surfaces in the pattern `[0,1,0,2,0,1,0]` (lane ink families:
+  white/blue/white/yellow/white/blue/white). `ev_3991d480cf0fc105d54a693c072bf07f182cb4ee86c56218d16f0d871251c7de`.
+- Per-frame `FUN_004de7e0` (called from Playing paint `FUN_004e9030`
+  and its twins) calls `FUN_00571060` when `FUN_00570a50() == 2`.
+  `FUN_00571060` steps the scalar (`FUN_0056bda0`), fans out `FUN_0056c060`,
+  and calls `FUN_0056c670` once per lane. `ev_06226233fc9f54e3c3d00d15a12b357a61242c7477187056d794f99319d08387`.
+- `FUN_0056c670` calls `FUN_0056c810` to build the lane segment list,
+  then `FUN_0056c2f0` twice; `FUN_0056c2f0` selects the per-lane
+  procedural surface `[CNewNote + lane*4 + 0x74]` and computes the
+  clipped source RECT from CNewNote's current scalar (`+0`) and
+  segment row, blitting through `FUN_005844a0`. `ev_09d88e1e0bd1956f8553612888a5c755ad3a6bd33ec4ba548abc7683f1fc7380`,
+  `ev_11135aa1ffd48043542f0242b4312e70c310318ce9c24f65239ec56f717f5d8a`,
+  `ev_945ed1e5053961596b410d53c04b78b0fcaadc096f2e28b4abb501e63acecc5f`.
+
+Ruling: the `NoteTail` option changes the separate procedural long-note
+tail layer only. The archive `Note_Image.ojs` body column is
+width-independent. The shell does not paint this procedural layer yet;
+the live leg pins body-column width independence and the missing layer
+stays OPEN (`live_staged_hold_body_column_ignores_the_note_tail_pair`,
+`docs/parity/playing-test-audit-legs.md` row 10).
+
 ### Rig brief — staged-art capture
 
 - Set `NOTE/NoteTail` to 0, 1, 2 and 3 in separate boots (or press the

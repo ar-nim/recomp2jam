@@ -163,8 +163,7 @@ mod tests {
     }
 
     /// Widest row where two frames disagree inside one staged lane
-    /// column. The hold beam is the only action-layer ink that moves
-    /// when the `NoteTail` selection changes at a fixed song instant.
+    /// column.
     fn widest_hold_diff(before: &[u32], after: &[u32], column: Rect) -> usize {
         let (width, height) = native_size();
         let left = usize::try_from(column.x.max(0)).unwrap_or(0);
@@ -746,11 +745,29 @@ mod tests {
         finish(session, gateway.server);
     }
 
-    /// CONFIRMED (fresh REA): hold width consumer `FUN_0056bed0` computes
-    /// `trunc(((scale-1)*pair_y + pair_x) * speed / 160)` clamped 0..120
-    /// (`ev_c214880a…`); the tail sprite style table stays OPEN elsewhere.
+    /// OPEN DEVIATION: `FUN_0056eea0` blits the archive lane body
+    /// column (`Note_Image.ojs` slot `lane + 7`) and never reads the
+    /// `NoteTail` width scalar. Fresh REA: the scalar lives at CNewNote
+    /// (Playing `+0xfec`, current `+0`, target `+4`) and clips the
+    /// separate procedural long-note tail layer: `FUN_0056bad0` builds
+    /// three 120x121 `CImageSurface` objects at CNewNote
+    /// `+0x90/+0x13c/+0x1e8` and points lanes at them from
+    /// `+0x74..+0x8c` (pattern `[0,1,0,2,0,1,0]`), and per-frame
+    /// `FUN_004de7e0 -> FUN_00571060 -> FUN_0056c670 -> FUN_0056c2f0`
+    /// clips those sprite blits using the scalar
+    /// (`ev_09d88e1e0bd1956f8553612888a5c755ad3a6bd33ec4ba548abc7683f1fc7380`,
+    /// `ev_3991d480cf0fc105d54a693c072bf07f182cb4ee86c56218d16f0d871251c7de`,
+    /// `ev_06226233fc9f54e3c3d00d15a12b357a61242c7477187056d794f99319d08387`).
+    /// The shell does not paint that procedural layer yet; it applies
+    /// the scalar only to the no-archive `TAIL_BEAM` fallback
+    /// (`selecting_note_tail_pair_changes_the_painted_hold_width`).
+    /// This leg pins the staged body column as width-independent, so it
+    /// passes honestly while the missing layer stays OPEN.
+    /// Next evidence step: implement the `FUN_0056bad0` procedural tail
+    /// surfaces and `FUN_0056c2f0` width clip (or capture-verify a
+    /// staged equivalent), then pin the pair 0 vs pair 3 change there.
     #[test]
-    fn live_staged_hold_art_width_follows_the_selected_note_tail_pair() {
+    fn live_staged_hold_body_column_ignores_the_note_tail_pair() {
         // Live chain: main.rs::run_play -> connect::connect_and_login_with_transport
         // -> assemble_online_session -> stage_live_art ->
         // GameLoop::ingest_snapshot -> ScreenGame::enter_screen(Playing) ->
@@ -758,7 +775,9 @@ mod tests {
         // LivePlay::paint_hold_tails -> LivePlay::paint_tail_span.
         // Archives absent -> skip cleanly (CI has no game data).
         if !playing_render_archives_present() {
-            println!("SKIP live_staged_hold_art_width_follows_the_selected_note_tail_pair: install-root absent");
+            println!(
+                "SKIP live_staged_hold_body_column_ignores_the_note_tail_pair: install-root absent"
+            );
             return;
         }
         let hold = (3, 150_000, 151_000, 7);
@@ -772,17 +791,14 @@ mod tests {
         session.stage_live_art();
         let wide = paint_playing_at(&mut session, 149_500);
 
+        assert_eq!(note_tail_width(0, 1.0, 80.0), 0);
+        assert_eq!(note_tail_width(3, 1.0, 80.0), 27);
         let (width, height) = native_size();
         let lane = HighwayGeometry::centered(width, height).lane_rect(3);
         let measured = widest_hold_diff(&narrow, &wide, lane);
-        let expected = usize::try_from(note_tail_width(3, 1.0, 80.0)).expect("width fits usize");
-        assert!(
-            measured > 0,
-            "pair 0 and pair 3 must change the staged hold width"
-        );
-        assert!(
-            measured <= expected,
-            "the changed ink must stay inside the {expected}-px hold width, got {measured}"
+        assert_eq!(
+            measured, 0,
+            "the staged Note_Image body column must ignore the NoteTail scalar; the separate procedural tail layer is OPEN"
         );
 
         clear_hold_art_inputs();
