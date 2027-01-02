@@ -72,7 +72,7 @@ Fresh evidence legend:
 | 7 | `live_staged_playing_geometry_travels_with_the_figure_from_boot` | staging seam + pill-stock BP fill; `E_HANDLERS` | CONFIRMED | fixed BP comment + doc line. |
 | 8 | `live_transformed_playing_image_keeps_the_staged_position_and_size_from_boot` | bound `State_Playing.bnd` rect verbatim; model shell fill inside rect; sprite-transform arm OPEN; `E_SINK2` | FIXED TEST | post-merge drift: the old +4 offset leaked staged sprite rows; now asserts the bound rect and model shell, sprite transform OPEN. |
 | 9 | `live_control_frame_count_stages_one_frame_from_boot` | EXIT frame-0 hide; count clamp `FUN_0056b730`; `E_APP1`, `E_TICK` | CONFIRMED | doc comment with fresh evidence. |
-| 10 | `live_staged_hold_art_width_follows_the_selected_note_tail_pair` | `FUN_0056bed0`: `trunc(((scale-1)*y+x)*speed/160)` clamp 0..120; `E_SINK2` | CONFIRMED | doc comment; formula matches. |
+| 10 | `live_staged_hold_body_column_ignores_the_note_tail_pair` | `FUN_0056bed0`: `trunc(((scale-1)*y+x)*speed/160)` clamp 0..120 (`ev_c214880a…`); `FUN_0056eea0` body column ignores scalar; scalar clips separate CNewNote procedural tail layer: `FUN_0056bad0` builds three 120x121 `CImageSurface`s at CNewNote `+0x90/+0x13c/+0x1e8` and sets lane pointers `+0x74..+0x8c` pattern `[0,1,0,2,0,1,0]` (`ev_3991d480cf0fc105d54a693c072bf07f182cb4ee86c56218d16f0d871251c7de`); per-frame `FUN_004de7e0` (`ev_06226233fc9f54e3c3d00d15a12b357a61242c7477187056d794f99319d08387`) -> `FUN_00571060` -> `FUN_0056c670` -> `FUN_0056c810` segment list -> `FUN_0056c2f0` clipped blit (`ev_09d88e1e0bd1956f8553612888a5c755ad3a6bd33ec4ba548abc7683f1fc7380`) | OPEN DEVIATION | Rewrote live leg to pin the staged `Note_Image` body column as width-independent (`measured == 0`, pair 0 vs 3 scalar widths 0/27); fallback `TAIL_BEAM` width stays pinned by `selecting_note_tail_pair_changes_the_painted_hold_width`. Shell does not paint the procedural tail layer yet. Next evidence step: implement the `FUN_0056bad0` procedural surfaces and `FUN_0056c2f0` width clip (or capture-verify a staged equivalent), then pin pair 0 vs pair 3 pixel change on that layer. |
 | 11 | `live_long_note_combo_hides_after_the_hold_chain_breaks` | `FUN_004e21c0` 1000 ms one-shot +0x1818; sink case 0xe arms timer; `E_APP1`, `E_SINK2` | CONFIRMED | doc comment; photo digit anchor noted OPEN in ledger. |
 | 12 | `live_song_start_keeps_the_exe_lane_note_inks` | `FUN_0056eca0`->`FUN_0056b730` lane sprite, no colour arg; `E_APP1` | CONFIRMED | doc comment with fresh evidence. |
 | 13 | `live_playing_shell_legs::live_playing_shell_scene_cues_replace_the_active_record_from_boot` | Planet cue 9 loop / Loading+Playing silence (`docs/audio-cue-entry-stop-statics.md`, `Screen::bgm_cue`); Result cue 0x13 belongs to row 17 (`E_SINK2`) | CONFIRMED | doc comment corrected to the scene-cue table (no Result claim). |
@@ -148,17 +148,21 @@ Fresh evidence legend:
 | 83 | `live_input_legs::live_result_retry_reaches_playing_from_boot` | `FUN_004c2cf0` solo retry sends 0xfaa, no battle sibling gate; `E_HANDLERS` | CONFIRMED | 4010 body empty + life reset confirmed. |
 | 84 | `live_art::live_matches_declaration_on_walked_screens_when_archives_present` | staging-vs-declaration seam over the walked Play screen set | CONFIRMED | seam: staging checklist; Playing row included. |
 
-Counts after second QA: CONFIRMED 66, OPEN DEVIATION 14, FIXED TEST 3, FIXED CODE 1. Post-merge TimeBar drift fix moves row 8 to FIXED TEST: CONFIRMED 65, OPEN DEVIATION 14, FIXED TEST 4, FIXED CODE 1. Burndown settles rows 63 (VOL writer) and 66 (TIME fill rect) to CONFIRMED: CONFIRMED 67, OPEN DEVIATION 12, FIXED TEST 4, FIXED CODE 1.
+Counts after second QA: CONFIRMED 66, OPEN DEVIATION 14, FIXED TEST 3, FIXED CODE 1. Post-merge TimeBar drift fix moves row 8 to FIXED TEST: CONFIRMED 65, OPEN DEVIATION 14, FIXED TEST 4, FIXED CODE 1. Burndown settles rows 63 (VOL writer) and 66 (TIME fill rect) to CONFIRMED: CONFIRMED 67, OPEN DEVIATION 12, FIXED TEST 4, FIXED CODE 1. NoteTail layer reclassification (row 10 CONFIRMED -> OPEN DEVIATION): CONFIRMED 66, OPEN DEVIATION 13, FIXED TEST 4, FIXED CODE 1.
 
 ## OPEN section (next evidence steps)
 
-1. **Long-note art / anchors (tests 11, 60, 62, 69)**: exe
-   hold-span beam/tail sprite consumer untraced (`0x67fe8c` is the
-   ported option width-pair table via `FUN_0056bf40`/`FUN_0056bfb0`,
-   not a style table); caption plate (91,282) and digit row (110,304)
-   photo-pinned. Row 63's VOL writer is now traced (CONFIRMED).
-   Next: trace the hold-span beam/tail sprite consumer and the control
-   rect writers.
+1. **Long-note art / anchors (tests 10, 11, 60, 62, 69)**: fresh REA
+   traces the `NoteTail` width scalar to CNewNote's separate procedural
+   tail layer (`FUN_0056bad0` builds three 120x121 surfaces; per-frame
+   `FUN_004de7e0` -> `FUN_00571060` -> `FUN_0056c670` -> `FUN_0056c2f0`
+   clips it; row 10). `FUN_0056eea0`'s archive body column ignores the
+   scalar. The shell does not paint the procedural layer yet; next step:
+   implement those surfaces and clip, then pin pair 0 vs 3 pixels on
+   that layer. `0x67fe8c` is the ported option width-pair table via
+   `FUN_0056bf40`/`FUN_0056bfb0`, not a style table; caption plate
+   (91,282) and digit row (110,304) photo-pinned. Row 63's VOL writer is
+   now traced (CONFIRMED). Next: trace the remaining control rect writers.
 4. **Peer gauge paint (test 57)**: 4015 Life reaches the peer word
    (`FUN_0055fa20`), but the shell paints a procedural green bar, not the
    staged `Avatar_Info_LifeGauge.ojs`. Next: trace the exe gauge fill painter.

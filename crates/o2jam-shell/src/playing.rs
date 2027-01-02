@@ -511,6 +511,14 @@ pub const fn note_tail_pair(note_tail: u8) -> (f32, f32) {
 /// (`FUN_005f7260`), then clamp to the 0..=120 scalar range.
 /// (The exe has no +0.5 rounding term here; that term belongs to
 /// the sub-tick height arm in `FUN_0056e170` case 8.)
+/// Fresh REA (`ev_09d88e1e0bd1956f8553612888a5c755ad3a6bd33ec4ba548abc7683f1fc7380`,
+/// `ev_3991d480cf0fc105d54a693c072bf07f182cb4ee86c56218d16f0d871251c7de`):
+/// this scalar does not apply to `FUN_0056eea0`'s archive
+/// `Note_Image.ojs` body column. It clips CNewNote's separate
+/// procedural long-note tail layer (three 120x121 surfaces built by
+/// `FUN_0056bad0`, per-lane pointers at CNewNote `+0x74`, blitted by
+/// `FUN_0056c2f0` from per-frame `FUN_00571060` -> `FUN_0056c670`).
+/// The shell paints only the fallback `TAIL_BEAM` clip so far.
 #[must_use]
 pub fn note_tail_width(note_tail: u8, chart_scale: f32, speed: f32) -> u32 {
     let (pair_x, pair_y) = note_tail_pair(note_tail);
@@ -4387,7 +4395,9 @@ impl LivePlay {
         }
     }
 
-    /// Hold-art width this run paints for its selected `NoteTail`.
+    /// Fallback hold-beam width this run reads for its selected
+    /// `NoteTail` (the exe scalar clips its separate procedural tail
+    /// layer; see [`note_tail_width`]).
     #[must_use]
     pub fn hold_art_width(&self) -> u32 {
         self.hold_art_inputs
@@ -5271,8 +5281,11 @@ impl LivePlay {
         }
     }
 
-    /// The exe's width scalar as a per-lane clip: centered on the
+    /// Fallback-only form of the exe's width scalar: centered on the
     /// lane column and trimmed to that column's own art boundary.
+    /// In 7.55 the scalar clips CNewNote's procedural tail layer, not
+    /// the archive body column; this shell clip serves `TAIL_BEAM`
+    /// when no note-body art is staged.
     fn hold_width_clip(
         &self,
         geom: &HighwayGeometry,
@@ -5297,7 +5310,8 @@ impl LivePlay {
     /// (fresh REA `ev_53cbb1670fa4ab4f1e88fc82306844e5ba34af0803a84474ee33a704a2cd2094`)
     /// blits the lane's body column (`Note_Image.ojs` slot `lane + 7`,
     /// records 21..41) over the whole span, band-clamped; it never
-    /// consults a separate release-beam control. Held heads then take
+    /// consults a separate release-beam control and never reads the
+    /// CNewNote `NoteTail` width scalar (`play + 0xfec`). Held heads then take
     /// the staged kit lane beam ([`LANE_BEAM_STEM`]), the `.oja` hold
     /// rings ([`HOLD_RING_SPRITE`]) or the static long effect; without
     /// staged art the procedural [`TAIL_BEAM`] core stands in.
