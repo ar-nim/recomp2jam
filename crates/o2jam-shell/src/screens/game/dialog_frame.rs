@@ -280,16 +280,16 @@ mod tests {
         );
     }
 
-    /// CONFIRMED — the pump `FUN_00476330` (VA `0x476330`, file `0x76330`,
-    /// fresh REA
-    /// `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`)
-    /// keeps one active dialog object pointer (`local_12c`) and constructs a
-    /// class only while that pointer is null; it does not destroy a live
-    /// dialog on a message-type change. Destruction runs on close type 100
-    /// and when the show call (`+0x58`) returns 0, and the pointer clears
-    /// then. Each dialog object owns its controls' press state (`FUN_00433ba0`,
-    /// `FUN_00434f10`, `FUN_0043adb0`, ...), so a press held on one sheet
-    /// cannot light another.
+    /// CONFIRMED — per-control ownership in the pump `FUN_00476330` (VA
+    /// `0x476330`, file `0x76330`): its dialog pointer local is stack slot
+    /// `[EBP-0x128]`, zeroed on every pump call at VA `0x47636d` (not a
+    /// persistent pointer); `this+0x178` holds the last command code (VA
+    /// `0x4766c0`). Constructed dialogs append to vector `this+0xf70` (VA
+    /// `0x4777bd`) and command 100 destroys/pops from it (VAs
+    /// `0x4774f2`-`0x47758d`), so several dialogs stay open at once. Each
+    /// control owns its own `+0x60` press word, and this selector keys state
+    /// by `(host, code)`, so a press on one sheet cannot light another.
+    /// Fresh assembly read: `ev_cf34a7fa7a8130cd9d5e122d6acb9f02d9ac0897a6f599c94c2b895b553b6cd1`.
     #[test]
     fn press_on_another_host_does_not_light_the_open_sheet() {
         let mut state = DialogFrameState::default();
