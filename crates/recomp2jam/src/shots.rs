@@ -1100,8 +1100,28 @@ fn real_757_chart() -> Option<Real757Chart> {
     Some((chart.hit_onsets_ms(), chart.tempo.clone()))
 }
 
+/// Synthetic loader `TempoMap` for `SCRIPTED_CHART` at 120 BPM:
+/// both fixture notes (the 5000 ms tap and the 5400 ms hold tail) sit
+/// inside measure 2 (4000..6000 ms at 120 BPM), so the exe loader rule
+/// `FUN_00571d60` pushes measure starts 0, 1, 2 and the closing measure
+/// 3 at ms 6000, tick 576. 6000 ms lands after the 5100 ms Playing
+/// shots and the 5400 ms release and before the 7000 ms Result paints.
+fn scripted_chart_tempo() -> o2jam_game::TempoMap {
+    let events = [o2jam_file::OjnEvent {
+        measure: 2,
+        kind: 2,
+        values: vec![1],
+    }];
+    o2jam_game::build_level_chart(120.0, &events).tempo
+}
+
 fn seed_chart(game: &mut ScreenGame) {
     game.load_chart_holds(SCRIPTED_CHART.to_vec());
+    // Stage the fixture's own loader measure-tick list after the
+    // reload: `replace_play_state` carries staged timing across loads,
+    // so without this `SCRIPTED_CHART` would inherit the real 757
+    // chart's long list staged earlier in `capture_all`.
+    game.set_chart_tempo(scripted_chart_tempo());
 }
 
 /// Art-less `STATE_CHANNEL` fallback: stage the empty scene so the
@@ -6102,6 +6122,68 @@ mod tests {
     /// (same rows, add `0x4c3ca9`, ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710).
     /// Live chain: main.rs::run_play -> shots solo walk -> paint_result ->
     /// result_rank_rows -> paint_result_rank_rows.
+    /// Fixture guard for the scripted 2-note chart (`SCRIPTED_CHART`):
+    /// `seed_chart` must stage a matching synthetic loader tempo list
+    /// after `load_chart_holds`, even when a prior long chart tempo
+    /// (the real 757 chart staged earlier in `capture_all`) was active
+    /// and `replace_play_state` carries staged timing across reloads.
+    /// Exe loader `FUN_00571d60` pushes measure starts through one
+    /// measure past the last record measure (`+0x4f0` list, closing
+    /// push at `0x572b47`, `ev_d739eedf3a690f285440a91c44c1ab079f1bdd2f5998b5026a00e1cb55f1ac67`);
+    /// `FUN_00577630` (`ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`)
+    /// drains that list and emits sink event 10 -> word `+0x3c = 4` ->
+    /// `FUN_004ea8b0`/`FUN_004eb0e0` (`ev_9adb723ea06452412b53adb7c4cf2f7e43ee8aed2ba4bfc2ef399d2d70483519`),
+    /// never `last + 1500` (which for the 5400 ms tail would be 6900 ms).
+    /// Seam: harness fixture seam over `seed_chart` and
+    /// `ScreenGame::paint_at` with a synthetic chart tempo.
+    #[test]
+    fn scripted_fixture_ends_from_its_own_measure_list() {
+        let tempo = scripted_chart_tempo();
+        assert_eq!(
+            tempo.measure_ticks.last().copied(),
+            Some(o2jam_game::MeasureTick {
+                measure: 3,
+                ms: 6_000,
+                tick: 576,
+            })
+        );
+        // Prior long tempo like real o2ma757 staged before `seed_chart`.
+        let prior_events = [o2jam_file::OjnEvent {
+            measure: 28,
+            kind: 2,
+            values: vec![1],
+        }];
+        let prior_tempo = o2jam_game::build_level_chart(120.0, &prior_events).tempo;
+        assert_eq!(
+            prior_tempo.measure_ticks.last().map(|entry| entry.ms),
+            Some(58_000)
+        );
+
+        let mut game = seeded_game();
+        game.set_chart_tempo(prior_tempo);
+        walk_to_playing(&mut game);
+        assert_eq!(game.screen(), Screen::Playing);
+        seed_chart(&mut game);
+        game.strike_at(2, 5_000);
+        game.strike_at(0, SCRIPTED_HOLD_STRIKE_MS);
+        game.release_at(0, SCRIPTED_HOLD_RELEASE_MS);
+
+        let mut before_probe = native_probe();
+        paint_probe(&mut before_probe, |frame| game.paint_at(frame, 5_999));
+        assert_eq!(
+            game.screen(),
+            Screen::Playing,
+            "closing entry is still active before 6000 ms"
+        );
+        let mut close_probe = native_probe();
+        paint_probe(&mut close_probe, |frame| game.paint_at(frame, 6_000));
+        assert_eq!(
+            game.screen(),
+            Screen::Result,
+            "scripted fixture must end from its own measure list at 6000 ms"
+        );
+    }
+
     #[test]
     fn solo_walk_builds_one_rank_free_row() {
         // The solo room holds no peers: one named row, no rank
