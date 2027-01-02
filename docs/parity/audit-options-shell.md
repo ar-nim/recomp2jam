@@ -80,7 +80,7 @@ Fresh REA reads this pass:
 | `clicking_key_test_paints_the_staged_check_body` | `FUN_004383d0` case `0x2520a005` flips `+0x72`; `FUN_004392d0` shows panel (`EV_KEY_INIT`, `EV_KEY_PAINT`) | CONFIRMED | Comment adds EV id; live chain kept. |
 | `every_exe_key_table_dik_paints_its_lane_glyph` | `FUN_00438080` 37-byte table + `FUN_00439230` find, `FUN_00439780` origins (`EV_KEY_INIT`, `EV_KEY_PAINT`) | CONFIRMED | Comment cites EV/seam. |
 | `hovering_key_sheet_state_controls_leaves_the_three_key_frame_unchanged` | `0x439000`/`0x439780`/`0x439230` read no hover (`EV_KEY_PAINT`, pin P3) | CONFIRMED | Comment adds fresh EV and live paint chain (guarded name kept). |
-| `hovering_key_sheet_state_controls_leaves_the_seven_key_frame_unchanged` | same (`EV_KEY_PAINT`, pin P3) | CONFIRMED | Comment adds fresh EV and live paint chain. |
+| `hovering_key_sheet_state_controls_leaves_the_seven_key_frame_unchanged` | 7KEY `0x25201004` kind `0x1000`: `FUN_004f6a30` latches `+0x60=1` and `FUN_0042f7c0` paints record 1; `FUN_00433af0`/`FUN_004f72b0(0)` clears only the unselected sibling; `FUN_00437e80`/`FUN_00438080` reset key test off and 3K on reopen; `FUN_004383d0` refuses 7KEY while key test is on and clears only 7KEY's own latch; `ev_82a4be5f7b4e00e107f266735aa634915b985cc2d3c21c0d17bcd0a0685e89b3`, `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`, `ev_d73a1c116c8a1d2280b957ddf2bb20f759f7e672a1b9d22ef1d1f04ba0e1b5fa` | FIXED CODE | Selected 7KEY radio paints active record 1 and stays unchanged on hover; regression asserts post-click differs from pre-click 3K rest, reopen resets to 3K, and the exe-reachable key-test refusal path clears 7KEY's own latch then paints hover record 0; run with install-root so no skip. |
 | `hovering_an_unselected_game_check_keeps_the_rest_frame` | `FUN_0043a7c0` has no hover arm (`EV_GAME_CLICK`) | CONFIRMED | Comment cites EV/live paint chain. |
 | `hovering_a_clipped_sound_bar_keeps_the_clipped_width` | `FUN_0043b690` has no hover arm (`EV_KEY_PAINT`) | CONFIRMED | Comment cites EV/live paint chain; bar crop updated by the `knob_fill` fix. |
 
@@ -119,9 +119,9 @@ Fresh REA reads this pass:
 | `gear_release_inside_opens_the_options_dialog` | planet gear code `0x19200011`; live chain press/release | CONFIRMED | Comment cites live chain; gear handler not re-read. |
 | `promo_heartbeat_pulses_behind_a_planet_options_modal` | CStatePlanet update `0x48e3b0` (docs/wine-boot) behind modal | CONFIRMED | Comment cites live chain; exe update not re-read. |
 | `promo_clock_keeps_rotating_behind_an_options_modal` | same `0x48e3b0` | CONFIRMED | Comment cites live chain; exe update not re-read. |
-| `options_button_hold_repaints_the_active_record_until_release` | labelled two-record hover/press stand-in (`docs/dialog-frame-states.md`) | OPEN DEVIATION | Synthetic stand-in; next step qualified rest/press pack. |
-| `options_sheets_paint_rest_hover_and_active_frames` | labelled sheet frame-state stand-in (`docs/dialog-frame-states.md`) | OPEN DEVIATION | Synthetic stand-in; next step per-sheet rest/press pack. |
-| `options_tab_press_holds_its_active_frame_until_release` | labelled hold-before-release timing stand-in | OPEN DEVIATION | No exe A/B timing pack yet. |
+| `options_keytest_latches_its_active_record_across_release` | KEYTEST `0x2520a005` kind `0xa000`: style 6 (`FUN_0042f5a0(6)`); `FUN_004f6a30` toggles `+0x60`, `FUN_0042f7c0` record 1 or `FUN_0042f810` rest; `FUN_004f6e20` leaves selected record standing; `FUN_00437e80` zeros key test/mode, `FUN_00438080` resets KEYTEST and dispatches 3KEY (`FUN_00433b60(1)`/`FUN_004383d0`), `FUN_004383d0` refuses 7KEY while key test on and clears only 7KEY's own latch; `FUN_00476330` destroys controls on close; `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`, `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5`, `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67`, `ev_d73a1c116c8a1d2280b957ddf2bb20f759f7e672a1b9d22ef1d1f04ba0e1b5fa`, `ev_3708e132814fd55c413f26568ddc77e9be00c5aa40d59fd7f2f17265b41885c3` | FIXED CODE | `DialogFrameState` tracks per-control latches, opens 3K with 3KEY latched, clears host latches on dialog close/open and resets key test/mode to off/3K; regressions pin the exe-reachable KEYTEST+7KEY two-latch state (7K then KEYTEST), key-test-gated 7KEY refusal clearing only its own latch, and reopen reset; red: release returned hover vs latched active. |
+| `options_sheets_paint_rest_hover_and_active_frames` | kind-0 buttons (`0x25100001`, `0x26100001`, `0x2f100001`) style 6: rest base 0, hover `FUN_0042f850` record 0, press `FUN_0042f7c0` record 1, release `FUN_004f6e20` record 0, leave `FUN_0042f810`; `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`, `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5` | CONFIRMED | Existing frame sequence matches fresh style-6 statics. |
+| `options_tab_press_holds_its_active_frame_until_release` | `CDOption` primary vtable `0x644fc4` `+0x24=0x4383c0` empty, `+0x28=0x4383d0`; `CDOptionSound` `0x6452bc` `+0x28=0x43b2b0`; `FUN_00433840` routes event 1/code10 down, event2/code10 release; `ev_68a20350e404b623df2de545e63406807f95632d276458753eefe5bd396261ed`, `ev_85854d42d55650b30b863aa8fa7828f76d18246909d4103264baaf0565284ce8`, `ev_107a9e9092155769be06d949d958abe481d755b620fbe72921e91f6a69b6152d`, `ev_912c7f8276393811b3881246ab11418db4328ac77faf7e2d6f39f17043633772`, `ev_695a5cb1eed026049c0e192ce896717186783ac2672438ce8aa31ee79df98e00` | CONFIRMED | Tab/flip stays release-inside; held face from down arm. |
 | `options_sheets_paint_one_body_on_hover_and_tab_switches` | seam paint invariant; modal paint path | CONFIRMED | Comment added (seam + live chain). |
 | `gear_disc_opens_options_and_escape_closes_it` | `CDOption` ctor state, Escape close (`EV_GAME`); gear `0x19200011` | CONFIRMED | Comment cites live chain and EV. |
 | `options_dialog_clicks_preserve_tab_rebind_and_settings_outputs` | `FUN_0043bf30`/`FUN_00439f40` click arms (`EV_SOUND`, `EV_GAME_CLICK`, `EV_GAME`, `ev_323ac08e…`, `ev_66c52150…`) | FIXED CODE | Golden hash rebased to `0x39003D02E762B462` after NoteType2->0, effect High=2, LongnoteMode 3->1 load, Option lane map, and separate 3K table. |
@@ -165,7 +165,7 @@ Fresh REA reads this pass:
 
 | test / code | OPEN behaviour | next evidence step |
 |---|---|---|
-| `options_button_hold_repaints_the_active_record_until_release`, `options_sheets_paint_rest_hover_and_active_frames`, `options_tab_press_holds_its_active_frame_until_release` | hover/press/held frame language is a labelled stand-in (`docs/dialog-frame-states.md`) | one qualified rest/press pack per option sheet (and tab press timing) |
+| Per-sheet rendered A/B packs (follow-up to closed static frames) | static style-6 record mapping is now pinned; the rendered hover/press crop pairs are still absent (`docs/dialog-frame-states.md`) | one qualified rest/press pack per option sheet (and tab press timing) if a pixel claim is required |
 | Sound bar art clip width | exe clip width source is the control rect from `FUN_0042fe40`/`FUN_0041e230`; port still uses `.bnd` track 229 vs 239 art | stopped-state read of the Sound bar control rect or a qualified rest capture to pin 229 vs 239 |
 | `sound_tab_entry_stops_the_lobby_track…`/`bgmusic_slider_re_cues…` | setter/selector static pinned; live song-audio application and rig SAVE-diff stay OPEN | rig move-one-slider SAVE-diff plus Playing capture |
 | Game registry writes (`FUN_00415eb0`/`FUN_00415d90`) | exe Game SAVE writes `3DEffectLevel` (<3) and `3D_Mode` to the registry; port has no registry and keeps effect words in memory | map registry values into the port profile or a registry shim when the Game SAVE / load path is wired |
@@ -181,15 +181,17 @@ Fresh REA reads this pass:
 | `key_mode_toggle_reloads_the_saved_profile_section` | `FUN_005454c0`/`FUN_00545770` via `OptionsDialog::click_key_tab`; profile load keeps 7K Key map, Key sheet entry loads 3Key (`ev_8b827287…`, `ev_6d199c8f…`) | NEW | Live-chain test: profile load shows 7K KeyQ; Key sheet entry switches to 3K defaults; 7KEY toggle reloads saved Key_1=16. |
 | `sound_exit_switch_and_key_save_leave_the_game_runtime_triplet_unchanged` | `FUN_0043ab00` copies runtime only; `FUN_0043b2b0` Sound EXIT/switch and `FUN_005437f0`/`FUN_00543510` Key SAVE do not (`ev_323ac08e…`) | NEW | Pins runtime triplet unchanged through Sound EXIT, Sound switch, and Key SAVE. |
 | `key_and_game_option_exits_cue_slot_two` | Key EXIT `0x25200017` (`FUN_004383d0`, ev_2f39146a…), Game EXIT `0x2f20000f` (`FUN_00439f40`, ev_1f57c8cd…) call `FUN_00551870(2,0)` | NEW | Pins cue slot 2 for Key and Game exits. |
+| `dialog_frame::tests::latches_are_per_control_and_clear_on_dialog_close` | `FUN_004f6a30` VA `0x4f6a30` per-control `+0x60`; `FUN_00476330` VA `0x476330` destroys controls on close; `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`, `ev_efccd914a1daf965fd5704fae08113b55b51956f7b5619efb3797084f9f70c67` | NEW | Pins KEYTEST kind `0xa000` and 7KEY kind `0x1000` latches coexisting; toggling one leaves the other; close clears remaining latches. |
+| `options::tests::key_test_gates_7key_and_open_resets_mode_and_key_test` | `FUN_00437e80` VA `0x437e80` ctor zeroes key-test `+0x1c8`/mode `+0x1cc`; `FUN_00438080` VA `0x438080` resets KEYTEST and runs 3KEY; `FUN_004383d0` VA `0x4383d0` refuses 7KEY while key test on; `ev_d73a1c116c8a1d2280b957ddf2bb20f759f7e672a1b9d22ef1d1f04ba0e1b5fa` | NEW | Data-independent seam guard: Key open starts 3K/key-test-off; KEYTEST gates 7KEY and leaves mode unchanged; reset restores 3K/key-test-off. |
 
 ## Counts
 
 | verdict | count |
 |---|---|
-| CONFIRMED | 70 |
+| CONFIRMED | 71 |
 | WRONG TEST | 6 |
-| FIXED CODE (WRONG CODE) | 6 |
-| OPEN DEVIATION | 3 |
+| FIXED CODE (WRONG CODE) | 8 |
+| OPEN DEVIATION | 0 |
 | **total assigned** | **85** |
 
 Notes: `options_key_mode.rs` (0 tests), `paint/options_game.rs` (0 tests).

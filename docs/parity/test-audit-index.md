@@ -33,12 +33,12 @@ Verdicts (same vocabulary in every ledger):
 | `playing-test-audit-screen.md` | screens `mod.rs` + `paint.rs` Playing | 48 | 1 | 6 | 24 |
 | `playing-test-audit-legs.md` | `recomp2jam` live Playing legs | 67 | 4 | 1 | 12 |
 | `playing-test-audit-art.md` | art, chrome, controls, clock, flow | 30 | 0 | 5 | 12 |
-| `audit-waiting-shell.md` | Waiting + music-select shell | 159 | 4 | 3 | 63 |
-| `audit-waiting-extra.md` | remaining Waiting paint/side/lobby tests | 90 | 0 | 7 | 60 |
-| `audit-options-shell.md` | Options | 70 | 6 | 6 | 3 |
+| `audit-waiting-shell.md` | Waiting + music-select shell | 165 | 4 | 9 | 52 |
+| `audit-waiting-extra.md` | remaining Waiting paint/side/lobby tests | 90 | 0 | 8 | 59 |
+| `audit-options-shell.md` | Options | 71 | 6 | 8 | 0 |
 | `audit-room-shell.md` | Room + create-room (#1331) | 89 | 5 | 2 | 47 |
 | `audit-result.md` | Result state | 67 | 1 | 17 | 34 |
-| `audit-planet-channel-loading.md` | Planet, Channel, Loading | 241 | 0 | 9 | 94 |
+| `audit-planet-channel-loading.md` | Planet, Channel, Loading | 243 | 0 | 10 | 91 |
 | `audit-side-shop.md` | Shop, MusicShop, payment | 293 | 0 | 32 | 65 |
 | `audit-side-social.md` | MyRoom, Lanking, Messenger | 175 | 12 | 12 | 71 |
 | `audit-render-audio.md` | `o2jam-render` + `o2jam-audio` | 128 | 2 | 7 | 25 |
@@ -50,7 +50,7 @@ Verdicts (same vocabulary in every ledger):
 | `audit-residual-recomp-a.md` | residual `session.rs`/connect/loading/main | 298 | 3 | 9 | 32 |
 | `audit-residual-recomp-b.md` | residual shots, live legs, harness | 138 | 8 | 27 | 193 |
 | `audit-residual-other.md` | residual di-interposer, o2jam-text, dump, harness | 18 | 2 | 1 | 57 |
-| **total (24 slices)** | | **3,312** | **74** | **287** | **1,127** |
+| **total (24 slices)** | | **3,321** | **74** | **297** | **1,109** |
 
 Playing OPEN burndown: `docs/parity/playing-open-burndown.md` settled 18
 further Playing rows from fresh statics (JAM fill width, ring mapping).

@@ -169,7 +169,7 @@ pub(crate) fn paint_select_text(
     frame: &mut Frame<'_>,
     slots: &SelectTextSlots,
     rows: &[SelectMusicRow<'_>],
-    picked: Option<SetRoomMusic>,
+    _picked: Option<SetRoomMusic>,
     live: SelectTextLive<'_>,
 ) {
     paint_slot(
@@ -197,27 +197,20 @@ pub(crate) fn paint_select_text(
         select_ink(),
     );
     for (slot, row) in slots.rows.iter().zip(rows) {
-        paint_select_row(frame, slot, *row, picked);
+        paint_select_row(frame, slot, *row);
     }
 }
 
 /// One search-result row: the catalog title, artist and per-chart level
 /// at their `SET` slots (a zeroed level keeps the dash). The note and
 /// grade icons are staged art (their bodies carry the letter stamps),
-/// so the layer inks no letters; the picked row's title takes the
-/// active-tab orange.
-fn paint_select_row(
-    frame: &mut Frame<'_>,
-    slot: &SelectRowSlots,
-    row: SelectMusicRow<'_>,
-    picked: Option<SetRoomMusic>,
-) {
-    let title_ink = if is_picked_row(row, picked) {
-        select_active_ink()
-    } else {
-        select_ink()
-    };
-    paint_slot(frame, Some(slot.title), &row.song.title, title_ink);
+/// so the layer inks no letters. The exe row painter `FUN_00527610`
+/// uses the dialog title color `+0x74` for every row and the pick arm
+/// `FUN_0044e1a0` writes no row color, so a picked row keeps the normal
+/// white title ink. Fresh evidence
+/// `ev_1452ab67f6e0a1d85d2ac643e15f709654ee076a1ea9f68f7620ae4f51e0a712`.
+fn paint_select_row(frame: &mut Frame<'_>, slot: &SelectRowSlots, row: SelectMusicRow<'_>) {
+    paint_slot(frame, Some(slot.title), &row.song.title, select_ink());
     paint_slot(frame, Some(slot.artist), &row.song.artist, select_ink());
     paint_slot(
         frame,
@@ -231,17 +224,6 @@ fn paint_select_row(
 /// dash, never an invented number.
 fn unknown_cell(value: Option<u8>) -> String {
     value.map_or_else(|| "-".to_owned(), |number| number.to_string())
-}
-
-/// Whether a search row is the room song: song id plus difficulty slot
-/// both match the staged pick. The slot codes repeat Easy/Normal/Hard in
-/// `Difficulty` code order, so a plain equality on the slot's code names
-/// the picked chart.
-pub(crate) fn is_picked_row(row: SelectMusicRow<'_>, picked: Option<SetRoomMusic>) -> bool {
-    picked.is_some_and(|song| {
-        u32::from(song.music_id) == row.song.song_id
-            && u8::try_from(row.slot).ok() == Some(song.difficulty)
-    })
 }
 
 /// One caption at its staged rect origin, scaled into the frame. An
@@ -657,7 +639,7 @@ mod tests {
         //   load_select_music_scene -> ScreenGame::paint_at ->
         //   paint_waiting -> paint_select_music_art /
         //   paint_select_music_text -> paint_select_text ->
-        //   select_rows -> select_music_rows_owned_by.
+        //   select_rows -> select_music_rows.
         // Real .bnd slots and OPI figure frames are staged from
         // install-root; seats carry no owned-song words (the reported
         // empty-list state). Archives absent -> skip cleanly (CI has no game data).

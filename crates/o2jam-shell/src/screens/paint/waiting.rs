@@ -2176,25 +2176,15 @@ pub(crate) fn paint_waiting_wins(
     }
 }
 
-/// Scroll-speed label at the `SPEED_NUM` rect (rect 101): the shared
-/// `X0.5`..`XR` chain (`room-enums.md`, codes 0..11). The caller
-/// supplies the pick-or-room speed so a staged pick survives the 4001
-/// room echo (#535); the exe's chip carries its own plate, so the
-/// caption inks bare glyphs at the reference bearing — no black box.
-pub(crate) fn paint_waiting_speed(frame: &mut Frame<'_>, speed: u8, placements: &[ScenePlacement]) {
-    paint_waiting_bare_caption(
-        frame,
-        placements,
-        WAITING_SPEED_NUM_ID,
-        &room_speed_label(speed),
-    );
-}
-
 /// Paint the speed chip the way the exe's image control does: one
-/// staged record, not the whole `Wait_Btn_Speed_Num.ojs` stack. The
-/// quiesced 7.55 pair shows a single large `X1` (code 1); our stack
-/// used to end on a green `?` over a small caption (#883). Without an
-/// installed figure the bare GDI caption remains the fallback.
+/// staged record, not the whole `Wait_Btn_Speed_Num.ojs` stack.
+/// `FUN_004bcaa0` sets control `0x16500066` through
+/// `FUN_0042f870(speed + 1, 0)`; `FUN_0042f870` draws record `frame - 1`,
+/// so layer `speed` is the image record. No GDI text fallback exists in
+/// the exe: with no staged image the control paints nothing. Fresh
+/// evidence
+/// `ev_68bbf1397ca2a6850d26814e3596ffa69b6671a572e305096a226f047af154e4`,
+/// `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5`.
 fn paint_waiting_speed_art(frame: &mut Frame<'_>, speed: u8, art: &SceneArt) {
     let Some(placed) = art
         .placements
@@ -2204,18 +2194,17 @@ fn paint_waiting_speed_art(frame: &mut Frame<'_>, speed: u8, art: &SceneArt) {
         return;
     };
     let record = usize::from(speed);
-    let staged = placed
-        .sprite
-        .as_deref()
-        .and_then(|sprite| art.figures.get(sprite))
-        .is_some_and(|figure| figure.layer(record).is_some());
-    if staged {
-        let shares_body = shared_sprite_names(&art.placements)
-            .contains(&placed.sprite.as_deref().unwrap_or_default());
-        paint_placement_layer(frame, placed, &art.figures, record, shares_body, None);
-    } else {
-        paint_waiting_speed(frame, speed, &art.placements);
+    let Some(sprite) = placed.sprite.as_deref() else {
+        return;
+    };
+    let Some(figure) = art.figures.get(sprite) else {
+        return;
+    };
+    if figure.layer(record).is_none() {
+        return;
     }
+    let shares_body = shared_sprite_names(&art.placements).contains(&sprite);
+    paint_placement_layer(frame, placed, &art.figures, record, shares_body, None);
 }
 
 /// The two spriteless mini-card controls and the bodies the exe

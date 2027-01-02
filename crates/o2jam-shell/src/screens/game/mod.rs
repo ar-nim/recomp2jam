@@ -144,7 +144,7 @@ use super::side::{
     paint_side_scene, paint_side_scene_live, paint_side_scene_selected, paint_tutorial_scene,
     password_action_at, planet_action_at, planet_control_code_at, planet_family_index_for_code,
     select_chrome_action_at, select_filter_button_id, select_filter_choice_at,
-    select_index_matches, select_music_rows_owned_by, select_music_songs_with_labels,
+    select_index_matches, select_music_rows, select_music_songs_with_labels,
     select_new_row_matches, select_random_difficulties_staged, select_random_press_after,
     select_random_pressed_ids, select_row_column_text, select_row_fields, select_row_hit,
     select_rows_newest, select_rows_sorted, select_special_artist_matches, shop_action_at_on_board,
@@ -357,11 +357,6 @@ const DEFAULT_ARENA_STAGE: u16 = 1;
 /// rows land at `rows % 100` and the control range saturates at 100).
 /// `usize` keeps the bound portable (PERF-07).
 const MAX_WAITING_CHAT_ROWS: usize = 100;
-
-/// Low twelve bits of a member's `0x540db0` word name a song; the
-/// paired high bits are a category word with no pinned picker rule
-/// (file `0x140db0`, ev `0cb8.7310…0078`).
-const MEMBER_MUSIC_ID_MASK: u16 = 0x0FFF;
 
 /// Live rows kept per lobby chat panel (oldest first): the same exe
 /// main-room chat ring `FUN_00510730` (100 slots, `rows % 100`; REA
@@ -1386,6 +1381,13 @@ pub struct ScreenGame {
     /// `0x16200002`, `FUN_004b42d0`). Painting the pressed face is a
     /// separate next step; this byte names the armed arm.
     waiting_back_armed: bool,
+    /// Placement index of a Waiting release-inside control armed on
+    /// pointer-down. `CNormalWaiting` primary vtable `0x6499b4` puts
+    /// `FUN_004b2540` at `+0x28` (event 2 release inside:
+    /// MUSELECT/CHANGE_TITLE/skill select/else `FUN_004b81e0` BACK) and
+    /// `FUN_004b22d0` at `+0x2c` (event 1 down: START/team/`4b7c60`).
+    /// Fresh evidence `ev_0d0b238131945d02b074d407f42d4288a200a6abc9e9f8267c22dfc4258e47bb`.
+    waiting_held_press: Option<usize>,
     /// High nibble of the staged room song id, mirrored by the 3001
     /// key-mode change arm into global `0x77980c` (`FUN_004ab330`,
     /// file `0xb10d2`, fresh batch
@@ -2407,6 +2409,7 @@ impl ScreenGame {
             waiting_start_armed: false,
             waiting_music_score_latch: false,
             waiting_back_armed: false,
+            waiting_held_press: None,
             room_song_variant_nibble: 0,
             room_member_words: HashMap::new(),
             waiting_local_selection_random: true,
@@ -3311,6 +3314,7 @@ impl ScreenGame {
             // the scene being left (the exe rebuilds its controls and
             // their frames per scene).
             self.waiting_start_armed = false;
+            self.waiting_held_press = None;
             self.result_settled = false;
             self.result_settled_at_ms = None;
             self.result_settle_counter = 1;
@@ -3499,7 +3503,7 @@ impl ScreenGame {
     /// the live path; boot never skips the splash for it.
     pub fn open_relay_down_dialog(&mut self) -> &mut Self {
         self.relay_down_notice_pending = false;
-        self.planet_board.open_modal(PlanetModal::RelayDown);
+        self.open_planet_modal(PlanetModal::RelayDown);
         self
     }
 
@@ -3534,7 +3538,7 @@ impl ScreenGame {
         if self.planet_modal() != Some(PlanetModal::RelayDown) {
             return false;
         }
-        self.planet_board.close_modal();
+        self.close_planet_modal();
         let channels = std::mem::take(&mut self.relay_down_pending_channels);
         self.set_channels(channels);
         true
@@ -3546,8 +3550,7 @@ impl ScreenGame {
     /// edit, or highlight write belongs to this edge.
     pub fn open_channel_refusal_dialog(&mut self, message: &'static [u8]) -> &mut Self {
         self.channel_refusal_message = Some(message);
-        self.planet_board
-            .open_modal(PlanetModal::ChannelEnterRefused);
+        self.open_planet_modal(PlanetModal::ChannelEnterRefused);
         self
     }
     /// Post the generic one-OK information sheet (`Dialog_Information.bnd`)
@@ -3583,7 +3586,7 @@ impl ScreenGame {
         if !self.channel_refusal_dialog_open() {
             return false;
         }
-        self.planet_board.close_modal();
+        self.close_planet_modal();
         self.channel_refusal_message = None;
         true
     }
@@ -4017,7 +4020,7 @@ impl ScreenGame {
                     let _ = self.dismiss_channel_refusal_dialog();
                 }
                 PlanetModal::QuitConfirm | PlanetModal::Options => {
-                    self.planet_board.close_modal();
+                    self.close_planet_modal();
                     self.options_dialog.clear_rebind();
                 }
             },
@@ -7881,7 +7884,7 @@ impl ScreenGame {
                 self.cue_ui_effect(UiEffectId::PlanetExit);
                 self.quit_confirm_outcome = None;
                 self.enter(Screen::Planet);
-                self.planet_board.open_modal(PlanetModal::QuitConfirm);
+                self.open_planet_modal(PlanetModal::QuitConfirm);
             }
             ChannelPress::Enter | ChannelPress::ConsumeDraft | ChannelPress::Noop => {}
         }
@@ -8122,7 +8125,7 @@ impl ScreenGame {
             // `Dialog_Option_*` sheet the Planet gear mounts:
             // EXIT/Escape closes it back onto Room, the flow never
             // moves).
-            RoomControlAction::Options => self.planet_board.open_modal(PlanetModal::Options),
+            RoomControlAction::Options => self.open_planet_modal(PlanetModal::Options),
             // Visit a side screen the tree already ships; the lobby
             // gate is `can_visit_side`.
             RoomControlAction::Side(side) => {
@@ -8673,28 +8676,22 @@ impl ScreenGame {
         self.click_select_filter(x, y)
     }
 
-    /// Owned song ids from the seated members' `0x540db0` words. The
-    /// wire reader splits a low-twelve-bit song id from a high category
-    /// word; only the song half enters the Waiting picker's set. A
-    /// vacant seat contributes nothing, and an empty list contributes
-    /// nothing (pin `0cb8.7310…0078`). An empty set therefore names no
-    /// song the Waiting picker may show.
-    fn waiting_picker_owned_song_ids(&self) -> HashSet<u16> {
-        self.waiting
-            .as_ref()
-            .into_iter()
-            .flat_map(|room| room.slots.iter())
-            .filter_map(|slot| slot.member.as_ref())
-            .flat_map(|member| member.music_ids.iter().copied())
-            .map(|word| word & MEMBER_MUSIC_ID_MASK)
-            .collect()
-    }
-
     /// Search-result rows the dialog currently shows: the three
     /// filter columns first (#273), the chosung INDEX key (#762), then
     /// the submitted search query (#285). Typing alone never narrows
     /// the table — the SERACH button submits the draft, as in the
-    /// exe's search arm.
+    /// exe's search arm. The exe row source is the local OJNList
+    /// catalog: `FUN_0043dac0` -> `FUN_00441d10` walks
+    /// `DAT_0077952c..30`, gating on key-mode lane byte `+0x1b0`
+    /// (3/5/7 from `DAT_007789e4`) and level word `+0x1a8` against
+    /// `DAT_007798bc`; `FUN_00441ac0` also gates chart bits before
+    /// `FUN_004441f0` builds rows. It never filters on seated members'
+    /// `0x540db0` music words. Shell `select_rows` applies the dialog
+    /// filter columns only; the exe lane/level/chart-bit prefilter
+    /// stays OPEN (unported; fixtures stage `lanes = 0`). Fresh evidence:
+    /// `ev_726ff478eeb354c6c6c23016dbb02073a996935ee3eb19316d68c316eeb072ab`,
+    /// `ev_75ab0ae8182f2b7c4b3c4d8463ce83acd60d5a9a406f8d159b65616272c13a84`,
+    /// `ev_2e9b01038a09af16f9cdfe9d4e0842cb9fc2c3413f972c3d8717d9ae07b71139`.
     fn select_rows(&self) -> Vec<SelectMusicRow<'_>> {
         // The playlist tab owns the rows copied by the two special
         // search arms (`FUN_004515a0`/`FUN_00451c80`, files `0x4515a0`/
@@ -8702,9 +8699,7 @@ impl ScreenGame {
         if self.select_tab == SelectDialogTab::Playlist {
             return self.select_playlist_rows();
         }
-        let owned_ids = self.waiting_picker_owned_song_ids();
-        let mut rows =
-            select_music_rows_owned_by(&self.catalog_songs, self.select_filter, &owned_ids);
+        let mut rows = select_music_rows(&self.catalog_songs, self.select_filter);
         if let Some(index) = self.select_search_index {
             let field = self.select_search_field;
             rows.retain(|row| select_index_matches(index, select_row_column_text(*row, field)));
@@ -9321,6 +9316,73 @@ impl ScreenGame {
             .iter()
             .filter(|placed| placed.code == code)
             .any(|placed| rect_hit(&placed.rect, x, y))
+    }
+
+    /// Placement index of one staged Waiting control that dispatches on
+    /// release-inside (`CNormalWaiting` primary vtable slot `+0x28 =
+    /// FUN_004b2540` -> `FUN_004b81e0`; evidence
+    /// `ev_0d0b238131945d02b074d407f42d4288a200a6abc9e9f8267c22dfc4258e47bb`,
+    /// `ev_366a159402331bfb5f194b4c85ac1cdad500c6f63ee5391d75f6f49356ed4e3f`).
+    fn waiting_release_control_at(&self, x: i32, y: i32) -> Option<usize> {
+        let art = self.scene_art(Screen::Waiting)?;
+        let master = self.is_room_master();
+        let selector = self.waiting_skill_selector_code();
+        art.placements.iter().position(|placed| {
+            rect_hit(&placed.rect, x, y)
+                && Self::waiting_control_acts_on_release(placed, master, selector)
+        })
+    }
+
+    /// Controls handled by `FUN_004b2540` / `FUN_004b81e0` on release;
+    /// START (`0x16202012`) stays on `FUN_004b22d0` down, while guest
+    /// READY (`0x16202013`) is in `FUN_004b81e0` release.
+    fn waiting_control_acts_on_release(
+        placed: &ScenePlacement,
+        master: bool,
+        selector: u32,
+    ) -> bool {
+        if WAITING_BACK_IDS.contains(&placed.id.as_str()) {
+            return true;
+        }
+        if matches!(
+            placed.code,
+            0x1620_0002
+                | 0x1620_0003
+                | 0x1620_000C
+                | 0x1620_000D
+                | 0x1620_0047
+                | 0x1620_0048
+                | 0x1620_0050..=0x1620_0055 | 0x1620_006A
+        ) {
+            return true;
+        }
+        if placed.code == 0x1620_2013 || placed.id == "IDC_BUTTON_SWAIT_READY" {
+            return !master;
+        }
+        if placed.code == selector {
+            return true;
+        }
+        let selector_id = if master {
+            "IDC_BUTTON_SWAIT_MASTER_SKILLSEL"
+        } else {
+            "IDC_BUTTON_SWAIT_SKILLSEL"
+        };
+        placed.id == selector_id
+            || matches!(
+                placed.id.as_str(),
+                "IDC_BUTTON_SWAIT_MUSELECT"
+                    | "IDC_BUTTON_SWAIT_MAPLEFT"
+                    | "IDC_BUTTON_SWAIT_MAPRIGHT"
+                    | "IDC_BUTTON_SWAIT_CHANGE_TITLE"
+                    | "IDC_BUTTON_SWAIT_EMOTION"
+                    | "IDC_BUTTON_SWAIT_MESSENGER"
+                    | "IDC_BUTTON_SWAIT_1SKILLLEFT"
+                    | "IDC_BUTTON_SWAIT_1SKILLRIGHT"
+                    | "IDC_BUTTON_SWAIT_2SKILLLEFT"
+                    | "IDC_BUTTON_SWAIT_2SKILLRIGHT"
+                    | "IDC_BUTTON_SWAIT_3SKILLLEFT"
+                    | "IDC_BUTTON_SWAIT_3SKILLRIGHT"
+            )
     }
 
     /// Apply the skill-selector arm's readiness branch to the staged
@@ -11407,6 +11469,7 @@ impl ScreenGame {
     /// and press agree even when no motion preceded the press.
     fn apply_pointer_down(&mut self, x: i32, y: i32) {
         self.pointer = Some((x, y));
+        self.waiting_held_press = None;
         self.channel_scene.clear_release();
         // A mounted control sheet owns the press before the board's
         // own press-split arm; the staged code chooses the family.
@@ -11459,6 +11522,19 @@ impl ScreenGame {
         if self.arm_shop_scroll_drag(x, y) {
             return;
         }
+        // Waiting's state router `FUN_0048c130` sends event 1/code 10
+        // to primary vtable `+0x2c` (`FUN_004b22d0`: team, START, and
+        // `FUN_004b7c60` controls) and event 2/code 10 to `+0x28`
+        // (`FUN_004b2540`: MUSELECT, CHANGE_TITLE, skill select, else
+        // `FUN_004b81e0` with BACK, map arrows, skill arrows, MESSENGER,
+        // READY). Down-side controls still dispatch here; release-side
+        // controls arm until release inside.
+        if self.flow.current() == Screen::Waiting {
+            if let Some(index) = self.waiting_release_control_at(x, y) {
+                self.waiting_held_press = Some(index);
+                return;
+            }
+        }
         // Every other scene keeps its down-dispatch (no press-split
         // evidence there; the room-scene quickjoin arm is the named
         // next capture, `docs/hover.md`).
@@ -11478,6 +11554,7 @@ impl ScreenGame {
     /// only clears the held face (`dialog_control_acts_on_down`).
     fn apply_pointer_up(&mut self, x: i32, y: i32) {
         self.pointer = Some((x, y));
+        let waiting_held = self.waiting_held_press.take();
         if self.flow.current() == Screen::Channel {
             self.channel_scene.remember_hover(self.pointer);
         }
@@ -11505,6 +11582,14 @@ impl ScreenGame {
             }
             self.channel_scene.end_drag();
             self.end_shop_scroll_drag();
+            return;
+        }
+        if let Some(index) = waiting_held {
+            if self.flow.current() == Screen::Waiting
+                && self.waiting_release_control_at(x, y) == Some(index)
+            {
+                self.click_dispatch(x, y);
+            }
             return;
         }
         if self.bare_planet_board() {
@@ -11640,12 +11725,88 @@ impl ScreenGame {
             self.cue_ui_effect(UiEffectId::PlanetExit);
             self.quit_confirm_outcome = None;
         }
+        let modal_before = self.planet_modal();
         if self
             .planet_board
             .apply_action(action, self.promo_frame_count())
         {
             self.cue_ui_effect(UiEffectId::EmblemPick);
             self.enter(Screen::Channel);
+        } else if self.planet_modal() != modal_before {
+            if let Some(modal) = self.planet_modal() {
+                self.prepare_planet_modal_state(modal);
+            } else {
+                self.dialog_frames = DialogFrameState::default();
+            }
+        }
+    }
+
+    /// Mount fresh dialog state for one board modal: the exe destroys
+    /// a dialog's controls on close (`FUN_00476330`) and constructs new
+    /// ones on open. A fresh `CDOption` ctor zeroes key-test and mode
+    /// (`FUN_00437e80`); opening the Key sheet resets KEYTEST latch
+    /// (`FUN_004f72b0(0)`) and dispatches 3KEY (`FUN_00438080` ->
+    /// `FUN_00433b60(0x25201003)` -> `FUN_004383d0(0x25201003)`), which
+    /// selects 3K, loads 3Key binds, slot 1, and latches 3KEY active.
+    fn prepare_planet_modal_state(&mut self, modal: PlanetModal) {
+        self.dialog_frames = DialogFrameState::default();
+        if modal != PlanetModal::Options {
+            return;
+        }
+        if self.options_dialog.tab() == PlanetOptionTab::Key {
+            self.options_dialog.reset_key_sheet();
+            self.dialog_frames
+                .set_latched(DialogHost::Options, super::side::OPTION_KEY_3KEY_MODE);
+        } else {
+            self.options_dialog.reset_key_state();
+        }
+    }
+
+    /// Open one board modal over the bare board and mount fresh control
+    /// state.
+    fn open_planet_modal(&mut self, modal: PlanetModal) {
+        self.prepare_planet_modal_state(modal);
+        self.planet_board.open_modal(modal);
+    }
+
+    /// Close the open board modal and drop its control latches; closing
+    /// Options also resets Key-tab key-test and mode state.
+    fn close_planet_modal(&mut self) {
+        if self.planet_modal() == Some(PlanetModal::Options) {
+            self.options_dialog.reset_key_state();
+        }
+        self.dialog_frames = DialogFrameState::default();
+        self.planet_board.close_modal();
+    }
+
+    /// Clear the unselected sibling of an accepted options key-mode
+    /// radio (`FUN_00433af0` clears the group; a refused click clears
+    /// only its own control through [`Self::clear_refused_options_latch`]).
+    fn clear_dialog_radio_siblings(&mut self, host: DialogHost, code: u32) {
+        if host != DialogHost::Options {
+            return;
+        }
+        let sibling = match code {
+            super::side::OPTION_KEY_3KEY_MODE => Some(super::side::OPTION_KEY_7KEY_MODE),
+            super::side::OPTION_KEY_7KEY_MODE => Some(super::side::OPTION_KEY_3KEY_MODE),
+            _ => None,
+        };
+        if let Some(sibling) = sibling {
+            self.dialog_frames.clear_latched(host, sibling);
+        }
+    }
+
+    /// A key-test-gated radio click is refused; `FUN_004383d0` clears
+    /// only the pressed control's own `+0x60` latch: 7KEY always, 3KEY
+    /// only while mode `+0x1cc != 0` (currently 7K).
+    fn clear_refused_options_latch(&mut self, code: u32) {
+        let clear_own = match code {
+            super::side::OPTION_KEY_7KEY_MODE => true,
+            super::side::OPTION_KEY_3KEY_MODE => !self.options_dialog.settings().three_key(),
+            _ => false,
+        };
+        if clear_own {
+            self.dialog_frames.clear_latched(DialogHost::Options, code);
         }
     }
 
@@ -11688,7 +11849,7 @@ impl ScreenGame {
             return;
         }
         self.quit_confirm_outcome = Some(QuitConfirmOutcome::Cancelled);
-        self.planet_board.close_modal();
+        self.close_planet_modal();
     }
 
     /// OK leg: close the sheet and ask the windowed shell to exit.
@@ -11698,7 +11859,7 @@ impl ScreenGame {
         }
         self.quit_confirm_outcome = Some(QuitConfirmOutcome::Confirmed);
         self.quit_requested = true;
-        self.planet_board.close_modal();
+        self.close_planet_modal();
     }
 
     /// Stage the options sheet for the first-open tab. Staging never
@@ -11709,6 +11870,7 @@ impl ScreenGame {
         figures: HashMap<String, AvatarFigure>,
     ) -> &mut Self {
         self.options_dialog.stage_first_tab(placements, figures);
+        self.dialog_frames.clear_host(DialogHost::Options);
         self
     }
 
@@ -11720,6 +11882,7 @@ impl ScreenGame {
         figures: HashMap<String, AvatarFigure>,
     ) -> &mut Self {
         self.options_dialog.stage_tab(tab, placements, figures);
+        self.dialog_frames.clear_host(DialogHost::Options);
         self
     }
 
@@ -11733,6 +11896,11 @@ impl ScreenGame {
     /// disarm any pending rebind.
     pub fn switch_option_tab(&mut self, tab: PlanetOptionTab) {
         self.options_dialog.switch_tab(tab);
+        self.dialog_frames.clear_host(DialogHost::Options);
+        if tab == PlanetOptionTab::Key {
+            self.dialog_frames
+                .set_latched(DialogHost::Options, super::side::OPTION_KEY_3KEY_MODE);
+        }
     }
 
     /// Options-dialog values (every tab's settings).
@@ -11901,7 +12069,19 @@ impl ScreenGame {
         let volume_before = self.options_dialog.settings().bgm_music();
         let outcome = self.options_dialog.click(x, y);
         if outcome.close {
-            self.planet_board.close_modal();
+            self.close_planet_modal();
+        }
+        if let Some(tab) = outcome.switched_to {
+            self.dialog_frames.clear_host(DialogHost::Options);
+            if tab == PlanetOptionTab::Key {
+                self.dialog_frames
+                    .set_latched(DialogHost::Options, super::side::OPTION_KEY_3KEY_MODE);
+            }
+        }
+        if let Some(code) = outcome.refused_code {
+            self.clear_refused_options_latch(code);
+        } else if let Some(code) = outcome.radio_selected {
+            self.clear_dialog_radio_siblings(DialogHost::Options, code);
         }
         if let Some(effect) = outcome.effect {
             self.cue_ui_effect(effect);
@@ -16591,7 +16771,7 @@ impl GameLoop for ScreenGame {
         // The dialog's own char arm dispatches EXIT on Escape; the
         // lobby never sees that key while the sheet is up.
         if code == KeyCode::Escape {
-            self.planet_board.close_modal();
+            self.close_planet_modal();
             self.options_dialog.clear_rebind();
             return true;
         }
@@ -16699,7 +16879,7 @@ impl GameLoop for ScreenGame {
                 } else if self.planet_modal() == Some(PlanetModal::QuitConfirm) {
                     self.cancel_quit_confirm();
                 } else {
-                    self.planet_board.close_modal();
+                    self.close_planet_modal();
                     self.options_dialog.clear_rebind();
                 }
             }
@@ -18996,14 +19176,31 @@ mod game_tests {
         game
     }
 
+    /// Exe: the select-music dialog rebuild `FUN_0043dac0` ->
+    /// `FUN_00441d10` walks the local OJNList vector
+    /// (`DAT_0077952c..30`); the walk gates key-mode lane byte `+0x1b0`
+    /// (3/5/7 from `DAT_007789e4`) and level word `+0x1a8` against
+    /// `DAT_007798bc`, and `FUN_00441ac0` gates chart bits before
+    /// `FUN_004441f0` builds rows. It never reads any seated member's
+    /// `0x540db0` music list (`seat+0x34` count, `seat+0x38` ids). The
+    /// 5027 handler `FUN_00563880` reads the list and posts UI event
+    /// `0x13a3`, which `FUN_004b6620` does not consume. The member
+    /// ownership union was a shell assumption. Shell `select_rows`
+    /// applies the dialog filter columns only; the exe lane, level and
+    /// chart-bit prefilter stays OPEN (unported; fixtures stage
+    /// `lanes = 0` and no guard covers lane or level).
+    /// Fresh evidence:
+    /// `ev_726ff478eeb354c6c6c23016dbb02073a996935ee3eb19316d68c316eeb072ab`
+    /// (`FUN_00441d10`), `ev_75ab0ae8182f2b7c4b3c4d8463ce83acd60d5a9a406f8d159b65616272c13a84`
+    /// (`FUN_00441ac0`), `ev_c998eacf3b475969b1492e05c6c2cfdf2403ac26d70504259b75ca6754e7e141`
+    /// (`FUN_0043d280`), `ev_2e9b01038a09af16f9cdfe9d4e0842cb9fc2c3413f972c3d8717d9ae07b71139`
+    /// (`FUN_0043cf60`, `FUN_00452850`, `FUN_00563880`, `FUN_0044e1a0`),
+    /// `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86`
+    /// (`FUN_004b6620`). Live chain: `main.rs::run_play` ->
+    /// `ScreenGame::ingest_snapshot` -> `click_waiting_button` (MUSELECT)
+    /// -> `load_select_music_scene` -> `select_rows`.
     #[test]
-    fn waiting_picker_shows_only_the_union_of_seated_members_owned_songs() {
-        // Live chain: main.rs::run_play -> Shell::run ->
-        //   GameLoop::ingest_snapshot -> click_waiting_button (MUSELECT) ->
-        //   load_select_music_scene -> select_rows ->
-        //   select_music_rows_owned_by.
-        // Reader `0x540db0` stores low 12 bits as song id; the paired
-        // high bits are a category word with no pinned picker rule.
+    fn waiting_picker_does_not_filter_catalog_rows_by_member_owned_songs() {
         let game = owned_picker_game(vec![101], vec![0x1000 | 103]);
         let ids: Vec<u32> = game
             .select_rows()
@@ -19012,18 +19209,22 @@ mod game_tests {
             .collect();
         assert_eq!(
             ids,
-            vec![101, 101, 101, 103, 103, 103],
-            "both seats contribute owned songs; the unowned catalog row is gone"
+            vec![101, 101, 101, 102, 102, 102, 103, 103, 103],
+            "member music lists do not narrow the catalog rows"
         );
     }
 
-    // Evidence: docs/pins/net-a.md:133 (owned-music reader 0x540db0).
+    /// Exe: `FUN_00441d10` builds rows from the local OJNList catalog
+    /// only; a song no seated member reports in their `0x540db0` list
+    /// remains visible. Fresh evidence:
+    /// `ev_726ff478eeb354c6c6c23016dbb02073a996935ee3eb19316d68c316eeb072ab`,
+    /// `ev_75ab0ae8182f2b7c4b3c4d8463ce83acd60d5a9a406f8d159b65616272c13a84`,
+    /// `ev_2e9b01038a09af16f9cdfe9d4e0842cb9fc2c3413f972c3d8717d9ae07b71139`.
+    /// Live chain: `main.rs::run_play` -> `ScreenGame::ingest_snapshot`
+    /// -> `click_waiting_button` (MUSELECT) -> `load_select_music_scene`
+    /// -> `select_rows`.
     #[test]
-    fn waiting_picker_drops_a_song_owned_by_no_seated_member() {
-        // Live chain: main.rs::run_play -> Shell::run ->
-        //   GameLoop::ingest_snapshot -> click_waiting_button (MUSELECT) ->
-        //   load_select_music_scene -> select_rows ->
-        //   select_music_rows_owned_by.
+    fn waiting_picker_keeps_an_unowned_catalog_song_visible() {
         let game = owned_picker_game(vec![101], Vec::new());
         let ids: Vec<u32> = game
             .select_rows()
@@ -19032,26 +19233,28 @@ mod game_tests {
             .collect();
         assert_eq!(
             ids,
-            vec![101, 101, 101],
-            "an empty member contributes no ids and the other songs stay hidden"
+            vec![101, 101, 101, 102, 102, 102, 103, 103, 103],
+            "a song no seated member owns stays in the catalog rows"
         );
     }
 
-    // Evidence: docs/pins/net-a.md:133 (owned-music reader 0x540db0).
+    /// Exe: the local catalog is the row source even with no member
+    /// music words; the 5027 handler `FUN_00563880` only decodes the
+    /// member list and posts UI event `0x13a3`, which `FUN_004b6620`
+    /// leaves unhandled. Fresh evidence:
+    /// `ev_726ff478eeb354c6c6c23016dbb02073a996935ee3eb19316d68c316eeb072ab`,
+    /// `ev_2e9b01038a09af16f9cdfe9d4e0842cb9fc2c3413f972c3d8717d9ae07b71139`,
+    /// `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86`.
+    /// Live chain: `main.rs::run_play` -> `ScreenGame::ingest_snapshot`
+    /// -> `click_waiting_button` (MUSELECT) -> `load_select_music_scene`
+    /// -> `select_rows`.
     #[test]
     fn waiting_picker_keeps_the_catalog_when_no_member_owns_a_song() {
-        // Live chain: main.rs::run_play -> Shell::run ->
-        //   GameLoop::ingest_snapshot -> click_waiting_button (MUSELECT) ->
-        //   load_select_music_scene -> select_rows ->
-        //   select_music_rows_owned_by.
-        // No owned words on the wire means no row restriction: the
-        // local OJNList table is the row source (REA ev_212e3f02…,
-        // ev_98d2cb23…); #1179 emptied the picker here.
         let game = owned_picker_game(Vec::new(), Vec::new());
         assert_eq!(
             game.select_rows().len(),
             9,
-            "an empty union leaves the three catalog songs visible"
+            "an empty member union leaves all catalog rows visible"
         );
         assert_eq!(
             game.select_songs().len(),
@@ -22381,15 +22584,25 @@ mod game_tests {
         assert_eq!(before, after, "hover paints no waiting chrome state");
     }
 
+    /// Exe: `CNormalWaiting` primary vtable VA `0x6499b4` has slot
+    /// `+0x2c = FUN_004b22d0` (team buttons, START `0x16202012`, and the
+    /// `FUN_004b7c60` controls) and slot `+0x28 = FUN_004b2540`
+    /// (MUSELECT, CHANGE_TITLE, skill select, else `FUN_004b81e0`).
+    /// The secondary router `FUN_0048c130` sends event 1/code 10 to
+    /// owner `+0x2c` (down) and event 2/code 10 to `+0x28` (release
+    /// inside). START is in `FUN_004b22d0`, so it fires on down and the
+    /// release adds nothing. Fresh evidence:
+    /// `ev_74a4d29880ec0f396e361c28c75cb9788f476e16a37c33fbf2e65fa8bf061dd9`
+    /// (constructor stores vtable `0x6499b4`),
+    /// `ev_366a159402331bfb5f194b4c85ac1cdad500c6f63ee5391d75f6f49356ed4e3f`
+    /// (vtable bytes), `ev_0d0b238131945d02b074d407f42d4288a200a6abc9e9f8267c22dfc4258e47bb`
+    /// (`FUN_0048c130` router), `ev_19b808aba78bec9ee90aa2a7d86032108ecf8cfeda5dc87ebf29f249d407c26b`
+    /// (`FUN_004b22d0`, `FUN_004b2540`, `FUN_004b81e0`). Live chain:
+    /// `main.rs::run_play` -> `ScreenGame::ingest_snapshot` ->
+    /// `apply_pointer_down` -> `click_waiting_button` ->
+    /// `confirm_waiting` -> Loading.
     #[test]
     fn waiting_start_press_fires_on_down_and_holds_on_release() {
-        // Ticket #163 (waiting leg, CLICK press + release-inside):
-        // the master START press fires on down — Waiting owns no
-        // press-split (that evidence is planet-only, #111), so the
-        // down-dispatch stands — and release-inside fires nothing
-        // more: the scene holds Loading exactly once.
-        // Next evidence step: the quickjoin-style release-inside
-        // capture for lobby chrome (`docs/hover.md` press section).
         let mut game = swept_waiting_game();
         assert!(game.is_room_master());
         game.ingest_snapshot(&InputSnapshot::press_at(699, 144));
@@ -22398,17 +22611,35 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Loading);
     }
 
+    /// Exe: BACK `0x16200002` is handled by `FUN_004b81e0`, reached from
+    /// `FUN_004b2540` at `CNormalWaiting` primary-vtable slot `+0x28`
+    /// (`0x6499b4 + 0x28 = 0x6499dc`), which `FUN_0048c130` calls for
+    /// event 2/code 10 (release inside), not event 1/code 10 (down,
+    /// slot `+0x2c = FUN_004b22d0`). A release outside the control never
+    /// reaches the command. Fresh evidence:
+    /// `ev_74a4d29880ec0f396e361c28c75cb9788f476e16a37c33fbf2e65fa8bf061dd9`,
+    /// `ev_366a159402331bfb5f194b4c85ac1cdad500c6f63ee5391d75f6f49356ed4e3f`,
+    /// `ev_0d0b238131945d02b074d407f42d4288a200a6abc9e9f8267c22dfc4258e47bb`,
+    /// `ev_19b808aba78bec9ee90aa2a7d86032108ecf8cfeda5dc87ebf29f249d407c26b`.
+    /// Live chain: `main.rs::run_play` -> `ScreenGame::ingest_snapshot`
+    /// -> `apply_pointer_down`/`apply_pointer_up` -> `click_waiting_button`
+    /// -> BACK (`3005`) -> Room.
     #[test]
-    fn waiting_back_commits_on_down_and_holds_on_release_outside() {
-        // Ticket #163 (waiting leg, CLICK press + release-outside):
-        // BACK commits on down (the Room edge), so an outside
-        // release cannot revert it — the scene holds Room. Same
-        // down-dispatch stand-in as START (planet press-split OPEN).
+    fn waiting_back_commits_on_release_inside_and_cancels_on_release_outside() {
         let mut game = swept_waiting_game();
         game.ingest_snapshot(&InputSnapshot::press_at(752, 581));
-        assert_eq!(game.screen(), Screen::Room);
-        game.ingest_snapshot(&InputSnapshot::release_at(10, 10));
-        assert_eq!(game.screen(), Screen::Room);
+        assert_eq!(game.screen(), Screen::Waiting, "BACK waits for release");
+        game.ingest_snapshot(&InputSnapshot::release_at(752, 581));
+        assert_eq!(game.screen(), Screen::Room, "release inside fires BACK");
+
+        let mut cancelled = swept_waiting_game();
+        cancelled.ingest_snapshot(&InputSnapshot::press_at(752, 581));
+        cancelled.ingest_snapshot(&InputSnapshot::release_at(10, 10));
+        assert_eq!(
+            cancelled.screen(),
+            Screen::Waiting,
+            "release outside cancels the BACK arm"
+        );
     }
 
     /// Live chain: `main.rs::run_play` -> `OnlineSession::ingest_snapshot`
@@ -32899,21 +33130,50 @@ mod game_tests {
         assert!(bare_buf.iter().all(|pixel| *pixel == 0));
     }
 
-    /// OPEN DEVIATION: two-record hover/press body is a synthetic stand-in;
-    /// per-dialog state packs stay OPEN in `docs/dialog-frame-states.md:1`.
+    /// Exe: KEYTEST `0x2520a005` has control kind `0xa000`. `FUN_004f60c0`
+    /// maps that kind to style `6` (`FUN_0042f5a0(6)`: rest base 0, max
+    /// frame arg decremented from the two-record body). The generic
+    /// control press arm `FUN_004f6a30` kind `0xa000` flips `+0x60` and
+    /// selects `FUN_0042f7c0` (held frame, record 1) when the new state
+    /// is 1, or `FUN_0042f810` (rest, record hidden) when it is 0; its
+    /// release arm `FUN_004f6e20` leaves the selected record standing.
+    /// Thus the first press latches active record 1 through release and
+    /// hover-leave; a second press clears the latch, and release-inside
+    /// returns to hover record 0 because `+0x60 == 0`. Fresh evidence:
+    /// `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`
+    /// (`FUN_004f6a30`, `FUN_004f6e20`, `FUN_004f6fd0`, `FUN_004f7130`),
+    /// `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5`
+    /// (`FUN_0042f850`, `FUN_0042f870`, `FUN_0042f7c0`, `FUN_0042f5a0`).
+    /// Live chain: boot -> gear -> modal -> `paint_at` ->
+    /// `paint_dialog_frame_states` -> `DialogFrameState::frame_for`.
+    /// Two-latch and close/reopen regressions, exe-reachable: the Key
+    /// sheet opens in 3K with key test off and 3KEY latched active
+    /// (`FUN_00438080` -> `FUN_00433b60(0x25201003)` + `FUN_004383d0`);
+    /// KEYTEST + 7KEY can coexist only in 7K mode (click 7KEY, then
+    /// KEYTEST); clicking 7KEY while key test is on refuses the switch
+    /// and clears only 7KEY's own latch (`FUN_004383d0` else arm);
+    /// closing/reopening resets key test off and mode to 3K
+    /// (`FUN_00437e80` ctor / `FUN_00438080` show). Fresh evidence:
+    /// `ev_d73a1c116c8a1d2280b957ddf2bb20f759f7e672a1b9d22ef1d1f04ba0e1b5fa`,
+    /// `ev_3708e132814fd55c413f26568ddc77e9be00c5aa40d59fd7f2f17265b41885c3`.
     #[test]
-    fn options_button_hold_repaints_the_active_record_until_release() {
-        // Spec #316 story 17: the active face is a held press. KEYTEST
-        // keeps the options modal open, so the down/up split is visible
-        // through the live input snapshot. Synthetic two-record body;
-        // the per-dialog record indices stay OPEN in docs.
+    fn options_keytest_latches_its_active_record_across_release() {
         let mut game = ScreenGame::new();
         game.menu_key(MenuKey::Back, true);
-        game.switch_option_tab(PlanetOptionTab::Key);
-        game.click_planet(729, 580);
-        assert_eq!(game.planet_modal(), Some(PlanetModal::Options));
-        let control_rect = Rect {
+        let keytest_rect = Rect {
             x: 60,
+            y: 181,
+            w: 40,
+            h: 20,
+        };
+        let seven_key_rect = Rect {
+            x: 110,
+            y: 181,
+            w: 40,
+            h: 20,
+        };
+        let three_key_rect = Rect {
+            x: 160,
             y: 181,
             w: 40,
             h: 20,
@@ -32935,12 +33195,12 @@ mod game_tests {
             });
             figure
         };
-        let placement = |id: &str, code: u32, sprite: &str| ScenePlacement {
+        let placement = |id: &str, code: u32, sprite: &str, rect: Rect| ScenePlacement {
             role: PlacementRole::Single,
             id: id.to_owned(),
             code,
             sprite: Some(sprite.to_owned()),
-            rect: control_rect,
+            rect,
         };
         game.load_planet_option_tab(
             PlanetOptionTab::Key,
@@ -32952,24 +33212,50 @@ mod game_tests {
                         w: 366,
                         h: 510,
                     },
-                    ..placement("options-back", 0, "Dialog_Option_Key.ojs")
+                    ..placement("options-back", 0, "Dialog_Option_Key.ojs", keytest_rect)
                 },
                 placement(
                     "options-keytest",
                     super::super::side::OPTION_KEY_TEST,
                     "option-keytest.ojs",
+                    keytest_rect,
                 ),
-                placement("options-cover", 0, "option-cover.ojs"),
+                placement(
+                    "options-7key",
+                    super::super::side::OPTION_KEY_7KEY_MODE,
+                    "option-7key.ojs",
+                    seven_key_rect,
+                ),
+                placement(
+                    "options-3key",
+                    super::super::side::OPTION_KEY_3KEY_MODE,
+                    "option-3key.ojs",
+                    three_key_rect,
+                ),
+                placement("options-cover", 0, "option-cover.ojs", keytest_rect),
+                placement("options-cover-7key", 0, "option-cover.ojs", seven_key_rect),
+                placement("options-cover-3key", 0, "option-cover.ojs", three_key_rect),
             ],
             HashMap::from([
                 (
                     "option-keytest.ojs".to_owned(),
                     chrome_two_layer_figure(40, 20),
                 ),
+                (
+                    "option-7key.ojs".to_owned(),
+                    chrome_two_layer_figure(40, 20),
+                ),
+                (
+                    "option-3key.ojs".to_owned(),
+                    chrome_two_layer_figure(40, 20),
+                ),
                 ("option-cover.ojs".to_owned(), solid_figure(0x7C00)),
             ]),
         );
-        let pixel = |game: &mut ScreenGame| {
+        game.switch_option_tab(PlanetOptionTab::Key);
+        game.click_planet(729, 580);
+        assert_eq!(game.planet_modal(), Some(PlanetModal::Options));
+        let pixel_at = |game: &mut ScreenGame, x: usize| {
             let mut buf = vec![0u32; 800 * 600];
             game.paint_at(
                 &mut Frame {
@@ -32979,25 +33265,136 @@ mod game_tests {
                 },
                 0,
             );
-            buf[230 * 800 + 285]
+            buf[230 * 800 + x]
         };
-        let cover = pack_xrgb(0xFF, 0, 0);
+        let click = |game: &mut ScreenGame, x: i32| {
+            game.ingest_snapshot(&InputSnapshot::click_at(x, 230));
+        };
+        let away = |game: &mut ScreenGame| {
+            game.ingest_snapshot(&InputSnapshot::motion_to(10, 10));
+        };
+        let rest = pixel_at(&mut game, 285);
+        let rest_seven = pixel_at(&mut game, 345);
         let hover = pack_xrgb(0, 0, 0xFF);
         let active = pack_xrgb(0, 0xFF, 0);
-        game.ingest_snapshot(&InputSnapshot::motion_to(285, 230));
-        assert!(near_xrgb(pixel(&mut game), hover), "hover repaints frame 0");
-        game.ingest_snapshot(&InputSnapshot::press_at(285, 230));
-        assert_eq!(game.planet_modal(), Some(PlanetModal::Options));
+        assert!(game.options().three_key(), "open selects 3K");
+        assert!(!game.options().key_test(), "open resets key test off");
         assert!(
-            near_xrgb(pixel(&mut game), active),
-            "held press paints frame 1"
+            near_xrgb(pixel_at(&mut game, 385), active),
+            "open 3KEY command latches 3KEY active"
+        );
+        assert_eq!(pixel_at(&mut game, 285), rest);
+        assert_eq!(pixel_at(&mut game, 345), rest_seven);
+
+        game.ingest_snapshot(&InputSnapshot::motion_to(285, 230));
+        assert!(
+            near_xrgb(pixel_at(&mut game, 285), hover),
+            "hover repaints frame 0"
+        );
+        game.ingest_snapshot(&InputSnapshot::press_at(285, 230));
+        assert!(
+            near_xrgb(pixel_at(&mut game, 285), active),
+            "press latches active record 1"
         );
         game.ingest_snapshot(&InputSnapshot::release_at(285, 230));
         assert!(
-            near_xrgb(pixel(&mut game), hover),
-            "release returns to hover"
+            game.options().key_test(),
+            "KEYTEST release turns key test on"
         );
-        assert!(!near_xrgb(pixel(&mut game), cover));
+        assert!(
+            near_xrgb(pixel_at(&mut game, 285), active),
+            "kind 0xa000 keeps the active record after release"
+        );
+        away(&mut game);
+        assert!(
+            near_xrgb(pixel_at(&mut game, 285), active),
+            "latched toggle ignores hover-leave"
+        );
+
+        // Key test refuses 7KEY and clears only 7KEY's own latch: mode
+        // stays 3K and KEYTEST/3KEY stay active.
+        click(&mut game, 345);
+        assert!(game.options().three_key(), "7KEY refused in 3K mode");
+        assert!(game.options().key_test(), "refused 7KEY leaves key test on");
+        away(&mut game);
+        assert_eq!(
+            pixel_at(&mut game, 345),
+            rest_seven,
+            "refused 7KEY clears its own latch"
+        );
+        assert!(near_xrgb(pixel_at(&mut game, 285), active));
+        assert!(near_xrgb(pixel_at(&mut game, 385), active));
+
+        // Turn key test off, then switch to 7K and turn key test on
+        // again: KEYTEST + 7KEY is the exe-reachable two-latch state.
+        click(&mut game, 285);
+        assert!(
+            !game.options().key_test(),
+            "second KEYTEST turns key test off"
+        );
+        away(&mut game);
+        assert_eq!(pixel_at(&mut game, 285), rest);
+        click(&mut game, 345);
+        assert!(!game.options().three_key(), "7KEY switches to 7K");
+        assert!(
+            near_xrgb(pixel_at(&mut game, 345), active),
+            "7KEY latches its active record"
+        );
+        assert!(
+            !near_xrgb(pixel_at(&mut game, 385), active),
+            "accepted 7KEY clears 3KEY latch"
+        );
+        click(&mut game, 285);
+        assert!(game.options().key_test());
+        assert!(near_xrgb(pixel_at(&mut game, 285), active));
+        assert!(
+            near_xrgb(pixel_at(&mut game, 345), active),
+            "KEYTEST + 7KEY two latches coexist in 7K"
+        );
+        click(&mut game, 345);
+        assert!(!game.options().three_key(), "refused 7KEY keeps 7K mode");
+        assert!(game.options().key_test(), "refused 7KEY keeps key test on");
+        away(&mut game);
+        assert_eq!(
+            pixel_at(&mut game, 345),
+            rest_seven,
+            "refused 7KEY clears its own latch in 7K"
+        );
+        assert!(
+            near_xrgb(pixel_at(&mut game, 285), active),
+            "KEYTEST survives the refused 7KEY click"
+        );
+        click(&mut game, 285);
+        assert!(!game.options().key_test());
+        away(&mut game);
+        assert_eq!(pixel_at(&mut game, 285), rest);
+        assert_eq!(pixel_at(&mut game, 345), rest_seven);
+        assert!(!game.options().three_key(), "mode stays 7K after refusal");
+
+        // Close/reopen resets key test off and mode to 3K, and remounts
+        // the 3KEY active latch; the first KEYTEST click turns key test
+        // on, then 7KEY is refused and clears its own latch.
+        game.menu_key(MenuKey::Back, true);
+        assert_eq!(game.planet_modal(), None);
+        game.click_planet(729, 580);
+        assert_eq!(game.planet_modal(), Some(PlanetModal::Options));
+        assert!(game.options().three_key(), "reopen resets Key to 3K");
+        assert!(!game.options().key_test(), "reopen resets key test off");
+        assert!(near_xrgb(pixel_at(&mut game, 385), active));
+        assert_eq!(pixel_at(&mut game, 285), rest);
+        assert_eq!(pixel_at(&mut game, 345), rest_seven);
+        click(&mut game, 285);
+        assert!(
+            game.options().key_test(),
+            "first KEYTEST after reopen turns key test on"
+        );
+        click(&mut game, 345);
+        assert!(game.options().three_key(), "reopened 7KEY click is refused");
+        assert!(game.options().key_test());
+        away(&mut game);
+        assert_eq!(pixel_at(&mut game, 345), rest_seven);
+        assert!(near_xrgb(pixel_at(&mut game, 285), active));
+        assert!(near_xrgb(pixel_at(&mut game, 385), active));
     }
 
     /// OPEN DEVIATION: Messenger sheets have no qualified exe mount
@@ -33205,15 +33602,23 @@ mod game_tests {
         );
     }
 
-    /// OPEN DEVIATION: three sheet frame states are a labelled stand-in
-    /// (`docs/dialog-frame-states.md:1`); live chain gear -> modal -> `paint_at`.
+    /// Exe: the staged codes `0x25100001`, `0x26100001`, `0x2f100001`
+    /// have control kind `0`; `FUN_004f60c0` maps kind 0 to style 6
+    /// (`FUN_0042f5a0(6)`), whose rest base `+0x168` is 0. Hover
+    /// `FUN_004f6fd0` -> `FUN_0042f850` paints frame arg 1 = record 0;
+    /// press `FUN_004f6a30(0)` -> `FUN_0042f7c0` paints held record 1;
+    /// release `FUN_004f6e20` -> `FUN_0042f850` returns to hover record 0;
+    /// leave `FUN_004f7130` -> `FUN_0042f810` returns to the rest stack.
+    /// Fresh evidence:
+    /// `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`,
+    /// `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5`.
+    /// Live chain: boot -> gear disc -> option tab -> pointer snapshot ->
+    /// `paint_at` -> `paint_dialog_frame_states`.
     #[test]
     fn options_sheets_paint_rest_hover_and_active_frames() {
-        // Spec #314 story 20. Live chain: boot -> gear disc -> tab sheet
-        // -> pointer snapshot -> dialog hover/press ->
-        // `paint_dialog_frame_states`. Per-sheet hover/press packs are
-        // OPEN (`docs/dialog-frame-states.md`); the two-record figure is
-        // a synthetic stand-in for the exe's button language.
+        // Live chain: boot -> gear disc -> tab sheet -> pointer snapshot
+        // -> dialog hover/press -> `paint_dialog_frame_states`. The
+        // two-record figure exercises the exe's style-6 record mapping.
         let mut game = ScreenGame::new();
         game.menu_key(MenuKey::Back, true);
         game.click_planet(729, 580);
@@ -33258,14 +33663,27 @@ mod game_tests {
         }
     }
 
-    /// OPEN DEVIATION: down/up timing is a labelled stand-in
-    /// (`docs/dialog-frame-states.md:1`); live chain gear -> tab press/release -> sheet flip.
+    /// Exe: `CDOption` primary vtable VA `0x644fc4` has `+0x24 =
+    /// FUN_004383c0` (empty) and `+0x28 = FUN_004383d0` (Key sheet
+    /// command arm); `CDOptionSound` primary vtable VA `0x6452bc` has
+    /// `+0x24 = FUN_0043b230` (slider codes `0x26200002..09` only) and
+    /// `+0x28 = FUN_0043b2b0` (Sound command arm). `FUN_00433840` sends
+    /// event 1/code 10 to `+0x24` (down) and event 2/code 10 to `+0x28`
+    /// (release inside), so the tab script flips only on release; the
+    /// held face still paints from the control's down arm. Fresh
+    /// evidence:
+    /// `ev_68a20350e404b623df2de545e63406807f95632d276458753eefe5bd396261ed`
+    /// (Key vtable), `ev_85854d42d55650b30b863aa8fa7828f76d18246909d4103264baaf0565284ce8`
+    /// (Sound vtable), `ev_107a9e9092155769be06d949d958abe481d755b620fbe72921e91f6a69b6152d`
+    /// (`FUN_004383c0`, `FUN_0043b230`), `ev_912c7f8276393811b3881246ab11418db4328ac77faf7e2d6f39f17043633772`
+    /// (`FUN_00433840`, `FUN_004383d0`), `ev_695a5cb1eed026049c0e192ce896717186783ac2672438ce8aa31ee79df98e00`
+    /// (`FUN_0043b2b0`). Live chain: boot -> gear -> modal -> tab
+    /// press/release -> sheet flip.
     #[test]
     fn options_tab_press_holds_its_active_frame_until_release() {
-        // Spec #314 story 20. Same live chain as the per-sheet frame
-        // guard, with a tab-switch button: the held face must stay on
-        // the pressed tab until release, when the sheet flips. The
-        // down/up timing is a labeled stand-in (no exe A/B pack yet).
+        // Same live chain as the per-sheet frame guard, with a
+        // tab-switch button: the held face stays on the pressed tab
+        // until release-inside flips the sheet.
         use super::super::side::{OPTION_KEY_SOUNDSET, OPTION_SOUND_GAMESET};
         let mut game = ScreenGame::new();
         stage_option_frame_button(&mut game, PlanetOptionTab::Key, OPTION_KEY_SOUNDSET);
@@ -36272,20 +36690,45 @@ mod game_tests {
         );
     }
 
+    /// Exe: row pick `FUN_0044e1a0` sets the picked flag `+0x630`, calls
+    /// `FUN_004f87f0` with the row's song id and (when the selected list
+    /// is non-empty) starts the info worker; it writes no row/text
+    /// color and no selected-row index. The row painter `FUN_00527610`
+    /// sets the title color from the dialog color word `+0x74` for every
+    /// row (case 4) and never tests the picked flag. A committed row
+    /// therefore keeps the normal white title ink, not the active-tab
+    /// orange. Fresh evidence:
+    /// `ev_1452ab67f6e0a1d85d2ac643e15f709654ee076a1ea9f68f7620ae4f51e0a712`
+    /// (`FUN_00527610`, `FUN_00527420`, `FUN_0044e1a0`),
+    /// `ev_2e9b01038a09af16f9cdfe9d4e0842cb9fc2c3413f972c3d8717d9ae07b71139`
+    /// (`FUN_0044e1a0`, `FUN_004f87f0`). Live chain:
+    /// `main.rs::run_play` -> `ScreenGame::ingest_snapshot` ->
+    /// `click_waiting_button` -> row pick -> `paint_waiting_frame` ->
+    /// `paint_select_text` -> `paint_select_row`.
     #[test]
-    fn picked_select_row_highlights_its_title() {
-        // The committed row reads back on the table: only its title
-        // inks the active orange, the row below keeps the white ink.
-        // The dialog's live-text slots are staged (the letters ride the
-        // row art, ticket #272), so a click inside band 0 highlights it.
+    fn picked_select_row_keeps_the_normal_title_ink() {
         let mut game = ScreenGame::new();
         game.set_joined_room(waiting_room());
         game.load_select_music_scene(select_sheet_placements(), HashMap::new());
         stage_waiting_song(&mut game);
         walk_to_waiting(&mut game);
         game.ingest_snapshot(&InputSnapshot::click_at(400, 150 + 11));
+        assert_eq!(
+            game.selected_music()
+                .map(|pick| (pick.music_id, pick.difficulty, pick.speed)),
+            Some((757, 0, 3)),
+            "row pick sets +0x630 (FUN_0044e1a0); a no-op click must not pass the ink checks"
+        );
         let buf = paint_waiting_frame(&mut game, 800, 600);
         assert!(ink_near(
+            &buf,
+            800,
+            600,
+            (410, 156),
+            (149, 12),
+            pack_xrgb(0xFF, 0xFF, 0xFF)
+        ));
+        assert!(!ink_near(
             &buf,
             800,
             600,
@@ -50639,12 +51082,28 @@ mod game_tests {
         assert_eq!(game.chat_input(), "hi");
     }
 
+    /// Exe: the edit `WM_CHAR` path (`FUN_00518230`) reaches
+    /// `FUN_00519a00`, whose default arm calls `FUN_0051a080` only when
+    /// `param_1 > 0x1f`; backspace `8` is handled in its own case, and
+    /// tab/enter/Escape fall out without appending. The filter is a
+    /// numeric `> 0x1f` test, not a Unicode control-category test, so
+    /// `0x7f` and higher bytes pass through. Fresh evidence:
+    /// `ev_3d47ff8fdcef8cca9afe12884badbc181503b010b69e783d890091330dd19711`
+    /// (`FUN_00518230`, `FUN_00519a00`, `FUN_0051a080`). Live chain:
+    /// `main.rs::run_play` -> `ScreenGame::ingest_snapshot` /
+    /// `text_input` -> `push_chat_char` -> `type_waiting_char`.
     #[test]
     fn typing_ignores_control_characters() {
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
         game.text_input("a\u{0}b\n");
         assert_eq!(game.chat_input(), "ab");
+        game.text_input("\u{1f}\u{7f}");
+        assert_eq!(
+            game.chat_input(),
+            "ab\u{7f}",
+            "exe filter is > 0x1f: C0 controls drop, DEL 0x7f passes"
+        );
     }
 
     #[test]

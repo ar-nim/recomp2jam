@@ -5548,7 +5548,7 @@ pub use self::waiting::{
 #[cfg(test)]
 pub(crate) use self::waiting::{
     paint_waiting_bpm, paint_waiting_covers, paint_waiting_mapname, paint_waiting_music,
-    paint_waiting_seat_marks, paint_waiting_skillcounts, paint_waiting_skills, paint_waiting_speed,
+    paint_waiting_seat_marks, paint_waiting_skillcounts, paint_waiting_skills,
     paint_waiting_staged, paint_waiting_team_highlight, paint_waiting_title, paint_waiting_wins,
     ready_dot_color, seat_origin, staged_seats, waiting_control_armed_for_role,
     waiting_level_layer, waiting_music_caption, waiting_row_text, waiting_seat_caption,
@@ -15266,46 +15266,46 @@ mod paint_tests {
         assert!(!buf.contains(&scrim_color()));
     }
 
-    /// OPEN DEVIATION: fallback text chain `X3` and bare bearing are
-    /// capture-pinned; exe draws SPEED_NUM 0x16500066 as an image frame
-    /// (FUN_004bcaa0, ev_1d147729fb2a76ed5c49ce95d32993acbed86648f868c3e23f4630d6cbd9f5df).
-    /// Next evidence step: pin the image record render.
+    /// Exe: `FUN_004bcaa0` sets control `0x16500066` (SPEED_NUM) through
+    /// `FUN_0042f870(_DAT_00779808 + 1, 0)`, so `FUN_0042f870` paints
+    /// image record `speed` (frame arg minus one) and `FUN_004bcaa0`
+    /// never draws GDI text. With no staged SPEED_NUM image the control
+    /// paints nothing; the old text fallback (`X3`) was a shell
+    /// stand-in. Fresh evidence
+    /// `ev_68bbf1397ca2a6850d26814e3596ffa69b6671a572e305096a226f047af154e4`
+    /// (`FUN_004bcaa0`), `ev_f98ea90a800dce1b00b7e23a946d12142efe6b0b8abeb79fa6d2a247858110c5`
+    /// (`FUN_0042f870`). Live chain: boot -> `paint_waiting_scene` ->
+    /// `paint_waiting_speed_art`.
     #[test]
-    fn speed_suffix_inks_the_bound_chip_without_a_shell_plate() {
-        // `SPEED_NUM` rect 101 `(681,378,735,413)`: speed code 5 reads
-        // `X3` through the shared label chain. The 7.55 Wine capture
-        // (`ab-wait.png`) shows `X1` bare on the staged blue chip, so
-        // the painter must ink text at the reference bearing and never
-        // fill the chip corner with shell scrim.
+    fn speed_suffix_paints_no_text_without_a_staged_speed_image() {
         let placements = vec![waiting_probe(
             "IDC_IMAGE_SWAIT_SPEED_NUM",
             None,
             (681, 378, 735, 413),
         )];
+        let art = SceneArt {
+            placements,
+            figures: HashMap::new(),
+        };
         let mut buf = vec![0u32; 800 * 600];
-        paint_waiting_speed(
+        paint_waiting_scene(
             &mut Frame {
                 buf: &mut buf,
                 w: 800,
                 h: 600,
             },
-            champion_room().speed,
-            &placements,
+            &champion_room(),
+            &art,
+            &WaitingCaptions::default(),
+            false,
+            false,
+            MemberRole::Spectator,
         );
-        assert_eq!(buf[376 * 800 + 677], 0, "the chip has no shell scrim");
-        let mut expected = vec![0u32; 800 * 600];
-        draw_text(
-            &mut Frame {
-                buf: &mut expected,
-                w: 800,
-                h: 600,
-            },
-            681 + 6,
-            378 + 7,
-            "X3",
-            art_title_ink(),
+        let speed_rect_blank = (378..413).all(|y| (681..735).all(|x| buf[y * 800 + x] == 0));
+        assert!(
+            speed_rect_blank,
+            "no staged SPEED_NUM image: the exe paints no GDI text"
         );
-        assert_eq!(buf, expected, "speed ink must use the bare GDI bearing");
     }
 
     /// OPEN DEVIATION: SPEED_NUM frame = speed is static (FUN_004bcaa0,
@@ -19537,9 +19537,13 @@ mod paint_tests {
         // #955 re-pins the local team plate to the derived byte.
         // Cell_1_0 re-pins the seat figures to the exe stored origin
         // (`FUN_0052a6a0` offset `(0x5a, 0x3c)`) and the room-title line
-        // to the bare caption (no shell scrim, #274 rule).
+        // to the bare caption (no shell scrim, #274 rule). Re-cut after
+        // removing the SPEED_NUM GDI `X3` fallback: `FUN_004bcaa0` sets
+        // image frame `speed + 1` on control `0x16500066`
+        // (`ev_68bbf1397ca2a6850d26814e3596ffa69b6671a572e305096a226f047af154e4`),
+        // so no caption text inks when the staged image is absent.
         assert_eq!(
-            hash, 0x08C9_9691_9B34_000F,
+            hash, 0xF699_4240_C6C2_F6DD,
             "waiting paint generation changed; re-check the exe pins before updating"
         );
     }

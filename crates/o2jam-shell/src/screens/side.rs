@@ -6,7 +6,7 @@
 //! view paints real archive art through [`load_scene_figures`].
 
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::super::avatar::{
     avatar_item_by_id, bind_scene_rects, load_archive_sprite, load_scene_figures,
@@ -5103,57 +5103,21 @@ impl SelectMusicRow<'_> {
 /// not-downloaded state is what tells the player why (the pick
 /// refuses, §3). [`SelectMusicRow::playable`] carries the per-chart
 /// gate.
+///
+/// The exe builds these rows from the local `OJNList` table
+/// (`FUN_004441f0`, file `0x441f0`); seated members' `0x540db0` music
+/// words never filter rows. The exe row walk `FUN_00441d10` also gates
+/// key-mode lane byte `+0x1b0` (3/5/7) and level word `+0x1a8` against
+/// `DAT_007798bc`, and `FUN_00441ac0` gates chart bits; those
+/// prefilters stay OPEN here (unported), so this helper applies only
+/// the dialog columns.
 #[must_use]
 pub fn select_music_rows(
     songs: &[SelectMusicSong],
     filter: SelectMusicFilter,
 ) -> Vec<SelectMusicRow<'_>> {
-    select_music_rows_matching(songs, filter, |_| true)
-}
-
-/// Search-result rows narrowed to one ownership set as well as the
-/// dialog columns. The Waiting picker passes the ids decoded from
-/// seated members' `0x540db0` words; the set holds the low twelve bits
-/// only, because the paired high bits are a category word with no
-/// pinned picker rule (ev `0cb8.7310…0078`).
-///
-/// An empty set must not empty the table. The exe builds the dialog's
-/// rows from the local `OJNList` song table (`FUN_004441f0`, file
-/// `0x441f0`, REA `ev_212e3f02…`); the music-list handler only stamps
-/// chart bits on entries it already knows (`FUN_00560d70`, file
-/// `0x160d70`, REA `ev_98d2cb23…`). The member words are sent to the
-/// server as `SendMusicList` 2024 (`FUN_00492980`, file `0x492980`,
-/// REA `ev_d7d2e412…`), not read as a row source. With no owned words
-/// on the wire, the local catalog therefore stays visible (the
-/// 2a24652 behavior lost at 247ff10). NON-EMPTY narrowing is ASSUMED
-/// wire-side behavior; OPEN next step: tap a 5027
-/// `SyncMemberMusicList` while opening the dialog on the Wine rig and
-/// compare the painted rows before keeping that arm.
-#[must_use]
-pub fn select_music_rows_owned_by<'a>(
-    songs: &'a [SelectMusicSong],
-    filter: SelectMusicFilter,
-    owned_ids: &HashSet<u16>,
-) -> Vec<SelectMusicRow<'a>> {
-    if owned_ids.is_empty() {
-        return select_music_rows(songs, filter);
-    }
-    select_music_rows_matching(songs, filter, |song| {
-        u16::try_from(song.song_id).is_ok_and(|id| owned_ids.contains(&id))
-    })
-}
-
-/// Shared row walk for the full catalog and the owned-id subset.
-fn select_music_rows_matching(
-    songs: &[SelectMusicSong],
-    filter: SelectMusicFilter,
-    mut keeps_song: impl FnMut(&SelectMusicSong) -> bool,
-) -> Vec<SelectMusicRow<'_>> {
     let mut rows = Vec::with_capacity(songs.len().saturating_mul(OJN_LEVEL_COUNT));
     for song in songs {
-        if !keeps_song(song) {
-            continue;
-        }
         for slot in 0..OJN_LEVEL_COUNT {
             if filter.keeps(song, slot) {
                 rows.push(SelectMusicRow { song, slot });
@@ -11885,15 +11849,16 @@ mod side_tests {
     fn no_owned_song_words_leave_the_local_catalog_rows_visible() {
         // Live chain: main.rs::run_play -> stage_session_catalog ->
         //   ScreenGame::set_song_catalog_with_labels ->
-        //   ScreenGame::select_rows -> select_music_rows_owned_by.
+        //   ScreenGame::select_rows -> select_music_rows.
         // The exe's dialog rows come from the local OJNList song table
         // (FUN_004441f0, file 0x441f0; REA ev_212e3f02…); the wired
         // owned-song words are sent to the server as 2024
         // (FUN_00492980, file 0x492980; REA ev_d7d2e412…), not used
         // as a row filter. Seats with no owned words therefore cannot
-        // empty the picker.
+        // empty the picker. The exe lane/level/chart-bit prefilter is
+        // not asserted here (OPEN, unported).
         let songs = filter_catalog_songs();
-        let rows = select_music_rows_owned_by(&songs, SelectMusicFilter::ALL, &HashSet::new());
+        let rows = select_music_rows(&songs, SelectMusicFilter::ALL);
         assert_eq!(
             rows.len(),
             9,

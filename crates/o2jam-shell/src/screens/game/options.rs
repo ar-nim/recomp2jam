@@ -43,6 +43,13 @@ pub(super) struct OptionsClick {
     /// Tab mounted by this click. The Sound tab has a scene-music entry
     /// arm in the exe, so the game needs to know it opened.
     pub(super) switched_to: Option<PlanetOptionTab>,
+    /// Control refused because key test is on (`FUN_004383d0`
+    /// `+0x1c8 != 0`): the caller clears this pressed control's own
+    /// `+0x60` latch, never its radio sibling (`FUN_004f72b0(0)`).
+    pub(super) refused_code: Option<u32>,
+    /// 3KEY/7KEY radio accepted: the caller clears the sibling's
+    /// latch (`FUN_00433af0`).
+    pub(super) radio_selected: Option<u32>,
 }
 
 /// Lane the Key sheet selects when it opens, switches mode or resets:
@@ -168,11 +175,31 @@ impl OptionsDialog {
             // The Key sheet init dispatches the 3KEY command, which
             // loads the saved 3Key section into the input lanes
             // (`FUN_00438080` -> `FUN_00547d50`/`FUN_005454c0`).
-            let root = self.root.clone();
-            self.settings
-                .reload_mode_bind_section(root.as_deref(), true);
-            self.rebind = Some(FIRST_SLOT_LANE);
+            self.reset_key_sheet();
         }
+    }
+
+    /// Reset the Key-tab transient words a fresh `CDOption` constructor
+    /// zeroes (`FUN_00437e80`, VA `0x437e80`): key-test `+0x1c8` = 0 and
+    /// key-count mode `+0x1cc` = 0 (3K). Used when the modal closes;
+    /// opening the Key sheet reloads the saved 3Key section too
+    /// (`reset_key_sheet`).
+    pub(super) fn reset_key_state(&mut self) {
+        self.settings.set_key_test(false);
+        self.settings.set_three_key(true);
+        self.rebind = None;
+    }
+
+    /// Run the Key-sheet open init (`FUN_00438080`, VA `0x438080`):
+    /// reset the key-test and mode words, reload the saved 3Key binds,
+    /// and dispatch the 3KEY command, which selects slot 1
+    /// (`FUN_004383d0(0x25201003)` -> `FUN_00439780`).
+    pub(super) fn reset_key_sheet(&mut self) {
+        self.settings.set_key_test(false);
+        let root = self.root.clone();
+        self.settings
+            .reload_mode_bind_section(root.as_deref(), true);
+        self.rebind = Some(FIRST_SLOT_LANE);
     }
 
     /// Options-dialog values (every tab's settings).
@@ -414,8 +441,13 @@ impl OptionsDialog {
         // sheet tabs refuse the click instead of acting. The exe
         // answers with an error cue; its id stays OPEN (next step:
         // capture one key-test-gated click's cue on the Wine rig).
-        if self.settings.key_test() && self.key_test_gated_click(x, y) {
-            return OptionsClick::default();
+        if self.settings.key_test() {
+            if let Some(code) = self.key_test_gated_code(x, y) {
+                return OptionsClick {
+                    refused_code: Some(code),
+                    ..OptionsClick::default()
+                };
+            }
         }
         for code in [
             OPTION_KEY_SOUNDSET,
@@ -446,18 +478,25 @@ impl OptionsDialog {
             }
         }
         match tab {
-            PlanetOptionTab::Key => self.click_key_tab(x, y),
+            PlanetOptionTab::Key => {
+                if let Some(code) = self.click_key_tab(x, y) {
+                    return OptionsClick {
+                        radio_selected: Some(code),
+                        ..OptionsClick::default()
+                    };
+                }
+            }
             PlanetOptionTab::Sound => self.click_sound_tab(x, y),
             PlanetOptionTab::Game => self.click_game_tab(x, y),
         }
         OptionsClick::default()
     }
 
-    /// Whether a point hits one of the controls the key-test flag
-    /// holds back: rebind cells, their mode selectors, and sheet tabs.
-    /// The checkbox itself is never gated, so the player can uncheck it.
-    fn key_test_gated_click(&self, x: i32, y: i32) -> bool {
-        if [
+    /// The control a key-test-gated click hits, if any: rebind cells,
+    /// their mode selectors, and sheet tabs. The checkbox itself is
+    /// never gated, so the player can uncheck it.
+    fn key_test_gated_code(&self, x: i32, y: i32) -> Option<u32> {
+        const GATED: [u32; 8] = [
             OPTION_KEY_SOUNDSET,
             OPTION_KEY_GAMESET,
             OPTION_SOUND_KEYSET,
@@ -466,30 +505,32 @@ impl OptionsDialog {
             OPTION_GAME_SOUNDSET,
             OPTION_KEY_3KEY_MODE,
             OPTION_KEY_7KEY_MODE,
-        ]
-        .iter()
-        .any(|code| self.hit(*code, x, y))
-        {
-            return true;
+        ];
+        if let Some(code) = GATED.into_iter().find(|&code| self.hit(code, x, y)) {
+            return Some(code);
         }
-        (0..7u32).any(|lane| self.hit(OPTION_KEY_LANE_FIRST + lane, x, y))
-            || (0..4u32).any(|lane| {
-                let armable = usize::try_from(lane)
-                    .is_ok_and(|index| options_key_mode::is_armable_lane(index, true));
-                armable && self.hit(OPTION_KEY_3KEY_FIRST + lane, x, y)
-            })
+        if let Some(lane) = (0..7u32).find(|&lane| self.hit(OPTION_KEY_LANE_FIRST + lane, x, y)) {
+            return Some(OPTION_KEY_LANE_FIRST + lane);
+        }
+        (0..4u32).find_map(|lane| {
+            let armable = usize::try_from(lane)
+                .is_ok_and(|index| options_key_mode::is_armable_lane(index, true));
+            let code = OPTION_KEY_3KEY_FIRST + lane;
+            (armable && self.hit(code, x, y)).then_some(code)
+        })
     }
 
     /// Key-tab value buttons: `KEY1..KEY7` arm their lane for
     /// rebind (the next mapped key press sticks), `3KEY_1..4` arm
     /// the kept 3K lanes (index 1 is skipped at its duplicate rect),
     /// `3KEY`/`7KEY` select the key-count family, and `KEYTEST`
-    /// flips its checkbox (selection-only, OPEN).
-    fn click_key_tab(&mut self, x: i32, y: i32) {
+    /// flips its checkbox (selection-only, OPEN). Returns the accepted
+    /// radio code when 3KEY/7KEY changed the family.
+    fn click_key_tab(&mut self, x: i32, y: i32) -> Option<u32> {
         for lane in 0..7u32 {
             if self.hit(OPTION_KEY_LANE_FIRST + lane, x, y) {
                 self.rebind = usize::try_from(lane).ok();
-                return;
+                return None;
             }
         }
         for lane in 0..4u32 {
@@ -497,7 +538,7 @@ impl OptionsDialog {
                 .is_ok_and(|index| options_key_mode::is_armable_lane(index, true));
             if armable && self.hit(OPTION_KEY_3KEY_FIRST + lane, x, y) {
                 self.rebind = usize::try_from(lane).ok();
-                return;
+                return None;
             }
         }
         if self.hit(OPTION_KEY_3KEY_MODE, x, y) {
@@ -505,14 +546,19 @@ impl OptionsDialog {
             self.settings
                 .reload_mode_bind_section(root.as_deref(), true);
             self.rebind = Some(FIRST_SLOT_LANE);
+            Some(OPTION_KEY_3KEY_MODE)
         } else if self.hit(OPTION_KEY_7KEY_MODE, x, y) {
             let root = self.root.clone();
             self.settings
                 .reload_mode_bind_section(root.as_deref(), false);
             self.rebind = Some(FIRST_SLOT_LANE);
-        } else if self.hit(OPTION_KEY_TEST, x, y) {
-            let tested = self.settings.key_test();
-            self.settings.set_key_test(!tested);
+            Some(OPTION_KEY_7KEY_MODE)
+        } else {
+            if self.hit(OPTION_KEY_TEST, x, y) {
+                let tested = self.settings.key_test();
+                self.settings.set_key_test(!tested);
+            }
+            None
         }
     }
 
@@ -1158,5 +1204,104 @@ mod tests {
         let note_key = knob_fill(200, 255, 0, 229, 239);
         assert_eq!(note_key.filled, 179);
         assert_eq!(note_key.remaining, 49);
+    }
+
+    /// Data-independent seam guard (`FUN_00437e80`, `FUN_00438080`,
+    /// `FUN_004383d0`; fresh REA
+    /// `ev_d73a1c116c8a1d2280b957ddf2bb20f759f7e672a1b9d22ef1d1f04ba0e1b5fa`):
+    /// the Key sheet opens in 3K with key test off; 7KEY is refused
+    /// while key test is on and leaves the mode unchanged; the open
+    /// reset restores 3K and key test off.
+    #[test]
+    fn key_test_gates_7key_and_open_resets_mode_and_key_test() {
+        use crate::avatar::{FigureLayer, PlacementRole, ScenePlacement};
+        use o2jam_render::Rect;
+        let mut figure = AvatarFigure::default();
+        figure.push_layer(FigureLayer {
+            image: Rgb555Image::decode(&0x001F_u16.to_le_bytes(), 1, 1).expect("backdrop pixel"),
+            dx: 0,
+            dy: 0,
+            colorkey: 0xFFFF,
+            covered: Vec::new(),
+        });
+        let placed = |id: &str, code: u32, sprite: Option<&str>, x: i32, y: i32| ScenePlacement {
+            role: PlacementRole::Single,
+            id: id.to_owned(),
+            code,
+            sprite: sprite.map(str::to_owned),
+            rect: Rect { x, y, w: 40, h: 20 },
+        };
+        let placements = vec![
+            placed("backdrop", 0, Some("Dialog_Option_Key.ojs"), 217, 42),
+            placed("keytest", OPTION_KEY_TEST, None, 60, 181),
+            placed("3key", OPTION_KEY_3KEY_MODE, None, 110, 181),
+            placed("7key", OPTION_KEY_7KEY_MODE, None, 160, 181),
+        ];
+        let mut dialog = OptionsDialog::new();
+        dialog.stage_tab(
+            PlanetOptionTab::Key,
+            placements,
+            HashMap::from([("Dialog_Option_Key.ojs".to_owned(), figure)]),
+        );
+        dialog.switch_tab(PlanetOptionTab::Key);
+        assert!(dialog.settings().three_key(), "Key sheet opens in 3K");
+        assert!(!dialog.settings().key_test(), "key test starts off");
+        assert_eq!(dialog.rebind_armed(), Some(FIRST_SLOT_LANE));
+
+        // Pointer points are dialog origin (217,42) + local rect centres.
+        let keytest = (297, 233);
+        let seven_key = (397, 233);
+        let keytest_click = dialog.click(keytest.0, keytest.1);
+        assert_eq!(keytest_click.refused_code, None);
+        assert!(
+            dialog.settings().key_test(),
+            "KEYTEST click turns key test on"
+        );
+
+        let refused = dialog.click(seven_key.0, seven_key.1);
+        assert_eq!(refused.refused_code, Some(OPTION_KEY_7KEY_MODE));
+        assert_eq!(refused.radio_selected, None);
+        assert!(dialog.settings().three_key(), "7KEY is refused in 3K");
+        assert!(
+            dialog.settings().key_test(),
+            "refused click leaves key test on"
+        );
+
+        let keytest_off = dialog.click(keytest.0, keytest.1);
+        assert_eq!(keytest_off.refused_code, None);
+        assert!(
+            !dialog.settings().key_test(),
+            "second KEYTEST turns key test off"
+        );
+
+        let accepted = dialog.click(seven_key.0, seven_key.1);
+        assert_eq!(accepted.refused_code, None);
+        assert_eq!(accepted.radio_selected, Some(OPTION_KEY_7KEY_MODE));
+        assert!(!dialog.settings().three_key(), "7KEY switches to 7K");
+
+        let _ = dialog.click(keytest.0, keytest.1);
+        assert!(dialog.settings().key_test());
+        let refused_in_7k = dialog.click(seven_key.0, seven_key.1);
+        assert_eq!(refused_in_7k.refused_code, Some(OPTION_KEY_7KEY_MODE));
+        assert!(!dialog.settings().three_key(), "refused 7KEY keeps 7K mode");
+        assert!(
+            dialog.settings().key_test(),
+            "refused 7KEY keeps key test on"
+        );
+
+        // Close/reopen reset restores the fresh 3K/key-test-off words;
+        // the key-test-gated 7KEY still refuses afterward.
+        dialog.reset_key_state();
+        assert!(dialog.settings().three_key());
+        assert!(!dialog.settings().key_test());
+        dialog.reset_key_sheet();
+        assert!(dialog.settings().three_key());
+        assert!(!dialog.settings().key_test());
+        assert_eq!(dialog.rebind_armed(), Some(FIRST_SLOT_LANE));
+        let _ = dialog.click(keytest.0, keytest.1);
+        assert!(dialog.settings().key_test());
+        let refused_after_open = dialog.click(seven_key.0, seven_key.1);
+        assert_eq!(refused_after_open.refused_code, Some(OPTION_KEY_7KEY_MODE));
+        assert!(dialog.settings().three_key(), "reopened Key stays 3K");
     }
 }

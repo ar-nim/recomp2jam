@@ -2164,23 +2164,22 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// OPEN DEVIATION: rebind-cell hover invariance is exe-backed —
+    /// CONFIRMED: rebind-cell hover invariance is exe-backed —
     /// `FUN_00439780` (`0x439780`) and `FUN_00439000` (`0x439000`) write
     /// glyph frames only from DIK/selection and read no hover state
-    /// (`ev_1f244cea74ed1bfc69e05a23279543ee0213a68e40c1d17a67554eb01b5b625a`,
-    /// so `hover_changed == 0` on the cell matches exe). However the
-    /// test's second positive assertion requires hovering the 7KEY
-    /// button (`0x25201004`) to CHANGE pixels (`changed_pixels(&tab_off,
-    /// &tab_on) > 0`) via our shell's labelled hover stand-in body —
-    /// `FUN_004383d0` 7KEY arm (`ev_c6b060366349ed86c06bf6ed3b2901bfa8dd75610062b83f99a83b2c050d0d66`)
-    /// pins mode select, not a hover sprite face. Test name still says
-    /// `distinct_off_on_off_frames` from the pre-#1326 expectation.
+    /// (`ev_1f244cea74ed1bfc69e05a23279543ee0213a68e40c1d17a67554eb01b5b625a`).
+    /// 7KEY `0x25201004` is kind `0x1000`: `FUN_004f6a30`/`FUN_004f6fd0`
+    /// latch its `+0x60` word active (record 1) and read no hover face
+    /// while the latch is set; the 7KEY click before this hover keeps
+    /// that latch active, so off/on/off all show the same active frame.
+    /// Fresh evidence
+    /// `ev_d73a1c116c8a1d2280b957ddf2bb20f759f7e672a1b9d22ef1d1f04ba0e1b5fa`,
+    /// `ev_6ff9539467c707da11885e58953d5cfddc028b388909ee1899520859331ff2f4`,
+    /// `ev_8e31a266ab61dedcc324261bf18d8fc8bbce5ff85da965c1fd3752b51e1327f6`.
+    /// Test name keeps its historical `distinct_off_on_off_frames` label.
     /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
     /// -> `OnlineSession::ingest_snapshot` -> `paint_at` ->
     /// `paint_dialog_frame_states` -> `paint_dialog_frame_record`.
-    /// next evidence step: pin the exe 7KEY mode-button hover/press face
-    /// from a quiesced hover capture or replace the labelled stand-in
-    /// with the exe record (#916 #314).
     #[test]
     fn options_key_hover_preserves_rest_ink_with_distinct_off_on_off_frames() {
         if !archives_present() {
@@ -2236,9 +2235,9 @@ mod live_input_leg_tests {
                 "hovering a rebind cell must not repaint it (#1326; pin P3: no hover face on the Key sheet's state controls)"
             );
 
-            // The 7KEY mode button: the labelled push-button stand-in
-            // paints its hover body, and must never reduce the button
-            // to a blank plate.
+            // The 7KEY mode button is latched active by the click
+            // above: hovering it must keep active record 1 and never
+            // paint a hover face or blank plate.
             let tab = staged_dialog_rect(Dialog::PlanetOption, OPTION_KEY_7KEY_MODE);
             let centre = rect_centre(tab);
             session.ingest_snapshot(&InputSnapshot::motion_to(10, 10));
@@ -2247,15 +2246,16 @@ mod live_input_leg_tests {
             let tab_on = staged_rect_pixels(&mut session, tab);
             session.ingest_snapshot(&InputSnapshot::motion_to(10, 10));
             let tab_off_again = staged_rect_pixels(&mut session, tab);
-            assert!(
-                changed_pixels(&tab_off, &tab_on) > 0,
-                "the 7KEY button keeps its hover body"
+            assert_eq!(
+                changed_pixels(&tab_off, &tab_on),
+                0,
+                "latched 7KEY keeps active record 1 on hover"
             );
-            assert!(ink_pixels(&tab_on) > 0, "the 7KEY hover keeps its ink");
+            assert!(ink_pixels(&tab_on) > 0, "the 7KEY active keeps ink");
             assert_eq!(
                 changed_pixels(&tab_off, &tab_off_again),
                 0,
-                "unhover restores the button rest face"
+                "unhover leaves the latched 7KEY frame unchanged"
             );
             finish(session, gateway.server);
         }

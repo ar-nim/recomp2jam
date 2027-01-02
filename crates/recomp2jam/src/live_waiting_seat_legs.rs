@@ -509,9 +509,9 @@ fn live_waiting_slot_group_marks_the_master_and_non_host_seats() {
 /// (`FUN_00540db0`) and `ev_aba7907466c7e7bfb6b277ef309f0f7f5ed4b34c379369feb5cef14a20d72edd`
 /// (`0x55cad0` call sequence). The shell keeps the raw u16 words in
 /// `RoomMember.music_ids` (101 and 202 are below `0x1000`, so identical
-/// to `word & 0xfff`) and masks the category off in its picker union
-/// (`waiting_picker_owned_song_ids`). This leg pins decode-to-staged-seat
-/// delivery only, not picker row-filter parity.
+/// to `word & 0xfff`). The picker takes its rows from the local catalog
+/// (`select_music_rows`), never a member-owned filter. This leg pins
+/// decode-to-staged-seat delivery only, not picker row selection.
 /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
 /// -> `OnlineSession::paint` -> `poll_wire_at` -> `poll_waiting_chat`
 /// -> `drain_waiting_chat` -> `apply_waiting_frame` -> `ScreenGame::set_joined_room`
@@ -861,32 +861,29 @@ fn boot_picker_with_score_latch(room: JoinedRoom) -> (OnlineSession, LiveLegGate
     (session, gateway)
 }
 
-/// OPEN DEVIATION: the dialog mount through 2031 (`0x7ef`) is exe-backed
-/// and the local `OJNList` row source is real, but narrowing the song
-/// dialog rows by the union of members' owned `music_ids` (and keeping
-/// the whole catalog when that union is empty) is an unproven wire-side
-/// assumption. `FUN_00540db0` stores `word & 0xfff` ids at member `+0x38`
-/// and category nibble separately at `+0x1038`; `FUN_004441f0` builds
-/// `0x238`-stride dialog row records from song id, level slot and
-/// `0x779818` chart table, without an owned-union predicate in that
-/// builder. Evidence
+/// CONFIRMED: the dialog mount through 2031 (`0x7ef`) is exe-backed and
+/// the picker takes its rows from the local `OJNList` catalog, never
+/// from the union of members' owned `music_ids`. `FUN_00540db0` stores
+/// `word & 0xfff` ids at member `+0x38` and the category nibble
+/// separately at `+0x1038`; `FUN_004441f0` builds `0x238`-stride dialog
+/// row records from song id, level slot and `0x779818` chart table,
+/// with no owned-union predicate in that builder (and `FUN_00441d10`
+/// walks the local catalog). The shell applies `ScreenGame::select_rows`
+/// -> `select_music_rows` with no ownership filter. The exe lane
+/// `+0x1b0`, level `+0x1a8` and chart-bit prefilters stay OPEN (not
+/// asserted here; fixtures set `lanes = 0`). Evidence
 /// `ev_c518a1bd7d4f332bf26690349039db753d61f6292f0f865df0e4b4c8edf2b6a8`
 /// (`0x540db0`), `ev_bad6967881782a7c83a0709f803f6afe88b797fdf230ee646874cef53f22b4d3`
 /// (`FUN_004441f0`), `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86`
 /// (`0x4b6620` `0x7ef` open), and catalog/owned staging path
 /// `ev_8c1fbf14f1f08ec1e51d8645cdb5bae5458806675057a73ec44ac508f5fe68f3`.
-/// next evidence step: decompile the writer of the dialog's `0x238`-stride
-/// source vector (`dialog+0x684` / global `0x7797e4`) and tap 5027 plus
-/// `music_ids` subset/empty captures on the exe while opening MUSELECT
-/// to verify whether peer owned lists filter rows and what an empty
-/// owned set displays (#916).
 /// The high nibble of a staged `music_ids` word is the category field
-/// separated by `0x540db0` (`word & 0xf000`), masked by the shell's
-/// `MEMBER_MUSIC_ID_MASK` in its owned union.
+/// separated by `0x540db0` (`word & 0xf000`); the shell keeps the raw
+/// word and does not filter picker rows by it.
 /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
 /// -> `OnlineSession::paint` -> `poll_wire_at` -> `apply_waiting_frame`
 /// (2031) -> `ScreenGame::apply_music_score_list_answer` -> MUSELECT
-/// -> `ScreenGame::select_rows` -> `select_music_rows_owned_by`.
+/// -> `ScreenGame::select_rows` -> `select_music_rows`.
 #[test]
 fn live_waiting_picker_keeps_the_catalog_when_no_member_owns_a_song_from_boot() {
     if !archives_present() {
@@ -958,21 +955,13 @@ fn live_waiting_picker_keeps_the_catalog_when_no_member_owns_a_song_from_boot() 
         .map(|cell| ink_in_rect(&empty_frame, *cell))
         .collect();
 
-    assert_eq!(
-        owned_rows[0], full_rows[0],
-        "the peer's owned row paints the same title in both rooms"
-    );
-    assert_eq!(
-        owned_rows[1], full_rows[1],
-        "the host's owned row paints the same title in both rooms"
-    );
-    assert_ne!(
-        owned_rows[6], full_rows[6],
-        "the unowned row must not paint the title the owned room shows"
-    );
-    for (band, (empty_row, full_row)) in empty_rows.iter().zip(&full_rows).enumerate() {
+    for band in 0..owned_rows.len() {
         assert_eq!(
-            empty_row, full_row,
+            owned_rows[band], full_rows[band],
+            "band {band}: member ownership cannot hide or change a local catalog row"
+        );
+        assert_eq!(
+            empty_rows[band], full_rows[band],
             "band {band} must keep the local catalog when no member owns a song"
         );
     }
