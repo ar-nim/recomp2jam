@@ -45,6 +45,15 @@ Fresh evidence batches used in this audit (all on the pinned exe):
 | `ev_b5b2bf4b96130a0c5c54d6d016224bd6de6353cbb38290959677c3d833a41de4` | `FUN_00411ea0` strict elapsed check, `0x4e8cf0`, `0x4e6e40` |
 | `ev_421dcb4413fa19d390ca10accbefc2ee573dc7d4345509991471f8cfbcf52b20`, `ev_13e0398c2beaf0ecb25a55f31d77e9092b4285319cca6fb042a60c442b8c8936` | all `+0x10d20` / `+0x10d28` instructions |
 | `ev_f57af130c9dda3b2a2985eb7c212e30c8c27549159b1ca77f14c4bc65f08fdba` | fresh `FUN_004c2cf0` (BACK/RETRY gated on settled `+0x10d28`) |
+| `ev_d739eedf3a690f285440a91c44c1ab079f1bdd2f5998b5026a00e1cb55f1ac67` | fresh batch: chart loader `0x571d60`, song-end scan `0x577630`, song clock `0x575d70`, difficulty switch `0x570f90` |
+| `ev_c008f77ee08d23644ab39734925f0f0c8f6710717a96cffb048a723b3c3e9c13` | fresh assembly `FUN_00571d60` (measure tuple list `+0x4f0`, tick step `0xc0`, final push `0x572b47`, tempo nodes `0x579db0`) |
+| `ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e` | fresh assembly `FUN_00577630` (drain cursor `max(0, tick - +0x884)`, strict `CMP`/`JC` drain, exhausted `+0x828 = 4` + sink event 10, event 7 window) |
+| `ev_37e02d82a642f10890faa5536842b798c48f0c003a0657247b08b975ad1f0333` | fresh assembly `FUN_0057a240` (tempo-map node interpolation; closing node with no successor returns float sentinel at VA `0x64dcdc`) |
+| `ev_70fb2357952ce3dd3cc0dfe61e46a0d56ddc1833db3da904ef711ba11ea06e4a` | read bytes at VA `0x64dcdc`: `28 6b 6e 4e` = float `1.0e9` |
+| `ev_b175249e849db61c10504a3a519936d6eea8b18c297049cd7f8184751fd706ba` | fresh batch: `0x5717c0` reset, `0x578020` scan-window setter, `0x56e170` sink dispatcher (case 10 `+0x3c = 4`), `0x4c1b90` Result entry |
+| `ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89` | fresh assembly `FUN_005702b0` (song clock start: `+0x880 = window`, `+0x884 = 0` via `FUN_00578020`, sink `0x56e170` installed) |
+| `ev_9adb723ea06452412b53adb7c4cf2f7e43ee8aed2ba4bfc2ef399d2d70483519` | fresh batch: game tick `0x4ea8b0`, `0x4eb0e0` (4016 + phase 7), state word getter `0x570a50`, state manager `0x477990` (state 6 builds `CStateResult` via `FUN_004c1730`) |
+| `ev_dde2a3c73b761550def56447a5abe9b435b6b58f0ab212894764e135e819ee1a` | fresh batch: message builder `0x4dd460` (4016 case `0xfb0` 24-byte body; 4041 `0xfc9` and 4021 `0xfb5` header-only/empty), `0x4c2f00` empty 4021/4010/4042 wrapper, `0x4c2cf0` Result buttons |
 
 Assigned scope: every Result-state test in the files named by the brief:
 `crates/o2jam-shell/src/screens/game/mod.rs`, `result_records.rs`,
@@ -61,8 +70,8 @@ Verdict counts (assigned tests only):
 | CONFIRMED | 67 |
 | WRONG TEST | 1 |
 | WRONG CODE | 1 |
-| FIXED CODE | 16 |
-| OPEN DEVIATION | 34 |
+| FIXED CODE | 18 |
+| OPEN DEVIATION | 32 |
 | **total** | **119** |
 
 ## crates/o2jam-shell/src/screens/game/mod.rs (55)
@@ -157,7 +166,7 @@ Verdict counts (assigned tests only):
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
 | `result_layers_digits_over_bound_result_art` | builder `FUN_004c2390` mounts 5 sprites, top painter `FUN_004c38a0` over art; `ev_82c48cce…`, `ev_56852ee4…` | CONFIRMED | Doc comment added above #[test] with fresh ev + live chain. |
-| `finished_song_lands_on_result_without_invented_score_digits` | entry `FUN_004c1b90`; small-frame GDI guard; `ev_82c48cce…` | OPEN DEVIATION | OPEN comment expanded with fresh ev; Playing->Result transition still OPEN. |
+| `finished_song_lands_on_result_without_invented_score_digits` | song end `FUN_00571d60` measure list -> `FUN_00575d70` clock -> `FUN_0057a240` 1.0e9 sentinel -> `FUN_00577630` drain -> `FUN_0056e170` case 10 `+0x3c=4` -> `FUN_004ea8b0`/`FUN_004eb0e0`/`FUN_00477990` CStateResult; entry `FUN_004c1b90` no score-digit writer; `ev_d739eedf…`, `ev_f4eaae0f…`, `ev_37e02d82…`, `ev_70fb2357…`, `ev_b175249e…`, `ev_4b65c383…`, `ev_9adb723e…` | FIXED CODE | Rewrote the guard to stage the loader-shaped measure list (measures 0..3 at 120 BPM, closing node ms 6000/tick 576) through `ScreenGame::set_chart_tempo` -> `LivePlay::set_song_timing`; 5999 ms stays Playing, closing-node ms 6000 lands on Result (old 7000 ms walk removed). Red: old `last + 1500` stayed Playing at 6000; green passes. Small-frame no-digit negative unchanged. |
 | `menu_walks_full_session_to_results` | entry/fill `FUN_004c1b90`/`FUN_004c38a0`; `ev_82c48cce…`, `ev_56852ee4…` | OPEN DEVIATION | OPEN comment expanded; end-song call site next. |
 | `result_retries_to_waiting_and_leaves_to_room` | BACK 0xfb5 / RETRY 0xfaa; `ev_82c48cce…` | OPEN DEVIATION | Comment moved above #[test] with fresh ev; local menu_key edges labelled OPEN vs 4022 wire. |
 | `flow_rejects_jumps_the_client_never_makes` | flow table docs; Result entry `FUN_004c1b90`; `ev_82c48cce…` | OPEN DEVIATION | OPEN comment updated with fresh ev and next state-table read. |
@@ -197,7 +206,7 @@ Verdict counts (assigned tests only):
 | `result_retry_restages_the_walked_loading_cover_from_the_second_4011` | RETRY 4010 static; 4011 captured body; cover archive data; `ev_82c48cce…` | CONFIRMED | Doc comment expanded with ev; cover pixel archive-pinned. |
 | `result_retry_restarts_with_a_full_life_bar_and_stays_in_playing` | RETRY reset `0x53fd30(1)` life1000, `0x540110(0)`; `ev_a687d4d0…` | CONFIRMED | Doc comment expanded with ev. |
 | `result_entry_submits_live_tally_then_finalizes_and_exits` | 4016 `FUN_004dd460` cases 0xfb0/0xfc9/0xfb5 + floor life byte; `ev_c96b45fc…`, `ev_68e06c20…` | CONFIRMED | Doc comment added above #[test] with fresh evs + chain. |
-| `chart_end_walk_reaches_result_and_posts_4016_without_a_fixed_clock` | 4016/4041/4021 empty bodies; wall-time terminal floor is shell model; `ev_c96b45fc…` | OPEN DEVIATION | Doc comment added; wall-time floor not exe static, next live chart-end capture. |
+| `chart_end_walk_reaches_result_and_posts_4016_without_a_fixed_clock` | 4016 body builder `FUN_004dd460` case `0xfb0` (24 bytes); 4041 `0xfc9`/4021 `0xfb5` header-only empty (`FUN_004c2f00` repeats); song end `FUN_00575d70` -> `FUN_0057a240` sentinel at closing node -> `FUN_00577630` list drain -> `FUN_0056e170` case 10 `+0x3c=4` -> `FUN_004ea8b0` -> `FUN_004eb0e0` (4016, phase 7) -> `FUN_00477990` CStateResult; `ev_d739eedf…`, `ev_f4eaae0f…`, `ev_37e02d82…`, `ev_70fb2357…`, `ev_b175249e…`, `ev_4b65c383…`, `ev_9adb723e…`, `ev_dde2a3c7…` | FIXED CODE | Staged a 240 BPM one-measure list closing at ms 1000/tick 192 on the joined session; wall-clock paint at 950 ms stays Playing and 1050 ms (below the retired 1502 ms floor) lands on Result and posts one 4016 with cool 3/miss 0. Red: old rule stayed Playing at 1050 ms; green passes. |
 | `empty_life_arm_posts_the_pinned_game_over_tally_body` | 4016 layout static; life-zero Result trigger capture-pinned; `ev_c96b45fc…` | OPEN DEVIATION | Doc comment added; OPEN life-zero trigger with next stopped-state watch. |
 | `two_scripted_clients_reach_chart_end_and_both_submit_4016` | 4016 once per client static; chart-end leg capture-pinned; `ev_c96b45fc…` | OPEN DEVIATION | Doc comment added; next qualified paired-client chart-end capture. |
 | `result_ui_has_no_submitter_marker_from_4017` | 4017 forwards `<8` member slot; no Result consumer negative prior/OPEN | OPEN DEVIATION | Existing OPEN comment; next evidence step #916 unchanged. |
@@ -282,11 +291,21 @@ Verdict counts (assigned tests only):
    and the shell Live->2 mapping stay OPEN. Next step: stopped-state read
    at Result entry in solo and battle, plus one ticket page request-line
    capture.
-6. **Life-zero / early Result, wall-time chart end, give-up.** These are
-   capture-pinned shell rules; no exe life-zero transition was found. The
-   BACK no-answer settle is removed: Result holds until the 4022 answer,
-   and the count-up + 10,000 ms auto-BACK timer is pinned from `FUN_004c28e0`.
-   Next step: stopped-state watch on game `+0x3970`/`+0x3c`.
+6. **Life-zero / early Result, give-up; wall-time chart end settled.**
+   Wall-time chart end is now static: the chart loader builds the
+   per-measure tuple list (`FUN_00571d60`), the song clock calls the
+   tempo interpolation (`FUN_00575d70` -> `FUN_0057a240`, whose closing
+   node returns the `1.0e9` sentinel), the scan `FUN_00577630` drains
+   the list against `max(0, now_tick - +0x884)` and sets `+0x828 = 4` +
+   sink event 10, and `FUN_0056e170` case 10 writes `+0x3c = 4` into
+   the 4016/phase-7/CStateResult chain. The shell stages the same list
+   and ends on the closing-node ms (with the legacy `last + 1500`
+   fallback only for synthetic charts that never staged chart timing).
+   Life-zero and give-up remain capture-pinned shell rules; no exe
+   life-zero transition was found. The BACK no-answer settle is removed:
+   Result holds until the 4022 answer, and the count-up + 10,000 ms
+   auto-BACK timer is pinned from `FUN_004c28e0`. Next step: stopped-state
+   watch on game `+0x3970`/`+0x3c`.
 7. **Archive-pinned geometry and presentational guards.** Frame anchors,
    button rects and body ink come from shipped `.bnd`/`.ojs` data; the
    small-frame GDI rule and shot downscale companion are ADR-0003 shell

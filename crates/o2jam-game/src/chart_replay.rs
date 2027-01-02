@@ -118,6 +118,7 @@ mod tests {
                 base_bpm: 120.0,
                 changes: Vec::new(),
                 meters: Vec::new(),
+                measure_ticks: Vec::new(),
             },
         }
     }

@@ -2983,11 +2983,14 @@ impl ScreenGame {
         self.apply_life_difficulty();
     }
 
-    /// Stage the loaded chart's tempo map for the scroll rule.
-    /// Call beside [`Self::load_chart`] whenever the chart's
-    /// [`o2jam_game::LevelChart`] is at hand; without it the
-    /// highway keeps the legacy millisecond window.
+    /// Stage the loaded chart's tempo map for the scroll rule and the
+    /// song clock's per-measure tick list (`FUN_00571d60`). Call beside
+    /// [`Self::load_chart`] whenever the chart's
+    /// [`o2jam_game::LevelChart`] is at hand; without it the highway
+    /// keeps the legacy millisecond window and the unstaged synthetic
+    /// chart keeps the shell `last + 1500` end fallback.
     pub fn set_chart_tempo(&mut self, tempo: TempoMap) {
+        self.playing.set_song_timing(tempo.clone());
         self.chart_tempo = Some(tempo);
     }
 
@@ -9512,6 +9515,12 @@ impl ScreenGame {
             Some(ChartReload::Taps(onsets)) => self.load_chart_with_flags(onsets),
             Some(ChartReload::Holds(entries)) => self.load_chart_holds(entries),
             None => self.apply_life_difficulty(),
+        }
+        // Re-stage the loaded chart's song clock timing on the fresh
+        // play object (the loader `FUN_00571d60` rebuilds the tempo map
+        // and per-measure list for the restarted chart).
+        if let Some(tempo) = self.chart_tempo.clone() {
+            self.playing.set_song_timing(tempo);
         }
         // The retry owns the whole song: its music restarts with its
         // notes (#1184). Restage the copy saved before the reload.
@@ -49637,6 +49646,7 @@ mod game_tests {
             base_bpm: 120.0,
             changes: Vec::new(),
             meters: Vec::new(),
+            measure_ticks: Vec::new(),
         });
         game.load_chart(vec![(2, 1354, 7)]);
         walk_to_playing(&mut game);

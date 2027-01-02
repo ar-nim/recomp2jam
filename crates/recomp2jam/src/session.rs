@@ -12554,6 +12554,7 @@ pub(super) mod session_tests {
         use std::sync::{Arc, Mutex};
 
         use o2jam_audio::{AudioBackend, NullBackend, PcmSamples};
+        use o2jam_game::{MeasureTick, TempoMap};
         use o2jam_net::SubmitScore;
 
         use super::*;
@@ -12610,14 +12611,13 @@ pub(super) mod session_tests {
             assert_eq!(session.game.screen(), Screen::Playing);
         }
 
-        /// Rebase the wall floor past the chart outro without a sleep,
-        /// then spend the remaining frames on the live paint path.
-        fn spend_outro(session: &mut OnlineSession) {
+        /// Rebase the wall floor to `elapsed_ms` without a sleep and
+        /// paint one live frame on the wall-clock path.
+        fn paint_at_wall_elapsed(session: &mut OnlineSession, elapsed_ms: u64) {
             session
                 .game_mut()
-                .set_playing_wall_elapsed(Duration::from_millis(2_000));
+                .set_playing_wall_elapsed(Duration::from_millis(elapsed_ms));
             paint_frame(session);
-            assert_eq!(session.game.screen(), Screen::Result, "chart never ended");
         }
 
         /// Collect the gateway's frames after 4012 until the client
@@ -12664,9 +12664,28 @@ pub(super) mod session_tests {
             SubmitScore::decode_body(&frame.payload).expect("4016 body")
         }
 
-        /// Exe 4016/4041/4021 bodies from `FUN_004dd460`
-        /// (ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01);
-        /// Result entry sends the empty 4021/4041 frames.
+        /// Exe 4016 body builder `FUN_004dd460` (VA `0x4dd460`, fresh batch
+        /// `ev_dde2a3c73b761550def56447a5abe9b435b6b58f0ab212894764e135e819ee1a`):
+        /// case `0xfb0` writes the 24-byte tally; 4041 (`0xfc9`) and
+        /// 4021 (`0xfb5`) send an empty header-only frame (`FUN_004c2f00`
+        /// repeats the empty 4021/4010/4042 sends, same batch). Song end
+        /// is the scan `FUN_00577630` (VA `0x577630`, assembly
+        /// `ev_f4eaae0f7f949473ccd8e3067e99c7785ec0c906c1dc6aedfce86c74d656335e`)
+        /// draining the chart loader's per-measure tuple list at `+0x4f0`
+        /// against `max(0, now_tick - +0x884)`; `FUN_00575d70` feeds the
+        /// truncated tempo-map tick (assembly
+        /// `ev_170cabe344ef5db1a9508993f5d8955e813274435f571231423de583254f536e`),
+        /// `FUN_005702b0` writes `+0x884 = 0` (assembly
+        /// `ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89`),
+        /// `FUN_0057a240` returns the `1.0e9` sentinel at the closing
+        /// node's ms (assembly
+        /// `ev_37e02d82a642f10890faa5536842b798c48f0c003a0657247b08b975ad1f0333`,
+        /// read `ev_70fb2357952ce3dd3cc0dfe61e46a0d56ddc1833db3da904ef711ba11ea06e4a`),
+        /// and `FUN_0056e170` case 10 writes `+0x3c = 4`
+        /// (`ev_b175249e849db61c10504a3a519936d6eea8b18c297049cd7f8184751fd706ba`);
+        /// `FUN_004ea8b0` routes `+0x3c = 4` to `FUN_004eb0e0` (4016,
+        /// phase 7) and `FUN_00477990` mounts `CStateResult`
+        /// (`ev_9adb723ea06452412b53adb7c4cf2f7e43ee8aed2ba4bfc2ef399d2d70483519`).
         /// Live chain: joined Waiting Confirm -> 4010/4011 -> Loading Confirm
         /// -> 4012 -> Playing -> GameLoop::paint -> Result -> flush_result_wire.
         #[test]
@@ -12674,10 +12693,10 @@ pub(super) mod session_tests {
             // Live caller chain: joined Waiting Confirm → 4010/4011 →
             // Loading Confirm → 4012 → Playing; the whole chart is
             // struck at its onsets, then only `GameLoop::paint` spends
-            // the outro. No `paint_at`, no fixed clock, no end-song
+            // the song clock. No `paint_at`, no fixed clock, no end-song
             // shortcut. The key-sound clock parks at 300 ms while the
-            // chart ends at 1,500 ms, so only the wall-time terminal
-            // floor can carry the chart-end arm (#730).
+            // staged measure list closes at 240 BPM ms 1000 tick 192;
+            // the closing-node ms (clock sentinel) ends the song.
             let recorded = Arc::new(Mutex::new(Vec::new()));
             let sink = Arc::clone(&recorded);
             let (mut session, server) =
@@ -12686,6 +12705,29 @@ pub(super) mod session_tests {
                 });
             let pushed_frames = attach_stalled_key_bank(&mut session);
             walk_joined_to_playing(&mut session);
+            let tempo = TempoMap {
+                base_bpm: 240.0,
+                changes: Vec::new(),
+                meters: Vec::new(),
+                measure_ticks: vec![
+                    MeasureTick {
+                        measure: 0,
+                        ms: 0,
+                        tick: 0,
+                    },
+                    MeasureTick {
+                        measure: 1,
+                        ms: 1000,
+                        tick: 192,
+                    },
+                ],
+            };
+            assert_eq!(tempo.ms_at_tick(192), 1000);
+            let closing_ms = tempo.ms_at_tick(192);
+            assert_eq!(
+                tempo.measure_ticks.last().map(|entry| entry.ms),
+                Some(closing_ms)
+            );
             let chart = [(0u8, 0u64), (1, 1), (2, 2)];
             session.game_mut().load_chart(
                 chart
@@ -12693,16 +12735,30 @@ pub(super) mod session_tests {
                     .map(|(lane, at_ms)| (*lane, *at_ms, 7u32))
                     .collect(),
             );
+            session.game_mut().set_chart_tempo(tempo);
             for (lane, at_ms) in chart {
                 session.game_mut().strike_at(usize::from(lane), at_ms);
             }
             assert!(
                 pushed_frames.load(Ordering::Relaxed) < 44_100,
-                "sample clock must stall short of the chart's 1.5 s outro"
+                "sample clock must stall short of the chart end"
             );
             assert_eq!(session.game.screen(), Screen::Playing);
 
-            spend_outro(&mut session);
+            // Before the closing node ms 1000 the song is still Playing.
+            paint_at_wall_elapsed(&mut session, closing_ms.saturating_sub(50));
+            assert_eq!(
+                session.game.screen(),
+                Screen::Playing,
+                "the closing entry is still active before its 1000 ms node"
+            );
+            // 1050 ms sits past the closing node ms 1000 but below the
+            // retired 1.5 s outro floor (last note 2 ms + 1500 ms), so
+            // only the exe clock/list rule can reach Result here.
+            let past_ms = closing_ms.saturating_add(50);
+            assert!(past_ms < 2_000, "must sit below the retired floor");
+            paint_at_wall_elapsed(&mut session, past_ms);
+            assert_eq!(session.game.screen(), Screen::Result, "chart never ended");
             paint_frame(&mut session);
             drop(session);
             server.join().unwrap();

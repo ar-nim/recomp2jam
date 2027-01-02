@@ -68,6 +68,25 @@ pub struct MeterChange {
     pub tick_length: u64,
 }
 
+/// One entry of the loader's per-measure tuple list (`+0x4f0`).
+///
+/// `FUN_00571d60` (VA `0x571d60`, fresh decompile
+/// `ev_d739eedf3a690f285440a91c44c1ab079f1bdd2f5998b5026a00e1cb55f1ac67`,
+/// assembly `ev_c008f77ee08d23644ab39734925f0f0c8f6710717a96cffb048a723b3c3e9c13`)
+/// pushes one triple for every measure from measure 0 through the
+/// closing entry one measure past the last event record's measure:
+/// measure index, whole-ms start, and whole-tick start. Skipped
+/// measures are inserted with the default tick step `0xc0` (192).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MeasureTick {
+    /// Zero-based measure index (the loader's running measure counter).
+    pub measure: u32,
+    /// Whole-ms start of the measure (loader f32 accumulator truncated).
+    pub ms: u64,
+    /// Whole-tick start of the measure (loader `local_5bc` accumulator).
+    pub tick: u64,
+}
+
 /// Song tempo over time: header BPM plus kind-0/1 overrides.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TempoMap {
@@ -77,9 +96,47 @@ pub struct TempoMap {
     pub changes: Vec<TempoChange>,
     /// Meter overrides in tick order.
     pub meters: Vec<MeterChange>,
+    /// Per-measure tuple list built by the chart loader (`FUN_00571d60`,
+    /// `+0x4f0`). Parsed charts always carry at least the closing
+    /// measure-0 entry; hand-built tempo maps without a parsed chart
+    /// leave it empty (the shell's synthetic-chart fallback).
+    #[serde(default)]
+    pub measure_ticks: Vec<MeasureTick>,
 }
 
 impl TempoMap {
+    /// Per-measure tuple list `FUN_00571d60` pushes to `+0x4f0`:
+    /// measure starts from measure 0 through the closing entry one
+    /// measure past `last_measure`, or one measure-0 entry when the
+    /// chart carries no event records. Tick starts accumulate the
+    /// meter tick length (`0xc0` default); ms starts accumulate the
+    /// loader's measure duration (`240000 / BPM`, or the kind-1
+    /// tick-fill delta).
+    fn build_measure_ticks(&self, last_measure: Option<i32>) -> Vec<MeasureTick> {
+        let closing = last_measure
+            .and_then(|measure| u32::try_from(measure).ok())
+            .map_or(0, |measure| measure.saturating_add(1));
+        let mut entries = Vec::new();
+        let mut tick = 0u64;
+        let mut ms = 0.0f32;
+        for measure in 0..=closing {
+            entries.push(MeasureTick {
+                measure,
+                ms: ms.floor() as u64,
+                tick,
+            });
+            if measure == closing {
+                break;
+            }
+            let measure_ticks = self
+                .meter_tick_length_at(tick)
+                .unwrap_or(DEFAULT_MEASURE_TICKS);
+            ms = self.next_measure_base(tick, ms, measure_ticks);
+            tick = tick.saturating_add(measure_ticks);
+        }
+        entries
+    }
+
     /// Tempo active at an absolute tick.
     #[must_use]
     pub fn bpm_at(&self, tick: u64) -> f32 {
@@ -425,11 +482,19 @@ fn collect_tempo(base_bpm: f32, events: &[OjnEvent]) -> TempoMap {
     }
     changes.sort_by_key(|change| change.tick);
     meters.sort_by_key(|meter| meter.tick);
-    TempoMap {
+    let last_measure = events
+        .iter()
+        .filter(|event| event.measure >= 0)
+        .map(|event| event.measure)
+        .max();
+    let mut tempo = TempoMap {
         base_bpm,
         changes,
         meters,
-    }
+        measure_ticks: Vec::new(),
+    };
+    tempo.measure_ticks = tempo.build_measure_ticks(last_measure);
+    tempo
 }
 
 /// Build a timed level chart from decoded events plus header tempo.
@@ -683,6 +748,7 @@ mod tests {
             base_bpm: 102.3,
             changes: Vec::new(),
             meters: Vec::new(),
+            measure_ticks: Vec::new(),
         };
         assert_eq!(tempo.tick_step(0).to_bits(), 0x4143_80e0);
         assert_eq!(tempo.ms_at_tick(137), 1_674);
@@ -699,12 +765,14 @@ mod tests {
             base_bpm: 120.0,
             changes: Vec::new(),
             meters: Vec::new(),
+            measure_ticks: Vec::new(),
         };
         assert_eq!(t120.ms_at_tick(2), 20);
         let t140 = TempoMap {
             base_bpm: 140.0,
             changes: Vec::new(),
             meters: Vec::new(),
+            measure_ticks: Vec::new(),
         };
         assert_eq!(t140.ms_at_tick(384), 3_428);
     }
@@ -718,6 +786,7 @@ mod tests {
             base_bpm: 120.0,
             changes: Vec::new(),
             meters: Vec::new(),
+            measure_ticks: Vec::new(),
         };
         assert_eq!(tempo.ms_at_tick(0), 0);
         assert_eq!(tempo.ms_at_tick(192), 2000);
@@ -733,6 +802,7 @@ mod tests {
             base_bpm: 120.0,
             changes: Vec::new(),
             meters: Vec::new(),
+            measure_ticks: Vec::new(),
         };
         assert_eq!(tempo.tick_at_ms(0), 0);
         assert_eq!(tempo.tick_at_ms(1000), 96);
@@ -756,6 +826,7 @@ mod tests {
             base_bpm: 120.0,
             changes: Vec::new(),
             meters: Vec::new(),
+            measure_ticks: Vec::new(),
         };
         assert_eq!(tempo.tick_fraction_at_ms(0), 0.0);
         assert_eq!(tempo.tick_fraction_at_ms(1000), 0.0);
@@ -782,12 +853,93 @@ mod tests {
                 bpm: 240.0,
             }],
             meters: Vec::new(),
+            measure_ticks: Vec::new(),
         };
         assert_eq!(tempo.ms_at_tick(288), 2_499);
         assert_eq!(tempo.ms_at_tick(384), 2_999);
         assert_eq!(tempo.tick_at_ms(2_500), 288);
         assert_eq!(tempo.tick_at_ms(2_999), 384);
         assert_eq!(tempo.tick_at_ms(2_000), 192);
+    }
+
+    /// FIXED CODE — the loader's per-measure tuple list (`+0x4f0`,
+    /// `FUN_00571d60`; fresh assembly
+    /// `ev_c008f77ee08d23644ab39734925f0f0c8f6710717a96cffb048a723b3c3e9c13`,
+    /// batch `ev_d739eedf3a690f285440a91c44c1ab079f1bdd2f5998b5026a00e1cb55f1ac67`):
+    /// one `(measure, ms, tick)` triple per measure from 0 through the
+    /// closing entry one measure past the last event record's measure.
+    /// Skipped measures carry the `0xc0` tick step; kind-0 lengths and
+    /// kind-1 tempo deltas feed the later measure starts. A chart slice
+    /// with zero event records still pushes the closing measure-0 tuple
+    /// `(0, 0, 0)` at the loader's final push `0x572b47`. Seam: pure
+    /// parser/codec math with no runtime caller beyond the seam (the
+    /// measure-tick assembly runs inside `collect_tempo` on parsed OJN
+    /// events, and this guard calls `build_level_chart` directly).
+    #[test]
+    fn measure_tick_list_matches_the_loader_measure_tuples() {
+        let chart = build_level_chart(100.0, &synthetic_events());
+        assert_eq!(
+            chart.tempo.measure_ticks,
+            vec![
+                MeasureTick {
+                    measure: 0,
+                    ms: 0,
+                    tick: 0,
+                },
+                MeasureTick {
+                    measure: 1,
+                    ms: 2_400,
+                    tick: 192,
+                },
+                MeasureTick {
+                    measure: 2,
+                    ms: 3_600,
+                    tick: 336,
+                },
+            ]
+        );
+        let skipped = build_level_chart(
+            120.0,
+            &[OjnEvent {
+                measure: 2,
+                kind: 2,
+                values: vec![3],
+            }],
+        );
+        assert_eq!(
+            skipped.tempo.measure_ticks,
+            vec![
+                MeasureTick {
+                    measure: 0,
+                    ms: 0,
+                    tick: 0,
+                },
+                MeasureTick {
+                    measure: 1,
+                    ms: 2_000,
+                    tick: 192,
+                },
+                MeasureTick {
+                    measure: 2,
+                    ms: 4_000,
+                    tick: 384,
+                },
+                MeasureTick {
+                    measure: 3,
+                    ms: 6_000,
+                    tick: 576,
+                },
+            ]
+        );
+        let empty = build_level_chart(120.0, &[]);
+        assert_eq!(
+            empty.tempo.measure_ticks,
+            vec![MeasureTick {
+                measure: 0,
+                ms: 0,
+                tick: 0,
+            }]
+        );
     }
 
     /// Onsets use the loader's slot tick positions and ms array

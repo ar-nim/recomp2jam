@@ -33,7 +33,8 @@ pub mod lane_effect;
 pub mod peer;
 pub mod rating_sink;
 pub use chart::{
-    build_level_chart, BackingNote, LevelChart, MeterChange, TempoChange, TempoMap, TimedHit,
+    build_level_chart, BackingNote, LevelChart, MeasureTick, MeterChange, TempoChange, TempoMap,
+    TimedHit,
 };
 pub use chart_replay::{ChartPress, ChartReplay};
 pub use lane_effect::{measure_index_of_tick, LaneMap, MeasureReshuffle};
@@ -2233,6 +2234,7 @@ mod tests {
             base_bpm: 120.0,
             changes: Vec::new(),
             meters: Vec::new(),
+            measure_ticks: Vec::new(),
         };
         LevelChart {
             hits: vec![
