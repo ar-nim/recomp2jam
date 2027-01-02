@@ -611,6 +611,12 @@ mod live_room_chat_leg_tests {
         );
         let mut keymap = Keymap::new();
         let _ = route_raw_key(&mut session, &mut keymap, KeyCode::Escape, None);
+        assert_eq!(
+            session.screen(),
+            Screen::Room,
+            "2021 alone keeps Room until the 2022 result 0"
+        );
+        paint_until_screen(&mut session, Screen::Channel);
         assert_eq!(session.screen(), Screen::Channel, "Room exit returns");
         assert!(
             !session.game_mut().room_user_sheet_open(),

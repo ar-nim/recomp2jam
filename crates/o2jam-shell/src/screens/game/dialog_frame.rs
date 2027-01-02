@@ -169,9 +169,12 @@ mod tests {
         );
     }
 
-    /// OPEN DEVIATION — host-pairing is a shell state-machine rule; no exe
-    /// static pins dialog host identity. Next evidence step: pin against
-    /// the pump's dialog object identity.
+    /// CONFIRMED — the pump `FUN_00476330` (VA `0x476330`, file `0x76330`,
+    /// REA `ev_0ad10e31635e9b4c5bcf2a591f95487a3a546d9be5b369d61318158e8daeeed9`)
+    /// owns one active dialog object pointer; a message type change destroys
+    /// the old sheet and constructs a fresh dialog (`FUN_00433ba0`,
+    /// `FUN_00434f10`, `FUN_0043adb0`, ...) whose own controls hold the press
+    /// state, so a press held on one sheet cannot light another.
     #[test]
     fn press_on_another_host_does_not_light_the_open_sheet() {
         let mut state = DialogFrameState::default();

@@ -1,7 +1,8 @@
 # OPEN DEVIATION split — product gaps vs harness/self-tests
 
 Date: 2027-01-02. Scope: the 1,155 `OPEN DEVIATION` rows across the 24
-test-audit ledgers (`docs/parity/test-audit-index.md`).
+test-audit ledgers (`docs/parity/test-audit-index.md`). Updated after the
+Room/Channel P1 burndown: 8 rows closed (7 P1 + 1 P3), leaving 1,147.
 
 Every row keeps its existing verdict (OPEN, no parity claim). This pass only
 classifies each row from its own reason and next-step columns so the debt can
@@ -13,10 +14,10 @@ next step). Counts are table rows; some ledger rows group two or more tests.
 
 | bucket | rows | what it means |
 |---|---:|---|
-| **P1 product gap/stand-in** | 242 | Known fallback, shell stand-in, client-only rule, unimplemented piece, or untraced builder. Tests describe our behaviour, not exe statics. Fix first. |
+| **P1 product gap/stand-in** | 235 | Known fallback, shell stand-in, client-only rule, unimplemented piece, or untraced builder. Tests describe our behaviour, not exe statics. Fix first. |
 | **P2 presentation/capture** | 389 | Product presentation (pixels, ink, fonts, art frames, rects) pinned from captures or still untraced. Needs exe frame/state capture or rendered manifest. Not necessarily a bug. |
-| **P3 static proof** | 386 | Product behaviour test whose rule is assumed, partial, or unread. Likely already close; needs fresh REA static read/watchpoint. |
-| **Total product-facing** | **1,017** | |
+| **P3 static proof** | 385 | Product behaviour test whose rule is assumed, partial, or unread. Likely already close; needs fresh REA static read/watchpoint. |
+| **Total product-facing** | **1,009** | |
 | **H1 harness/self-tooling** | 96 | Tests of our rig, CLI/data-root routing, input-drive/log/script/X11 backend, fixtures, docs generators, provenance checks, diagnostics. Not exe behaviour. |
 | **H2 platform/ADR/policy** | 42 | Deliberate seams: ADR-0011 audio clock, strict-parser/`FileError` policy, cross-platform IME, embedded-web/no-browser policy. Needs owner/ADR ruling, not REA. |
 | **Total non-product** | **138** | |
@@ -37,7 +38,7 @@ next step). Counts are table rows; some ledger rows group two or more tests.
 | `audit-residual-shell-a.md` | 59 | 18 | 26 | 4 | 11 | 0 |
 | `audit-residual-shell-b.md` | 34 | 5 | 23 | 5 | 0 | 1 |
 | `audit-result.md` | 48 | 17 | 21 | 10 | 0 | 0 |
-| `audit-room-shell.md` | 55 | 24 | 16 | 14 | 1 | 0 |
+| `audit-room-shell.md` | 47 | 17 | 16 | 13 | 1 | 0 |
 | `audit-side-shop.md` | 65 | 5 | 39 | 21 | 0 | 0 |
 | `audit-side-social.md` | 71 | 25 | 26 | 19 | 0 | 1 |
 | `audit-waiting-extra.md` | 60 | 12 | 32 | 13 | 3 | 0 |
@@ -49,26 +50,26 @@ next step). Counts are table rows; some ledger rows group two or more tests.
 | `playing-test-audit-live-1.md` | 21 | 6 | 10 | 5 | 0 | 0 |
 | `playing-test-audit-live-2.md` | 25 | 12 | 7 | 6 | 0 | 0 |
 | `playing-test-audit-screen.md` | 24 | 8 | 3 | 10 | 0 | 3 |
-| **total** | **1,155** | **242** | **389** | **386** | **96** | **42** |
+| **total** | **1,147** | **235** | **389** | **385** | **96** | **42** |
 
-## P1 — product gaps and stand-ins (242 rows, fix first)
+## P1 — product gaps and stand-ins (235 rows, fix first)
 
 These are the rows where the test asserts fallback or invented client
 behaviour. Grouped by theme with representative test names; the complete
 list is in the TSV.
 
-- **Room and Channel shell rules (room 24, planet/channel 27).**
-  Room entry after login still has no pinned exe trigger
-  (`channel_confirm_enters_highlighted_channel`,
-  `click_staged_room_back_returns_to_channel`); Back is ours-by-design
+- **Room and Channel shell rules (room 17, planet/channel 27).**
+  Room entry trigger is now pinned (`FUN_005593b0` 4031 calls
+  `ChangeState(2)` after 1005 -> 4030), but `channel_confirm_enters_highlighted_channel`
+  keeps the shell `MenuKey` Confirm mapping OPEN; Back is ours-by-design
   (`waiting_backs_out_to_room_list`,
   `channel_back_closes_to_the_planet_board`); room list/row paint uses flat
   fallback text and cursor (`room_list_paints_rows_and_cursor`,
-  `room_marks_locked_room_row`, `room_entry_at_names_clicked_rows`); the
-  2005 insert/replace order and chat 50-row bound are shell models
-  (`upsert_room_inserts_a_created_row_in_number_order`,
-  `room_chat_history_bounds_to_fifty_rows`). Channel has amber cursor, flat
-  list/card, missing-face plates and `shell heartbeat` pacing
+  `room_marks_locked_room_row`, `room_entry_at_names_clicked_rows`);
+  `listed_rooms_keep_titled_zero_numbered_first_room` still stages a
+  number/title filter while the exe's 2003 table has no such filter and
+  hides rows by state/song word (`FUN_005251b0`). Channel has amber cursor,
+  flat list/card, missing-face plates and `shell heartbeat` pacing
   (`channel_lists_entries_with_highlight_cursor`,
   `planet_without_art_keeps_the_flat_card`,
   `channel_scene_without_enter_figure_keeps_procedural_plates`,

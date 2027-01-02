@@ -215,6 +215,9 @@ fn splash_paints_logo_card_over_background() {
     assert!(has_ink_near(&buf, pack_xrgb(0xFF, 0xFF, 0xFF)));
 }
 
+/// OPEN DEVIATION — fallback flat colours and amber cursor are ADR-0003
+/// presentation, not exe art. Next evidence step: stage real
+/// `Dialog_ChannelInfo`/row art or capture a qualified native frame.
 #[test]
 fn channel_lists_entries_with_highlight_cursor() {
     let mut game = ScreenGame::new();
@@ -267,6 +270,9 @@ fn waiting_shows_ready_dot_for_occupied_seat() {
     assert!(buf.contains(&pack_xrgb(0x30, 0xE0, 0x30)));
 }
 
+/// OPEN DEVIATION — fallback colour/presentation ADR; the exe static
+/// negative has no bar control in `FUN_004e47a0` (EV_LOAD). Next evidence
+/// step: capture one qualified native staged Loading frame.
 #[test]
 fn loading_hides_the_unpinned_progress_bar() {
     let mut game = ScreenGame::new();

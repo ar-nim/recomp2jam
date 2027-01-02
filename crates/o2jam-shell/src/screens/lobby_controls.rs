@@ -555,8 +555,9 @@ pub fn chat_scroll_top(
 /// ceiling. That is the branch taken while the range is below 100; from
 /// there the append adds one to the offset in place. With 79 to 99 Room
 /// rows the double falls below one pixel and the step reports no delta at
-/// all, so the offset would not move (OPEN: our history caps at
-/// `MAX_MAIN_ROOM_CHAT_ROWS` = 50, below that row).
+/// all, so the offset would not move (OPEN: this helper still steps one
+/// row through that band; `MAX_MAIN_ROOM_CHAT_ROWS` now holds the exe's
+/// 100-row ring, so those rows are reachable).
 #[must_use]
 pub fn chat_offset_after_append(offset: usize, rows: usize, visible: usize) -> usize {
     if rows <= visible {

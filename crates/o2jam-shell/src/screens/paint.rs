@@ -9328,6 +9328,10 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION — the active-byte gate is static (`FUN_00524750`
+    /// copies entry byte `+0xc` to row `+0x70`, REA `ev_3e3ab1e20d38a31bc9f3acb0fb56c35eccd1758a123fb3b48ca9d9d0c21e6781`),
+    /// but the fallback `0x707070` dim ink is capture-pinned. Next evidence
+    /// step: read the exe inactive-row face/control paint.
     #[test]
     fn channel_rows_dim_inactive_channels() {
         let mut buf = vec![0u32; 64 * 48];
@@ -12297,6 +12301,9 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION — amber selection cursor is a shell stand-in; the exe
+    /// selection-border paint is capture-pinned/untraced. Next evidence
+    /// step: stopped-state read of the exe selection-border paint.
     #[test]
     fn planet_selection_paints_the_amber_cursor_stand_in() {
         // Highlight rendering is evidence-OPEN, so a picked band
@@ -13195,6 +13202,9 @@ mod paint_tests {
         }
     }
 
+    /// OPEN DEVIATION — two-record dialog hover stand-in
+    /// (`docs/dialog-frame-states.md`). Next evidence step: one qualified
+    /// gear hover A/B frame pack with a per-control record read.
     #[test]
     fn gear_hover_restores_the_first_frame() {
         // OPTION/EXIT and the promo arrows (`docs/hover.md`): rest
@@ -13256,6 +13266,9 @@ mod paint_tests {
         assert_eq!(hovered[575 * 800 + 725], blue, "hover restores frame 0");
     }
 
+    /// OPEN DEVIATION — two-record dialog hover stand-in
+    /// (`docs/dialog-frame-states.md`). Next evidence step: one qualified
+    /// EXIT hover A/B frame pack with a per-control record read.
     #[test]
     fn exit_hover_restores_the_first_frame() {
         // Ticket #163 (planet leg): the EXIT disc rides the same
@@ -13349,6 +13362,9 @@ mod paint_tests {
         buf
     }
 
+    /// OPEN DEVIATION — rest/hover frame choice is the two-record dialog
+    /// stand-in (`docs/dialog-frame-states.md`). Next evidence step: one
+    /// qualified rest/hover A/B pack for the gear body.
     #[test]
     fn gear_rest_and_hover_mount_frame_zero() {
         // Live caller chain: boot -> walk_to_planet ->
@@ -13490,6 +13506,9 @@ mod paint_tests {
         figure
     }
 
+    /// OPEN DEVIATION — seam-only math of the hidden placeholder bar; no exe
+    /// bar control exists (`FUN_004e47a0`, EV_LOAD). Next evidence step:
+    /// retire the hidden placeholder and this seam test with it.
     #[test]
     fn loading_fill_spans_the_walk_fraction_at_the_painter_seam() {
         // Seam-only guard: the live scene call is gated off by
@@ -13511,6 +13530,9 @@ mod paint_tests {
         assert_ne!(buf[4 * 32 + 16], green, "nothing past the fraction");
     }
 
+    /// OPEN DEVIATION — seam math of the hidden placeholder bar; no exe bar
+    /// exists (`FUN_004e47a0`, `docs/parity/loading-gate.md` EV_LOAD). Next
+    /// evidence step: retire the hidden placeholder and this seam test.
     #[test]
     fn loading_fill_clamps_out_of_range_progress() {
         // NaN/negative/over-one fractions saturate to empty/full —
@@ -17690,6 +17712,9 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION — amber cursor fallback is capture-pinned; the exe
+    /// no-select-bar paint is not statically read. Next evidence step: one
+    /// stopped-state read of the exe no-select-bar row paint.
     #[test]
     fn channel_highlight_falls_back_to_the_cursor_without_select_bar() {
         // Without the staged select bar the highlight is the amber
@@ -17722,6 +17747,10 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION — no-archive fallback wells are live-measured
+    /// (2026-11-09), not exe static geometry (ADR-0003 presentation). Next
+    /// evidence step: read the `.bnd`/sprite well geometry or capture a
+    /// qualified staged fallback frame.
     #[test]
     fn channel_fallback_chrome_uses_live_measured_wells() {
         // No-archive fallback: the number well (225,228) 71x32 and the
@@ -17774,6 +17803,9 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION — no-archive procedural enter plates are ADR-0003
+    /// fallback presentation; no exe static. Next evidence step: read the
+    /// exe missing-face paint or stage the real enter art.
     #[test]
     fn channel_scene_without_enter_figure_keeps_procedural_plates() {
         // No staged enter art: the art path falls back to the
@@ -18193,6 +18225,10 @@ mod paint_tests {
         );
     }
 
+    /// OPEN DEVIATION — active-family emblem composition over the dialog
+    /// sheet is capture-pinned (orange ring record 1); the exe selected-emblem
+    /// border is not statically read. Next evidence step: read the exe
+    /// selected-emblem paint/record path.
     #[test]
     fn channel_scene_paints_active_family_emblem_over_the_dialog_sheet() {
         // Live caller chain:

@@ -173,14 +173,14 @@ use o2jam_net::wallet::{StartPayment, SyncCashPoint, SyncCashPointResponse};
 use o2jam_net::EmptyMessage;
 use o2jam_net::{
     AcquireMusic, AcquireMusicRequest, ChannelList, ChannelLogin, ChannelLoginResponse,
-    ChannelLoginResult, ChannelState, CharacterInfo, ConfirmMusicLoaded, CreateResult, CreateRoom,
-    CreateRoomResponse, DownloadProgressChanged, Event, ExitPlaying, ExitWaiting, FinalizeRank,
-    Frame, GameMode, GameStatsUpdate, GatewayConnection, Generic, GetMusicList, JoinResult,
-    JoinRoom, JoinRoomResponse, JoinedRoom, KeyMode, KeyModeChanged, MemberReadyStateChanged,
-    MusicState, Ready, Request, Response, RoomCreated, RoomRemoved, SetDownloadProgress,
-    SetRoomArena, SetRoomMusic, StartGame, SubmitScore, SyncMemberMusicStateEvent,
-    SyncMusicDownload, UpdateMusicState, UserJoinedWaiting, UserLeftWaiting, WaitingMusicChanged,
-    WireMessage,
+    ChannelLoginResult, ChannelLogoutResponse, ChannelState, CharacterInfo, ConfirmMusicLoaded,
+    CreateResult, CreateRoom, CreateRoomResponse, DownloadProgressChanged, Event, ExitPlaying,
+    ExitWaiting, FinalizeRank, Frame, GameMode, GameStatsUpdate, GatewayConnection, Generic,
+    GetMusicList, JoinResult, JoinRoom, JoinRoomResponse, JoinedRoom, KeyMode, KeyModeChanged,
+    MemberReadyStateChanged, MusicState, Ready, Request, Response, RoomCreated, RoomRemoved,
+    SetDownloadProgress, SetRoomArena, SetRoomMusic, StartGame, SubmitScore,
+    SyncMemberMusicStateEvent, SyncMusicDownload, UpdateMusicState, UserJoinedWaiting,
+    UserLeftWaiting, WaitingMusicChanged, WireMessage,
 };
 use o2jam_shell::screens::game::{
     AutoPickOutcome, ChatSendMode, JoinAnswerRefusal, LobbyChat, ResultMemberRecord, SlashCommand,
@@ -2030,9 +2030,14 @@ impl OnlineSession {
     /// Stage a completed channel login after the 1005 answer and the
     /// 2001 identity: the fetched identity lands through
     /// [`crate::stage_online_identity`], then a Press origin completes
-    /// the local Room entry while Confirm replays the menu edge. The
-    /// exe Room-transition trigger after login is OPEN: `FUN_0055a110`
-    /// case 0 only posts request 4030 and calls no `ChangeState`.
+    /// the local Room entry while Confirm replays the menu edge. The exe
+    /// Room-transition trigger is the 4031 answer handler `FUN_005593b0`
+    /// (after the 1005 success arm posts request 4030 `0xfbe`, `FUN_0055a110`),
+    /// which calls `ChangeState(2)` at the end of its music-list walk
+    /// (REA `ev_458b7f328e4937ced379173a75bed72dede27c0c01a2a1ae5440c7f3dc9e7f0c`,
+    /// `ev_7d523b1f1414e9e3b12721feab85217d6a35469ec52a0ddf582122254b0d28c3`).
+    /// This shell still completes locally after 2001; the 4030/4031 wire
+    /// exchange stays OPEN.
     fn resolve_channel_login(&mut self, hero: CharacterInfo, origin: EntryEcho) {
         if let Some(attempt) = &self.login_attempt {
             self.game
@@ -3177,7 +3182,9 @@ impl OnlineSession {
     /// re-enter sequence never puts a fresh 1004 on the wire ahead of
     /// the leave: Memoryer answers a second 1004 with a 1001 `-1`
     /// auth error until the leave resets the session (probe, ticket
-    /// #175). A failed send warns: the screen has already moved on.
+    /// #175). The Room screen stays up until the `2022` result 0 arrives
+    /// (`apply_channel_logout` -> `ScreenGame::apply_channel_logout_result`, exe
+    /// `FUN_0055c660`); a failed send warns and clears the queue.
     fn flush_channel_logout(&mut self) {
         if !self.game.take_channel_logout() {
             return;
@@ -5276,6 +5283,7 @@ impl OnlineSession {
             id if id == Announcement::COMMAND => self.apply_announcement(chat, &frame),
             id if id == RankNotification::COMMAND => self.apply_rank_notice(chat, &frame),
             id if id == MusicPlayRankingAnswer::COMMAND => self.apply_rank_answer(&frame),
+            id if id == ChannelLogoutResponse::COMMAND => self.apply_channel_logout(&frame),
             id if id == RoomCreated::COMMAND => self.apply_room_created(&frame),
             id if id == RoomRemoved::COMMAND => self.apply_room_removed(&frame),
             id if id == RoomList::COMMAND => self.apply_room_list(&frame),
@@ -5453,6 +5461,24 @@ impl OnlineSession {
             return;
         };
         self.game.upsert_room(listed_room_from_created(created));
+    }
+
+    /// Fold one `ChannelLogout` 2022 answer. Exe handler `FUN_0055c660`
+    /// (VA `0x55c660`, file `0x15c660`, REA
+    /// `ev_7d523b1f1414e9e3b12721feab85217d6a35469ec52a0ddf582122254b0d28c3`)
+    /// reads one `i32` result word and only result 0 calls `ChangeState(8)`
+    /// (the Planet state hosting the channel dialog; `FUN_00477990`); a
+    /// non-zero result leaves the screen untouched.
+    fn apply_channel_logout(&mut self, frame: &Frame) {
+        let Ok(answer) = ChannelLogoutResponse::decode_frame(frame) else {
+            tracing::debug!(id = frame.id, "dropping undecodable channel logout answer");
+            return;
+        };
+        if self.game.apply_channel_logout_result(answer.result_code) {
+            self.clear_resident_channel();
+            self.clear_channel_echo();
+            self.resident_room = None;
+        }
     }
 
     /// Fold one 2003 room-list snapshot into the staged rows. The
@@ -9255,10 +9281,14 @@ pub(super) mod session_tests {
         paint_until(&mut session, |session| {
             session.game.screen() == Screen::Room
         });
-        // Quick back: Room Back returns to the channel list, sending
-        // the pinned leave (the script consumes and answers it).
+        // Quick back: Room Back sends the pinned 2021 leave and keeps the
+        // Room screen until the 2022 result 0 arrives (the script consumes
+        // and answers it).
         session.menu_key(MenuKey::Back, true);
-        assert_eq!(session.game.screen(), Screen::Channel);
+        assert_eq!(session.game.screen(), Screen::Room);
+        paint_until(&mut session, |session| {
+            session.game.screen() == Screen::Channel
+        });
         let started = std::time::Instant::now();
         session.menu_key(MenuKey::Confirm, true);
         for _ in 0..5 {
@@ -9303,13 +9333,56 @@ pub(super) mod session_tests {
             session.game.screen() == Screen::Room
         });
         session.menu_key(MenuKey::Back, true);
-        assert_eq!(session.game.screen(), Screen::Channel);
+        assert_eq!(
+            session.game.screen(),
+            Screen::Room,
+            "2021 alone keeps Room until the 2022 result 0"
+        );
+        paint_until(&mut session, |session| {
+            session.game.screen() == Screen::Channel
+        });
         session.menu_key(MenuKey::Confirm, true);
         paint_until(&mut session, |session| {
             session.game.screen() == Screen::Room
         });
         server.join().unwrap();
         assert_eq!(session.game.screen(), Screen::Room);
+    }
+
+    /// FIXED CODE — `FUN_0055c660` (VA `0x55c660`, file `0x15c660`, REA
+    /// `ev_7d523b1f1414e9e3b12721feab85217d6a35469ec52a0ddf582122254b0d28c3`)
+    /// calls `ChangeState(8)` only on a zero 2022 result; a non-zero result
+    /// leaves the Room screen in place after the 2021 leave goes out.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_wire ->
+    /// flush_channel_logout -> apply_lobby_frame -> apply_channel_logout.
+    #[test]
+    fn channel_logout_2022_nonzero_keeps_the_room_screen() {
+        let (mut session, server) = channel_session(|mut stream| {
+            answer_entry_login(&mut stream);
+            let logout = read_frame(&mut stream);
+            assert_eq!(logout.id, 2021);
+            assert!(logout.payload.is_empty(), "pinned empty logout body");
+            stream
+                .write_all(&encode_frame(2022, &1i32.to_le_bytes()))
+                .unwrap();
+            assert_quiet(&mut stream);
+        });
+        session.game.set_channels(vec![entry_channel()]);
+        session.menu_key(MenuKey::Confirm, true);
+        paint_until(&mut session, |session| {
+            session.game.screen() == Screen::Room
+        });
+        session.menu_key(MenuKey::Back, true);
+        assert_eq!(session.game.screen(), Screen::Room);
+        for _ in 0..4 {
+            paint_frame(&mut session);
+        }
+        assert_eq!(
+            session.game.screen(),
+            Screen::Room,
+            "a non-zero 2022 result must not enter Channel"
+        );
+        server.join().unwrap();
     }
 
     #[test]
@@ -11948,6 +12021,13 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// OPEN DEVIATION — shell heartbeat (`SESSION_POLL_HEARTBEAT`) and wall
+    /// pacing are capture-pinned; the exe Loading tick `FUN_004ead50` has
+    /// only the 25 s timeout (`FUN_00411ea0`, `25000`, REA
+    /// `ev_e3b5a4ac0a63e19a6a9bc01f5c0e368b754fb6f3f9fd9155fe611e15037178d3`)
+    /// and no handoff-delay constant. Next evidence step: qualified
+    /// multi-boot pacing or a stopped-state tick read.
+    ///
     /// #725 live chain: `run_windowed_session` -> `Shell::about_to_wait`
     /// -> `GameLoop::idle_repaint_interval` -> `OnlineSession::paint` ->
     /// `poll_wire` -> `advance_loading_gate_at`. A guest gets no Confirm

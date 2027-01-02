@@ -36,7 +36,7 @@ Verdicts (same vocabulary in every ledger):
 | `audit-waiting-shell.md` | Waiting + music-select shell | 158 | 4 | 2 | 64 |
 | `audit-waiting-extra.md` | remaining Waiting paint/side/lobby tests | 90 | 0 | 7 | 60 |
 | `audit-options-shell.md` | Options | 70 | 6 | 6 | 3 |
-| `audit-room-shell.md` | Room + create-room (#1331) | 83 | 5 | 0 | 55 |
+| `audit-room-shell.md` | Room + create-room (#1331) | 89 | 5 | 2 | 47 |
 | `audit-result.md` | Result state | 67 | 1 | 1 | 48 |
 | `audit-planet-channel-loading.md` | Planet, Channel, Loading | 241 | 0 | 8 | 94 |
 | `audit-side-shop.md` | Shop, MusicShop, payment | 293 | 0 | 32 | 65 |
@@ -95,10 +95,10 @@ further Playing rows from fresh statics (JAM fill width, ring mapping).
 
 ## Residual and blocked
 
-- 1,155 OPEN rows across the ledgers, each with a next evidence step
+- 1,147 OPEN rows across the ledgers, each with a next evidence step
   (capture pixels, stopped-state watchpoints, owned-sink runs, or ADR
   rulings). Split into buckets in `docs/parity/open-deviation-split.md`
-  (242 product gaps/stand-ins, 389 presentation/capture, 386 static proof,
+  (235 product gaps/stand-ins, 389 presentation/capture, 385 static proof,
   96 harness/self-tooling, 42 platform/ADR/policy).
 - Recorded production follow-ups: `parse_omc` 20-byte header/count bound;
   gate-clear `Note_<tier>.ojs` judgement-word branch; relay/Room-entry

@@ -1650,12 +1650,13 @@ paint move.
   `+0xc8` double falls below one pixel, `FUN_0050ec20` adds nothing, the
   parent receives no notify (its zero delta has no sign arm) and the
   offset stays put — there the exe stops following. From 100 rows on the
-  ring branch increments the offset in place and follows again. Our
-  history caps at `MAX_MAIN_ROOM_CHAT_ROWS` = 50, so no reachable state
-  has `rows > 78`; the zero-step is not modelled. The ring branch
-  (`range >= 100`, the `rows - 100` pin, the `FUN_0050efe0` thumb lift) is
-  the ring OPEN below. Next evidence step: raise the history bound to the
-  exe's 100-row ring and replay a 79-plus-row list.
+  ring branch increments the offset in place and follows again. The
+  history bound now holds the exe's 100-row ring
+  (`MAX_MAIN_ROOM_CHAT_ROWS = 100`), so the 79-99 row zero-step is
+  reachable and not yet modelled in `chat_offset_after_append`; next
+  evidence step: replay a 79-plus-row list and model the zero-pixel step.
+  The ring branch (`range >= 100`, the `rows - 100` pin, the
+  `FUN_0050efe0` thumb lift) stays OPEN below.
 - **The Waiting list runs the same append but keeps the Room model.**
   `FUN_00510730` serves both lists with the same band; the port wires
   only `ChatScrollFaces::ROOM` because the Waiting variant (visible `5`)
@@ -1840,9 +1841,9 @@ there, stepping the pen `0x11` px per row that exists. That `% 100` is the
 ring, not a thumb offset: it is the only place the paint reads
 `+0x6a48`, and it agrees with the store because the ring holds the rows
 `offset .. offset + 100`. Our painter indexes the same first-visible row
-from the hidden-row conversion, so the ring start is identity for every
-history we can reach (`MAX_MAIN_ROOM_CHAT_ROWS` is 50); above 100 rows the
-row side stays OPEN with the ring.
+from the hidden-row conversion. The shell history keeps the newest 100
+rows (the exe ring capacity), so the ring start is identity over that
+window; absolute row numbering above 100 rows stays OPEN with the ring.
 
 ### What our staging hands the arithmetic
 

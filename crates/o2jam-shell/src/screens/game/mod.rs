@@ -351,20 +351,23 @@ pub enum PressKind {
 /// for the picker's pick (exact default untraced).
 const DEFAULT_ARENA_STAGE: u16 = 1;
 
-/// Live waiting-room chat rows kept per room (oldest first): enough for
-/// the 12-row history box plus scrollback, bounded so a loud room
-/// cannot grow memory without limit (PERF-07: `usize`, never `as`).
-const MAX_WAITING_CHAT_ROWS: usize = 50;
+/// Live waiting-room chat rows kept per room (oldest first): the exe
+/// chat store's 100-slot rings (`FUN_00510730`, VA `0x510730`, file
+/// `0x110730`, REA `ev_8b8c1ae7eaa400374b02f775e67944947c3b797a568c26dfcf3c835645431c9f`:
+/// rows land at `rows % 100` and the control range saturates at 100).
+/// `usize` keeps the bound portable (PERF-07).
+const MAX_WAITING_CHAT_ROWS: usize = 100;
 
 /// Low twelve bits of a member's `0x540db0` word name a song; the
 /// paired high bits are a category word with no pinned picker rule
 /// (file `0x140db0`, ev `0cb8.7310…0078`).
 const MEMBER_MUSIC_ID_MASK: u16 = 0x0FFF;
 
-/// Live rows kept per lobby chat panel (oldest first): the
-/// waiting-box bound, reused so a loud channel or room cannot grow
-/// memory without limit (PERF-07: `usize`, never `as`).
-const MAX_MAIN_ROOM_CHAT_ROWS: usize = 50;
+/// Live rows kept per lobby chat panel (oldest first): the same exe
+/// main-room chat ring `FUN_00510730` (100 slots, `rows % 100`; REA
+/// `ev_8b8c1ae7eaa400374b02f775e67944947c3b797a568c26dfcf3c835645431c9f`)
+/// serves both the Room and Channel panels.
+const MAX_MAIN_ROOM_CHAT_ROWS: usize = 100;
 
 use RoomControlAction::{
     Back, ConferenceSheet, Create, EnterShopSide, MessengerLiveness, Options, QuickJoin,
@@ -4190,8 +4193,15 @@ impl ScreenGame {
     }
 
     /// Stage one live room row into its numbered slot: replace the
-    /// 2003 snapshot of that slot, or insert it in number order. A
-    /// 2005 create broadcast fills a slot the snapshot left empty.
+    /// 2003 snapshot of that slot, or insert it in number order. The exe
+    /// 2005 handler `FUN_0055b9a0` (VA `0x55b9a0`, file `0x15b9a0`) clears
+    /// and overwrites table record `0x76fc9c + number*0xb4` directly, and
+    /// the repaint `FUN_00492300` walks the six panels in slot order
+    /// `0..count-1` (REA
+    /// `ev_65b8903dddc6bf61982c9645455bc832f55f973116a37d4635932804036703a5`,
+    /// `ev_458b7f328e4937ced379173a75bed72dede27c0c01a2a1ae5440c7f3dc9e7f0c`,
+    /// `ev_ecb487b9d36178ec89090d4ebcfb4cb57469bcd76aeefbc3e9adebfe6d99d23c`),
+    /// so the sorted-by-number list reproduces the slot display order.
     pub fn upsert_room(&mut self, room: RoomListEntry) -> &mut Self {
         if !Self::is_listed_room(&room) {
             return self;
@@ -5062,11 +5072,14 @@ impl ScreenGame {
 
     /// Consume the queued channel entry and enter Room locally. The offline
     /// GameLoop drains the queue here, and `OnlineSession` calls it after the
-    /// login/identity exchange. The exe Room-transition trigger after login is
-    /// OPEN: `FUN_0055a110` case 0 only posts request 4030 (`0xfbe`) and does
-    /// not call `FUN_00478c50`/`ChangeState`
-    /// (`ev_ea36f1c3297d5f0dccf9ad90402ca7cb12d3cd891fa5a404175e8826a1878ccd`,
-    /// `ev_55124e7a68cb4fc6d7f2c0c08549e0274717bfdd5346b62343867649fa562059`).
+    /// login/identity exchange. The exe Room-transition trigger is the 4031
+    /// answer handler `FUN_005593b0` (VA `0x5593b0`, file `0x1593b0`, REA
+    /// `ev_458b7f328e4937ced379173a75bed72dede27c0c01a2a1ae5440c7f3dc9e7f0c`):
+    /// the 1005 success arm posts request 4030 (`0xfbe`,
+    /// `ev_7d523b1f1414e9e3b12721feab85217d6a35469ec52a0ddf582122254b0d28c3`),
+    /// and the 4031 handler calls `ChangeState(2)` (Room) at the end of its
+    /// music-list walk. Our shell still completes locally after the 2001
+    /// identity; wiring the 4030/4031 exchange here stays OPEN.
     /// Returns `false` off the Channel screen.
     pub fn complete_channel_login(&mut self) -> bool {
         if self.flow.current() != Screen::Channel {
@@ -7856,12 +7869,16 @@ impl ScreenGame {
     /// then the row hit test — staged panels (verbatim `.bnd` rects in
     /// file order) ahead of the legacy row bands. Either row path
     /// highlights the row and advances like Confirm.
-    /// Leave the channel lobby for the channel list: the local scene
-    /// step plus the pinned wire leave (`ChannelLogout` 2021, empty —
-    /// the exe's exit dispatch sends it, ticket #175 pin; Memoryer
-    /// stonewalls the next 1004 until it lands). The session bridge
-    /// drains the queue; the offline walk drains nowhere, like the
-    /// result outbox.
+    /// Leave the Room lobby: queue the pinned wire leave (`ChannelLogout`
+    /// 2021, empty — the exe's exit dispatch sends it, ticket #175 pin;
+    /// Memoryer stonewalls the next 1004 until it lands) and keep the Room
+    /// screen up. The exe BACK arm (`FUN_0048fd20` case `0x13200002`, VA
+    /// `0x48fd20`, REA
+    /// `ev_ca39414449c75c0e812f83f56b50e8e4b44d1c09da2833a02b5f8ec479b2c54d`)
+    /// only cues slot 0x23 and sends 2021; the state change to Planet's
+    /// channel board belongs to the 2022 result handler `FUN_0055c660`
+    /// (`apply_channel_logout_result`). The session bridge drains the
+    /// queue; the offline walk drains nowhere, like the result outbox.
     fn exit_room_to_channel(&mut self) {
         // The exe closes its web user-list window and rebuilds the URL
         // on room teardown (`0x495a30`, REA `ev_96389df4…`).
@@ -7869,7 +7886,25 @@ impl ScreenGame {
         self.chat.clear_room_join_refusal();
         self.chat.clear_join_answer_refusal();
         self.outbox.pending_channel_logout = true;
+    }
+
+    /// Apply the `ChannelLogout` 2022 result word. The exe handler
+    /// `FUN_0055c660` (VA `0x55c660`, file `0x15c660`, REA
+    /// `ev_7d523b1f1414e9e3b12721feab85217d6a35469ec52a0ddf582122254b0d28c3`)
+    /// reads one `i32` and only when it is zero calls `ChangeState(8)` —
+    /// state 8 installs `FUN_0048db90`, the Planet state that hosts the
+    /// channel dialog (`FUN_00477990`, same batch) — then clears the staged
+    /// channel-list words and, when the session is authorized, posts a
+    /// fresh `1002` (`0x3ea`). Non-zero results leave the screen alone.
+    /// This port applies the state change only; clearing the channel-list
+    /// staging words and the conditional 1002 refetch stay OPEN.
+    /// Returns `true` when the state change happened.
+    pub fn apply_channel_logout_result(&mut self, result: i32) -> bool {
+        if result != 0 {
+            return false;
+        }
         self.enter(Screen::Channel);
+        true
     }
 
     /// Pinned gate of `FUN_00493a50` for one staged wire row. The
@@ -17676,6 +17711,8 @@ mod game_tests {
         game.menu_key(MenuKey::Back, true);
         assert_eq!(game.screen(), Screen::Room);
         game.menu_key(MenuKey::Back, true);
+        assert_eq!(game.screen(), Screen::Room, "2021 alone keeps Room");
+        assert!(game.apply_channel_logout_result(0));
         assert_eq!(game.screen(), Screen::Channel);
         // Back on the dialog-up phase closes to the bare board
         // (Esc symmetry with the verified X close).
@@ -18123,7 +18160,16 @@ mod game_tests {
         assert_eq!(bare.channel_scene.highlight, 0);
     }
 
-    /// OPEN DEVIATION — MenuKey Confirm mapping and local Channel→Room edge are shell; next evidence step: exe key table and the real Room state-change trigger (`FUN_0055a110` 1005 case 0 only posts 4030; `ev_ea36f1c3…`). Exe row hit `FUN_00475260` sends 1004 (`ev_38cd70ac…`).
+    /// OPEN DEVIATION — the `MenuKey` Confirm mapping has no exe key table.
+    /// The Room-entry trigger is pinned: `FUN_0055a110` 1005 case 0 posts
+    /// request 4030 (`0xfbe`), and the 4031 answer handler `FUN_005593b0`
+    /// (VA `0x5593b0`, file `0x1593b0`) processes its music list then calls
+    /// `ChangeState(2)` (Room) (fresh REA
+    /// `ev_458b7f328e4937ced379173a75bed72dede27c0c01a2a1ae5440c7f3dc9e7f0c`,
+    /// `ev_7d523b1f1414e9e3b12721feab85217d6a35469ec52a0ddf582122254b0d28c3`).
+    /// Exe row hit `FUN_00475260` sends 1004 (`ev_38cd70ac…`). Next step:
+    /// pin the top-level key-to-control table or drop the scene key arm and
+    /// drive the row face only.
     #[test]
     fn channel_confirm_enters_highlighted_channel() {
         use MenuKey;
@@ -20438,11 +20484,30 @@ mod game_tests {
         game
     }
 
-    /// OPEN DEVIATION — `FUN_0048fd20` case `0x13200002` only queues 2021 `0x7e5` (`ev_3f99aeb2…`); local Channel transition is shell. Next evidence step: trace 2022 handler state edge.
+    /// FIXED CODE — the Room BACK arm (`FUN_0048fd20` case `0x13200002`, VA
+    /// `0x48fd20`, REA
+    /// `ev_ca39414449c75c0e812f83f56b50e8e4b44d1c09da2833a02b5f8ec479b2c54d`)
+    /// only cues slot 0x23 and sends 2021 (`0x7e5`, empty); it does not
+    /// change state. The `ChannelLogout` 2022 handler `FUN_0055c660` (VA
+    /// `0x55c660`, file `0x15c660`, REA
+    /// `ev_7d523b1f1414e9e3b12721feab85217d6a35469ec52a0ddf582122254b0d28c3`)
+    /// calls `ChangeState(8)` only on result word 0; state 8 is the Planet
+    /// state hosting the channel dialog (`FUN_00477990`). Live chain:
+    /// `main.rs::run_play` -> `OnlineSession::ingest_snapshot` ->
+    /// `click_room_control` -> `exit_room_to_channel` (queues 2021, stays
+    /// Room) -> `apply_lobby_frame` -> `apply_channel_logout_result`.
     #[test]
     fn click_staged_room_back_returns_to_channel() {
         let mut game = room_back_game();
         game.ingest_snapshot(&InputSnapshot::click_at(752, 581));
+        assert_eq!(game.screen(), Screen::Room, "2021 alone keeps Room");
+        assert!(game.take_channel_logout(), "the arm queues 2021");
+        assert!(
+            !game.apply_channel_logout_result(1),
+            "a non-zero 2022 result leaves the screen alone"
+        );
+        assert_eq!(game.screen(), Screen::Room);
+        assert!(game.apply_channel_logout_result(0));
         assert_eq!(game.screen(), Screen::Channel);
     }
 
@@ -20686,7 +20751,7 @@ mod game_tests {
         assert_eq!(game.hovered_room_control(), None);
     }
 
-    /// CONFIRMED — leaving Room drops scene hover; hover arm `FUN_004f6fd0` (`ev_ab4dbb06…`) and `FUN_0048fd20` back arm (`ev_3f99aeb2…`). Live chain: snapshot click Back → `exit_room_to_channel`.
+    /// CONFIRMED — leaving Room drops scene hover; hover arm `FUN_004f6fd0` (`ev_ab4dbb06…`) and `FUN_0048fd20` back arm (`ev_ca394144…`) with the 2022 result edge (`FUN_0055c660`, `ev_7d523b1f…`). Live chain: snapshot click Back → `exit_room_to_channel` → `apply_channel_logout_result`.
     #[test]
     fn hovered_room_control_clears_off_the_room_scene() {
         // Leaving the lobby drops hover even though the pointer still
@@ -20698,6 +20763,8 @@ mod game_tests {
             Some(ROOM_BACK_BUTTON_CODE)
         );
         game.ingest_snapshot(&InputSnapshot::click_at(752, 581));
+        assert_eq!(game.screen(), Screen::Room, "2022 has not arrived yet");
+        assert!(game.apply_channel_logout_result(0));
         assert_eq!(game.screen(), Screen::Channel);
         assert_eq!(game.hovered_room_control(), None);
     }
@@ -21347,6 +21414,8 @@ mod game_tests {
         }
         // The visible neighbour still answers, so the gate is selective.
         game.ingest_snapshot(&InputSnapshot::click_at(752, 581));
+        assert_eq!(game.screen(), Screen::Room, "2021 alone keeps Room");
+        assert!(game.apply_channel_logout_result(0));
         assert_eq!(game.screen(), Screen::Channel);
     }
 
@@ -21366,7 +21435,19 @@ mod game_tests {
         assert_eq!(room_pixel(&mut with_hidden, 752, 581), 0);
     }
 
-    /// OPEN DEVIATION — open is static: `FUN_0048fd20` case `0x1320000b` posts type 6 (`ev_3f99aeb2…`) and pump type 6 builds CDOption (`ev_460d6e0e…`); Back-close key edge is shell (#735). Next evidence step: static option close key.
+    /// CONFIRMED — `FUN_0048fd20` case `0x1320000b` posts type 6
+    /// `FUN_00478c90(6, param_1, 0, 0)` (VA `0x48fd20`, REA
+    /// `ev_ca39414449c75c0e812f83f56b50e8e4b44d1c09da2833a02b5f8ec479b2c54d`),
+    /// the pump's type-6 case builds `CDOption` `FUN_0043adb0` (VA
+    /// `0x476330`, REA
+    /// `ev_0ad10e31635e9b4c5bcf2a591f95487a3a546d9be5b369d61318158e8daeeed9`).
+    /// The dialog's Esc handler `FUN_00438df0` (VA `0x438df0`, REA
+    /// `ev_02f4b0a59a57700e03020aecdcf158fd66bc771581906a8c37bc52c4818b2f67`)
+    /// maps `0x1b` to control `0x25200017` (IDC_BUTTON_DOPTION_EXIT) through
+    /// the owner command slot `+0x28`; `FUN_004383d0` closes on that code
+    /// with cue 2 and close event 100, without a screen change (REA
+    /// `ev_2f39146a0ecd59b3828829a413408aab29006fdb3958a358f7a90afe41d8c73d`,
+    /// literal sites `ev_0e9c0805f62c916cfdeb873f32762f27c0e8c91ff5b83efdaf7da3133e93c0aa`).
     #[test]
     fn click_staged_room_option_opens_options_over_room() {
         let mut game = room_back_game();
@@ -23512,6 +23593,11 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Result);
     }
 
+    /// OPEN DEVIATION — scene Back from Channel is ours-by-design (#735);
+    /// the exe key sweep pins ESC only for splash/dialog close and no
+    /// Channel scene key handler routes it to Planet. Next evidence step:
+    /// pin the per-state key-to-control table or accept the key mapping
+    /// through an ADR.
     #[test]
     fn channel_back_closes_to_the_planet_board() {
         // The dialog-up Back edge returns to the bare board.
@@ -23529,6 +23615,10 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Planet);
     }
 
+    /// OPEN DEVIATION — the flat 64x48 list text and amber cursor are
+    /// ADR-0003 fallback presentation, not an exe static claim. Next
+    /// evidence step: stage the archive row art or capture a qualified
+    /// native Channel list frame.
     #[test]
     fn channel_list_paints_text_and_cursor() {
         let mut game = ScreenGame::new();
@@ -32129,7 +32219,16 @@ mod game_tests {
         );
     }
 
-    /// OPEN DEVIATION — shell room-slot filter/model; no fresh 2003 writer pin. Next evidence step: 2003 slot-table statics.
+    /// OPEN DEVIATION — exe 2003 stages every row into fixed `0xb4` slots
+    /// (`FUN_0055b710`/`FUN_0055b780`, REA
+    /// `ev_a02b754cbf440034c29f342b01617282a3b405782e374c0cbb08ce5e20b4172a`,
+    /// `ev_458b7f328e4937ced379173a75bed72dede27c0c01a2a1ae5440c7f3dc9e7f0c`)
+    /// with no number/title filter; the row panel's paint/click gate is
+    /// `FUN_005251b0`'s state byte `+4` nonzero AND song word `+0x88` >= 0x64
+    /// (`ev_a536825d3507b30b594b404e07fd2c61fb5cd8e6f3041e9bf76ce9cf7b11b091`).
+    /// This shell still filters at staging on `number != 0 || title nonempty`.
+    /// Next evidence step: model the 100-slot 2003 table and the `FUN_005251b0`
+    /// enable gate instead of the number/title staging filter.
     #[test]
     fn listed_rooms_keep_titled_zero_numbered_first_room() {
         // The server numbers rooms from the first free slot, so the
@@ -32176,7 +32275,12 @@ mod game_tests {
         assert!(ScreenGame::is_listed_room(&two_rooms()[0]));
     }
 
-    /// OPEN DEVIATION — 2005 room-created insertion order is shell model. Next evidence step: trace 2005 handler room-list insert.
+    /// CONFIRMED — `FUN_0055b9a0` writes the `0xb4` table record at slot
+    /// `number` (assembly at VA `0x55b9b4`-`0x55b9c3`, REA
+    /// `ev_65b8903dddc6bf61982c9645455bc832f55f973116a37d4635932804036703a5`)
+    /// and `FUN_00492300` paints slots `0..count-1` in order (REA
+    /// `ev_ecb487b9d36178ec89090d4ebcfb4cb57469bcd76aeefbc3e9adebfe6d99d23c`);
+    /// a created row at number 5 therefore sits between 3 and 7.
     #[test]
     fn upsert_room_inserts_a_created_row_in_number_order() {
         let mut game = ScreenGame::new();
@@ -32195,7 +32299,13 @@ mod game_tests {
         assert_eq!(titles, vec!["Jam", "P376ROOM", "Locked"]);
     }
 
-    /// OPEN DEVIATION — 2005 room-created replace is shell model. Next evidence step: trace 2005 handler.
+    /// CONFIRMED — the 2005 handler clears the existing slot record
+    /// (`FUN_00435010` call at VA `0x55b9c3`, then reads the new title and
+    /// fields into the same `0x76fc9c + number*0xb4` record; REA
+    /// `ev_458b7f328e4937ced379173a75bed72dede27c0c01a2a1ae5440c7f3dc9e7f0c`,
+    /// assembly
+    /// `ev_65b8903dddc6bf61982c9645455bc832f55f973116a37d4635932804036703a5`),
+    /// so a recreated room replaces its slot snapshot in place.
     #[test]
     fn upsert_room_replaces_the_snapshot_for_the_created_slot() {
         let mut game = ScreenGame::new();
@@ -32214,7 +32324,13 @@ mod game_tests {
         assert_eq!(titles, vec!["P376ROOM", "Locked"]);
     }
 
-    /// OPEN DEVIATION — legacy 8-px band fallback (y154/162) is not the `.bnd` row panels `(26,82,288,91)`. Next evidence step: pin exe row rects or retire fallback.
+    /// OPEN DEVIATION — legacy 8-px band fallback (y154/162) is not the
+    /// exe's `.bnd` panel grid: `State_Room.bnd` rects 26..31 pair to
+    /// controls `0x1301201b..20` as a 2-column x 3-row grid
+    /// `(26,82)-(314,173)` through `(317,272)-(605,363)` (shipped archive
+    /// data, `docs/parity/room.md` row-body row). The exe has no code rects;
+    /// this test guards only the no-art fallback. Next evidence step: retire
+    /// the native-size band fallback or stage the `.bnd` grid in CI.
     #[test]
     fn room_entry_at_names_clicked_rows() {
         // Band fallback needs no staged art: native bands resolve the
@@ -32453,6 +32569,9 @@ mod game_tests {
         assert_eq!(buf[0], pack_xrgb(255, 0, 0));
     }
 
+    /// OPEN DEVIATION — ADR-0003 flat fallback card and placeholder title;
+    /// no exe static paint path. Next evidence step: stage `State_Planet`
+    /// art or capture a qualified fallback frame.
     #[test]
     fn planet_fallback_paints_card_and_title() {
         // No staged art: flat card plus the placeholder title.
@@ -32494,6 +32613,10 @@ mod game_tests {
         }
     }
 
+    /// OPEN DEVIATION — modern-font caption ink at the parsed `.bnd` TEXT
+    /// rects; capture/modern-font presentation, not exe GDI pixels. Next
+    /// evidence step: read the exe caption draw origin or capture a
+    /// qualified native frame.
     #[test]
     fn planet_captions_paint_into_their_bnd_rects() {
         // Synthetic TEXT placements at the parsed bind positions
@@ -32761,6 +32884,10 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION — dialog hover/press frames use the two-record
+    /// stand-in (`docs/dialog-frame-states.md`); per-sheet packs are absent.
+    /// Next evidence step: one qualified quit-confirm A/B pack with pointer
+    /// and held OK crops naming the record pair.
     #[test]
     fn quit_confirm_ok_hover_restores_its_staged_first_frame() {
         // Spec #316 story 17. Live caller chain: boot stages the quit
@@ -33176,6 +33303,10 @@ mod game_tests {
         assert_eq!(game.planet_selection(), Some(PlanetBand::Hard));
     }
 
+    /// OPEN DEVIATION — shell `MenuKey::Confirm` maps Planet → Channel; no
+    /// exe key-to-control table pins a Confirm key (`FUN_0048e430` reads
+    /// control words 0x2/0x10). Next evidence step: pin the per-state key
+    /// table or drop the scene key arm and drive the emblem face only.
     #[test]
     fn planet_confirm_opens_the_channel_dialog() {
         // Keyboard stand-in for the emblem press (the exe entry key
@@ -38559,6 +38690,9 @@ mod game_tests {
         game.click_planet(136, 88); // 1
         game.ingest_snapshot(&InputSnapshot::click_at(524, 246)); // 9
         game.menu_key(MenuKey::Back, true);
+        assert_eq!(game.screen(), Screen::Room, "2021 alone keeps Room");
+        assert!(game.apply_channel_logout_result(0));
+        assert_eq!(game.screen(), Screen::Channel);
         game.open_channel_refusal_dialog(b"full");
         game.ingest_snapshot(&InputSnapshot::click_at(400, 368)); // silent
         game.ingest_snapshot(&InputSnapshot::click_at(577, 171)); // 0x23
@@ -38855,16 +38989,26 @@ mod game_tests {
         );
     }
 
-    /// Spec #316 story 20: an app-wide Information sheet has no exe
-    /// open cue pin, so mounting and dismissing it must leave the Room
-    /// BGM latched. This is a client-side negative invariant, not an
-    /// audio parity claim. Live chain: boot relay probe ->
-    /// `set_room_no_response_relay_down` -> 07DA tracked node ->
-    /// `pump_room_user_list_fuse_at` -> `paint_room_no_response_dialog`
-    /// -> information OK -> `post_room_no_response_dismissal` ->
-    /// `pump_dialog_queue`; audio only rides `apply_bgm_cue` on scene
-    /// entry and side visits.
-    /// OPEN DEVIATION — client-side negative invariant (no cue on info mount/dismiss); `FUN_00433f50` OK posts 100 with no cue (`ev_402465f5…`), mount cue scan next evidence step.
+    /// CONFIRMED — statically no cue on Information mount or dismiss. The
+    /// fuse watchdog `FUN_00558b10` (VA `0x558b10`, file `0x158b10`, REA
+    /// `ev_8a4161ac77f18e0ae9e6a86067cf10a882fda01e1c8299bafdfca1eedad6502f`)
+    /// posts type-1 `FUN_00478c90(1, 0xfff, 0x64d02c, 0)` after its 20,000 ms
+    /// node gate; the pump `FUN_00476330` (VA `0x476330`, file `0x76330`, REA
+    /// `ev_0ad10e31635e9b4c5bcf2a591f95487a3a546d9be5b369d61318158e8daeeed9`)
+    /// type-1 arm builds `CDInformation` `FUN_00433ba0` (REA
+    /// `ev_1ddca37ec72fe8ad64377c33146c9b25ad7bb650bc8555c63a185164cc218173`),
+    /// stores the record (`FUN_00433f20`, REA
+    /// `ev_c77c86d49ba2d264a01a274cca14811d7f344203c2c2f63fb0e27ae11e4e1cbd`)
+    /// and shows it (`FUN_00433c90`, REA
+    /// `ev_0eb0b7369b8179cc3076ccaaf1c4ad045d9f074229d49356d780e4da322797db`)
+    /// with no `FUN_00551870` cue call; type 100 destroys it with none either.
+    /// The OK arm `FUN_00433f50` (REA
+    /// `ev_7b3c63654908c008dd60dcfd9942a90f4d613208414e226f196563220c591794`)
+    /// posts close 100 only, and the empty down arm `FUN_00433f40` is empty.
+    /// Live chain: boot relay probe -> `set_room_no_response_relay_down` ->
+    /// 07DA tracked node -> `pump_room_user_list_fuse_at` ->
+    /// `paint_room_no_response_dialog` -> information OK ->
+    /// `post_room_no_response_dismissal` -> `pump_dialog_queue`.
     #[test]
     fn app_wide_information_sheet_mounts_and_dismisses_without_a_cue() {
         use std::time::{Duration, Instant};
@@ -42550,7 +42694,12 @@ mod game_tests {
         );
     }
 
-    /// OPEN DEVIATION — cue slots are static (`FUN_0048fd20` BACK `0x23`, paging `6`, `ev_3f99aeb2…`), but Room→Channel screen edge is shell pending 2022. Next evidence step: 2022 state edge.
+    /// FIXED CODE — cue slots and the 2022 state edge are static:
+    /// `FUN_0048fd20` BACK `0x13200002` cues `0x23` then sends 2021 with no
+    /// state change (VA `0x48fd20`, REA
+    /// `ev_ca39414449c75c0e812f83f56b50e8e4b44d1c09da2833a02b5f8ec479b2c54d`),
+    /// paging `0x1320000c`/`0x0d` cue `6`, and `FUN_0055c660` calls
+    /// `ChangeState(8)` only on 2022 result 0 (REA `ev_7d523b1f…`).
     #[test]
     fn room_back_cues_slot_0x23_and_paging_cues_slot_6() {
         // Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
@@ -42585,6 +42734,8 @@ mod game_tests {
             [0x23],
             "room BACK cues slot 0x23"
         );
+        assert_eq!(game.screen(), Screen::Room, "2021 alone keeps Room");
+        assert!(game.apply_channel_logout_result(0));
         assert_eq!(game.screen(), Screen::Channel);
     }
 
@@ -48102,6 +48253,8 @@ mod game_tests {
         };
         game.menu_key(MenuKey::Back, true);
         game.menu_key(MenuKey::Back, true);
+        assert_eq!(game.screen(), Screen::Room, "2021 alone keeps Room");
+        assert!(game.apply_channel_logout_result(0));
         game.menu_key(MenuKey::Back, true);
         assert_eq!(game.screen(), Screen::Planet);
         let banner = "Planet_Promotion.ojs";
@@ -49629,14 +49782,18 @@ mod game_tests {
         assert!(game.channel_chat().is_empty());
     }
 
-    /// CONFIRMED: notice history keeps the newest 50 rows. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell history bound.
+    /// CONFIRMED: notice history keeps the newest 100 rows, the exe chat
+    /// store's 100-slot ring (`FUN_00510730`, VA `0x510730`, file `0x110730`,
+    /// REA `ev_8b8c1ae7eaa400374b02f775e67944947c3b797a568c26dfcf3c835645431c9f`:
+    /// rows land at `rows % 100` and the control range saturates at 100);
+    /// seam: shell history bound.
     #[test]
-    fn channel_notices_share_the_fifty_row_bound() {
+    fn channel_notices_share_the_one_hundred_row_bound() {
         let mut game = ScreenGame::new();
-        for index in 0..55 {
+        for index in 0..105 {
             game.push_channel_announcement(&channel_announcement(&format!("line{index}")));
         }
-        assert_eq!(game.channel_chat().len(), 50);
+        assert_eq!(game.channel_chat().len(), 100);
         assert_eq!(game.channel_chat()[0].text, "line5");
     }
 
@@ -49649,14 +49806,17 @@ mod game_tests {
         assert!(game.channel_chat().is_empty());
     }
 
-    /// CONFIRMED: user history keeps the newest 50 rows. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell history bound.
+    /// CONFIRMED: user history keeps the newest 100 rows, the exe chat
+    /// store's 100-slot ring (`FUN_00510730`, VA `0x510730`, file `0x110730`,
+    /// REA `ev_8b8c1ae7eaa400374b02f775e67944947c3b797a568c26dfcf3c835645431c9f`);
+    /// seam: shell history bound.
     #[test]
-    fn channel_history_bounds_to_fifty_rows() {
+    fn channel_history_bounds_to_one_hundred_rows() {
         let mut game = ScreenGame::new();
-        for index in 0..55 {
+        for index in 0..105 {
             game.push_channel_user_message(&channel_user("host", &format!("line{index}")));
         }
-        assert_eq!(game.channel_chat().len(), 50);
+        assert_eq!(game.channel_chat().len(), 100);
         assert_eq!(game.channel_chat()[0].text, "line5");
     }
 
@@ -50685,8 +50845,11 @@ mod game_tests {
         );
         // Entering the lobby again drops the sheet (the flow's own
         // room-entry reset); with an empty draft Enter leaves for
-        // Waiting as before.
+        // Waiting as before. Room Back sends 2021 and waits for 2022
+        // result 0 before the Channel screen returns.
         game.menu_key(MenuKey::Back, true);
+        assert!(game.apply_channel_logout_result(0));
+        assert_eq!(game.screen(), Screen::Channel);
         game.menu_key(MenuKey::Confirm, true);
         assert_eq!(game.screen(), Screen::Room);
         game.set_lobby_input(LobbyChat::Room, "");
@@ -52403,18 +52566,27 @@ mod game_tests {
         assert_eq!(game.lobby_chat(LobbyChat::Room).draft(), "hello");
     }
 
-    /// OPEN DEVIATION — 50-row cap is shell perf stand-in; exe chat-list bound not freshly read. Next evidence step: exe ring/capacity read.
+    /// FIXED CODE — the exe chat store keeps 100 rows: `FUN_00510730`
+    /// (VA `0x510730`, file `0x110730`, REA
+    /// `ev_8b8c1ae7eaa400374b02f775e67944947c3b797a568c26dfcf3c835645431c9f`)
+    /// writes the message and text into 100-slot rings at `rows % 100`,
+    /// seeds the control range only while it is below 100, and pins the
+    /// offset to `rows - 100` at the ring (assembly `0x510d9e`/0x511719,
+    /// `ev_3b653e56d70b994a5eed699e8a6d8dc2e24562e9c75ac36fc481a9318442ec8f`).
+    /// The shell constant was 50; it now holds the exe's 100-row ring.
     #[test]
-    fn room_chat_history_bounds_to_fifty_rows() {
+    fn room_chat_history_bounds_to_one_hundred_rows() {
+        assert_eq!(MAX_MAIN_ROOM_CHAT_ROWS, 100);
         let mut game = ScreenGame::new();
-        for index in 0..MAX_MAIN_ROOM_CHAT_ROWS.saturating_add(5) {
+        for index in 0..105 {
             game.push_lobby_user_message(
                 LobbyChat::Room,
                 &channel_user("host", &format!("line{index}")),
             );
         }
-        assert_eq!(game.room_chat().len(), MAX_MAIN_ROOM_CHAT_ROWS);
+        assert_eq!(game.room_chat().len(), 100);
         assert_eq!(game.room_chat()[0].text, "line5");
+        assert_eq!(game.room_chat()[99].text, "line104");
     }
 
     /// CONFIRMED — seam: row ink clipped to staged `0x13800014` list rect; append path `FUN_00510730` (`ev_460d6e0e…`). Live chain: paint_room.
@@ -53244,12 +53416,14 @@ mod game_tests {
         assert!(game.room_user_sheet_open());
         assert!(game.room_user_sheet_gift_on());
         game.menu_key(MenuKey::Back, true);
-        assert_eq!(game.screen(), Screen::Channel);
+        assert_eq!(game.screen(), Screen::Room, "2021 alone keeps Room");
         assert!(!game.room_user_sheet_open(), "the sheet is closed");
         assert!(
             game.room_user_sheet_url_gift_on(),
             "the refreshed URL keeps the gift-on word"
         );
+        assert!(game.apply_channel_logout_result(0));
+        assert_eq!(game.screen(), Screen::Channel);
     }
 
     /// #946/#971/#972/#974: pinned ink per sender class. Seam test

@@ -443,6 +443,11 @@ mod channel_tests {
         assert_eq!(scene.enter_at(524, 246, true), None);
     }
 
+    /// OPEN DEVIATION — fallback label tops are re-measured capture
+    /// geometry (2026-11-11, #93), not an exe static. Next evidence step:
+    /// read the exe fallback text origin/placement or stage real dialog art
+    /// for a qualified frame.
+    ///
     /// Row ink on a native frame: the pinned fallback label still
     /// lands at the measured native tops (re-measured 2026-11-11 with
     /// the `Ch. NN` label, #93).

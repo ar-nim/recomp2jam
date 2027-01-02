@@ -169,8 +169,8 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `loading_gate_paints_its_full_native_rect` | `MusicLoading.ojs` one 800x600 body at (0,0) (bnd audit 35); `FUN_004e47a0` mount | CONFIRMED | Data-pinned full-bleed body; seam. |
 | `loading_cover_paints_full_bleed_with_no_overlay` | `FUN_004e47a0` mounts cover and reads no gate fonts (`EV_LOAD`); painter seam | CONFIRMED | seam: cover-only frame pair; live chain named. |
 | `loading_cover_wins_over_planet_art` | `FUN_004e47a0` mounts `MusicLoading.ojs` only on load return 0 (`EV_LOAD`) | CONFIRMED | Cover/fallback precedence matches static conditional. |
-| `loading_fill_spans_the_walk_fraction_at_the_painter_seam` | hidden placeholder bar; `LOADING_BAR_VISIBLE` gated off | OPEN DEVIATION | Seam-only math of retired bar; next step none while hidden. |
-| `loading_fill_clamps_out_of_range_progress` | pure clamp math of hidden placeholder | OPEN DEVIATION | Seam-only; no exe bar exists. |
+| `loading_fill_spans_the_walk_fraction_at_the_painter_seam` | hidden placeholder bar; `LOADING_BAR_VISIBLE` gated off | OPEN DEVIATION | Seam-only math of retired bar; no exe bar exists (`FUN_004e47a0`, EV_LOAD). Next step: retire the hidden placeholder and this seam test. |
+| `loading_fill_clamps_out_of_range_progress` | pure clamp math of hidden placeholder | OPEN DEVIATION | Seam-only; no exe bar exists (`FUN_004e47a0`, EV_LOAD). Next step: retire the hidden placeholder and this seam test. |
 | `loading_scene_paints_no_runtime_song_text` | `FUN_004e47a0` creates fonts `+0x524/+0x528/+0x52c` (`EV_LOAD`) but no reader in gate; static negative | CONFIRMED | Negative matches fresh init; ev added. |
 | `loading_scene_paints_one_observed_lit_dot_at_the_pinned_slot_origin` | dot table capture-pinned (`b555123f…`), no static rect | OPEN DEVIATION | Next step stopped-state overlay-mount read; mapping stays OPEN. |
 | `loading_gate_six_bead_slots_match_the_hashed_exe_frame` | capture-pinned bead boxes from hashed exe frame | OPEN DEVIATION | Next step stopped-state overlay read; pixel oracle only. |
@@ -190,7 +190,7 @@ seam contract; no exe player parity is claimed for an OPEN row.
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `channel_lists_entries_with_highlight_cursor` | fallback flat colors/amber cursor; ADR-0003 presentation | OPEN DEVIATION | Fallback presentation, not exe art. |
+| `channel_lists_entries_with_highlight_cursor` | fallback flat colors/amber cursor; ADR-0003 presentation | OPEN DEVIATION | Fallback presentation, not exe art. Next step: stage real `Dialog_ChannelInfo`/row art or capture a qualified native frame naming the exe row paint. |
 | `loading_hides_the_unpinned_progress_bar` | fallback color ADR; no-open-bar static negative `EV_LOAD` | OPEN DEVIATION | Fallback presentation; next step native staged frame. |
 | `flow_rejects_jumps_the_client_never_makes` | existing OPEN: `docs/lifecycle.md`, not fresh state-table read | OPEN DEVIATION | Kept OPEN; next step exe state-change call sites. |
 | `flow_allows_every_documented_edge` | existing OPEN: allowed edges from lifecycle, not fresh exe read | OPEN DEVIATION | Kept OPEN; next step exe state-change call sites. |
@@ -404,7 +404,7 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `empty_channel_art_clears_stale_splash_pixels` | no-fill corner rule capture; shell background | OPEN DEVIATION | Next step exe channel background paint read. |
 | `channel_click_maps_through_viewport` | row face top+slot (`EV_CHANNEL`) | CONFIRMED | Fresh index arithmetic. |
 | `planet_paints_staged_art_at_anchor` | staged single art anchor paint; `FUN_0048c570` docs | CONFIRMED | seam: staged anchor contract. |
-| `planet_fallback_paints_card_and_title` | ADR-0003 flat fallback | OPEN DEVIATION | Fallback presentation. |
+| `planet_fallback_paints_card_and_title` | ADR-0003 flat fallback | OPEN DEVIATION | Fallback presentation, not exe art. Next step: stage `State_Planet` art or capture a qualified fallback frame. |
 | `planet_captions_have_real_glyphs_in_the_system_font` | owner font decision, CP949 captions pinned in docs/planet.md | OPEN DEVIATION | Modern font rasterization, not exe glyph parity; next step GDI glyph read. |
 | `planet_captions_paint_into_their_bnd_rects` | bnd TEXT rects + shell text painter | OPEN DEVIATION | Capture/modern-font presentation; next step exe text draw origin. |
 | `options_button_hold_repaints_the_active_record_until_release` | labeled dialog frame stand-in (`docs/dialog-frame-states.md`) | OPEN DEVIATION | Next step qualified dialog frames. |
