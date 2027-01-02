@@ -231,23 +231,28 @@ fn live_room_gender_byte_from_3003_reaches_the_staged_seat() {
     finish(session, gateway.server);
 }
 
-/// OPEN DEVIATION: the painted assertion samples `paint_cover_ready_dot`,
-/// a 3x5 filled rectangle at `(cover.x - 6, cover.y)` in shell-chosen
-/// `ready_dot_color` inks `0x30E030`/`0x505050` — a shell stand-in dot
-/// beside the `Wait_ReadyText.ojs` plate, not an exe image control. Exe
-/// ready mark `FUN_0052ab40` and team plate `FUN_0052acf0` (ev
-/// `ev_35da6ed8f6fbe490634808b6994e3c6fe9842208937afc8462cab02fe012a9d4`)
-/// set fields `+0x84`/`+0xa0` on the seat panel object and run `0x52a2b0`,
-/// called by seat refresh `0x4b2e30` (ev
-/// `ev_19ace17ddb0580096eab0864db531f5e47790a37ad276f6bbe690259f9fba7d4`);
-/// master star path is `FUN_0052aba0` there, and team byte is stored
-/// `wire + 1` by `0x540d40` (ev
-/// `ev_69724e9788d538825562a6c5427d8dc942821a38419645b33f25086ca3383dbc`)
-/// while `RoomMember.team` keeps raw wire 3. next evidence step: pin
-/// `FUN_0052a2b0` child-control image/frame mapping for team plate, ready
-/// mark and master star (and `0x52abd0` child index map) and replace the
-/// 3x5 dot overlay assertions with staged exe child-control sprite checks
-/// (#916). Archives absent -> skip cleanly.
+/// One seat-template child clone by parent seat and control code.
+fn seat_child_rect(session: &mut crate::session::OnlineSession, seat: usize, code: u32) -> Rect {
+    let parent = format!("IDC_BUTTON_SWAIT_EXTEND{}", seat + 1);
+    session
+        .game_mut()
+        .scene_placements(Screen::Waiting)
+        .iter()
+        .find(|placed| placed.id == parent && placed.code == code)
+        .unwrap_or_else(|| panic!("no clone {code:#x} under {parent}"))
+        .rect
+}
+
+/// FIXED CODE: exe `FUN_0052a2b0` (VA `0x52a2b0`, file `0x12a2b0`, ev
+/// `ev_aa3a0b7d42d344cfced70baea3fef5c9ac0be3a9399dfea1430f24302878547a`)
+/// resolves the twelve authored `SET 0x0C 0x00015000` children and sets
+/// slot 0 `Wait_ReadyWindow.ojs` from `+0x88` (team byte written wire+1
+/// by `FUN_004b5850`/`FUN_00540d40`, mode `0x7789e6 == 0`), slot 3
+/// `Wait_BossMark.ojs` from `+0x80` (`FUN_0052aba0`), and slot 4
+/// `Wait_ReadyText.ojs` from `+0x84` (`FUN_0052ab40`). Seat refresh
+/// `FUN_004b2e30` drives them from the 3003 seat record. This leg now
+/// checks the staged slots 0/3/4 pixels and verifies no shell 3x5 ready
+/// dot is painted in the staged path. Archives absent -> skip cleanly.
 #[test]
 fn live_room_team_ready_and_master_marks_paint_from_the_wire_seat() {
     if !archives_present() {
@@ -255,18 +260,21 @@ fn live_room_team_ready_and_master_marks_paint_from_the_wire_seat() {
         return;
     }
     let (mut ready_session, ready_gateway) = boot_scripted_seat_leg(scripted_seat_room(true, None));
-    let peer = ready_session
-        .game_mut()
-        .staged_waiting_member(1)
-        .expect("peer seat staged");
-    assert_eq!(peer.team, 3, "wire team lands on the peer seat");
-    assert!(peer.ready, "wire ready lands on the peer seat");
-    let peer_master = ready_session
-        .game_mut()
-        .staged_waiting_member(1)
-        .expect("peer seat staged")
-        .master;
+    let (host_master, peer_master, peer_team, peer_ready) = {
+        let game = ready_session.game_mut();
+        let host = game.staged_waiting_member(0).expect("host seat staged");
+        let peer = game.staged_waiting_member(1).expect("peer seat staged");
+        (host.master, peer.master, peer.team, peer.ready)
+    };
+    assert!(host_master, "wire master lands on the host seat");
     assert!(!peer_master, "only the wire master seat holds the badge");
+    assert_eq!(peer_team, 3, "wire team lands on the peer seat");
+    assert!(peer_ready, "wire ready lands on the peer seat");
+    let host_team_rect = seat_child_rect(&mut ready_session, 0, 0x1650_002C);
+    let peer_team_rect = seat_child_rect(&mut ready_session, 1, 0x1650_002C);
+    let host_boss_rect = seat_child_rect(&mut ready_session, 0, 0x1650_002F);
+    let peer_boss_rect = seat_child_rect(&mut ready_session, 1, 0x1650_002F);
+    let peer_ready_rect = seat_child_rect(&mut ready_session, 1, 0x1650_0030);
     let cover = staged_id_rect(&mut ready_session, "IDC_IMAGE_SWAIT_COVERAVATAR2");
     let dot = Rect {
         x: cover.x - 6,
@@ -275,22 +283,45 @@ fn live_room_team_ready_and_master_marks_paint_from_the_wire_seat() {
         h: 5,
     };
     let ready_ink = 0x0030_E030;
-    let unready_ink = 0x0050_5050;
     let ready_frame = paint_frame(&mut ready_session);
-    assert!(
-        count_ink(&ready_frame, dot, ready_ink) > 0,
-        "READY dot is lit"
+    assert_eq!(
+        count_ink(&ready_frame, dot, ready_ink),
+        0,
+        "the staged path paints no shell 3x5 ready dot"
     );
+    assert_ne!(
+        staged_rect_pixels_from(&ready_frame, host_team_rect),
+        staged_rect_pixels_from(&ready_frame, peer_team_rect),
+        "slot 0 team plate follows the wire team byte"
+    );
+    assert_ne!(
+        staged_rect_pixels_from(&ready_frame, host_boss_rect),
+        staged_rect_pixels_from(&ready_frame, peer_boss_rect),
+        "slot 3 master mark follows the wire master flag"
+    );
+    let ready_plate = staged_rect_pixels_from(&ready_frame, peer_ready_rect);
+    let ready_dot_area = staged_rect_pixels_from(&ready_frame, dot);
     finish(ready_session, ready_gateway.server);
 
     let (mut idle_session, idle_gateway) = boot_scripted_seat_leg(scripted_seat_room(false, None));
+    let idle_ready_rect = seat_child_rect(&mut idle_session, 1, 0x1650_0030);
+    assert_eq!(idle_ready_rect, peer_ready_rect);
     let idle_frame = paint_frame(&mut idle_session);
     assert_eq!(
         count_ink(&idle_frame, dot, ready_ink),
         0,
-        "an unready wire seat keeps the dot dark"
+        "an unready wire seat paints no shell ready dot"
     );
-    assert!(count_ink(&idle_frame, dot, unready_ink) > 0);
+    assert_eq!(
+        staged_rect_pixels_from(&idle_frame, dot),
+        ready_dot_area,
+        "the staged cover corner is identical for ready and idle wire seats"
+    );
+    assert_ne!(
+        staged_rect_pixels_from(&idle_frame, idle_ready_rect),
+        ready_plate,
+        "slot 4 ready plate changes with the wire ready flag"
+    );
     finish(idle_session, idle_gateway.server);
 }
 

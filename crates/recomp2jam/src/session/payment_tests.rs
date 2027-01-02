@@ -849,13 +849,15 @@ type PurchaseTrace = (
 /// One synthetic one-song catalog in the 7.55 `OJNList.dat` shape.
 fn native_purchase_catalog_blob() -> Vec<u8> {
     let mut record = vec![0u8; 300];
-    record[4..8].copy_from_slice(&757u32.to_le_bytes());
-    record[8..11].copy_from_slice(b"ojn");
-    record[20..24].copy_from_slice(&124f32.to_le_bytes());
-    record[112..117].copy_from_slice(b"First");
-    record[176..180].copy_from_slice(b"Band");
-    record[240..251].copy_from_slice(b"o2ma757.ojm");
-    record
+    record[0..4].copy_from_slice(&757u32.to_le_bytes());
+    record[4..7].copy_from_slice(b"ojn");
+    record[16..20].copy_from_slice(&124f32.to_le_bytes());
+    record[108..113].copy_from_slice(b"First");
+    record[172..176].copy_from_slice(b"Band");
+    record[236..247].copy_from_slice(b"o2ma757.ojm");
+    let mut blob = 1u32.to_le_bytes().to_vec();
+    blob.extend_from_slice(&record);
+    blob
 }
 
 /// Waiting with a staged Music Shop board, one priced song and cash.
@@ -1236,10 +1238,11 @@ fn tier_2_paired_5011_queues_only_the_bought_id_from_the_cart() {
 fn two_song_purchase_game() -> ScreenGame {
     let mut game = native_purchase_game();
     let first = native_purchase_catalog_blob();
-    let mut second = first.clone();
-    second[4..8].copy_from_slice(&758u32.to_le_bytes());
-    second[112..117].copy_from_slice(b"Secnd");
-    let mut blob = first;
+    let mut second = first[4..].to_vec();
+    second[0..4].copy_from_slice(&758u32.to_le_bytes());
+    second[108..113].copy_from_slice(b"Secnd");
+    let mut blob = 2u32.to_le_bytes().to_vec();
+    blob.extend_from_slice(&first[4..]);
     blob.extend_from_slice(&second);
     game.set_song_catalog(&o2jam_file::parse_ojn_list(&blob).unwrap());
     game.stage_music_shop_board(o2jam_net::play::MusicListAnswer {
@@ -1450,9 +1453,15 @@ fn web_cart_report_back_stages_only_the_two_pinned_flag_slots() {
     assert_eq!(game.music_shop_bag_count(), 2);
 }
 
+/// FIXED TEST: exe `FUN_0057f510`/`FUN_0057f6c0` post `(0x12, 0x1bbd,
+/// requested)` on every equal completed/requested navigation; the
+/// `buttons.asp` literal only clears recognition flags. The Room
+/// `0x1bbd` consumer `FUN_00490950` shows/focuses the browser host and
+/// never writes the chat list. Evidence:
+/// `ev_25965468194672efa326897e9918d363c4fd9374adc591d116ec84959eb236c5`.
 #[test]
 fn web_document_complete_payload_carries_only_the_billing_url() {
-    // seam: the 0x12 / 0x1bbd notify body is the cached URL bytes;
+    // seam: the 0x12 / 0x1bbd notify body is the requested URL bytes;
     // the Tier 3 notice leg walks the boot chain into the same arm.
     use o2jam_shell::screens::game::{
         WebDocumentNotify, BILLING_BUTTONS_URL_SUFFIX, WEB_NOTIFY_DOCUMENT_COMPLETE,
@@ -1465,7 +1474,26 @@ fn web_document_complete_payload_carries_only_the_billing_url() {
     assert_eq!(WEB_NOTIFY_TYPE, 0x12);
     assert_eq!(WEB_NOTIFY_DOCUMENT_COMPLETE, 0x1bbd);
     assert_eq!(notice.payload(), url.as_bytes());
-    assert!(WebDocumentNotify::from_completed_url("http://x/payment_input.aspx").is_none());
+    assert!(
+        WebDocumentNotify::from_completed_url("http://x/payment_input.aspx").is_some(),
+        "non-billing complete navigations still post 0x1bbd"
+    );
+    assert!(
+        WebDocumentNotify::from_navigation(
+            "http://game1.o2jam.com/billing/imsi/buttons.asp",
+            "http://game1.o2jam.com/billing/imsi/buttons.asp?next=1",
+        )
+        .is_some(),
+        "the completed address is a case-insensitive prefix of the requested one"
+    );
+    assert!(
+        WebDocumentNotify::from_navigation(
+            "http://game1.o2jam.com/other.asp",
+            "http://game1.o2jam.com/billing/imsi/buttons.asp",
+        )
+        .is_none(),
+        "a different completed address posts nothing"
+    );
 
     game_stages_document_notice(url);
 }
@@ -1475,9 +1503,14 @@ fn game_stages_document_notice(url: &str) {
     game.menu_key(MenuKey::Back, true);
     game.click_planet(136, 88);
     game.menu_key(MenuKey::Confirm, true);
+    let rows_before = game.room_chat().len();
     assert_eq!(game.stage_web_document_complete(url).unwrap().url(), url);
     assert_eq!(game.last_web_document_url(), Some(url));
-    assert_eq!(game.room_chat().last().unwrap().text, url);
+    assert_eq!(
+        game.room_chat().len(),
+        rows_before,
+        "Room 0x1bbd shows the host and never appends a chat row"
+    );
 }
 
 // --- #1143: one native charge flow for five publisher cash hosts -----

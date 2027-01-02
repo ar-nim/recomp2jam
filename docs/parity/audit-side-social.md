@@ -451,8 +451,8 @@ tests in the same files are owned by their lane and are not rowed.
 | `bag_sort_5039_reply_repaints_the_staged_bag_and_drops_the_cell_cursor` | `FUN_00563b20` reply parse + 0x13af repaint; `EV_MY_B`, `EV_MY_D` | CONFIRMED | Fresh reader/handler confirm. |
 | `staged_bag_slot_words_drive_the_myroom_paint` | staged bag paint seam | CONFIRMED | Seam: synthetic slot words. |
 | `scripted_2018_whisper_answer_stages_a_double_angle_delivery_row` | 2018 whisper answer seam | CONFIRMED | Seam: codec/history contract. |
-| `scripted_2019_whisper_names_the_sender_and_keeps_the_recipient` | 2019 whisper answer seam | CONFIRMED | Seam: codec/history contract. |
-| `scripted_2019_whisper_stages_the_stored_display_name` | 2019 whisper answer seam | CONFIRMED | Seam: codec/history contract. |
+| `scripted_2019_whisper_formats_the_sender_and_keeps_the_reply_peer` | `FUN_0055c280` (`ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`) | CONFIRMED | FIXED CODE/TEST: row runs `[%12s] >> %s` from wire sender/content and keeps sender for `/r`; renamed from recipient-column seam. |
+| `scripted_2019_whisper_keeps_the_wire_sender_not_the_user_sheet_name` | `FUN_0055c280` (`ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`) | CONFIRMED | FIXED CODE/TEST: sheet display-name lookup removed; wire sender is rendered while the user sheet stays separate. |
 | `scripted_2028_answer_stages_the_native_top100_rows_from_the_gateway` | `FUN_0055b230` row fill/event `0x7ec`; `EV_MY_B` | CONFIRMED | Fresh 2028 handler confirms row fields; Lanking paint OPEN noted. |
 | `absent_2028_answer_leaves_the_native_top100_rows_unstaged` | no answer -> empty rows seam | CONFIRMED | Seam: empty input. |
 | `flow_rejects_jumps_the_client_never_makes` | transition table from `docs/lifecycle.md`; not re-derived | OPEN DEVIATION | Includes MyRoom/Lanking edges; next step trace state-change call sites. |

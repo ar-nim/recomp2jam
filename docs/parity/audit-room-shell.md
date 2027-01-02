@@ -179,7 +179,7 @@ Rust changes:
   `ev_77d4c89d…`, `ev_f98fdd92…`); (2) `press_channel_mode` refuses the whole
   five-code range under `channel_mode_gate` with no family/host/list write
   (`ev_df13fd9c…`), new test
-  `relay_gate_refuses_every_channel_family_press_without_writing_the_family`;
+  `download_active_refuses_every_channel_family_press_without_writing_the_family`;
   (3) fuse gate is `Screen::fuse_watcher_watched` (`FUN_00478a00() != 7 &&
   != 8`, i.e. skips Avi/Planet/Channel only), node survives scene changes,
   session polls watched scenes, new test
@@ -236,7 +236,7 @@ next evidence step; none claims exe parity.
 create LIVE/7KEY refusal gates plus the QA rework code fixes for the byte/face
 model, whole-range channel mode gate, global fuse watcher scene gate, PT
 conjunction, channel click feedback/offline drain. New regression tests added
-in the #1331/rework section are not counted in the assigned 143: 3 #1331 toggle tests + `relay_gate_refuses_every_channel_family_press_without_writing_the_family`,
+in the #1331/rework section are not counted in the assigned 143: 3 #1331 toggle tests + `download_active_refuses_every_channel_family_press_without_writing_the_family`,
 `room_row_pt_refusal_follows_the_exe_conjunction_and_ignores_the_premium_flag`,
 `fuse_watcher_skips_only_avi_and_planet_channel_scenes`,
 `nonresident_live_channel_face_press_cues_slot_9_and_sets_highlight`,
@@ -396,7 +396,7 @@ per-style records, not one generic 0/1 pair).
 | `tier1_room_chat_thumb_paints_at_the_store_lift` | `FUN_0050fcc0` lift -> `FUN_0050efe0` clamp -> `FUN_0050ee50` track-origin layout; `E7` | CONFIRMED | Store lift and thumb paint formula match. |
 | `chat_thumb_lays_out_from_the_track_pair_not_the_thumb_face` | `FUN_0050ee50` uses track pair `+0xa8/+0xac`, not thumb rect; `E7` | CONFIRMED | Seam: distinct synthetic rects prove origin; fresh layout confirms. |
 | `room_chat_all_friend_and_guild_presses_drop_the_staged_whisper_mode` | `FUN_0048fb40`/`FUN_0048c810`/`FUN_00492940` mode writer 0 for ALL/FRIEND/GUILD; `E6` | CONFIRMED | Tab mode writing matches; comment ev IDs added. |
-| `pushing_a_room_whisper_names_the_sender_and_the_addressee` | shell row shape seam; no exe wire claim (2019 drain owned elsewhere) | CONFIRMED | Seam: display row fields (sender/recipient) are the whole contract. |
+| `pushing_a_room_whisper_formats_the_wire_sender` | `FUN_0055c280` (`ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`) | CONFIRMED | FIXED CODE/TEST: row renders `[%12s] >> %s` from wire sender/content and stores no recipient; renamed from addressee seam. |
 | `change_title_press_mounts_the_create_sheet_prefilled_for_the_master` | `FUN_0044b2540` master `0x16200047` posts `(4,8)` (`E19`); pump type 4 opens `CDCreateRoom` (`E7`); `FUN_004351e0` sheet 8 seeds fields (`E1`) | CONFIRMED | Mount/seeding matches; trigger row Waiting-owned noted. |
 | `change_title_sheet_commit_stages_the_3000_room_info_body` | `FUN_00436360` sheet 8 builds 3000 body order, `DAT_007789d8` word, closes 100; `E5` | CONFIRMED | Body byte order/fields match fresh assembly. |
 | `create_room_sheet_paints_one_body_when_hovered_and_reopened` | one mounted dialog instance; pump type 4 single object `E7`; shell duplicate-paint guard | CONFIRMED | Seam: one body per open/hover/reopen; matches single CDCreateRoom. |

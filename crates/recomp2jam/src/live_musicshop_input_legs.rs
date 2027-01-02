@@ -73,16 +73,16 @@ mod live_musicshop_input_tests {
 
     /// Synthetic `OJNList.dat` rows over the installed `.bnd` geometry.
     fn catalog_blob(names: &[&str]) -> Vec<u8> {
-        let mut blob = Vec::new();
+        let mut blob = (names.len() as u32).to_le_bytes().to_vec();
         for (index, name) in names.iter().enumerate() {
             let song_id = FIRST_SONG_ID + u32::try_from(index).expect("catalog index fits a code");
             let mut record = vec![0_u8; 300];
-            record[4..8].copy_from_slice(&song_id.to_le_bytes());
-            record[8..11].copy_from_slice(b"ojn");
-            record[20..24].copy_from_slice(&124_f32.to_le_bytes());
-            record[112..112 + name.len()].copy_from_slice(name.as_bytes());
+            record[0..4].copy_from_slice(&song_id.to_le_bytes());
+            record[4..7].copy_from_slice(b"ojn");
+            record[16..20].copy_from_slice(&124_f32.to_le_bytes());
+            record[108..108 + name.len()].copy_from_slice(name.as_bytes());
             let file_name = format!("o2ma{song_id}.ojm");
-            record[240..240 + file_name.len()].copy_from_slice(file_name.as_bytes());
+            record[236..236 + file_name.len()].copy_from_slice(file_name.as_bytes());
             blob.extend_from_slice(&record);
         }
         blob

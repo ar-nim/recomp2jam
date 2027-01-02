@@ -412,7 +412,7 @@ fn scripted_2018_whisper_answer_stages_a_double_angle_delivery_row() {
 }
 
 #[test]
-fn scripted_2019_whisper_names_the_sender_and_keeps_the_recipient() {
+fn scripted_2019_whisper_formats_the_sender_and_keeps_the_reply_peer() {
     // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
     // poll_wire -> poll_lobby_chat -> apply_lobby_frame ->
     // apply_lobby_whisper -> ScreenGame::push_lobby_whisper.
@@ -439,7 +439,11 @@ fn scripted_2019_whisper_names_the_sender_and_keeps_the_recipient() {
         .find(|row| !row.system_line && row.sender == "peer")
         .expect("the whisper row is staged below the entry hints");
     assert_eq!(row.text, "psst");
-    assert_eq!(row.whisper_recipient.as_deref(), Some("me"));
+    assert!(row.whisper);
+    assert_eq!(
+        o2jam_shell::screens::paint::channel_chat_row_text(row),
+        "[        peer] >> psst"
+    );
     assert_eq!(session.game.last_whisper_peer(), Some("peer"));
 }
 
@@ -459,15 +463,19 @@ fn pinned_2019_frame_decodes_the_sender_and_body_in_order() {
     );
 }
 
+/// FIXED CODE: fresh `FUN_0055c280` (VA `0x55c280`, file `0x15c280`, ev
+/// `ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`,
+/// assembly `ev_a64c2bf2b3dc043ec976c3656843e627c9f260d79bb958366f44a6305dd300e2`)
+/// reads the 2019 sender and content strings through `FUN_00555ea0`,
+/// optionally checks the sender against the `0x10c`-stride friend names
+/// (`FUN_004089f0` returns record `+0xc`, or `+8` pointer when style 2),
+/// prints `[%12s] >> %s` with the wire sender, and stores that sender for
+/// reply. It never maps the sender through the Room user sheet.
 #[test]
-fn scripted_2019_whisper_stages_the_stored_display_name() {
+fn scripted_2019_whisper_keeps_the_wire_sender_not_the_user_sheet_name() {
     // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
     // poll_wire -> poll_lobby_chat -> apply_lobby_frame ->
-    // apply_lobby_whisper -> whisper_display_name ->
-    // ScreenGame::push_lobby_whisper.
-    // Byte-exact pin body (ev e462...): sender username "peer", then
-    // body "psst". The display name is a test-local stored row; the
-    // decoder cannot read it from the frame.
+    // apply_lobby_whisper -> ScreenGame::push_lobby_whisper.
     let frame = PINNED_2019_FRAME;
     let (mut session, server) = room_session(move |mut stream| {
         stream.write_all(&frame).unwrap();
@@ -484,17 +492,74 @@ fn scripted_2019_whisper_stages_the_stored_display_name() {
             .game
             .room_chat()
             .iter()
-            .any(|row| !row.system_line && row.sender == "Peer Nick" && row.text == "psst")
+            .any(|row| !row.system_line && row.sender == "peer" && row.text == "psst")
     });
     server.join().unwrap();
     let row = session
         .game
         .room_chat()
         .iter()
-        .find(|row| !row.system_line && row.sender == "Peer Nick")
+        .find(|row| !row.system_line && row.sender == "peer")
         .expect("the whisper row is staged below the entry hints");
     assert_eq!(row.text, "psst");
+    assert_eq!(
+        o2jam_shell::screens::paint::channel_chat_row_text(row),
+        "[        peer] >> psst",
+        "the 2019 row prints the wire sender, not the user-sheet nickname"
+    );
     assert_eq!(session.game.last_whisper_peer(), Some("peer"));
+}
+
+/// FIXED CODE: exe `FUN_0055c280` drops an incoming 2019 when the
+/// 2001 administrator byte (`DAT_00768b6c`, `FUN_00555ea0`/`FUN_005400f0`
+/// path, ev `ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`)
+/// is nonzero and the `0x10c`-stride friend vector has no record whose
+/// name matches the wire sender; it returns before formatting the row.
+#[test]
+fn admin_whisper_filter_drops_a_non_friend_2019() {
+    let (mut session, server) = room_session(|mut stream| {
+        stream
+            .write_all(
+                &ReceiveWhisper {
+                    sender: "stranger".to_owned(),
+                    content: "secret".to_owned(),
+                }
+                .encode(),
+            )
+            .unwrap();
+        stream
+            .write_all(
+                &MainRoomAdminMessage {
+                    sender: "op".to_owned(),
+                    content: b"marker".to_vec(),
+                }
+                .encode(),
+            )
+            .unwrap();
+    });
+    session
+        .game_mut()
+        .set_myroom_character(o2jam_net::CharacterInfo {
+            is_administrator: true,
+            ..o2jam_net::CharacterInfo::default()
+        });
+    paint_until(&mut session, |session| {
+        session
+            .game
+            .room_chat()
+            .iter()
+            .any(|row| row.text == "marker")
+    });
+    server.join().unwrap();
+    assert!(
+        session
+            .game
+            .room_chat()
+            .iter()
+            .all(|row| row.text != "secret" && row.sender != "stranger"),
+        "admin byte set with no friend record drops the non-friend whisper"
+    );
+    assert_eq!(session.game.last_whisper_peer(), None);
 }
 
 /// Live chain: main.rs::run_play -> apply_room_state; exe 2020 FUN_0055c600 room index and state byte (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).

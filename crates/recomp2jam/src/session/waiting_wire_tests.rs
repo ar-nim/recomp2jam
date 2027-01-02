@@ -99,14 +99,16 @@ mod answer_family {
     /// auto-pick arm can reject it (the default ceiling is `u16::MAX`).
     fn level_twenty_catalog() -> Vec<u8> {
         let mut record = vec![0u8; 300];
-        record[4..8].copy_from_slice(&757u32.to_le_bytes());
-        record[8..11].copy_from_slice(b"ojn");
-        record[20..24].copy_from_slice(&124f32.to_le_bytes());
-        record[24..28].copy_from_slice(&20u32.to_le_bytes());
-        record[112..117].copy_from_slice(b"First");
-        record[176..180].copy_from_slice(b"Band");
-        record[240..251].copy_from_slice(b"o2ma757.ojm");
-        record
+        record[0..4].copy_from_slice(&757u32.to_le_bytes());
+        record[4..7].copy_from_slice(b"ojn");
+        record[16..20].copy_from_slice(&124f32.to_le_bytes());
+        record[20..24].copy_from_slice(&20u32.to_le_bytes());
+        record[108..113].copy_from_slice(b"First");
+        record[172..176].copy_from_slice(b"Band");
+        record[236..247].copy_from_slice(b"o2ma757.ojm");
+        let mut blob = 1u32.to_le_bytes().to_vec();
+        blob.extend_from_slice(&record);
+        blob
     }
 
     /// Live chain: main.rs::run_play -> apply_free_music_status -> set_auto_pick_level_cap; exe 2035 FUN_0055b6d0 reads one byte on result 0 (ev_0280726978660a604f734f5c35315732c621f62f526aaff0d1e1f29e632238e5), auto-pick 0x4b42d0 compares level cap (ev_982fa2fcf735d999074a041e82ef653c02650b50a3ffff9d144681b7dbbab524).

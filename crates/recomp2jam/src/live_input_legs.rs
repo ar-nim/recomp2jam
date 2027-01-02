@@ -3074,34 +3074,55 @@ mod live_input_leg_tests {
         let cue_calls = attach_cue_counter(&mut session);
         let cue_baseline = *cue_calls.borrow();
 
-        for (code, expected, label) in [
-            (0x1620_100F, ChatSendMode::Friend, "FRIEND"),
-            (0x1620_1010, ChatSendMode::Guild, "GUILD"),
-            (0x1620_1011, ChatSendMode::Whisper, "WHISPER"),
-        ] {
+        // FRIEND (`0x1620100F`) and GUILD (`0x16201010`) run block
+        // `0x4b7d88`/`0x4b7db4`: both light ALL (`0x1620100E`) and store
+        // `+0x298 = 0`, so the mode stays Room and the ALL face is unchanged.
+        for (code, label) in [(0x1620_100F, "FRIEND"), (0x1620_1010, "GUILD")] {
             let (x, y) = staged_code_centre(&mut session, Screen::Waiting, code);
             session.ingest_snapshot(&InputSnapshot::click_at(x, y));
             assert_eq!(
                 session.game_mut().waiting_send_mode(),
-                expected,
-                "{label} click"
+                ChatSendMode::Room,
+                "{label} click leaves mode +0x298 at 0"
             );
-            assert_eq!(
-                session.game_mut().waiting_chat().len(),
-                2,
-                "{label} must not clear the received rows"
-            );
+            assert!(session.game_mut().waiting_chat().len() == 2);
+            assert!(!session.game_mut().whisper_prompt_open());
             let (tabs, rows) = paint_chat_tab_regions(&mut session);
             assert_eq!(
                 changed_pixels(&all_rows, &rows),
                 0,
                 "{label} must keep both rows"
             );
-            assert!(
-                changed_pixels(&all_tabs, &tabs) > 0,
-                "{label} must light its own tab"
+            assert_eq!(
+                changed_pixels(&all_tabs, &tabs),
+                0,
+                "{label} lights the ALL tab, not its own face"
             );
         }
+        // WHISPER (`0x16201011`) lights its own tab, clears the draft and
+        // posts the prompt; +0x298 becomes 3 only at the prompt result.
+        let (x, y) = staged_code_centre(&mut session, Screen::Waiting, 0x1620_1011);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().waiting_send_mode(),
+            ChatSendMode::Room,
+            "the WHISPER press itself leaves +0x298 unchanged"
+        );
+        assert_eq!(
+            session.game_mut().waiting_chat().len(),
+            2,
+            "WHISPER must not clear the received rows"
+        );
+        let (tabs, rows) = paint_chat_tab_regions(&mut session);
+        assert_eq!(
+            changed_pixels(&all_rows, &rows),
+            0,
+            "WHISPER must keep both rows"
+        );
+        assert!(
+            changed_pixels(&all_tabs, &tabs) > 0,
+            "WHISPER must light its own tab"
+        );
         assert!(
             session.game_mut().whisper_prompt_open(),
             "WHISPER posts the local nickname prompt"
@@ -3131,6 +3152,11 @@ mod live_input_leg_tests {
         assert_eq!(session.game_mut().whisper_prompt_target(), "peer");
         let _ = route_raw_key(&mut session, &mut keymap, KeyCode::Enter, None);
         assert_eq!(session.game_mut().whisper_recipient(), Some("peer"));
+        assert_eq!(
+            session.game_mut().waiting_send_mode(),
+            ChatSendMode::Whisper,
+            "prompt OK writes +0x298 = 3"
+        );
         type_live_keys(
             &mut session,
             &mut keymap,
@@ -4311,17 +4337,17 @@ mod live_input_leg_tests {
     /// staged first row; ids match the synthetic price words.
     fn music_shop_live_catalog_blob() -> Vec<u8> {
         let names = ["Zulu", "Alpha", "Mike", "Delta", "Echo", "Foxtrot", "Golf"];
-        let mut blob = Vec::new();
+        let mut blob = (names.len() as u32).to_le_bytes().to_vec();
         for (index, name) in names.iter().enumerate() {
             let song_id = 757u32 + u32::try_from(index).unwrap_or(0);
             let mut record = vec![0u8; 300];
-            record[4..8].copy_from_slice(&song_id.to_le_bytes());
-            record[8..11].copy_from_slice(b"ojn");
-            record[20..24].copy_from_slice(&124f32.to_le_bytes());
-            record[112..112 + name.len()].copy_from_slice(name.as_bytes());
-            record[176..181].copy_from_slice(b"Bands");
+            record[0..4].copy_from_slice(&song_id.to_le_bytes());
+            record[4..7].copy_from_slice(b"ojn");
+            record[16..20].copy_from_slice(&124f32.to_le_bytes());
+            record[108..108 + name.len()].copy_from_slice(name.as_bytes());
+            record[172..177].copy_from_slice(b"Bands");
             let file_name = format!("o2ma{song_id}.ojm");
-            record[240..240 + file_name.len()].copy_from_slice(file_name.as_bytes());
+            record[236..236 + file_name.len()].copy_from_slice(file_name.as_bytes());
             blob.extend_from_slice(&record);
         }
         blob

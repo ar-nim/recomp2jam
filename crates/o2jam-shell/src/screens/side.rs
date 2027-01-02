@@ -4933,7 +4933,8 @@ pub(crate) fn staged_song(song_id: u32) -> SelectMusicSong {
 /// rock, BLACK), song 103 (levels 28/30/40, ETC, no bucket).
 #[cfg(test)]
 pub(crate) fn filter_catalog_blob() -> Vec<u8> {
-    let mut blob = filter_song_record(101, [3, 5, 7], 0);
+    let mut blob = 3u32.to_le_bytes().to_vec();
+    blob.extend_from_slice(&filter_song_record(101, [3, 5, 7], 0));
     blob.extend_from_slice(&filter_song_record(102, [10, 15, 20], 1));
     blob.extend_from_slice(&filter_song_record(103, [28, 30, 40], 10));
     blob
@@ -4946,15 +4947,15 @@ pub(crate) fn filter_catalog_blob() -> Vec<u8> {
 fn filter_song_record(song_id: u32, levels: [u32; 3], genre: u32) -> Vec<u8> {
     let token = format!("o2ma{song_id}.ojm");
     let mut rec = vec![0u8; 300];
-    rec[8..11].copy_from_slice(b"ojn");
-    rec[4..8].copy_from_slice(&song_id.to_le_bytes());
-    rec[20..24].copy_from_slice(&124.0f32.to_le_bytes());
-    rec[112..118].copy_from_slice(b"Titled");
-    rec[176..180].copy_from_slice(b"Band");
-    rec[240..240 + token.len()].copy_from_slice(token.as_bytes());
-    rec[24..28].copy_from_slice(&(levels[0] | (levels[1] << 16)).to_le_bytes());
-    rec[28..32].copy_from_slice(&levels[2].to_le_bytes());
-    rec[16..20].copy_from_slice(&genre.to_le_bytes());
+    rec[0..4].copy_from_slice(&song_id.to_le_bytes());
+    rec[4..7].copy_from_slice(b"ojn");
+    rec[16..20].copy_from_slice(&124.0f32.to_le_bytes());
+    rec[108..114].copy_from_slice(b"Titled");
+    rec[172..176].copy_from_slice(b"Band");
+    rec[236..236 + token.len()].copy_from_slice(token.as_bytes());
+    rec[20..24].copy_from_slice(&(levels[0] | (levels[1] << 16)).to_le_bytes());
+    rec[24..28].copy_from_slice(&levels[2].to_le_bytes());
+    rec[12..16].copy_from_slice(&genre.to_le_bytes());
     rec
 }
 
@@ -4963,13 +4964,13 @@ fn filter_song_record(song_id: u32, levels: [u32; 3], genre: u32) -> Vec<u8> {
 /// search column without game data (#285).
 #[cfg(test)]
 pub(crate) fn select_chrome_catalog_blob() -> Vec<u8> {
-    let mut blob = Vec::new();
+    let mut blob = 15u32.to_le_bytes().to_vec();
     for index in 0..15u32 {
         let mut record = filter_song_record(200 + index, [1, 2, 3], 0);
         let title = format!("Title{index:02}");
         let artist = if index % 2 == 0 { "Band" } else { "Other" };
-        record[112..112 + title.len()].copy_from_slice(title.as_bytes());
-        record[176..176 + artist.len()].copy_from_slice(artist.as_bytes());
+        record[108..108 + title.len()].copy_from_slice(title.as_bytes());
+        record[172..172 + artist.len()].copy_from_slice(artist.as_bytes());
         blob.extend_from_slice(&record);
     }
     blob
@@ -10275,20 +10276,21 @@ mod side_tests {
 
     fn side_song_record(song_id: u32, bpm: f32, title: &str, ojm_file: &str) -> Vec<u8> {
         let mut rec = vec![0u8; 300];
-        rec[8..11].copy_from_slice(b"ojn");
-        rec[4..8].copy_from_slice(&song_id.to_le_bytes());
-        rec[20..24].copy_from_slice(&bpm.to_le_bytes());
-        rec[112..112 + title.len()].copy_from_slice(title.as_bytes());
-        rec[176..180].copy_from_slice(b"Band");
-        rec[240..240 + ojm_file.len()].copy_from_slice(ojm_file.as_bytes());
+        rec[0..4].copy_from_slice(&song_id.to_le_bytes());
+        rec[4..7].copy_from_slice(b"ojn");
+        rec[16..20].copy_from_slice(&bpm.to_le_bytes());
+        rec[108..108 + title.len()].copy_from_slice(title.as_bytes());
+        rec[172..176].copy_from_slice(b"Band");
+        rec[236..236 + ojm_file.len()].copy_from_slice(ojm_file.as_bytes());
         rec
     }
 
     fn side_catalog() -> Vec<u8> {
-        let mut blob = side_song_record(757, 124.0, "First", "o2ma757.ojm");
+        let mut blob = 3u32.to_le_bytes().to_vec();
+        blob.extend_from_slice(&side_song_record(757, 124.0, "First", "o2ma757.ojm"));
         // Zeroed slot with magic: dead, filtered out everywhere.
         let mut dead = vec![0u8; 300];
-        dead[8..11].copy_from_slice(b"ojn");
+        dead[4..7].copy_from_slice(b"ojn");
         blob.extend_from_slice(&dead);
         blob.extend_from_slice(&side_song_record(770, 168.0, "Second", "o2ma770.ojm"));
         blob
@@ -11967,9 +11969,11 @@ mod side_tests {
         // over the catalog record words (file `0x44268`): easy = low
         // half of `+24`, normal = high half, hard = `+28`. A row must
         // ink that chart's level, not a shared dash.
-        let mut blob = side_song_record(757, 124.0, "First", "o2ma757.ojm");
-        blob[24..28].copy_from_slice(&((14u32 << 16) | 5u32).to_le_bytes());
-        blob[28..32].copy_from_slice(&20u32.to_le_bytes());
+        let mut record = side_song_record(757, 124.0, "First", "o2ma757.ojm");
+        record[20..24].copy_from_slice(&((14u32 << 16) | 5u32).to_le_bytes());
+        record[24..28].copy_from_slice(&20u32.to_le_bytes());
+        let mut blob = 1u32.to_le_bytes().to_vec();
+        blob.extend_from_slice(&record);
         let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         let songs = select_music_songs(&entries, None);
         let rows = select_music_rows(&songs, SelectMusicFilter::ALL);

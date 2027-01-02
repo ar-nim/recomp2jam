@@ -571,12 +571,14 @@ mod tests {
 
     fn catalog_blob() -> Vec<u8> {
         let mut record = vec![0u8; 300];
-        record[4..8].copy_from_slice(&757u32.to_le_bytes());
-        record[8..11].copy_from_slice(b"ojn");
-        record[12..16].copy_from_slice(&2.9f32.to_le_bytes());
-        record[20..24].copy_from_slice(&124f32.to_le_bytes());
-        record[240..251].copy_from_slice(b"o2ma757.ojm");
-        record
+        record[0..4].copy_from_slice(&757u32.to_le_bytes());
+        record[4..7].copy_from_slice(b"ojn");
+        record[8..12].copy_from_slice(&2.9f32.to_le_bytes());
+        record[16..20].copy_from_slice(&124f32.to_le_bytes());
+        record[236..247].copy_from_slice(b"o2ma757.ojm");
+        let mut blob = 1u32.to_le_bytes().to_vec();
+        blob.extend_from_slice(&record);
+        blob
     }
 
     fn catalog() -> Vec<OjnListEntry<'static>> {

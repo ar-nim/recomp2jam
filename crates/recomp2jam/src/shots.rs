@@ -1733,7 +1733,8 @@ fn stage_loading_status(game: &mut ScreenGame) {
 /// for [`MUSICSELECT_FALLBACK_SONGS`]; bytes live here so no game
 /// data is read. Titles are ASCII stand-ins (documented gap).
 fn musicselect_fallback_catalog() -> Vec<u8> {
-    let mut catalog = Vec::with_capacity(300 * MUSICSELECT_FALLBACK_SONGS.len());
+    let mut catalog = Vec::with_capacity(4 + 300 * MUSICSELECT_FALLBACK_SONGS.len());
+    catalog.extend_from_slice(&(MUSICSELECT_FALLBACK_SONGS.len() as u32).to_le_bytes());
     for (song_id, title, artist) in MUSICSELECT_FALLBACK_SONGS {
         catalog.extend_from_slice(&catalog_record(song_id, title, artist));
     }
@@ -1749,19 +1750,21 @@ fn catalog_record(song_id: u32, title: &str, artist: &str) -> Vec<u8> {
     const ARTIST_LEN: usize = 32;
     const FILE_LEN: usize = 32;
     let mut rec = vec![0u8; RECORD_LEN];
-    rec[8..11].copy_from_slice(b"ojn");
-    rec[4..8].copy_from_slice(&song_id.to_le_bytes());
-    rec[20..24].copy_from_slice(&124.0f32.to_le_bytes());
+    rec[0..4].copy_from_slice(&song_id.to_le_bytes());
+    rec[4..7].copy_from_slice(b"ojn");
+    rec[8..12].copy_from_slice(&2.9f32.to_le_bytes());
+    rec[16..20].copy_from_slice(&124.0f32.to_le_bytes());
+    rec[20..24].copy_from_slice(&0x50003u32.to_le_bytes());
     let title = title.as_bytes();
     let take = title.len().min(TITLE_LEN);
-    rec[112..112 + take].copy_from_slice(&title[..take]);
+    rec[108..108 + take].copy_from_slice(&title[..take]);
     let artist = artist.as_bytes();
     let take = artist.len().min(ARTIST_LEN);
-    rec[176..176 + take].copy_from_slice(&artist[..take]);
+    rec[172..172 + take].copy_from_slice(&artist[..take]);
     let file = format!("o2ma{song_id}.ojm");
     let file = file.as_bytes();
     let take = file.len().min(FILE_LEN);
-    rec[240..240 + take].copy_from_slice(&file[..take]);
+    rec[236..236 + take].copy_from_slice(&file[..take]);
     rec
 }
 
@@ -1799,14 +1802,9 @@ fn stage_playing_scene(game: &mut ScreenGame) {
 /// shape, title `First` at id 757) feeding the playing shot's song
 /// caption; bytes live here so no game data is read.
 fn playing_song_catalog() -> Vec<u8> {
-    let mut rec = vec![0u8; 300];
-    rec[8..11].copy_from_slice(b"ojn");
-    rec[4..8].copy_from_slice(&757u32.to_le_bytes());
-    rec[20..24].copy_from_slice(&124.0f32.to_le_bytes());
-    rec[112..117].copy_from_slice(b"First");
-    rec[176..180].copy_from_slice(b"Band");
-    rec[240..251].copy_from_slice(b"o2ma757.ojm");
-    rec
+    let mut catalog = 1u32.to_le_bytes().to_vec();
+    catalog.extend_from_slice(&catalog_record(757, "First", "Band"));
+    catalog
 }
 
 /// One room-list row.
@@ -1935,13 +1933,16 @@ fn stage_waiting_captions(game: &mut ScreenGame) {
 }
 
 /// Deliver the scripted chat fixture through the live 3012/3013
-/// push path (same honesty as the scripted rank bytes): one admin
-/// row plus one user row, in the reference stacking (admin notice on
-/// top, the peer's user row last), so the waiting shot's history box
-/// reads like `reference-waiting-4x3.png` rows 2–3. Staged after the
-/// room join — `set_joined_room` clears the history — so earlier
-/// shots stay untouched; never fails. Texts are ASCII stand-ins
-/// (documented gap: no CP949 glyphs, no live server).
+/// push path (same honesty as the scripted rank bytes): one 3013
+/// admin row then one 3012 user row. Exe `FUN_0055eca0` (3013) and
+/// `FUN_0055e740` (3012) format `[%12s] %s` and push via
+/// `FUN_00479010` -> `FUN_0047d8b0` (append at vector end, ev
+/// `ev_fc478c187240af37cd6c573cfcf7d736899e500218fb574b7a210ea611a7fa28`);
+/// `FUN_004790d0` pops the front and `FUN_004b9dc0` appends in that
+/// order, so the admin row lands first and the user row second.
+/// Staged after the room join — `set_joined_room` clears the history —
+/// so earlier shots stay untouched; never fails. Texts are ASCII
+/// stand-ins (documented gap: no CP949 glyphs, no live server).
 fn stage_waiting_chat(game: &mut ScreenGame) {
     game.push_waiting_admin_message(&WaitingAdminMessage {
         sender: SCRIPTED_CHAT_ADMIN_SENDER.to_owned(),
@@ -2827,29 +2828,32 @@ mod tests {
         assert!(w > 0 && h > 0, "figure extent {w}x{h} paints nothing");
     }
 
-    /// Explicit `[30,35]` kit (`capture_kit_equipment` slots 0 and 11) stacks
-    /// `avatar.opa` body row 30 (12 layers) plus face row 35 (12 layers) = 24
-    /// layers. Because item 30 is already equipped, default-body substitution
-    /// does not fire; a face-only `[35]` wire instead gains body 30 + bare arms
-    /// 31 + face 35 (docs/equip.md #243/#375). Exe restage `FUN_0052b480` (VA
-    /// `0x52b480`, file `0x12b480`) and paint `FUN_0052b9b0` load/draw part
-    /// sprites via `FUN_0052e730`/`FUN_0041df80` in
+    /// FIXED CODE: exe `FUN_00540e40` (VA `0x540e40`, file `0x140e40`, ev
+    /// `ev_e745df128098894bb6140c0ad4b996072c4bcd11504dbe992db27d63a1ecffa6`)
+    /// overwrites item-type slots 0..4 with the fixed base kit
+    /// 30/31/33/32/34 (or 0x2f9/0x2fa/0x2fc/0x2fb/34 for faces
+    /// 0x2fd/0x2fe) after reading the 17 wire equipment words, then keeps
+    /// a valid type-5 face. On installed `avatar.opa` the explicit
+    /// `[30,35]` capture kit therefore stacks body 30 (12 frames), item
+    /// 31's one idle arm/hand image, and face 35 (12 frames) = 25 layers;
+    /// rows 32/33/34 carry no idle part image. Exe restage
+    /// `FUN_0052b480` (VA `0x52b480`, file `0x12b480`) and paint
+    /// `FUN_0052b9b0` load/draw part sprites via
+    /// `FUN_0052e730`/`FUN_0041df80` in
     /// `ev_0ea4a0f4e436cdc8cf2501f008b0a54a13d66728c11fccfde78020ad55c1be59` and `ev_537b7a8ceca6bfb92efd1612c7d856fce17301f6cc0edea207df8104b3df914c`.
-    /// seam: behavior defined entirely by a seam contract (`avatar.opa` archive
-    /// decoder property: `load_worn_figure` layer count for explicit rows 30 and
-    /// 35 equals the sum of their 12 decoded frames each, 24 total).
-    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn capture_kit_stacks_the_default_body_beneath_the_face() {
-        // The 07D1 tap in the #329 Wine run carries only item 35; the
-        // capture's full figure is item 30 beneath it (EV-336-A/B/C).
         let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) else {
             println!("SKIP capture_kit_stacks_the_default_body_beneath_the_face: missing {AVATAR_ARCHIVE}");
             return;
         };
         let figure = stack_worn_figure(&archive, &capture_kit_equipment(), true)
             .expect("capture kit stacks against 7.55 avatar.opa");
-        assert_eq!(figure.len(), 24, "12 body frames + 12 face frames");
+        assert_eq!(
+            figure.len(),
+            25,
+            "12 body frames + 1 arm image + 12 face frames"
+        );
     }
 
     /// CONFIRMED (fresh REA): team applier `FUN_004dcab0` stages
@@ -5539,30 +5543,30 @@ mod tests {
         assert_eq!(rows[1].rank, None);
     }
 
-    /// OPEN DEVIATION: synthetic fixture strings (`Admin`/`Welcome`, `Lujia`/`YOOO!!!`)
-    /// and capture-derived admin-first stacking from `reference-waiting-4x3.png`;
-    /// expected sender/text values reuse the fixture constants themselves. The
-    /// `admin` flag split (`3013 -> true`, `3012 -> false`) mirrors the exe queue
-    /// event word: `FUN_0055e740` (3012, VA `0x55e740`, file `0x15e740`) enqueues
-    /// type `0xbc4` and `FUN_0055eca0` (3013, VA `0x55eca0`, file `0x15eca0`)
-    /// enqueues type `0xbc5` via `FUN_00479010` (`ev_3a95b93fbdf6b3fda342a81578f2a200cc6cea180e48739ed3dc3fbd180b3ced`
-    /// and `ev_f7e1d2bb41c86c2f47a91ef6c3c2d608defb6148eaadad40aa9eb6180945d068`).
-    /// next evidence step: write independent literal expected sender/text strings in the test and capture one 3013-then-3012 wire sequence to pin stacking order rather than `reference-waiting-4x3.png` (#916)
+    /// FIXED CODE: `FUN_0055e740` (3012, VA `0x55e740`, file `0x15e740`)
+    /// formats `[%12s] %s` and pushes queue type `0xbc4` via
+    /// `FUN_00479010`; `FUN_0055eca0` (3013, VA `0x55eca0`, file `0x15eca0`)
+    /// pushes type `0xbc5`. `FUN_0047d8b0` appends at the vector end,
+    /// `FUN_004790d0` pops the front, and Waiting pump `FUN_004b9dc0`
+    /// appends `0xbc4` rows in `0xdedede` ink and `0xbc5` rows with
+    /// `0x71e6`; the 3013-then-3012 arrival order therefore stacks the
+    /// admin row first. Evidence
+    /// `ev_fc478c187240af37cd6c573cfcf7d736899e500218fb574b7a210ea611a7fa28`,
+    /// `ev_3a95b93fbdf6b3fda342a81578f2a200cc6cea180e48739ed3dc3fbd180b3ced`,
+    /// `ev_f7e1d2bb41c86c2f47a91ef6c3c2d608defb6148eaadad40aa9eb6180945d068`.
     #[test]
     fn scripted_chat_fixture_delivers_admin_then_user_rows() {
-        // The 3012/3013 push path converts the scripted wire structs
-        // into display rows in walk order: the administrator row first,
-        // then the peer's user row — the reference stacking (admin
-        // notice on top, the user's chat last) at
-        // `reference-waiting-4x3.png` rows 2–3.
+        use o2jam_shell::screens::paint::waiting_chat_row_text;
         let rows = seeded_game().waiting_chat().to_vec();
         assert_eq!(rows.len(), 2, "the fixture must deliver two rows");
-        assert_eq!(rows[0].sender, SCRIPTED_CHAT_ADMIN_SENDER);
-        assert_eq!(rows[0].text, SCRIPTED_CHAT_ADMIN_TEXT);
+        assert_eq!(rows[0].sender, "Admin");
+        assert_eq!(rows[0].text, "Welcome");
         assert!(rows[0].admin, "the 3013 row must flag admin");
-        assert_eq!(rows[1].sender, SCRIPTED_CHAT_USER_SENDER);
-        assert_eq!(rows[1].text, SCRIPTED_CHAT_USER_TEXT);
+        assert_eq!(waiting_chat_row_text(&rows[0]), "[       Admin] Welcome");
+        assert_eq!(rows[1].sender, "Lujia");
+        assert_eq!(rows[1].text, "YOOO!!!");
         assert!(!rows[1].admin, "the 3012 row must not flag admin");
+        assert_eq!(waiting_chat_row_text(&rows[1]), "[       Lujia] YOOO!!!");
     }
 
     /// OPEN DEVIATION: asserts shell `ScreenGame::set_joined_room` clears
@@ -7265,16 +7269,15 @@ mod tests {
         );
     }
 
-    /// OPEN DEVIATION: pins the synthetic fallback fixture composition itself
-    /// (`MUSICSELECT_FALLBACK_SONGS` 4 entries -> 4 parsed songs and `4*3` rows
-    /// through `select_music_rows` ALL filter, first id equal to `PLAYING_SONG`).
-    /// `parse_ojn_list` also accepts legacy record-only blobs without the leading
-    /// count word, which real `OJNList.dat` carries (`u32 count` + 300-byte
-    /// records per format spec; exe `OJNList.dat` path format VA `0x6479e0` read
-    /// in `ev_7a17b8d907c0cb8de0c42bf51c58e0b6fb41502961b79eaa31d335570868d49e`,
-    /// xref `0x47a03a` inside `FUN_00479f90` resolved in
-    /// `ev_f914776bc4954976e6719254ae5c110f1fa008c11e4616832f11bb44ea0f77b8`).
-    /// next evidence step: decompile the `OJNList.dat` record reader in `FUN_00479f90` around VA `0x47a03a` to pin file record stride 300, count prefix and level offsets 4/20/112/176 (#916)
+    /// FIXED CODE: fresh `FUN_00479f90` (VA `0x479f90`, file `0x79f90`, ev
+    /// `ev_1b81a71f6609ad12ffd8c492d467f3c922f3864402a7b61cbd82a469b73dbaa0`)
+    /// opens `Image\OJNList.dat`, reads a `u32` record count first, then
+    /// loops that count reading one fixed 300-byte record per song into a
+    /// cleared 0x1b4-byte entry. There is no legacy count-less record
+    /// layout in the exe, so the parser must reject one. The synthetic
+    /// fallback fixture carries the same count prefix and its four songs
+    /// still expand to `4*3` ALL-filter rows with the first id
+    /// `PLAYING_SONG`.
     #[test]
     fn musicselect_fallback_catalog_lists_four_synthetic_songs() {
         // No game data read: the fallback blobs parse to one row per
@@ -7283,6 +7286,11 @@ mod tests {
             select_music_rows, select_music_songs, SelectMusicFilter,
         };
         let bytes = musicselect_fallback_catalog();
+        assert_eq!(
+            &bytes[..4],
+            &(MUSICSELECT_FALLBACK_SONGS.len() as u32).to_le_bytes(),
+            "OJNList.dat opens with its u32 record count"
+        );
         let entries = o2jam_file::parse_ojn_list(&bytes).expect("fallback catalog parses");
         assert_eq!(entries.len(), MUSICSELECT_FALLBACK_SONGS.len());
         let songs = select_music_songs(&entries, None);
@@ -7291,6 +7299,10 @@ mod tests {
         assert_eq!(
             select_music_rows(&songs, SelectMusicFilter::ALL).len(),
             MUSICSELECT_FALLBACK_SONGS.len() * 3
+        );
+        assert!(
+            o2jam_file::parse_ojn_list(&bytes[4..]).is_err(),
+            "the exe reader never accepts a count-less record-only blob"
         );
     }
 
@@ -7493,16 +7505,23 @@ mod tests {
         }
     }
 
-    /// OPEN DEVIATION: pins one state frame (layer 0) with pixel-exact match to
-    /// backdrop + layer 0 on `SelectMusic_OK.ojs` and `SelectMusic_Btn_Step2_Gold.ojs`.
-    /// Exe image control draw `FUN_0042f040` -> `FUN_0042fff0` -> `FUN_0041df80`
-    /// draws one frame (`+0x164` frame word, layer `frame - 1`) rather than
-    /// stacking all layers (`ev_10f6fefce8c1d47accf9721bace2b0b51536bef383452a466c4f37ef65442e83`
-    /// and `ev_ae7b52f6b29bf3edf2284cd4ee563031541c3206ca3a757edf6120509a50b6c4`),
-    /// but frame arg 1 for these specific pills at open is shell/capture state
-    /// (label/filter buttons go through `FUN_004f72b0` in `FUN_0044f8a0`,
-    /// `ev_9475d6f83af13418252334e9244dc2a45c77d506ae26d285d4d0395e3ab98d2a`).
-    /// next evidence step: trace `SelectMusic_OK` (`IDC_BUTTON_DSMUSIC_OK`) and GOLD/ALL filter initial frame setter at dialog open (`FUN_0043...` open init) to pin exact initial `+0x164` values (#916)
+    /// FIXED CODE: exe image draw `FUN_0042fff0` (VA `0x42fff0`, file
+    /// `0x2fff0`, ev
+    /// `ev_e8a9e298a330575531ff27a1bbb1e92205436d8afc895f27c469c7d2e4f80eb5`)
+    /// draws one frame (`+0x164` word, layer `frame - 1`) rather than
+    /// stacking all layers. Dialog construction `FUN_0043cf60` (ev
+    /// `ev_824767727f9c4d48cecf7d7da315c3e3df71974ea2cdd3eb746a01188efea3ee`)
+    /// calls reset `FUN_0043d280`, which sets `+0x6c0 = 6` (all Step2
+    /// filters off) and `+0x6c4 = 8`; `FUN_0044f8a0` (ev
+    /// `ev_65f65067d11e883130b8f19ebcec995ba6726a47120d8236338a3e3f0bc9e31b`)
+    /// loops Step2 codes `0x2720b021..26` and with `+0x6c0 == 6` calls
+    /// `FUN_004f72b0(0)`, which for kind `0xB000` (`GOLD` code
+    /// `0x2720b022`) reaches `FUN_0042f810` and copies `+0x168 = 0` back
+    /// to `+0x164`. `FUN_004f60c0` creates `OK` (`0x27200002`, kind `0`)
+    /// with `FUN_0042f5a0(6)` also setting `+0x168 = 0`, `+0x164 = 0`
+    /// (`FUN_0042f5a0` in ev
+    /// `ev_e8a9e298a330575531ff27a1bbb1e92205436d8afc895f27c469c7d2e4f80eb5`).
+    /// Both buttons therefore paint layer 0 at open.
     #[test]
     fn song_dialog_inactive_button_bodies_paint_one_state_frame() {
         // Live chain: `capture_all` -> `seeded_game` -> `walk_to_waiting`
@@ -7560,22 +7579,21 @@ mod tests {
         }
     }
 
-    /// OPEN DEVIATION: pins shell #349 baked-face suppression — all
-    /// `SELECT_MUSIC_LEVEL_SPRITES` except `first()` (`Step1_all`) leave the
-    /// backdrop byte-identical (`mismatched == 0` against backdrop-only probe).
-    /// In the exe `FUN_0044f8a0` (VA `0x44f8a0`, file `0x4f8a0`) loops the five
-    /// level codes `0x2720101c..0x27201020` calling `FUN_004f72b0(1)` on the
-    /// selected index (`this + 0x6bc` word) and `FUN_004f72b0(0)` on every other
-    /// level button — it drives unselected button states rather than skipping
-    /// their bodies (`ev_9475d6f83af13418252334e9244dc2a45c77d506ae26d285d4d0395e3ab98d2a`).
-    /// `FUN_004f72b0`/`FUN_004f6a30` toggle-kind frame path in
-    /// `ev_1a7a087074a0819c7b96ba7fe702f84d34bde1d05afca8d37582924f63140465`
-    /// and `ev_5cdf742a487cb8b7a69929b526ffff4d915fe6171ad0ab29c9b62fdda7d50a5d`.
-    /// next evidence step: port the `FUN_004f6a30` button-kind `0x1000` state frame mapping for `0x2720101d..20` so unselected buttons paint their exe unselected frame instead of suppressing to backdrop (#916)
+    /// FIXED CODE: exe `FUN_0044f8a0` (VA `0x44f8a0`, file `0x4f8a0`, ev
+    /// `ev_1b81a71f6609ad12ffd8c492d467f3c922f3864402a7b61cbd82a469b73dbaa0`)
+    /// loops the five level buttons `0x2720101c..0x27201020`; for the
+    /// selected index (`this + 0x6bc`) it calls `FUN_004f72b0(1)` and for
+    /// every other level button `FUN_004f72b0(0)`, so unselected buttons
+    /// paint their rest record instead of being skipped. `FUN_004f60c0`
+    /// sets kind `0x1000` to style 6 (`FUN_0042f5a0(6)`), `FUN_004f72b0(0)`
+    /// leaves `+0x164 = +0x168` (record 0) and `FUN_004f72b0(1)` reaches
+    /// `FUN_0042f7c0` (`+0x164 = +0x148 + 1`, last record). Fresh batches:
+    /// `ev_12a4534865cc250dcdbd8055c7679eb78ddebc5247c044a2e64875eb6650d1c1`,
+    /// `ev_ce7fc6685ba05b9f1ebca14e06e46095b7f48152336578dc356f7851a360c77a`.
     #[test]
-    fn unselected_level_buttons_leave_the_baked_faces_visible() {
+    fn unselected_level_buttons_paint_their_rest_record() {
         let Some(archive) = read_install_archives(&install_root()).interface else {
-            println!("SKIP unselected_level_buttons_leave_the_baked_faces_visible: missing {INTERFACE_ARCHIVE}");
+            println!("SKIP unselected_level_buttons_paint_their_rest_record: missing {INTERFACE_ARCHIVE}");
             return;
         };
         let (art, actual) = painted_select_music_frame(&archive);
@@ -7584,27 +7602,50 @@ mod tests {
             .iter()
             .find(|placed| placed.sprite.as_deref() == Some("Dialog_SelectMusic.ojs"))
             .expect("sheet backdrop stages");
-        let mut expected = native_probe();
-        paint_probe(&mut expected, |frame| {
-            paint_scene_figures(frame, std::slice::from_ref(backdrop), &art.figures);
-        });
         let chosen = o2jam_shell::staging::SELECT_MUSIC_LEVEL_SPRITES
             .first()
             .copied();
         for sprite in o2jam_shell::staging::SELECT_MUSIC_LEVEL_SPRITES {
-            if Some(*sprite) == chosen {
-                continue;
-            }
             let placed = art
                 .placements
                 .iter()
                 .find(|placed| placed.sprite.as_deref() == Some(sprite))
                 .unwrap_or_else(|| panic!("{sprite} stages"));
-            let mismatched = rect_pixels(placed.rect)
-                .into_iter()
+            assert!(
+                art.figures[*sprite].len() > 1,
+                "{sprite} carries rest and lit records"
+            );
+            let mut expected = native_probe();
+            paint_probe(&mut expected, |frame| {
+                paint_scene_figures(frame, std::slice::from_ref(backdrop), &art.figures);
+            });
+            let frame = if Some(*sprite) == chosen {
+                art.figures[*sprite].len() - 1
+            } else {
+                0
+            };
+            paint_probe(&mut expected, |frame_buf| {
+                paint_placement_layer(frame_buf, placed, &art.figures, frame, false, None);
+            });
+            let right = placed
+                .rect
+                .x
+                .saturating_add(i32::try_from(placed.rect.w).expect("width fits i32"));
+            let bottom = placed
+                .rect
+                .y
+                .saturating_add(i32::try_from(placed.rect.h).expect("height fits i32"));
+            let mismatched = (placed.rect.y..bottom)
+                .flat_map(|y| {
+                    (placed.rect.x..right)
+                        .map(move |x| usize::try_from(y * 800 + x).expect("native index"))
+                })
                 .filter(|at| actual[*at] != expected[*at])
                 .count();
-            assert_eq!(mismatched, 0, "{sprite} must leave the baked face visible");
+            assert_eq!(
+                mismatched, 0,
+                "{sprite} must paint record {frame} (rest 0 / selected last)"
+            );
         }
     }
 

@@ -182,6 +182,24 @@ waiting-seat painter: zero arm/hand diff pixels before the fix, 200+
 after. The scripted live boot guard pins the 25-layer composition.
 Version pin as above: `AngelO2Jam.exe` SHA-256 `83a04541…72c823b`.
 
+## Static correction: base kit overwrite (`FUN_00540e40`)
+
+Fresh 7.55 statics supersede the conditional fallback above:
+`FUN_00540e40` (VA `0x540e40`, file `0x140e40`, ev
+`ev_e745df128098894bb6140c0ad4b996072c4bcd11504dbe992db27d63a1ecffa6`)
+reads the 17 wire equipment words by item-type slot, then always
+overwrites types 0..4 with base kit ids `30, 31, 33, 32, 34`
+(body, left arm, right arm, left hand, right hand); a valid type-5
+face (`id >= 0x23`, `FUN_0053fe50` ev
+`ev_e0e0390067552fb4ff7957af58ad0357c996a2eaf6b0f0c9810db363897d4971`)
+is kept at type 5, else the gender default 35/36 fills it. Faces
+`0x2fd`/`0x2fe` select base ids `0x2f9, 0x2fa, 0x2fc, 0x2fb, 34`.
+All remaining worn rows follow. On installed `avatar.opa`, an explicit
+`[30,35]` kit therefore stacks 25 layers (body 30 12 frames + item 31
+one idle arm image + face 35 12 frames); rows 32/33/34 carry no idle
+image. Guards: `equipped_figure_keeps_its_own_layers_without_default_fallback`
+and `capture_kit_stacks_the_default_body_beneath_the_face`.
+
 ## Worn-figure animation (pinned: 66 ms step, 48-step phase)
 
 Every probed worn-item body holds **12 chained same-part frames** in

@@ -351,13 +351,31 @@ pub struct WebDocumentNotify {
 }
 
 impl WebDocumentNotify {
-    /// A completed navigation becomes a notify only on the pinned
-    /// billing-buttons page; other pages leave the seam quiet.
+    /// Exe `FUN_0057f510`/`FUN_0057f6c0` compare the completed address
+    /// at `this+0x1c` with the requested address at `this+0x81c`
+    /// case-insensitively over the completed length; on equality they
+    /// post `(0x12, 0x1bbd, requested)` (ev
+    /// `ev_25965468194672efa326897e9918d363c4fd9374adc591d116ec84959eb236c5`).
+    /// The `buttons.asp` literal only clears the two recognition flags;
+    /// it is not a notify gate.
     #[must_use]
     pub fn from_completed_url(url: &str) -> Option<Self> {
-        url.contains(BILLING_BUTTONS_URL_SUFFIX).then(|| Self {
-            url: url.to_owned(),
-        })
+        Self::from_navigation(url, url)
+    }
+
+    /// Navigation-complete test: `completed` equals the requested
+    /// address over the completed prefix (case-insensitive); the
+    /// notify carries the requested address.
+    #[must_use]
+    pub fn from_navigation(completed: &str, requested: &str) -> Option<Self> {
+        let done = completed.as_bytes();
+        requested
+            .as_bytes()
+            .get(..done.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(done))
+            .then(|| Self {
+                url: requested.to_owned(),
+            })
     }
 
     /// The cached location the exe forwards.
@@ -781,6 +799,7 @@ pub(super) struct ChatState {
     /// Last document-complete URL forwarded on the notify seam.
     last_web_document_url: Option<String>,
     waiting_send_mode: ChatSendMode,
+    waiting_chat_tab: ChatSendMode,
     // `Some` is the local nickname prompt posted by the WHISPER tab;
     // its string is the typed target before the prompt's OK.
     whisper_prompt_target: Option<String>,
@@ -832,6 +851,7 @@ impl ChatState {
         // The exe's Waiting setup resets `+0x298` to room mode and
         // resets the lamps (files `0xba929`-`0xba94b`, `0xc06a0`).
         self.waiting_send_mode = ChatSendMode::Room;
+        self.waiting_chat_tab = ChatSendMode::Room;
         self.whisper_prompt_target = None;
         self.whisper_recipient = None;
         self.messenger_lamp.clear();
@@ -841,6 +861,12 @@ impl ChatState {
     #[must_use]
     pub(super) const fn waiting_send_mode(&self) -> ChatSendMode {
         self.waiting_send_mode
+    }
+
+    /// Active face of the four Waiting chat tabs (ALL or WHISPER).
+    #[must_use]
+    pub(super) const fn waiting_chat_tab(&self) -> ChatSendMode {
+        self.waiting_chat_tab
     }
 
     /// Recipient staged by the local whisper prompt's OK.
@@ -859,20 +885,24 @@ impl ChatState {
         self.whisper_prompt_target.as_deref().unwrap_or("")
     }
 
-    /// Commit one staged tab press. The four tabs choose the next send
-    /// mode only: the received history is untouched. WHISPER additionally
-    /// clears the draft and posts the local nickname prompt
-    /// (`FUN_004b7c60`, file `0xb7df6`-`0xb7e24`). `false` for other codes.
+    /// Commit one staged tab press. Fresh `FUN_004b7c60` assembly
+    /// (`ev_0dfaf95298e8984392a68c9ad466147cb442f5afab605e0bb90a2a28c3503313`)
+    /// shows ALL/FRIEND/GUILD all light the ALL tab and write `+0x298 = 0`;
+    /// WHISPER lights its own tab, clears the draft and opens the prompt
+    /// without changing `+0x298`. The received history is untouched.
+    /// `false` for codes outside the four tabs.
     pub(super) fn select_waiting_send_mode(&mut self, code: u32) -> bool {
         let Some(mode) = ChatSendMode::from_code(code) else {
             return false;
         };
-        self.waiting_send_mode = mode;
         if mode == ChatSendMode::Whisper {
+            self.waiting_chat_tab = ChatSendMode::Whisper;
             self.waiting_draft.clear();
             self.whisper_prompt_target = Some(String::new());
             self.whisper_recipient = None;
         } else {
+            self.waiting_send_mode = ChatSendMode::Room;
+            self.waiting_chat_tab = ChatSendMode::Room;
             self.whisper_prompt_target = None;
         }
         true
@@ -895,12 +925,18 @@ impl ChatState {
         }
     }
 
-    /// Accept the local nickname prompt: stage its target for the next
-    /// whisper send and remember it for `/r`. `false` when no prompt is open.
+    /// Accept the local nickname prompt: prompt result case `0x11`
+    /// param 1 of `FUN_004b07e0` (ev
+    /// `ev_46daa9f3cec8f3392601e85ac2b194c39c610917758f48f6d0eea30528621e85`)
+    /// lights WHISPER and writes `+0x298 = 3`; the target is staged for
+    /// the next whisper send and remembered for `/r`. `false` when no
+    /// prompt is open.
     pub(super) fn confirm_whisper_prompt(&mut self) -> bool {
         let Some(target) = self.whisper_prompt_target.take() else {
             return false;
         };
+        self.waiting_send_mode = ChatSendMode::Whisper;
+        self.waiting_chat_tab = ChatSendMode::Whisper;
         if !target.is_empty() {
             self.whisper_recipient = Some(target.clone());
             self.remember_whisper_peer(&target);
@@ -990,15 +1026,10 @@ impl ChatState {
         true
     }
 
-    /// Append one 2019 whisper row; the sender becomes the `/r` peer.
-    /// `true` when the row reached the panel.
-    pub(super) fn push_lobby_whisper(
-        &mut self,
-        chat: LobbyChat,
-        message: &ReceiveWhisper,
-        recipient: &str,
-    ) -> bool {
-        let row = ChannelChatMessage::whisper(&message.sender, recipient, &message.content);
+    /// Append one 2019 whisper row formatted from the wire sender and
+    /// content; the sender becomes the `/r` peer.
+    pub(super) fn push_lobby_whisper(&mut self, chat: LobbyChat, message: &ReceiveWhisper) -> bool {
+        let row = ChannelChatMessage::whisper(&message.sender, &message.content);
         self.panel_mut(chat).push_row(row);
         self.remember_whisper_peer(&message.sender);
         true
@@ -1204,11 +1235,10 @@ impl ChatState {
         self.room_whisper_target.take().is_some()
     }
 
-    /// Fold one document-complete URL into the named lobby history as
-    /// an announcement row; the URL itself is the whole payload.
-    pub(super) fn stage_web_document_notice(&mut self, chat: LobbyChat, url: &str) {
-        self.panel_mut(chat)
-            .push_row(ChannelChatMessage::announcement(url));
+    /// Record the requested URL forwarded by the document-complete
+    /// notify. The exe Room consumer `FUN_00490950` only shows/focuses
+    /// the browser host (`0x1bbd`), never appends a chat row.
+    pub(super) fn record_web_document_url(&mut self, url: &str) {
         self.last_web_document_url = Some(url.to_owned());
     }
 

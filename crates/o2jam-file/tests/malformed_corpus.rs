@@ -225,8 +225,10 @@ fn set_info_seed() -> Vec<u8> {
 }
 
 fn song_list_seed() -> Vec<u8> {
-    let mut bytes = vec![0u8; 300];
-    bytes[8..11].copy_from_slice(b"ojn");
+    let mut bytes = 1u32.to_le_bytes().to_vec();
+    let mut record = vec![0u8; 300];
+    record[4..7].copy_from_slice(b"ojn");
+    bytes.extend_from_slice(&record);
     bytes
 }
 
@@ -614,9 +616,8 @@ fn item_table_parsers_reject_corpus_mutations() {
 }
 
 /// OPEN DEVIATION (our `FileError` + `bytes[8..11]` magic gate; exe non-rejection is settled).
-/// The seed sets word 0 to `0` and puts `b"ojn"` at `+8`, taking `parse_ojn_list`'s fallback
-/// arm — but the non-exe magic gate is NOT only there: the count path at `ojn.rs:390` ALSO
-/// checks `bytes[8..11].eq_ignore_ascii_case(b"ojn")` (`crates/o2jam-file/src/ojn.rs:390-411`).
+/// The seed is one count-prefixed 300-byte record with `b"ojn"` at record `+4`; the
+/// non-exe magic gate at `ojn.rs:390` checks `bytes[8..11].eq_ignore_ascii_case(b"ojn")`.
 /// Exe `OJNList.dat` reader `FUN_00479f90` (VA `0x479f90`, file `0x79f90`) posts
 /// `FUN_00478c90(1, 0xffe, &DAT_006479c0, 0)` on open failure; otherwise loops u32 count
 /// `local_260` times calling `FUN_004069b0(local_3a8, 300)` (short reads return fewer bytes,

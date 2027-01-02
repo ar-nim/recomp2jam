@@ -880,8 +880,18 @@ mod live_dual_client_leg_tests {
         let beta_row = find_whisper(&beta_rows);
         assert_eq!(alpha_row.sender, WHISPER_SENDER);
         assert_eq!(beta_row.sender, WHISPER_SENDER);
-        assert_eq!(alpha_row.whisper_recipient.as_deref(), Some(MASTER_NAME));
-        assert_eq!(beta_row.whisper_recipient.as_deref(), Some(GUEST_NAME));
+        let expected_line = format!("[{:>12}] >> {WHISPER_CONTENT}", WHISPER_SENDER);
+        assert!(alpha_row.whisper && beta_row.whisper);
+        assert_eq!(
+            o2jam_shell::screens::paint::channel_chat_row_text(&alpha_row),
+            expected_line,
+            "2019 formats the wire sender and content as [%12s] >> %s"
+        );
+        assert_eq!(
+            o2jam_shell::screens::paint::channel_chat_row_text(&beta_row),
+            expected_line,
+            "both clients render the same sender/content line"
+        );
         assert!(changed_pixels(&alpha_rest, &staged_rect_pixels(&mut alpha, alpha_list)) > 0);
         assert!(changed_pixels(&beta_rest, &staged_rect_pixels(&mut beta, beta_list)) > 0);
         assert_harness_tag(&[alpha_log, beta_log], guard);

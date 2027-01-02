@@ -1133,50 +1133,95 @@ fn resolved_archive_entry(
 
 /// Item type word of the base body (local `Itemdata_Korea.dat`:
 /// only rows 30 `몸통` and 761 `초록몬스터몸통` carry it).
+#[cfg(test)]
 const BODY_ITEM_TYPE: u32 = 0x0100_0000;
-/// Default naked body the exe paints beneath a kit with no body item.
-/// Pinned by #336 EV-336-A/B/C (`01M13T0000001.ojs` at `avatar.opa`
-/// offset `6,129,704`, anchor `(133,110)`) and the exe offsets in
-/// `docs/equip.md` (EV-336-D).
-const DEFAULT_BODY_ITEM_ID: u32 = 30;
-/// Bare arms and hands paired with that body: row 31 (`왼팔`) idle sprite
-/// `01MI13LA0000001.ojs`, anchor `(128,121)`, 43x43, one image. The
-/// body sprite has no arm pixels; p375's exe crop matches this sprite
-/// at 0.9 mean per-channel error over its 298 arm pixels.
-const DEFAULT_ARM_ITEM_ID: u32 = 31;
+/// Default base body-kit item ids indexed by the item category byte
+/// (`item_type & 0xff`, `FUN_00540e40` VA `0x540e40`, file `0x140e40`,
+/// ev `ev_e745df128098894bb6140c0ad4b996072c4bcd11504dbe992db27d63a1ecffa6`):
+/// type 0 = 30 (body), 1 = 31 (left arm), 2 = 33 (right arm),
+/// 3 = 32 (left hand), 4 = 34 (right hand). The exe overwrites these
+/// five type slots after decoding the 17 wire equipment words, so a
+/// worn body-category item is replaced by the base kit.
+const DEFAULT_BASE_KIT_IDS: [u32; 5] = [30, 31, 33, 32, 34];
+/// Base kit used when the type-5 face row is special item 0x2fd or
+/// 0x2fe (`FUN_00540e40`): types 0/1/3/2 become 0x2f9/0x2fa/0x2fb/
+/// 0x2fc and type 4 stays 34.
+const SPECIAL_BASE_KIT_IDS: [u32; 5] = [0x2f9, 0x2fa, 0x2fc, 0x2fb, 34];
+/// Special faces that switch the base kit (`FUN_00540e40` compares
+/// the type-5 slot against both dwords).
+const SPECIAL_FACE_ITEM_IDS: [u32; 2] = [0x2fd, 0x2fe];
+/// Face category byte (`FUN_0053fe50` stores the gender default at
+/// item-type index 5, VA `0x53fe50`, file `0x13fe50`,
+/// ev `ev_e0e0390067552fb4ff7957af58ad0357c996a2eaf6b0f0c9810db363897d4971`).
+const FACE_ITEM_CATEGORY: u32 = 5;
+/// Smallest id the exe accepts as a wire face item (`FUN_00540e40`
+/// rejects ids below 0x23 and rows whose type byte is not 5, then uses
+/// 35 when the gender byte is 1 and 36 otherwise; `FUN_0053fe50`).
+const MIN_EQUIPPED_FACE_ITEM_ID: u32 = 0x23;
 /// Default male face of that kit (`01M160000001.ojs`, anchor `(134,81)`).
 const DEFAULT_MALE_FACE_ITEM_ID: u32 = 35;
 /// Female parity of the default face (local `Itemdata_Korea.dat` row
 /// `여자얼굴 기본`, item id 36; the body row stages female art itself).
 const DEFAULT_FEMALE_FACE_ITEM_ID: u32 = 36;
 
-/// Rows the shared stacker composes: the equipped set, or the exe's
-/// naked default kit (body 30, bare arms 31, face 35/36) prepended
-/// when the set has no body item. Ids the kit already wears are not
-/// staged twice. Missing table rows are skipped like any other
-/// unresolved item.
+fn item_category(row: &o2jam_file::AvatarItemRow) -> u32 {
+    row.item_type & 0xFF
+}
+
+/// Rows the shared stacker composes, in exe order: the base body kit
+/// (types 0..4, always overwritten by 30/31/33/32/34 or the special
+/// 0x2f9..0x2fc set), the type-5 face (the worn face when it is a
+/// valid type-5 row with id >= 0x23, else the gender default 35/36),
+/// then every other worn row. Missing table rows are skipped like any
+/// other unresolved item. Pinned by `FUN_00540e40`/`FUN_0053fe50`
+/// (ev `ev_e745df128098894bb6140c0ad4b996072c4bcd11504dbe992db27d63a1ecffa6`,
+/// ev `ev_e0e0390067552fb4ff7957af58ad0357c996a2eaf6b0f0c9810db363897d4971`).
 fn compose_worn_rows<'a>(
     equipped: Vec<&'a o2jam_file::AvatarItemRow>,
     rows: &HashMap<u32, &'a o2jam_file::AvatarItemRow>,
     male: bool,
 ) -> Vec<&'a o2jam_file::AvatarItemRow> {
-    if equipped.iter().any(|row| row.item_type == BODY_ITEM_TYPE) {
-        return equipped;
-    }
-    let face_id = if male {
-        DEFAULT_MALE_FACE_ITEM_ID
-    } else {
-        DEFAULT_FEMALE_FACE_ITEM_ID
-    };
-    let mut composed = Vec::with_capacity(equipped.len() + 3);
-    for id in [DEFAULT_BODY_ITEM_ID, DEFAULT_ARM_ITEM_ID, face_id] {
-        if !equipped.iter().any(|row| row.item_id == id) {
-            if let Some(row) = rows.get(&id) {
-                composed.push(*row);
+    let mut face: Option<&'a o2jam_file::AvatarItemRow> = None;
+    let mut others = Vec::new();
+    for row in equipped {
+        let category = item_category(row);
+        if category < FACE_ITEM_CATEGORY {
+            // Types 0..4 are overwritten by the base kit below.
+            continue;
+        }
+        if category == FACE_ITEM_CATEGORY {
+            if row.item_id >= MIN_EQUIPPED_FACE_ITEM_ID {
+                face = Some(row);
             }
+            continue;
+        }
+        others.push(row);
+    }
+    let special = face.is_some_and(|row| SPECIAL_FACE_ITEM_IDS.contains(&row.item_id));
+    let base_ids = if special {
+        SPECIAL_BASE_KIT_IDS
+    } else {
+        DEFAULT_BASE_KIT_IDS
+    };
+    let mut composed = Vec::with_capacity(base_ids.len() + 1 + others.len());
+    for id in base_ids {
+        if let Some(row) = rows.get(&id) {
+            composed.push(*row);
         }
     }
-    composed.extend(equipped);
+    if let Some(row) = face {
+        composed.push(row);
+    } else {
+        let default_face = if male {
+            DEFAULT_MALE_FACE_ITEM_ID
+        } else {
+            DEFAULT_FEMALE_FACE_ITEM_ID
+        };
+        if let Some(row) = rows.get(&default_face) {
+            composed.push(*row);
+        }
+    }
+    composed.extend(others);
     composed
 }
 
@@ -3316,9 +3361,13 @@ mod avatar_figure_tests {
     }
 
     fn item_row(id: u32, slots: &[&str]) -> o2jam_file::AvatarItemRow {
+        typed_item_row(id, 6, slots)
+    }
+
+    fn typed_item_row(id: u32, item_type: u32, slots: &[&str]) -> o2jam_file::AvatarItemRow {
         o2jam_file::AvatarItemRow {
             item_id: id,
-            item_type: 0,
+            item_type,
             price: 0,
             params: [0; 4],
             flags: (0, 0),
@@ -3390,8 +3439,9 @@ mod avatar_figure_tests {
         ]);
         let table = o2jam_file::AvatarItemTable {
             rows: vec![
-                item_row(
+                typed_item_row(
                     30,
+                    0x0100_0000,
                     &[
                         "icon.oji",
                         "icon.oji",
@@ -3399,8 +3449,12 @@ mod avatar_figure_tests {
                         "default-body.oji",
                     ],
                 ),
-                item_row(35, &["icon.oji", "icon.oji", "male-face.oji"]),
-                item_row(36, &["icon.oji", "icon.oji", "", "female-face.oji"]),
+                typed_item_row(35, 0x0080_0105, &["icon.oji", "icon.oji", "male-face.oji"]),
+                typed_item_row(
+                    36,
+                    0x0080_0105,
+                    &["icon.oji", "icon.oji", "", "female-face.oji"],
+                ),
             ],
         };
 
@@ -3448,8 +3502,9 @@ mod avatar_figure_tests {
         ]);
         let table = o2jam_file::AvatarItemTable {
             rows: vec![
-                item_row(
+                typed_item_row(
                     30,
+                    0x0100_0000,
                     &[
                         "icon.oji",
                         "icon.oji",
@@ -3457,8 +3512,12 @@ mod avatar_figure_tests {
                         "default-body.oji",
                     ],
                 ),
-                item_row(31, &["icon.oji", "icon.oji", "default-arms.oji"]),
-                item_row(35, &["icon.oji", "icon.oji", "male-face.oji"]),
+                typed_item_row(
+                    31,
+                    0x0100_0001,
+                    &["icon.oji", "icon.oji", "default-arms.oji"],
+                ),
+                typed_item_row(35, 0x0080_0105, &["icon.oji", "icon.oji", "male-face.oji"]),
             ],
         };
         let mut wire = [0; 17];
@@ -3536,29 +3595,117 @@ mod avatar_figure_tests {
         );
     }
 
-    /// Ticket #243: a kit with a body item keeps its own layers. The
-    /// default kit is a fallback for a missing body row, never an
-    /// extra layer on an avatar that already wears item 30.
+    /// FIXED CODE: exe `FUN_00540e40` (VA `0x540e40`, file `0x140e40`, ev
+    /// `ev_e745df128098894bb6140c0ad4b996072c4bcd11504dbe992db27d63a1ecffa6`)
+    /// reads the 17 wire equipment words into item-type slots, then
+    /// overwrites types 0..4 with the base kit 30/31/33/32/34 (or
+    /// 0x2f9/0x2fa/0x2fc/0x2fb/34 when the face is 0x2fd/0x2fe) and
+    /// replaces only an absent or non-type-5 face with 35 (gender 1)
+    /// or 36 (gender 0). A worn body-category row is therefore replaced
+    /// by the base kit, and a valid worn face is kept without a default
+    /// face layer.
     ///
     /// Live caller chain:
     ///   main.rs::run_play -> setup_online -> stage_online_identity
-    ///   -> connect::stack_worn_figure -> o2jam_shell::load_worn_figure.
+    ///   -> connect::stack_worn_figure -> o2jam_shell::load_worn_figure
+    ///   -> compose_worn_rows.
     /// Archives absent -> N/A (synthetic archive and table).
-    /// OPEN DEVIATION: kit with a body item keeps its own layers without default prepend. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the exe default-kit condition statically; seam: #243 default-kit fallback guard.
     #[test]
     fn equipped_figure_keeps_its_own_layers_without_default_fallback() {
-        let worn = sprite55_blob(1, 0, 1, 1, &[0, 0x7C]);
-        let body = sprite55_blob(1, 0, 1, 1, &[0xE0, 0x03]);
-        let archive = opa_blob(&[("worn.ojs", &worn), ("default-body.ojs", &body)]);
-        let mut body_row = item_row(30, &["icon.oji", "icon.oji", "default-body.oji"]);
-        body_row.item_type = BODY_ITEM_TYPE;
+        let hair = sprite55_blob(1, 0, 1, 1, &[0, 0x7C]);
+        let worn_body = sprite55_blob(1, 0, 1, 1, &[0x1F, 0x00]);
+        let default_body = sprite55_blob(1, 0, 1, 1, &[0xE0, 0x03]);
+        let default_arm = sprite55_blob(1, 0, 1, 1, &[0x00, 0x7C]);
+        let default_face = sprite55_blob(1, 0, 1, 1, &[0x1F, 0x00]);
+        let worn_face = sprite55_blob(1, 0, 1, 1, &[0x7E, 0x00]);
+        let special_body = sprite55_blob(1, 0, 1, 1, &[0x55, 0x55]);
+        let archive = opa_blob(&[
+            ("hair.ojs", &hair),
+            ("worn-body.ojs", &worn_body),
+            ("default-body.ojs", &default_body),
+            ("default-arm.ojs", &default_arm),
+            ("default-face.ojs", &default_face),
+            ("worn-face.ojs", &worn_face),
+            ("special-body.ojs", &special_body),
+        ]);
         let table = o2jam_file::AvatarItemTable {
-            rows: vec![item_row(5, &["icon.oji", "icon.oji", "worn.oji"]), body_row],
+            rows: vec![
+                typed_item_row(5, 6, &["icon.oji", "icon.oji", "hair.oji"]),
+                typed_item_row(
+                    99,
+                    BODY_ITEM_TYPE,
+                    &["icon.oji", "icon.oji", "worn-body.oji"],
+                ),
+                typed_item_row(
+                    30,
+                    BODY_ITEM_TYPE,
+                    &["icon.oji", "icon.oji", "default-body.oji"],
+                ),
+                typed_item_row(
+                    31,
+                    0x0100_0001,
+                    &["icon.oji", "icon.oji", "default-arm.oji"],
+                ),
+                typed_item_row(
+                    35,
+                    0x0080_0105,
+                    &["icon.oji", "icon.oji", "default-face.oji"],
+                ),
+                typed_item_row(37, 0x0080_0105, &["icon.oji", "icon.oji", "worn-face.ojs"]),
+                typed_item_row(
+                    0x2f9,
+                    BODY_ITEM_TYPE,
+                    &["icon.oji", "icon.oji", "special-body.ojs"],
+                ),
+                typed_item_row(
+                    0x2fd,
+                    0x0080_0105,
+                    &["icon.oji", "icon.oji", "worn-face.ojs"],
+                ),
+            ],
         };
-        let figure = load_worn_figure(&archive, &table, &[5, 30], true);
-        assert_eq!(figure.len(), 2, "both equipped items are staged");
-        assert_eq!(figure.layer(0).unwrap().image.words, vec![0x7C00]);
-        assert_eq!(figure.layer(1).unwrap().image.words, vec![0x03E0]);
+
+        // Body-category item 99 is overwritten by base item 30, while the
+        // non-base hair row 5 stays. Default male face 35 fills the empty
+        // type-5 slot.
+        let replaced = load_worn_figure(&archive, &table, &[5, 99], true);
+        let words: Vec<_> = (0..replaced.len())
+            .map(|i| replaced.layer(i).unwrap().image.words[0])
+            .collect();
+        assert_eq!(
+            replaced.len(),
+            4,
+            "base body, base arm, default face, and hair"
+        );
+        assert_eq!(words[0], 0x03E0, "base body 30 replaces worn body 99");
+        assert_eq!(words[1], 0x7C00, "base arm 31 is staged");
+        assert_eq!(words[2], 0x1F, "default male face 35 fills the slot");
+        assert_eq!(words[3], 0x7C00, "non-base hair row 5 is kept");
+
+        // A valid type-5 face is kept and suppresses the default face.
+        let kept_face = load_worn_figure(&archive, &table, &[37, 5], true);
+        let face_words: Vec<_> = (0..kept_face.len())
+            .map(|i| kept_face.layer(i).unwrap().image.words[0])
+            .collect();
+        assert!(face_words.contains(&0x7E), "worn face 37 is kept");
+        assert!(
+            !face_words.contains(&0x1F),
+            "valid worn face suppresses default face 35"
+        );
+
+        // Special face 0x2fd switches base types 0..3 to 0x2f9..0x2fc.
+        let special = load_worn_figure(&archive, &table, &[0x2fd, 5], true);
+        let special_words: Vec<_> = (0..special.len())
+            .map(|i| special.layer(i).unwrap().image.words[0])
+            .collect();
+        assert_eq!(
+            special_words[0], 0x5555,
+            "special face 0x2fd selects base item 0x2f9"
+        );
+        assert!(
+            !special_words.contains(&0x03E0),
+            "special base kit replaces default body 30"
+        );
     }
 
     /// CONFIRMED: unknown ids, missing entries and invalid bodies are skipped. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure worn-figure resolver.

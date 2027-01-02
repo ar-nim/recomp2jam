@@ -323,8 +323,9 @@ pub struct WaitingCaptions<'a> {
     pub room_number: Option<i32>,
     /// Selected decorative effect layer (exe global `0x7789e0`).
     pub effect: WaitingEffect,
-    /// Outgoing chat mode picked by the Waiting tab group (`0x1620100E..11`).
-    pub chat_send_mode: ChatSendMode,
+    /// Active face of the Waiting tab group (`0x1620100E..11`): ALL for
+    /// the room/friend/guild arms, WHISPER while its face is lit.
+    pub chat_active_tab: ChatSendMode,
     /// Whether either authored messenger lamp shows its alert frame.
     pub messenger_lamp_lit: bool,
     /// Whether the two WAITING stamp controls show their armed frame.
@@ -441,52 +442,42 @@ const WAIT_EFFECT_IDS: [&str; 2] = [
     "IDC_BUTTON_SWAIT_BOTTOMEFFECT",
 ];
 
-/// Destination of the next outgoing Waiting chat send, picked by the
-/// four `STATE_WAITING` buttons `IDC_BUTTON_SWAIT_CHAT_ALL/FRIEND/GUILD/
-/// WHISPER` (`0x1620100E..11`). `FUN_004b7c60` lights exactly one tab
-/// through `FUN_0048c810`; ALL/FRIEND/GUILD zero the outgoing-mode word
-/// `+0x298`, and WHISPER clears the 256-byte draft at `+0x18c` and posts
-/// a local nickname prompt (files `0xb7d73`-`0xb7e24`). The send path
-/// `FUN_004b8d00` reads `+0x298` and uses the whisper target only for
-/// mode 3. No incoming row class is filtered (`FUN_004bb6c0`).
-///
-/// OPEN: the exact `+0x298` values written for FRIEND and GUILD are not
-/// pinned. They stay distinct modes here; the room-chat send is their
-/// stand-in until a tapped send body names their addressee.
+/// Outgoing Waiting chat mode and lit tab face, picked by the four
+/// `STATE_WAITING` buttons `IDC_BUTTON_SWAIT_CHAT_ALL/FRIEND/GUILD/
+/// WHISPER` (`0x1620100E..11`). Fresh `FUN_004b7c60` assembly
+/// (`ev_0dfaf95298e8984392a68c9ad466147cb442f5afab605e0bb90a2a28c3503313`,
+/// `ev_46daa9f3cec8f3392601e85ac2b194c39c610917758f48f6d0eea30528621e85`)
+/// shows ALL/FRIEND/GUILD all call `FUN_0048c810(0x1620100E, 0x1620100E, 4)`
+/// (light the ALL tab) and store `+0x298 = 0`; WHISPER lights its own
+/// tab (`0x16201011`), clears the 256-byte draft at `+0x18c` and posts
+/// `(9, 0x16201011, 0x647d70, 0)`, leaving `+0x298` unchanged. Prompt
+/// result case `0x11` of `FUN_004b07e0` writes `+0x298 = 3` and keeps
+/// WHISPER lit on OK (param 1), or writes 0 and lights ALL on cancel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChatSendMode {
     /// Room chat (`0x1620100E`), also the Waiting setup default.
     #[default]
     Room,
-    /// Friend chat (`0x1620100F`); exact mode word OPEN.
-    Friend,
-    /// Guild chat (`0x16201010`); exact mode word OPEN.
-    Guild,
-    /// Whisper chat (`0x16201011`); clears the draft and opens the
-    /// local nickname prompt.
+    /// Whisper chat (`0x16201011`), selected at prompt OK.
     Whisper,
 }
 
 impl ChatSendMode {
-    /// Send mode selected by one staged tab code (`None` otherwise).
+    /// Mode selected by one staged tab code (`None` otherwise).
     #[must_use]
     pub const fn from_code(code: u32) -> Option<Self> {
         match code {
-            0x1620_100E => Some(Self::Room),
-            0x1620_100F => Some(Self::Friend),
-            0x1620_1010 => Some(Self::Guild),
+            0x1620_100E..=0x1620_1010 => Some(Self::Room),
             0x1620_1011 => Some(Self::Whisper),
             _ => None,
         }
     }
 
-    /// Staged tab code of this send mode.
+    /// Staged tab face this mode lights.
     #[must_use]
     pub const fn code(self) -> u32 {
         match self {
             Self::Room => 0x1620_100E,
-            Self::Friend => 0x1620_100F,
-            Self::Guild => 0x1620_1010,
             Self::Whisper => 0x1620_1011,
         }
     }
@@ -1726,7 +1717,7 @@ pub(crate) fn paint_waiting_staged(
     if !(captions.local_random_selection && room.arena == 0) {
         paint_waiting_effect_toggle(frame, art, captions.effect);
     }
-    paint_waiting_chat_tabs(frame, art, captions.chat_send_mode);
+    paint_waiting_chat_tabs(frame, art, captions.chat_active_tab);
     paint_waiting_messenger_lamps(frame, art, captions.messenger_lamp_lit);
     paint_waiting_wins(frame, room, placements);
     let speed = captions.level.map_or(room.speed, |level| level.speed);
@@ -1970,9 +1961,9 @@ pub(crate) fn paint_waiting_covers(
         if !cover_stages_body(placements, cover_id) {
             continue;
         }
-        let Some((x, y)) = waiting_bnd_origin(placements, cover_id, frame) else {
+        if waiting_bnd_origin(placements, cover_id, frame).is_none() {
             continue;
-        };
+        }
         let Some((text_x, text_y)) = waiting_seat_text_origin(placements, index, frame) else {
             continue;
         };
@@ -1986,24 +1977,8 @@ pub(crate) fn paint_waiting_covers(
                 &waiting_seat_caption(&seat),
                 art_title_ink(),
             );
-            paint_cover_ready_dot(frame, x, y, seat.ready);
         }
     }
-}
-
-/// Ready dot beside one cover line (the `Wait_ReadyText.ojs` plate is
-/// staged art; the dot is the live flag, same inks as the lobby).
-fn paint_cover_ready_dot(frame: &mut Frame<'_>, x: i32, y: i32, ready: bool) {
-    fill_rect(
-        frame,
-        &Rect {
-            x: x - 6,
-            y,
-            w: 3,
-            h: 5,
-        },
-        ready_dot_color(ready),
-    );
 }
 
 /// Record of `Wait_Team?.ojs` the lit team button paints. Entry
@@ -2106,8 +2081,8 @@ fn paint_waiting_toggle_group(
 
 /// Paint the four chat tabs: the exe's toggle mapper lights only the
 /// selected tab (`FUN_0048c810` with base `0x1620100e`, count 4).
-fn paint_waiting_chat_tabs(frame: &mut Frame<'_>, art: &SceneArt, mode: ChatSendMode) {
-    paint_waiting_toggle_group(frame, art, &WAIT_CHAT_TAB_IDS, mode.code());
+fn paint_waiting_chat_tabs(frame: &mut Frame<'_>, art: &SceneArt, active_tab: ChatSendMode) {
+    paint_waiting_toggle_group(frame, art, &WAIT_CHAT_TAB_IDS, active_tab.code());
 }
 
 /// Paint the two messenger lamps from one alert word. The exe starts

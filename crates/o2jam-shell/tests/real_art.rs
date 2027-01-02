@@ -61,8 +61,6 @@ const PLAYING_GAUGE_SPRITE: &str = "Avatar_Info_LifeGauge.ojs";
 const WHITE_TEXT: u32 = pack_xrgb(0xFF, 0xFF, 0xFF);
 /// Highlight cursor ink.
 const AMBER_CURSOR: u32 = pack_xrgb(0xFF, 0xD0, 0x20);
-/// Waiting ready-dot ink.
-const READY_GREEN: u32 = pack_xrgb(0x30, 0xE0, 0x30);
 /// OPEN loading progress-bar ink; absent from the exe's gate frames.
 const OPEN_BAR_GREEN: u32 = pack_xrgb(0x30, 0xB0, 0x30);
 /// Highway note ink of the lane the Playing soak charts a note on
@@ -727,7 +725,8 @@ fn waiting_layers_seats_over_bound_waiting_art() {
     game.menu_key(MenuKey::Confirm, true);
     assert_eq!(game.screen(), Screen::Waiting);
     let frame = painted(&mut game, 0);
-    assert_composed(&frame, &staged, &[WHITE_TEXT, READY_GREEN], "waiting");
+    // Ready is the staged `Wait_ReadyText.ojs` child, not a shell dot.
+    assert_composed(&frame, &staged, &[WHITE_TEXT], "waiting");
 }
 
 /// #343: the shipped `State_Waiting.ojs` carries a plain eight-card

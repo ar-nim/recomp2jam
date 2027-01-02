@@ -159,7 +159,7 @@ Verdicts:
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `waiting_layers_seats_over_bound_waiting_art` | seat 8 count/marks (`EV_W_CORE`, `EV_W_CAP`); data-gated archive soak | CONFIRMED | Archive-data soak seam, skips without install-root. |
+| `waiting_layers_seats_over_bound_waiting_art` | seat 8 count/marks (`EV_W_CORE`, `EV_W_CAP`); data-gated archive soak | CONFIRMED | Archive-data soak seam, skips without install-root. Ready is the staged `Wait_ReadyText.ojs` child; shell ready-dot ink expectation removed. |
 | `waiting_real_art_selects_one_backdrop_record_per_role` | popup `0x16500074` arms on role 2 (`FUN_004ae350`, `EV_W_ROLE`); `State_Waiting.ojs` record setter untraced | OPEN DEVIATION | Backdrop record selection OPEN; next step trace setter. |
 | `waiting_top_buttons_sit_on_their_own_block_rects` | archive ControlList/bnd pairing invariant; no fresh exe pairing read | OPEN DEVIATION | Archive staging contract, not exe static; next step pairing wrapper read. |
 | `master_emblem_stages_only_on_the_creator_seat_with_real_art` | master/seat role fields (`EV_W_CAP`), archive-data soak | CONFIRMED | Archive-data seam; skips without install-root. |

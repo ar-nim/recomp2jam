@@ -1870,7 +1870,7 @@ impl OnlineSession {
                 };
                 self.flush_chat_whisper(&target)
             }
-            ChatSendMode::Room | ChatSendMode::Friend | ChatSendMode::Guild => self.flush_chat(),
+            ChatSendMode::Room => self.flush_chat(),
         }
     }
 
@@ -5368,41 +5368,24 @@ impl OnlineSession {
         self.game.push_lobby_admin_message(chat, &message);
     }
 
-    /// Display name for the account a 2019 frame names as its sender.
-    /// The exe searches a stored 0x10c-stride friend record for the
-    /// sender and reads its display name (pin `0x55c280`, ev `e462.0242…`).
-    /// Our client carries no friend record vector, so the staged 2011
-    /// user sheet stands in for it: a Stand-in, not parity. An unmatched
-    /// sender keeps the name the frame carried. OPEN: the display-name
-    /// field offset inside the friend record; next step is a stopped-state
-    /// read of that vector.
-    fn whisper_display_name(&self, sender: &str) -> String {
-        self.game
-            .room_user_sheet()
-            .iter()
-            .find(|user| user.username == sender)
-            .map_or_else(|| sender.to_owned(), |user| user.nickname.clone())
-    }
-
     /// Fold one 2019 frame into `chat`'s history (undecodable bodies
     /// drop with a trace; the socket position is already past them).
-    /// The wire event names the sender account, so the row shows the
-    /// matching stored display name; the row names the remembered local
-    /// user as the addressee. `/r` replies to the account name we
-    /// remembered: OPEN, because the pin does not say whether the exe
-    /// replies to the account or to the display name.
+    /// Fresh `FUN_0055c280` (VA `0x55c280`, file `0x15c280`, ev
+    /// `ev_082c5e90dd44aafd998122cad8f3b040cf35e05494654c1600f1673d12486404`)
+    /// reads the sender and content strings; when the 2001 administrator
+    /// byte (`is_administrator`) is set, it drops a sender that has no
+    /// matching `0x10c`-stride friend record name, then formats
+    /// `[%12s] >> %s` from the wire sender and content. The sender is
+    /// kept for `/r` and the row never maps through the Room user sheet.
     fn apply_lobby_whisper(&mut self, chat: LobbyChat, frame: &Frame) {
         let Ok(message) = ReceiveWhisper::decode_frame(frame) else {
             tracing::debug!(id = frame.id, "dropping undecodable whisper");
             return;
         };
-        let recipient = self.local_user.clone();
-        let display_name = self.whisper_display_name(&message.sender);
-        let staged = ReceiveWhisper {
-            sender: display_name,
-            ..message
-        };
-        self.game.push_lobby_whisper(chat, &staged, &recipient);
+        if !self.game.whisper_receive_allowed(&message.sender) {
+            return;
+        }
+        self.game.push_lobby_whisper(chat, &message);
         self.game.remember_whisper_peer(&message.sender);
     }
 
@@ -9604,13 +9587,10 @@ pub(super) mod session_tests {
             assert_eq!(whisper.recipient, "host");
             assert_eq!(whisper.content, "hello");
         });
-        session.game.push_channel_whisper(
-            &ReceiveWhisper {
-                sender: "host".to_owned(),
-                content: "psst".to_owned(),
-            },
-            "me",
-        );
+        session.game.push_channel_whisper(&ReceiveWhisper {
+            sender: "host".to_owned(),
+            content: "psst".to_owned(),
+        });
         session.game.set_channel_input("/r hello");
         session.menu_key(MenuKey::Confirm, true);
         server.join().unwrap();
@@ -11153,19 +11133,20 @@ pub(super) mod session_tests {
     fn two_tempo_catalog_blob() -> Vec<u8> {
         let record = |id: u32, bpm: f32, title: &[u8; 5]| {
             let mut bytes = vec![0u8; 300];
-            bytes[8..11].copy_from_slice(b"ojn");
-            bytes[4..8].copy_from_slice(&id.to_le_bytes());
-            bytes[20..24].copy_from_slice(&bpm.to_le_bytes());
-            bytes[112..117].copy_from_slice(title);
+            bytes[0..4].copy_from_slice(&id.to_le_bytes());
+            bytes[4..7].copy_from_slice(b"ojn");
+            bytes[16..20].copy_from_slice(&bpm.to_le_bytes());
+            bytes[108..113].copy_from_slice(title);
             // `OjnListEntry::is_song` admits a row only when it names
             // an `o2maNNN.ojm` chart; without it the catalog BPM map
             // stays empty and the echo guard compares two `-0-`
             // captions instead of two tempos (#553).
             let chart = format!("o2ma{id}.ojm");
-            bytes[240..240 + chart.len()].copy_from_slice(chart.as_bytes());
+            bytes[236..236 + chart.len()].copy_from_slice(chart.as_bytes());
             bytes
         };
-        let mut catalog = record(757, 124.0, b"First");
+        let mut catalog = 2u32.to_le_bytes().to_vec();
+        catalog.extend_from_slice(&record(757, 124.0, b"First"));
         catalog.extend_from_slice(&record(758, 180.0, b"Secon"));
         catalog
     }
@@ -15573,10 +15554,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.channel_chat().len(), 1);
         assert_eq!(session.game.channel_chat()[0].sender, "host");
         assert_eq!(session.game.channel_chat()[0].text, "psst");
-        assert_eq!(
-            session.game.channel_chat()[0].whisper_recipient,
-            Some("me".to_owned())
-        );
+        assert!(session.game.channel_chat()[0].whisper);
         assert_eq!(session.game.last_whisper_peer(), Some("host"));
     }
 
@@ -16005,13 +15983,14 @@ pub(super) mod session_tests {
     /// `o2ma757.ojm`, plus one dead zero slot the staging filters out.
     fn select_catalog_blob() -> Vec<u8> {
         let mut record = vec![0u8; 300];
-        record[4..8].copy_from_slice(&757u32.to_le_bytes());
-        record[8..11].copy_from_slice(b"ojn");
-        record[20..24].copy_from_slice(&124f32.to_le_bytes());
-        record[112..117].copy_from_slice(b"First");
-        record[176..180].copy_from_slice(b"Band");
-        record[240..251].copy_from_slice(b"o2ma757.ojm");
-        let mut blob = record;
+        record[0..4].copy_from_slice(&757u32.to_le_bytes());
+        record[4..7].copy_from_slice(b"ojn");
+        record[16..20].copy_from_slice(&124f32.to_le_bytes());
+        record[108..113].copy_from_slice(b"First");
+        record[172..176].copy_from_slice(b"Band");
+        record[236..247].copy_from_slice(b"o2ma757.ojm");
+        let mut blob = 2u32.to_le_bytes().to_vec();
+        blob.extend_from_slice(&record);
         blob.extend_from_slice(&vec![0u8; 300]);
         blob
     }
@@ -16844,13 +16823,15 @@ pub(super) mod session_tests {
             .game_mut()
             .load_select_music_scene(vec![ok_placement], HashMap::new());
         let mut rec = vec![0u8; 300];
-        rec[8..11].copy_from_slice(b"ojn");
-        rec[4..8].copy_from_slice(&757u32.to_le_bytes());
-        rec[20..24].copy_from_slice(&124.0f32.to_le_bytes());
-        rec[112..117].copy_from_slice(b"First");
-        rec[176..180].copy_from_slice(b"Band");
-        rec[240..251].copy_from_slice(b"o2ma757.ojm");
-        let entries = o2jam_file::parse_ojn_list(&rec).unwrap();
+        rec[0..4].copy_from_slice(&757u32.to_le_bytes());
+        rec[4..7].copy_from_slice(b"ojn");
+        rec[16..20].copy_from_slice(&124.0f32.to_le_bytes());
+        rec[108..113].copy_from_slice(b"First");
+        rec[172..176].copy_from_slice(b"Band");
+        rec[236..247].copy_from_slice(b"o2ma757.ojm");
+        let mut blob = 1u32.to_le_bytes().to_vec();
+        blob.extend_from_slice(&rec);
+        let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         session.set_song_catalog(&entries);
         session
             .game_mut()
@@ -17122,13 +17103,15 @@ pub(super) mod session_tests {
             figures,
         );
         let mut rec = vec![0u8; 300];
-        rec[8..11].copy_from_slice(b"ojn");
-        rec[4..8].copy_from_slice(&757u32.to_le_bytes());
-        rec[20..24].copy_from_slice(&124.0f32.to_le_bytes());
-        rec[112..117].copy_from_slice(b"First");
-        rec[176..180].copy_from_slice(b"Band");
-        rec[240..251].copy_from_slice(b"o2ma757.ojm");
-        let entries = o2jam_file::parse_ojn_list(&rec).unwrap();
+        rec[0..4].copy_from_slice(&757u32.to_le_bytes());
+        rec[4..7].copy_from_slice(b"ojn");
+        rec[16..20].copy_from_slice(&124.0f32.to_le_bytes());
+        rec[108..113].copy_from_slice(b"First");
+        rec[172..176].copy_from_slice(b"Band");
+        rec[236..247].copy_from_slice(b"o2ma757.ojm");
+        let mut blob = 1u32.to_le_bytes().to_vec();
+        blob.extend_from_slice(&rec);
+        let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
         session.set_song_catalog(&entries);
         seat_master_with_owned_song(&mut session, 757);
         session
